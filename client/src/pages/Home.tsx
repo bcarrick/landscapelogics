@@ -183,15 +183,6 @@ export default function Home() {
             <div className="hero-phone">
               <PhonePreview />
             </div>
-            <div className="hero-float">
-              <span className="float-check">
-                <CheckCheck size={21} />
-              </span>
-              <span>
-                <b>Less screen time.</b>
-                <small>More time for the good work.</small>
-              </span>
-            </div>
             <span className="hero-preview-label">
               Illustrative product preview · Not a release screenshot
             </span>

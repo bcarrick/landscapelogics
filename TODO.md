@@ -9,3 +9,10 @@
 - [x] Include accessible FAQ, responsive navigation, PRIME Prototypes branding, footer links, and mobile-friendly layout. Dialog has native email validation, consent, server feedback, Escape/close controls, and explicit focus restoration; key copy and disclosures have contrast above 4.5:1 against their surfaces.
 - [x] Prepare search-friendly initial HTML and metadata, route manifest, production build, and project logo. Build-time prerendering delivers meaningful content without JS; canonical/public origin is intentionally omitted until an actual public domain is configured. Production has a real non-indexable 404 page. Managed Preview health and route manifest are verified.
 - [x] Save a checkpoint ready for the user to publish after final affected checks. TypeScript, production build, 36 tests, production health/initial-HTML/route-manifest/404 checks pass. The actual screenshot requirement remains blocked above; the site is saved without publication.
+
+## Visual refinement requested after first preview
+
+- [x] Replace the overly tall, overflowing phone with a realistic, compact handset contained within the hero image at desktop and mobile sizes; simplify the sample screen rather than stretching it.
+- [x] Make typography noticeably bolder throughout the entire website, including hero and section headings, navigation, buttons, descriptive copy, FAQ, and signup form, while preserving a clear hierarchy.
+
+Visual refinement verified: handset containment, both sample cards visible, and no horizontal overflow at 390px, 768px, and 1024px; desktop containment also confirmed at 1280px. Hero/section headings use weight 800, primary controls 750, and descriptive copy 550–600. TypeScript and production build pass.

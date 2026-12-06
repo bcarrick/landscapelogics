@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   ArrowUpRight,
+  BatteryFull,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -12,8 +13,10 @@ import {
   Plus,
   Search,
   Settings2,
+  Signal,
   Sprout,
   Users,
+  Wifi,
 } from "lucide-react";
 
 const jobs = [
@@ -52,7 +55,11 @@ export function PhonePreview() {
       <div className="phone-status">
         <span>9:41</span>
         <span className="phone-island" />
-        <span>▰ ▰</span>
+        <span className="phone-status-icons">
+          <Signal size={10} />
+          <Wifi size={10} />
+          <BatteryFull size={14} />
+        </span>
       </div>
       <div className="phone-content">
         <div className="phone-top">
@@ -62,8 +69,8 @@ export function PhonePreview() {
           </div>
           <span className="tiny-avatar">JD</span>
         </div>
-        <span className="phone-greeting">LET'S GET TO WORK</span>
-        <h3>Your day, at a glance.</h3>
+        <span className="phone-greeting">A LITTLE CLARITY FOR YOUR DAY</span>
+        <h3>Ready for the day.</h3>
         <p className="phone-date">Monday, September 14</p>
         <div className="phone-stats">
           <div>
@@ -76,31 +83,24 @@ export function PhonePreview() {
           </div>
         </div>
         <div className="phone-section-label">
-          <b>Today's jobs</b>
-          <span>
-            View all <ChevronRight size={11} />
-          </span>
+          <b>Up next</b>
+          <span>2 jobs to go</span>
         </div>
-        {jobs.map((job, index) => (
-          <div className="phone-job" key={job.name}>
-            <div className="phone-job-head">
-              <span>
-                <i className={`job-dot ${job.color}`} />
-                {job.time}
-              </span>
-              <span className={`micro-status ${index === 0 ? "done" : ""}`}>
-                {index === 0 ? "Completed" : "Upcoming"}
-              </span>
+        <div className="phone-jobs">
+          {jobs.slice(1).map(job => (
+            <div className="phone-job" key={job.name}>
+              <div className="phone-job-head">
+                <span>
+                  <i className={`job-dot ${job.color}`} />
+                  {job.time}
+                </span>
+                <span className="micro-status">Upcoming</span>
+              </div>
+              <b>{job.name}</b>
+              <span>{job.customer}</span>
             </div>
-            <b>{job.name}</b>
-            <span>{job.customer}</span>
-            <div className="phone-address">
-              <MapPin size={10} />
-              {job.address}
-              <ArrowUpRight size={11} />
-            </div>
-          </div>
-        ))}
+          ))}
+        </div>
         <div className="phone-bottom">
           <span className="selected">
             <LayoutDashboard size={17} />
@@ -114,11 +114,8 @@ export function PhonePreview() {
             <Users size={17} />
             Customers
           </span>
-          <span>
-            <Settings2 size={17} />
-            More
-          </span>
         </div>
+        <span className="phone-home-indicator" aria-hidden="true" />
       </div>
     </div>
   );
