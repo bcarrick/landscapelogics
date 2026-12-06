@@ -13,3 +13,7 @@ Repositories are on the user's Mac under ~/Developer/, including intentionally m
 - MacBook Air and Mac mini online, but neither has an accessible workspace. A deferred workspace-sharing request was sent to the user.
 
 Until source access is available, claim only user-provided capabilities. Product UI concepts must say “Illustrative product preview” rather than “screenshot”. Do not claim offline operation, scheduling automation, routing, payments, invoicing, released app-store listings, or source-code license without source evidence.
+
+## Solo-operator testimonial draft, 2026-12-06
+
+The user requested a customer testimonial section featuring the exact names Dan Armstrong and Katie Short and solo property-care operators. No actual feedback, role verification, or approved quotes was supplied. `client/src/components/Testimonials.tsx` contains explicitly labeled sample copy and sample profiles, with a prominent pending-approval note and no ratings, performance claims, fabricated business names, or customer portraits. Replace the draft wording with approved customer feedback before treating it as an authentic endorsement.

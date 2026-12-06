@@ -24,6 +24,7 @@ import { Brand, PrimeBrand, AppleIcon } from "@/components/Brand";
 import { DesktopPreview, PhonePreview } from "@/components/ProductPreview";
 import LaunchDialog from "@/components/LaunchDialog";
 import RoiCalculator from "@/components/RoiCalculator";
+import Testimonials from "@/components/Testimonials";
 import { brand, faqs } from "@/lib/brand";
 
 type Platform = "ios" | "android" | "web";
@@ -384,6 +385,7 @@ export default function Home() {
             your interest to be part of what's next.
           </p>
         </section>
+        <Testimonials />
         <section id="philosophy" className="philosophy-section section-width">
           <div className="philosophy-topline">
             <span className="eyebrow">A PRIME PROTOTYPES PROJECT</span>

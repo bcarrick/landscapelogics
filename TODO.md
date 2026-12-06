@@ -30,3 +30,10 @@ Heavy typography verified in-browser: Archivo 800 and 900 files are loaded; no t
 - [x] Preserve the heavy Archivo 800/900 typography, keyboard-accessible controls, existing launch-access flow, and responsive layout. Add calculator navigation links and focused calculation tests; keep inputs local with no collection or persistence.
 
 Calculator validation: all 50 tests pass, including 10 calculation tests and 4 public-markup tests. TypeScript and production build pass; the calculator is included in initial HTML and its section links resolve. Existing repository screenshot blocker remains unchanged.
+
+## Solo-operator testimonial section
+
+- [x] Add a polished, responsive customer-testimonial section featuring the exact names Dan Armstrong and Katie Short and solo property-care perspectives, preserving Archivo 800/900 typography.
+- [x] Because no actual customer feedback was supplied, clearly label the quotes and profiles as sample copy pending approval; do not invent verified endorsements, business names, ratings, usage statistics, or customer photos.
+
+Testimonial section validation: all 53 tests pass, including 3 testimonial markup/disclosure tests; TypeScript and production build pass. Both requested names appear in the prerendered page, and no unverified ratings or customer photos were added.
