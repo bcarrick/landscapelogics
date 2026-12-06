@@ -3,10 +3,15 @@ import { renderToString } from "react-dom/server";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import Home from "../client/src/pages/Home";
+import { ThemeProvider } from "../client/src/contexts/ThemeContext";
 
 const htmlPath = path.resolve("dist/public/index.html");
 const template = await readFile(htmlPath, "utf8");
-const markup = renderToString(<Home />);
+const markup = renderToString(
+  <ThemeProvider defaultTheme="light" switchable>
+    <Home />
+  </ThemeProvider>
+);
 if (!template.includes('<div id="root"></div>')) {
   throw new Error(
     "The build HTML mount point was not found; refusing to publish an empty marketing page."

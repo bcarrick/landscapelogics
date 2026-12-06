@@ -7,6 +7,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { trpc } from "@/lib/trpc";
+import ThemeToggle from "@/components/ThemeToggle";
 
 type Platform = "ios" | "android" | "web";
 
@@ -53,9 +54,12 @@ export default function LaunchDialog({
           restoreFocus();
         }}
       >
-        <span className="dialog-mark">
-          <Sprout size={28} />
-        </span>
+        <div className="dialog-toolbar">
+          <span className="dialog-mark">
+            <Sprout size={28} />
+          </span>
+          <ThemeToggle />
+        </div>
         {success ? (
           <div className="signup-success">
             <span className="success-check">

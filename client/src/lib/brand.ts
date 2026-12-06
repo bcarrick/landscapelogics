@@ -27,7 +27,7 @@ export const faqs = [
   {
     question: "Can I use it on my phone and my computer?",
     answer:
-      "iOS, Android, and Web are the target platforms. Access is currently upcoming; this page does not link to an App Store, Google Play, or web release yet. Choose your preferred platform when you join the list.",
+      "Groundwork pairs the web-based Studio with a Field companion for iOS, Android, and browser. Access on this page is currently upcoming; it does not link to an App Store, Google Play, or public web release yet. Choose your preferred platform when you join the list.",
   },
   {
     question: "Is it just for lawn-care businesses?",
@@ -37,7 +37,7 @@ export const faqs = [
   {
     question: "Can I try it or download it today?",
     answer:
-      "We're gathering interest ahead of launch. Join the launch list to register for access; a confirmed release date and download links aren't available on this page yet. The interface previews shown here are illustrative, not screenshots of a released app.",
+      "We're gathering interest ahead of launch. Join the launch list to register for access; a confirmed release date and download links aren't available on this page yet. The gallery shows real locally compiled browser builds with built-in sample data, not mockups or proof of an app-store release.",
   },
   {
     question: "How can I help shape Groundwork?",

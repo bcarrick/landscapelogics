@@ -1,0 +1,48 @@
+{
+  "capturedAt": "2026-12-06",
+  "method": "Actual local compiled browser apps, built-in fictional practice/sample data",
+  "repositories": {
+    "groundwork": "01400a1f4f9b3fcbb37cac2ddd792cc83ea4d5c3",
+    "groundwork-mobile-app": "24ba45b60d3ee38e7a5b953168dceb885b4971fc",
+    "groundwork-native": "50c0ab84dd114b13f0c5e6f44d3857db69733178",
+    "groundwork-windows": "912df398f832d9fd836b05c991a1f660bd38c5b7"
+  },
+  "images": [
+    {
+      "file": "client/public/product-captures/groundwork-field-desktop-map.webp",
+      "width": 1600,
+      "height": 1000,
+      "sha256": "c1a7d39b10d38543c10406869e7fa63b735b2217c84fef0ecf8a471a37e814d0"
+    },
+    {
+      "file": "client/public/product-captures/groundwork-field-desktop-notes.webp",
+      "width": 1600,
+      "height": 1000,
+      "sha256": "6f3c8ff6584d81c1f05475a95f99d9472fe66c4b09fd00a8777fd1107a2e48a7"
+    },
+    {
+      "file": "client/public/product-captures/groundwork-field-practice-map.webp",
+      "width": 860,
+      "height": 1864,
+      "sha256": "f466f816f64bea0e043a72e6d13bdfa874e9c6f76305f5ca2772803eb19b90da"
+    },
+    {
+      "file": "client/public/product-captures/groundwork-field-practice-notes.webp",
+      "width": 860,
+      "height": 1864,
+      "sha256": "24a71d9bdea6da02eca7bb1c5af15e0dc69123f2e1095f3e36aa2cfab0a03c02"
+    },
+    {
+      "file": "client/public/product-captures/groundwork-studio-projects.webp",
+      "width": 1600,
+      "height": 1000,
+      "sha256": "7e80b40c36b226c68e56be94b61d3f07439e5051452cc6a752b26c5d93672529"
+    },
+    {
+      "file": "client/public/product-captures/groundwork-studio-sample-backyard.webp",
+      "width": 1440,
+      "height": 900,
+      "sha256": "24b8c805f0f8f4d30edd84f831447286cd7f417f5803043ca9edaf27b69b2338"
+    }
+  ]
+}

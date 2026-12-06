@@ -25,6 +25,7 @@ import { DesktopPreview, PhonePreview } from "@/components/ProductPreview";
 import LaunchDialog from "@/components/LaunchDialog";
 import RoiCalculator from "@/components/RoiCalculator";
 import Testimonials from "@/components/Testimonials";
+import ThemeToggle from "@/components/ThemeToggle";
 import { brand, faqs } from "@/lib/brand";
 
 type Platform = "ios" | "android" | "web";
@@ -75,6 +76,7 @@ export default function Home() {
             ))}
           </nav>
           <div className="header-actions">
+            <ThemeToggle />
             <a
               className="github-icon"
               href={brand.githubUrl}
@@ -187,7 +189,7 @@ export default function Home() {
               <PhonePreview />
             </div>
             <span className="hero-preview-label">
-              Illustrative product preview · Not a release screenshot
+              Actual Field browser capture · Practice visit
             </span>
           </div>
         </section>
@@ -240,13 +242,14 @@ export default function Home() {
                 <ClipboardList size={24} strokeWidth={1.7} />
               </span>
               <span className="feature-number">01 / YOUR WORK</span>
-              <h3>Keep your jobs in view.</h3>
+              <h3>Keep the whole site in view.</h3>
               <p>
-                A lighter way to manage the work in front of you. Less piecing
-                things together, more getting on with the job.
+                Map zones and pins in Groundwork Field, then keep photos and
+                observations with the visit. The details you find outside,
+                together in one place.
               </p>
               <span className="feature-tag">
-                Clarity, not complexity <ArrowUpRight size={14} />
+                Notes with context <ArrowUpRight size={14} />
               </span>
             </article>
             <article className="feature">
@@ -256,8 +259,9 @@ export default function Home() {
               <span className="feature-number">02 / YOUR PEOPLE</span>
               <h3>Know your customers.</h3>
               <p>
-                Your customers are the heart of your business. Keep their
-                details close, whether you're at your desk or out in the field.
+                Client details, project stages, and proposal tools in Studio.
+                Keep the context for the conversation, not just a name in a
+                list.
               </p>
               <span className="feature-tag">
                 Built around relationships <ArrowUpRight size={14} />
@@ -268,13 +272,14 @@ export default function Home() {
                 <Feather size={24} strokeWidth={1.7} />
               </span>
               <span className="feature-number">03 / YOUR WAY</span>
-              <h3>Small on purpose.</h3>
+              <h3>From site visit to Studio.</h3>
               <p>
-                For the one-person operation and the small-but-mighty team. A
-                focused alternative to software that tries to do everything.
+                Capture observations in Field and bring the visit into Studio
+                for landscape designs and proposals. A connected workflow for
+                hands-on property work.
               </p>
               <span className="feature-tag">
-                Only the groundwork <ArrowUpRight size={14} />
+                Fieldwork meets the bigger picture <ArrowUpRight size={14} />
               </span>
             </article>
           </div>
@@ -285,25 +290,28 @@ export default function Home() {
               <div>
                 <span className="eyebrow">A CLEARER PICTURE</span>
                 <h2>
-                  A little order.
+                  The actual apps.
                   <br />
-                  <span>A lot less overhead.</span>
+                  <span>Right from the source.</span>
                 </h2>
               </div>
               <div className="product-heading-copy">
                 <p>
-                  From the first job to the last customer.
-                  <br />A simpler home for the details of your day.
+                  Groundwork Studio at your desk.
+                  <br />
+                  Groundwork Field at the property.
                 </p>
                 <span className="preview-note">
-                  <span /> Interactive concept · Try jobs & customers
+                  <span /> Real screenshots · Explore the views below
                 </span>
               </div>
             </div>
             <DesktopPreview />
             <p className="showcase-disclaimer">
-              Illustrative interface with sample data. Real product screenshots
-              will be added when repository access is available.
+              Captured from locally compiled source, not mockups. Studio shows
+              the built-in Sample Backyard; Field shows a fictional practice
+              visit. These are browser builds, not native iOS or Android
+              screenshots or app-store release claims.
             </p>
             <div className="product-bottom">
               <span>

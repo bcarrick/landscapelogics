@@ -5,14 +5,14 @@ const testimonials = [
     name: "Dan Armstrong",
     initials: "DA",
     quote:
-      "When you're the crew and the office, simple matters. A clear place for jobs and customer details is exactly the kind of tool I'd want in my pocket.",
+      "As a one-person crew, I'd love to spend less time invoicing and following up with clients, and more time on the work outside. That's the simpler workday I'd hope for.",
     theme: "light",
   },
   {
     name: "Katie Short",
     initials: "KS",
     quote:
-      "I don't need software that runs a big company. I need something that helps me keep the day's work and my customers straight—without becoming another job.",
+      "My ideal working day would mean less time on invoicing and back-and-forth with clients. I'd want a simpler way to stay in touch without admin taking over my evening.",
     theme: "sage",
   },
 ];
@@ -77,7 +77,9 @@ export default function Testimonials() {
       <p id="testimonials-note" className="testimonials-note">
         These quotes are illustrative draft copy, not verified customer
         feedback. Replace them with Dan and Katie's approved words before
-        presenting them as real endorsements.
+        presenting them as real endorsements. They describe hoped-for time
+        savings, not measured results or a claim that Groundwork currently
+        provides invoicing or client-messaging features.
       </p>
     </section>
   );
