@@ -38,6 +38,12 @@ Playwright with local Chromium captured actual running app pixels. The Studio sp
 
 The landing-page gallery and hero phone now display real source-built **browser** captures. They are not native iOS/Android screenshots, screenshots of the newest sign-in-gated Studio editor, or proof of released app-store downloads. The decorative garden hero photo remains an illustration of property care, not a product screenshot.
 
+### Presentation frames
+
+Two 2560 × 1440 presentation images were composed for stakeholder review: one around the Studio Sample Backyard capture, one around the Field practice map. Only the outer frame, typography and lighting were generated; the captured interface was inserted unchanged, proportionally fitted without cropping. Provenance is recorded in `PRODUCT_CAPTURES.json` and `/home/ubuntu/groundwork-captures/glamour/presentation-provenance.json`.
+
+The landing page now features both images in `SignatureShowcase.tsx`, above the raw capture gallery, with links to the untouched browser captures. The site serves optimized 2560 × 1440 WebP derivatives; the PNG masters are retained under `docs/stakeholder-review/assets/`. The images are not native screenshots and do not add claims beyond the browser captures they contain.
+
 ## Native platform work
 
 The actual native Android Views debug APK built successfully from unchanged mobile commit `24ba45b60d3ee38e7a5b953168dceb885b4971fc`. Artifact: `/home/ubuntu/groundwork-source/groundwork-mobile-app/android/app/build/outputs/apk/debug/app-debug.apk` (96,582,805 bytes), package `app.groundwork.field`, version 0.2.0/code 2, minSDK 24/targetSDK 36. Google's `apksigner` verifies its debug v2 signature; SHA-256 is `f1379a1d86a915d6737b3d24be6b6730e577c90280a884f089ef11c30d8959ee`. The original checksum-pinned offline speech assets were generated and bundled without stubs. Java 21, official SDK 36 and Gradle/AGP were used; the exact x86 Google aapt2 binary ran through a sandbox-only QEMU wrapper on ARM64. No source or package-lock edits were required. The Android unit-test task reports `NO-SOURCE`, not passed tests. Full evidence is in `/home/ubuntu/groundwork-build-tools/ANDROID-BUILD-RESULT.md`.

@@ -43,6 +43,26 @@
       "width": 1440,
       "height": 900,
       "sha256": "24b8c805f0f8f4d30edd84f831447286cd7f417f5803043ca9edaf27b69b2338"
+    },
+    {
+      "file": "client/public/product-captures/groundwork-studio-glamour.webp",
+      "width": 2560,
+      "height": 1440,
+      "sha256": "cc1f5cddb1f48a74f72f6cf385090bbabc45bc2f1e32675e029bbd1533558416",
+      "presentationFrame": true,
+      "original": "groundwork-studio-sample-backyard.webp",
+      "sourcePng": "/home/ubuntu/groundwork-captures/glamour/groundwork-studio-glamour.png",
+      "method": "Generated outer frame only; actual captured screenshot inserted unchanged, proportionally fitted without cropping."
+    },
+    {
+      "file": "client/public/product-captures/groundwork-field-glamour.webp",
+      "width": 2560,
+      "height": 1440,
+      "sha256": "d227705bfe61f1ecd357b6cc1152d42e762c666ee7776288c551d9ad9eec4efb",
+      "presentationFrame": true,
+      "original": "groundwork-field-desktop-map.webp",
+      "sourcePng": "/home/ubuntu/groundwork-captures/glamour/groundwork-field-glamour.png",
+      "method": "Generated outer frame only; actual captured screenshot inserted unchanged, proportionally fitted without cropping."
     }
   ]
 }

@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { Brand, PrimeBrand, AppleIcon } from "@/components/Brand";
 import { DesktopPreview, PhonePreview } from "@/components/ProductPreview";
+import SignatureShowcase from "@/components/SignatureShowcase";
 import LaunchDialog from "@/components/LaunchDialog";
 import RoiCalculator from "@/components/RoiCalculator";
 import Testimonials from "@/components/Testimonials";
@@ -306,12 +307,24 @@ export default function Home() {
                 </span>
               </div>
             </div>
+            <SignatureShowcase />
+            <div className="raw-captures-head">
+              <div>
+                <span className="eyebrow">THE RAW CAPTURES</span>
+                <h3>Every pixel, straight from the build.</h3>
+              </div>
+              <p>
+                Open any view at full size. These are the unstyled browser
+                captures behind the frames above.
+              </p>
+            </div>
             <DesktopPreview />
             <p className="showcase-disclaimer">
-              Captured from locally compiled source, not mockups. Studio shows
-              the built-in Sample Backyard; Field shows a fictional practice
-              visit. These are browser builds, not native iOS or Android
-              screenshots or app-store release claims.
+              Captured from locally compiled source, not mockups. Presentation
+              frames are art direction; the interfaces inside them are
+              untouched. Studio shows the built-in Sample Backyard; Field shows
+              a fictional practice visit. These are browser builds, not native
+              iOS or Android screenshots or app-store release claims.
             </p>
             <div className="product-bottom">
               <span>

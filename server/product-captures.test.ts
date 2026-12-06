@@ -8,6 +8,9 @@ import {
   PhonePreview,
   productCaptures,
 } from "../client/src/components/ProductPreview";
+import SignatureShowcase, {
+  signatureCaptures,
+} from "../client/src/components/SignatureShowcase";
 
 const root = resolve(import.meta.dirname, "..");
 
@@ -63,6 +66,56 @@ describe("real source-built product screenshots", () => {
     }
   });
 
+  it("features both glamorized presentation captures and links their untouched originals", () => {
+    const html = renderToStaticMarkup(createElement(SignatureShowcase));
+    expect(html).toContain("groundwork-studio-glamour_ee2edc11.webp");
+    expect(html).toContain("groundwork-field-glamour_64eef6aa.webp");
+    expect(html.match(/width="2560" height="1440"/g)).toHaveLength(2);
+    expect(html.match(/aria-label="Open the untouched Groundwork/g)).toHaveLength(
+      2
+    );
+    expect(html).toContain("groundwork-studio-sample-backyard_5a8adba1.webp");
+    expect(html).toContain("groundwork-field-desktop-map_0d8b5460.webp");
+    expect(html).toContain("The app UI is unchanged");
+    expect(html).not.toContain("Oliver Residence");
+    expect(signatureCaptures).toHaveLength(2);
+    for (const capture of signatureCaptures) {
+      expect(capture.alt).toContain("actual Groundwork");
+      expect(capture.width / capture.height).toBeCloseTo(16 / 9, 5);
+      expect(capture.src).toMatch(/^\/manus-storage\/public\/groundwork-/);
+      expect(capture.original).toMatch(/^\/manus-storage\/public\/groundwork-/);
+    }
+    for (const name of [
+      "groundwork-studio-glamour",
+      "groundwork-field-glamour",
+    ]) {
+      const bytes = readFileSync(
+        resolve(root, `client/public/product-captures/${name}.webp`)
+      );
+      expect(bytes.toString("ascii", 0, 4)).toBe("RIFF");
+      expect(bytes.toString("ascii", 8, 12)).toBe("WEBP");
+      expect(bytes.length).toBeGreaterThan(50000);
+    }
+  });
+
+  it("places the featured showcase above the raw capture gallery", () => {
+    const home = readFileSync(
+      resolve(root, "client/src/pages/Home.tsx"),
+      "utf8"
+    );
+    const showcase = readFileSync(
+      resolve(root, "client/src/components/SignatureShowcase.css"),
+      "utf8"
+    );
+    expect(home).toContain("<SignatureShowcase />");
+    expect(home.indexOf("<SignatureShowcase />")).toBeLessThan(
+      home.indexOf("<DesktopPreview />")
+    );
+    expect(home).toContain("the interfaces inside them are");
+    expect(showcase).not.toMatch(/font-weight:\s*[1-7]00/);
+    expect(showcase).toContain("var(--foreground");
+  });
+
   it("removes obsolete screenshot blockers and keeps theme-aware heavy gallery typography", () => {
     const home = readFileSync(
       resolve(root, "client/src/pages/Home.tsx"),
@@ -73,7 +126,7 @@ describe("real source-built product screenshots", () => {
       "utf8"
     );
     expect(home).not.toContain("will be added when repository access");
-    expect(home).toContain("not native iOS or Android");
+    expect(home).toMatch(/not native\s+iOS or Android/);
     expect(css).toContain("var(--foreground");
     expect(css).toContain("var(--primary-foreground");
     expect(css).not.toMatch(/font-weight:\s*[1-7]00/);

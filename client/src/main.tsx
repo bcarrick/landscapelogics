@@ -9,6 +9,7 @@ import { startLogin } from "./const";
 import "./index.css";
 import "./theme.css";
 import "./components/ProductPreview.css";
+import "./components/SignatureShowcase.css";
 
 const queryClient = new QueryClient();
 
