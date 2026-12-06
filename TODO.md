@@ -22,3 +22,11 @@ Visual refinement verified: handset containment, both sample cards visible, and 
 - [x] Apply a genuinely thick/black font treatment throughout the entire site: headings at weight 900 and all other copy, navigation, controls, labels, disclosures, and product-preview text at a minimum weight of 800. Use actual heavy font files rather than the previous medium/semibold weights.
 
 Heavy typography verified in-browser: Archivo 800 and 900 files are loaded; no text on the landing page computes below 800; form fields, descriptions and consent labels are 800, and headings/CTAs are 900. Mobile at 390px has no horizontal overflow and the phone remains contained with both cards visible. TypeScript and production build pass.
+
+## Interactive property-care ROI calculator
+
+- [x] Add an interactive, responsive calculator for small property-care businesses using editable team size, weekly admin time per person, assumed reduction, hourly time value, and working weeks per year; include solo/small-crew presets and a reset.
+- [x] Show live monthly/yearly estimates for time freed and its monetary value, plus a before/after admin-time visualization and a transparent calculation breakdown. Label assumptions and estimates clearly; do not present them as measured Groundwork results, guaranteed savings, new revenue, or a percentage return on a free product.
+- [x] Preserve the heavy Archivo 800/900 typography, keyboard-accessible controls, existing launch-access flow, and responsive layout. Add calculator navigation links and focused calculation tests; keep inputs local with no collection or persistence.
+
+Calculator validation: all 50 tests pass, including 10 calculation tests and 4 public-markup tests. TypeScript and production build pass; the calculator is included in initial HTML and its section links resolve. Existing repository screenshot blocker remains unchanged.

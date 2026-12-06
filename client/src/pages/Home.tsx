@@ -23,12 +23,14 @@ import {
 import { Brand, PrimeBrand, AppleIcon } from "@/components/Brand";
 import { DesktopPreview, PhonePreview } from "@/components/ProductPreview";
 import LaunchDialog from "@/components/LaunchDialog";
+import RoiCalculator from "@/components/RoiCalculator";
 import { brand, faqs } from "@/lib/brand";
 
 type Platform = "ios" | "android" | "web";
 const navigation = [
   { label: "The product", href: "#product" },
   { label: "Features", href: "#features" },
+  { label: "Calculator", href: "#calculator" },
   { label: "Our philosophy", href: "#philosophy" },
   { label: "FAQ", href: "#faq" },
 ];
@@ -313,6 +315,7 @@ export default function Home() {
             </div>
           </div>
         </section>
+        <RoiCalculator onLaunch={() => launch()} />
         <section
           id="platforms"
           className="platform-section section-width section-space"
@@ -526,6 +529,7 @@ export default function Home() {
           <nav aria-label="Footer navigation">
             <a href="#product">Product</a>
             <a href="#platforms">Platforms</a>
+            <a href="#calculator">Calculator</a>
             <a href="#philosophy">Our philosophy</a>
             <a href="#faq">FAQ</a>
             <a href={brand.githubUrl} target="_blank" rel="noopener noreferrer">

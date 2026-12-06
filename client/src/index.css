@@ -3117,3 +3117,500 @@ h4,
 .launch-dialog .button {
   font-weight: 900;
 }
+
+/* Interactive property-care time-value calculator. */
+.roi-section {
+  scroll-margin-top: 20px;
+}
+.roi-heading-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 35px;
+  margin-bottom: 42px;
+}
+.roi-heading-row > p {
+  font-size: 13px;
+  line-height: 1.85;
+  color: #5f6e58;
+  padding-bottom: 4px;
+}
+.roi-layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+  border: 1px solid #dce4d2;
+  border-radius: 15px;
+  overflow: hidden;
+  background: white;
+  box-shadow: 0 20px 45px -35px #234c352e;
+}
+.roi-controls {
+  padding: 32px 35px;
+}
+.roi-controls-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid #e5eadf;
+}
+.roi-controls-heading > span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+  font-weight: 900;
+}
+.roi-controls-heading > button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  background: none;
+  color: #5f7351;
+  font-size: 10px;
+  padding: 6px;
+}
+.roi-controls-heading > button:hover {
+  color: #234c35;
+}
+.roi-presets {
+  padding: 22px 0 4px;
+}
+.roi-presets > span {
+  display: block;
+  font-size: 7px;
+  letter-spacing: 1.3px;
+  color: #637653;
+  margin-bottom: 11px;
+}
+.roi-presets > div {
+  display: flex;
+  gap: 8px;
+}
+.roi-presets button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 10px;
+  padding: 11px 7px;
+  border: 1px solid #dfe6d4;
+  background: #fafbf7;
+  color: #637653;
+  border-radius: 6px;
+}
+.roi-presets button[aria-pressed="true"] {
+  background: #eaf1df;
+  border-color: #b9ce9e;
+  color: #284f35;
+}
+.roi-field {
+  padding-top: 23px;
+}
+.roi-field-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.roi-field-label > label {
+  font-size: 12px;
+  line-height: 1.5;
+}
+.roi-field-label > output {
+  flex-shrink: 0;
+  display: block;
+  background: #edf2e5;
+  color: #325339;
+  border: 1px solid #dde6d0;
+  border-radius: 5px;
+  font-size: 11px;
+  padding: 5px 9px;
+  min-width: 62px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.roi-field > p {
+  font-size: 9px;
+  color: #5f6e58;
+  margin-top: 6px;
+  line-height: 1.7;
+}
+.roi-field > input[type="range"] {
+  display: block;
+  width: 100%;
+  height: 34px;
+  margin: 8px 0 0;
+  padding: 0;
+  border: 0;
+  outline-offset: 2px;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  background: linear-gradient(
+      to right,
+      #426c38 0%,
+      #426c38 var(--range-progress),
+      #e1e8d8 var(--range-progress),
+      #e1e8d8 100%
+    )
+    center / 100% 5px no-repeat;
+  border-radius: 3px;
+}
+.roi-field > input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  background: #264e35;
+  border: 3px solid #fff;
+  box-shadow:
+    0 0 0 1px #8fa77c,
+    0 2px 5px #203b2020;
+  transition: box-shadow 0.2s;
+}
+.roi-field > input[type="range"]::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #264e35;
+  border: 3px solid #fff;
+  box-shadow: 0 0 0 1px #8fa77c;
+}
+.roi-field > input[type="range"]:hover::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px #c6d7b880;
+}
+.roi-season {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  border-top: 1px solid #e5eadf;
+  padding-top: 21px;
+  margin-top: 15px;
+}
+.roi-season label {
+  font-size: 11px;
+}
+.roi-season p {
+  font-size: 9px;
+  color: #5f6e58;
+  line-height: 1.7;
+  margin-top: 4px;
+}
+.roi-season select {
+  max-width: 125px;
+  padding: 9px;
+  border: 1px solid #dbe5cf;
+  border-radius: 5px;
+  background: #f5f8ef;
+  color: #31543a;
+  font-size: 10px;
+}
+.roi-results {
+  background: #204c36;
+  padding: 31px 34px;
+  color: #f6faef;
+  display: flex;
+  flex-direction: column;
+}
+.roi-results-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+}
+.roi-results-top > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 7px;
+  letter-spacing: 1px;
+  color: #d1e5b9;
+}
+.roi-results-top > span > span {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #c8e79d;
+}
+.roi-period {
+  display: flex;
+  border: 1px solid #64805a;
+  padding: 3px;
+  border-radius: 6px;
+  gap: 2px;
+}
+.roi-period > button {
+  background: transparent;
+  border: 0;
+  border-radius: 3px;
+  padding: 6px 8px;
+  color: #c9dcb6;
+  font-size: 8px;
+}
+.roi-period > button[aria-pressed="true"] {
+  color: #204c36;
+  background: #d8efac;
+}
+.roi-result-label {
+  color: #c9dcb6;
+  font-size: 11px;
+  margin-top: 41px;
+}
+.roi-big-result {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.roi-big-result > output {
+  color: #d8efac;
+  font-size: clamp(38px, 4.6vw, 70px);
+  font-weight: 900;
+  letter-spacing: -3px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.roi-big-result > span {
+  font-size: 13px;
+  color: #c9dcb6;
+}
+.roi-value-explainer {
+  color: #d0e1bf;
+  font-size: 10px;
+  line-height: 1.85;
+  margin-top: 17px;
+}
+.roi-result-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  padding: 26px 0;
+  margin-top: 19px;
+  border-top: 1px solid #52744c;
+  border-bottom: 1px solid #52744c;
+}
+.roi-result-stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.roi-result-stats > div + div {
+  border-left: 1px solid #52744c;
+  padding-left: 24px;
+}
+.roi-result-stats svg {
+  color: #cbe2ab;
+}
+.roi-result-stats strong {
+  font-size: 31px;
+  letter-spacing: -1px;
+  line-height: 1.1;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+.roi-result-stats small {
+  font-size: 11px;
+  color: #c5d9b1;
+  margin-left: 6px;
+  letter-spacing: 0;
+}
+.roi-result-stats span {
+  font-size: 8px;
+  line-height: 1.7;
+  color: #d2e3c2;
+}
+.roi-comparison {
+  padding: 25px 0 23px;
+}
+.roi-bar-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  font-size: 9px;
+  color: #d1e2c0;
+  margin-bottom: 9px;
+}
+.roi-bar-label strong {
+  color: #f4faea;
+  font-size: 9px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+.roi-bar-track {
+  height: 7px;
+  border-radius: 5px;
+  background: #416344;
+  overflow: hidden;
+  margin-bottom: 20px;
+}
+.roi-bar-track:last-child {
+  margin-bottom: 0;
+}
+.roi-bar-track > span {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+  transition: width 0.2s ease;
+}
+.roi-bar-before {
+  background: #96af84;
+}
+.roi-bar-after {
+  background: #d8efac;
+}
+.roi-method {
+  border-top: 1px solid #52744c;
+  border-bottom: 1px solid #52744c;
+  color: #d2e4c0;
+}
+.roi-method > summary {
+  font-size: 10px;
+  cursor: pointer;
+  padding: 16px 0;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+}
+.roi-method > summary::-webkit-details-marker {
+  display: none;
+}
+.roi-method > summary::before {
+  content: "+";
+  margin-right: 3px;
+  font-size: 16px;
+}
+.roi-method[open] > summary::before {
+  content: "−";
+}
+.roi-method > summary > svg {
+  margin-left: auto;
+}
+.roi-method > div {
+  padding: 0 0 16px;
+}
+.roi-method p {
+  font-size: 9px;
+  line-height: 1.9;
+  margin-top: 10px;
+  color: #d2e4c0;
+}
+.roi-method p strong {
+  font-weight: 900;
+  color: #e3f0d6;
+}
+.roi-launch {
+  width: 100%;
+  margin-top: 25px;
+  font-size: 11px;
+  gap: 16px;
+  white-space: normal;
+  text-align: left;
+  justify-content: space-between;
+}
+.roi-disclaimer {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 9px;
+  color: #5f6e58;
+  line-height: 1.9;
+  margin-top: 20px;
+  max-width: 980px;
+}
+.roi-disclaimer > svg {
+  margin-top: 2px;
+}
+@media (max-width: 1000px) {
+  .roi-controls,
+  .roi-results {
+    padding: 26px;
+  }
+  .roi-results-top {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .roi-heading-row > p {
+    font-size: 11px;
+  }
+  .roi-field-label > label {
+    font-size: 11px;
+  }
+  .roi-result-stats strong {
+    font-size: 28px;
+  }
+  .roi-big-result > output {
+    font-size: 51px;
+  }
+  .roi-launch {
+    font-size: 10px;
+  }
+}
+@media (max-width: 700px) {
+  .roi-heading-row {
+    display: block;
+    margin-bottom: 29px;
+  }
+  .roi-heading-row > p {
+    margin-top: 19px;
+    font-size: 12px;
+  }
+  .roi-layout {
+    grid-template-columns: 1fr;
+  }
+  .roi-controls,
+  .roi-results {
+    padding: 26px 22px;
+  }
+  .roi-controls-heading > span {
+    font-size: 13px;
+  }
+  .roi-field-label > label {
+    font-size: 11px;
+  }
+  .roi-field > p,
+  .roi-season p {
+    font-size: 9px;
+  }
+  .roi-results-top {
+    flex-wrap: nowrap;
+    gap: 12px;
+  }
+  .roi-results-top > span {
+    font-size: 6px;
+  }
+  .roi-big-result > output {
+    font-size: clamp(44px, 12vw, 64px);
+    letter-spacing: -2.2px;
+  }
+  .roi-result-label {
+    margin-top: 30px;
+  }
+  .roi-result-stats strong {
+    font-size: 33px;
+  }
+  .roi-launch {
+    font-size: 11px;
+  }
+  .roi-disclaimer {
+    font-size: 9px;
+  }
+  .roi-season select {
+    font-size: 16px;
+    width: 128px;
+  }
+  .roi-controls input {
+    touch-action: pan-y;
+  }
+}

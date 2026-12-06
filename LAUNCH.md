@@ -25,3 +25,9 @@ The additive waitlist migration has been applied. Development and published inst
 The form uses a honeypot and a coarse, bounded in-process transport-peer ceiling of 300 attempts per 15 minutes, deliberately ignoring unverified forwarded-IP headers. Proxy visitors can share a quota; replicas and restarts do not share limiter state. For a larger launch, configure verified edge protection or a durable shared limiter. Real visitor records were not inserted as tests.
 
 Saving a checkpoint does not publish the website. Review it in Preview, complete the source-dependent content when available, and use Publish when ready.
+
+## Interactive time-value calculator
+
+The calculator is in `client/src/components/RoiCalculator.tsx`, with bounded arithmetic in `shared/roi.ts` and focused calculation/prerender tests in `server/roi.test.ts` and `server/roi-ui.test.ts`. Default inputs are illustrative: one person, five admin hours per person per week, a user-assumed 25% reduction, $35/hour, and 48 working weeks. Sliders and a season selector recalculate live; solo/crew examples, reset, monthly/yearly switching, and a formula disclosure are included. Inputs exist only in React state; no calculation data is submitted or persisted.
+
+Annual hours freed = people × weekly admin hours per person × working weeks × assumed reduction. Gross annual time value = annual hours freed × hourly value; monthly figures use annual totals divided by 12. This is not measured Groundwork efficacy, revenue, profit, cash savings, or a financial ROI percentage; it excludes implementation and operating costs. The page explicitly presents these as user-controlled estimates.
