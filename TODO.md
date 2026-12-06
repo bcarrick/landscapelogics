@@ -16,3 +16,9 @@
 - [x] Make typography noticeably bolder throughout the entire website, including hero and section headings, navigation, buttons, descriptive copy, FAQ, and signup form, while preserving a clear hierarchy.
 
 Visual refinement verified: handset containment, both sample cards visible, and no horizontal overflow at 390px, 768px, and 1024px; desktop containment also confirmed at 1280px. Hero/section headings use weight 800, primary controls 750, and descriptive copy 550–600. TypeScript and production build pass.
+
+## Heavy typography correction
+
+- [x] Apply a genuinely thick/black font treatment throughout the entire site: headings at weight 900 and all other copy, navigation, controls, labels, disclosures, and product-preview text at a minimum weight of 800. Use actual heavy font files rather than the previous medium/semibold weights.
+
+Heavy typography verified in-browser: Archivo 800 and 900 files are loaded; no text on the landing page computes below 800; form fields, descriptions and consent labels are 800, and headings/CTAs are 900. Mobile at 390px has no horizontal overflow and the phone remains contained with both cards visible. TypeScript and production build pass.

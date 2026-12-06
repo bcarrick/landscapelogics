@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;450;500;550;600;650;700&family=Manrope:wght@400;500;600;650;700;750;800&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Archivo:wght@800;900&display=swap");
 @import "tailwindcss";
 @import "tw-animate-css";
 @custom-variant dark (&:is(.dark *));
@@ -77,7 +77,7 @@ html {
 }
 body {
   margin: 0;
-  font-family: "DM Sans", sans-serif;
+  font-family: "Archivo", "Arial Black", sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 button,
@@ -121,7 +121,7 @@ h1,
 h2,
 h3,
 h4 {
-  font-family: "Manrope", sans-serif;
+  font-family: "Archivo", "Arial Black", sans-serif;
 }
 svg {
   flex-shrink: 0;
@@ -169,9 +169,9 @@ svg {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-family: "Manrope", sans-serif;
+  font-family: "Archivo", "Arial Black", sans-serif;
   font-size: 25px;
-  font-weight: 800;
+  font-weight: 900;
   letter-spacing: -1.25px;
   white-space: nowrap;
 }
@@ -200,7 +200,7 @@ svg {
   align-items: center;
   gap: 30px;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 800;
   color: #5d6a60;
 }
 .desktop-nav a:hover {
@@ -226,7 +226,7 @@ svg {
   gap: 20px;
   padding: 14px 21px;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 800;
   line-height: 1.4;
   white-space: nowrap;
 }
@@ -295,7 +295,7 @@ svg {
   border-radius: 4px;
   color: #517346;
   font-size: 9px;
-  font-weight: 650;
+  font-weight: 800;
   letter-spacing: 1.1px;
   margin-bottom: 28px;
 }
@@ -308,7 +308,7 @@ svg {
 }
 h1 {
   font-size: clamp(55px, 5.7vw, 81px);
-  font-weight: 650;
+  font-weight: 800;
   line-height: 1.09;
   letter-spacing: -4.8px;
   color: #173f2f;
@@ -397,7 +397,7 @@ h1 > span {
   color: #fff;
   font-size: 8px;
   letter-spacing: 1.65px;
-  font-weight: 500;
+  font-weight: 800;
   text-shadow: 0 1px 5px #153e2c;
 }
 .photo-caption > span {
@@ -464,7 +464,7 @@ h1 > span {
     inset 0 0 0 1px #677064,
     0 0 0 1px #102015;
   color: #253b2b;
-  font-family: "DM Sans", sans-serif;
+  font-family: "Archivo", "Arial Black", sans-serif;
 }
 .phone-status {
   height: 29px;
@@ -472,7 +472,7 @@ h1 > span {
   align-items: center;
   justify-content: space-between;
   font-size: 9px;
-  font-weight: 650;
+  font-weight: 800;
   background: #fafbf7;
   border-radius: 29px 29px 0 0;
   padding: 0 18px;
@@ -522,12 +522,12 @@ h1 > span {
   font-size: 7px;
   letter-spacing: 1.1px;
   color: #7f8a75;
-  font-weight: 600;
+  font-weight: 800;
 }
 .phone-content h3 {
   font-size: 18px;
   letter-spacing: -0.8px;
-  font-weight: 750;
+  font-weight: 800;
   margin: 5px 0 4px;
 }
 .phone-date {
@@ -554,7 +554,7 @@ h1 > span {
 }
 .phone-stats b {
   font-size: 23px;
-  font-weight: 600;
+  font-weight: 800;
   letter-spacing: -1px;
 }
 .phone-stats span {
@@ -675,16 +675,16 @@ h1 > span {
   color: #89917e;
 }
 .audience-strip > span > b {
-  font-weight: 600;
+  font-weight: 800;
   color: #596d50;
 }
 .audience-strip > div {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-family: "Manrope", sans-serif;
+  font-family: "Archivo", "Arial Black", sans-serif;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 800;
   color: #7a8571;
 }
 .audience-strip svg {
@@ -692,7 +692,7 @@ h1 > span {
 }
 .eyebrow {
   font-size: 9px;
-  font-weight: 600;
+  font-weight: 800;
   letter-spacing: 1.9px;
   color: #81936e;
   display: block;
@@ -706,7 +706,7 @@ h2 {
   font-size: 43px;
   line-height: 1.2;
   letter-spacing: -1.9px;
-  font-weight: 650;
+  font-weight: 800;
 }
 .section-heading h2 > span,
 h2 > span {
@@ -757,7 +757,7 @@ h2 > span {
 .feature h3 {
   font-size: 18px;
   letter-spacing: -0.45px;
-  font-weight: 700;
+  font-weight: 800;
   margin-bottom: 13px;
 }
 .feature > p {
@@ -882,7 +882,7 @@ h2 > span {
   border: 1px solid #d9e3c9;
   border-radius: 7px;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 800;
 }
 .app-workspace small {
   display: block;
@@ -915,7 +915,7 @@ h2 > span {
 .app-sidebar > button.active {
   background: #e6eedb;
   color: #52783e;
-  font-weight: 600;
+  font-weight: 800;
 }
 .app-sidebar > button > span {
   margin-left: auto;
@@ -966,7 +966,7 @@ h2 > span {
 .app-title h3 {
   font-size: 21px;
   letter-spacing: -0.8px;
-  font-weight: 650;
+  font-weight: 800;
 }
 .app-title p {
   color: #99a28e;
@@ -1002,7 +1002,7 @@ h2 > span {
   align-items: center;
   gap: 12px;
   font-size: 23px;
-  font-weight: 500;
+  font-weight: 800;
   margin-top: 8px;
   letter-spacing: -0.6px;
 }
@@ -1010,7 +1010,7 @@ h2 > span {
   font-size: 7px;
   letter-spacing: 0;
   color: #a0aa93;
-  font-weight: 400;
+  font-weight: 800;
 }
 .app-summary b.summary-text {
   font-size: 14px;
@@ -1043,7 +1043,7 @@ h2 > span {
 .app-tabs button.active {
   border-bottom-color: #688d4d;
   color: #496e35;
-  font-weight: 600;
+  font-weight: 800;
 }
 .app-search {
   display: flex;
@@ -1103,7 +1103,7 @@ h2 > span {
 .table-row b {
   display: block;
   font-size: 9px;
-  font-weight: 500;
+  font-weight: 800;
 }
 .table-row small {
   display: block;
@@ -1219,12 +1219,12 @@ h2 > span {
 .platform-card h3 {
   font-size: 23px;
   letter-spacing: -0.7px;
-  font-weight: 650;
+  font-weight: 800;
   margin-bottom: 9px;
 }
 .platform-card h4 {
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 800;
   margin-bottom: 12px;
   letter-spacing: -0.1px;
 }
@@ -1335,7 +1335,7 @@ h2 > span {
 }
 .philosophy-steps h3 {
   font-size: 16px;
-  font-weight: 650;
+  font-weight: 800;
   letter-spacing: -0.5px;
 }
 .philosophy-steps p {
@@ -1383,7 +1383,7 @@ h2 > span {
   border-bottom: 1px solid #dfe5d7;
 }
 .faq-item h3 {
-  font-family: "DM Sans", sans-serif;
+  font-family: "Archivo", "Arial Black", sans-serif;
 }
 .faq-item h3 > button {
   width: 100%;
@@ -1396,12 +1396,12 @@ h2 > span {
   border: 0;
   background: none;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 800;
   color: #5e7350;
 }
 .faq-item h3 > button > span {
   font-size: 21px;
-  font-weight: 400;
+  font-weight: 800;
   color: #8da177;
   line-height: 1;
 }
@@ -1541,12 +1541,12 @@ h2 > span {
 .prime-brand > span:last-child {
   display: flex;
   flex-direction: column;
-  font-family: "Manrope", sans-serif;
+  font-family: "Archivo", "Arial Black", sans-serif;
   line-height: 1.1;
 }
 .prime-brand b {
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 900;
   letter-spacing: 2.2px;
 }
 .prime-brand > span:last-child > span {
@@ -1579,7 +1579,7 @@ h2 > span {
   border-radius: 15px;
   max-width: 450px;
   color: #244532;
-  font-family: "DM Sans", sans-serif;
+  font-family: "Archivo", "Arial Black", sans-serif;
 }
 .dialog-mark {
   width: 51px;
@@ -1614,7 +1614,7 @@ h2 > span {
 }
 .launch-form > label:not(.consent-label) {
   font-size: 10px;
-  font-weight: 500;
+  font-weight: 800;
   display: block;
   margin: 14px 0 7px;
 }
@@ -2735,13 +2735,13 @@ h2 > span {
 
 /* Stronger brand typography: a confident voice at every level. */
 body {
-  font-weight: 500;
+  font-weight: 800;
 }
 h1,
 h2,
 .section-heading h2,
 .closing-section h2 {
-  font-weight: 800;
+  font-weight: 900;
 }
 h3,
 h4,
@@ -2749,7 +2749,7 @@ h4,
 .platform-card h3,
 .philosophy-steps h3,
 .app-title h3 {
-  font-weight: 750;
+  font-weight: 800;
 }
 .hero-description,
 .section-heading > p,
@@ -2761,7 +2761,7 @@ h4,
 .faq-item p,
 .faq-intro > p,
 .closing-section > p {
-  font-weight: 550;
+  font-weight: 800;
 }
 .desktop-nav,
 .mobile-nav,
@@ -2778,7 +2778,7 @@ h4,
 .form-privacy,
 .form-data-note,
 .signup-note {
-  font-weight: 600;
+  font-weight: 800;
 }
 .button,
 .faq-item h3 > button,
@@ -2786,7 +2786,7 @@ h4,
 .philosophy-github,
 .closing-github,
 .launch-form > label:not(.consent-label) {
-  font-weight: 750;
+  font-weight: 800;
 }
 .eyebrow,
 .launch-badge,
@@ -2799,18 +2799,18 @@ h4,
 .closing-note,
 .audience-strip > span,
 .audience-strip > span > b {
-  font-weight: 650;
+  font-weight: 800;
 }
 .app-sidebar > button,
 .app-tabs button,
 .table-row b {
-  font-weight: 650;
+  font-weight: 800;
 }
 .app-summary b {
-  font-weight: 750;
+  font-weight: 800;
 }
 .app-summary b > small {
-  font-weight: 550;
+  font-weight: 800;
 }
 
 /* A real handset silhouette, not a content-height column dressed as a phone. */
@@ -2866,27 +2866,27 @@ h4,
 }
 .phone-wordmark {
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 900;
 }
 .phone-wordmark b {
-  font-weight: 800;
+  font-weight: 900;
 }
 .phone-greeting {
   font-size: 6px;
   line-height: 1.4;
   letter-spacing: 0.8px;
-  font-weight: 700;
+  font-weight: 800;
 }
 .phone-content h3 {
   font-size: 18px;
   line-height: 1.3;
-  font-weight: 800;
+  font-weight: 900;
   margin: 5px 0 5px;
 }
 .phone-date {
   font-size: 7px;
   line-height: 1.4;
-  font-weight: 550;
+  font-weight: 800;
 }
 .phone-stats {
   flex-shrink: 0;
@@ -2896,11 +2896,11 @@ h4,
 .phone-stats b {
   font-size: 24px;
   line-height: 1.2;
-  font-weight: 800;
+  font-weight: 900;
 }
 .phone-stats span {
   font-size: 7px;
-  font-weight: 600;
+  font-weight: 800;
 }
 .phone-section-label {
   flex-shrink: 0;
@@ -2908,11 +2908,11 @@ h4,
   font-size: 10px;
 }
 .phone-section-label b {
-  font-weight: 800;
+  font-weight: 900;
 }
 .phone-section-label > span {
   font-size: 7px;
-  font-weight: 600;
+  font-weight: 800;
 }
 .phone-jobs {
   min-height: 0;
@@ -2927,28 +2927,28 @@ h4,
 .phone-job-head {
   font-size: 7px;
   line-height: 1.3;
-  font-weight: 650;
+  font-weight: 800;
   margin-bottom: 6px;
 }
 .micro-status {
   font-size: 6px;
-  font-weight: 650;
+  font-weight: 800;
   padding: 3px 5px;
 }
 .phone-job > b {
   font-size: 9px;
   line-height: 1.35;
-  font-weight: 800;
+  font-weight: 900;
   margin-bottom: 4px;
 }
 .phone-job > span {
   font-size: 7px;
-  font-weight: 550;
+  font-weight: 800;
 }
 .phone-address {
   font-size: 7px;
   line-height: 1.3;
-  font-weight: 550;
+  font-weight: 800;
   margin-top: 7px;
   padding-top: 7px;
 }
@@ -2961,7 +2961,7 @@ h4,
 .phone-bottom > span {
   font-size: 6px;
   line-height: 1.2;
-  font-weight: 700;
+  font-weight: 800;
   gap: 4px;
 }
 .phone-bottom svg {
@@ -2979,7 +2979,7 @@ h4,
 }
 .photo-caption,
 .hero-preview-label {
-  font-weight: 650;
+  font-weight: 800;
 }
 @media (min-width: 1500px) {
   .hero-visual {
@@ -3083,4 +3083,37 @@ h4,
   margin-top: 4px;
   padding-top: 0;
   border-top: 0;
+}
+
+/* Explicitly heavy everywhere: real ExtraBold copy and Black display type. */
+.site-shell,
+.launch-dialog {
+  font-family: "Archivo", "Arial Black", sans-serif;
+  font-weight: 800;
+}
+.site-shell h1,
+.site-shell h2,
+.site-shell h3,
+.site-shell h4,
+.site-shell .brand,
+.site-shell .button,
+.launch-dialog h2,
+.launch-dialog .button {
+  font-weight: 900;
+}
+.site-shell input,
+.site-shell select,
+.site-shell button,
+.site-shell small,
+.site-shell p,
+.launch-dialog input,
+.launch-dialog select,
+.launch-dialog label,
+.launch-dialog p,
+.launch-dialog small {
+  font-weight: 800;
+}
+.site-shell .button,
+.launch-dialog .button {
+  font-weight: 900;
 }
