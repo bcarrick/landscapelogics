@@ -1,0 +1,47 @@
+export const brand = {
+  company: "PRIME Prototypes",
+  product: "Groundwork",
+  launchModel: "free" as "free" | "dollar",
+  githubUrl: "https://github.com/bcarrick",
+  githubLabel: "Find us on GitHub",
+  // Replace with verified public release URLs when the apps launch.
+  releases: { ios: null, android: null, web: null } as Record<
+    string,
+    string | null
+  >,
+  heroImage:
+    "/manus-storage/public/async-images/zjVHEeJI0g5QNQ71zCkzJS/image-1.webp",
+};
+
+export const faqs = [
+  {
+    question: "Who is Groundwork for?",
+    answer:
+      "Groundwork is for small property-care and field-service businesses, the technicians doing the work, and solo operators wearing every hat. If you want a lighter way to manage jobs and customers, you're who we're building for.",
+  },
+  {
+    question: "Is Groundwork really going to be free?",
+    answer:
+      "A free launch is our working plan. We're also considering a simple $1 launch—not a maze of pricing tiers. The final launch model and any source-code license will be made clear before you download. Joining the launch list costs nothing.",
+  },
+  {
+    question: "Can I use it on my phone and my computer?",
+    answer:
+      "iOS, Android, and Web are the target platforms. Access is currently upcoming; this page does not link to an App Store, Google Play, or web release yet. Choose your preferred platform when you join the list.",
+  },
+  {
+    question: "Is it just for lawn-care businesses?",
+    answer:
+      "No. Property care is a natural fit, but Groundwork is being built for small field-service businesses more broadly. The focus is simple: the jobs you do and the customers you do them for.",
+  },
+  {
+    question: "Can I try it or download it today?",
+    answer:
+      "We're gathering interest ahead of launch. Join the launch list to register for access; a confirmed release date and download links aren't available on this page yet. The interface previews shown here are illustrative, not screenshots of a released app.",
+  },
+  {
+    question: "How can I help shape Groundwork?",
+    answer:
+      "Start by joining the launch list. When access opens, use it in your real working day and tell us what helps, what gets in the way, and what's missing. You can also find the maker on GitHub; public Groundwork repository links will be added when available.",
+  },
+];

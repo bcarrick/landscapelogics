@@ -25,4 +25,17 @@ export const users = mysqlTable("users", {
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 
+/** Launch-access requests only; this does not imply general marketing consent. */
+export const waitlist = mysqlTable("waitlist", {
+  id: int("id").autoincrement().primaryKey(),
+  // The join mutation trims and lowercases email before inserting.
+  email: varchar("email", { length: 320 }).notNull().unique(),
+  platform: mysqlEnum("platform", ["ios", "android", "web"])
+    .default("web")
+    .notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type WaitlistEntry = typeof waitlist.$inferSelect;
+
 // TODO: Add your tables here
