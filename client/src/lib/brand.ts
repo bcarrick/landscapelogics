@@ -11,7 +11,7 @@ export const brand = {
     string | null
   >,
   heroImage:
-    "/manus-storage/public/async-images/zjVHEeJI0g5QNQ71zCkzJS/image-1.webp",
+    "/images/hero.webp",
 };
 
 export const faqs = [

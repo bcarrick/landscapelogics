@@ -8,9 +8,9 @@ const signatures = [
     title: "See the whole picture.",
     description:
       "A split 2D site plan and 3D landscape view of the built-in Sample Backyard.",
-    src: "/manus-storage/public/groundwork-studio-glamour_ee2edc11.webp",
+    src: "/product-captures/groundwork-studio-glamour.webp",
     original:
-      "/manus-storage/public/groundwork-studio-sample-backyard_5a8adba1.webp",
+      "/product-captures/groundwork-studio-sample-backyard.webp",
     alt: "Glamorized presentation of the actual Groundwork Studio browser editor, showing the Sample Backyard's 2D site plan and 3D landscape view inside a dark forest-green frame.",
     width: 2560,
     height: 1440,
@@ -22,9 +22,9 @@ const signatures = [
     title: "Bring the site into focus.",
     description:
       "Mapped zones, pins, and field tools on a fictional practice property.",
-    src: "/manus-storage/public/groundwork-field-glamour_64eef6aa.webp",
+    src: "/product-captures/groundwork-field-glamour.webp",
     original:
-      "/manus-storage/public/groundwork-field-desktop-map_0d8b5460.webp",
+      "/product-captures/groundwork-field-desktop-map.webp",
     alt: "Glamorized presentation of the actual Groundwork Field browser map, showing the practice property's lawn and entry-bed zones inside an ivory and sage frame.",
     width: 2560,
     height: 1440,
