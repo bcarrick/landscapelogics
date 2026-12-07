@@ -20,7 +20,12 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { Brand, PrimeBrand, AppleIcon } from "@/components/Brand";
+import {
+  Brand,
+  PrimeBrand,
+  ParentBrandBanner,
+  AppleIcon,
+} from "@/components/Brand";
 import { DesktopPreview, PhonePreview } from "@/components/ProductPreview";
 import SignatureShowcase from "@/components/SignatureShowcase";
 import LaunchDialog from "@/components/LaunchDialog";
@@ -67,6 +72,7 @@ export default function Home() {
         Skip to content
       </a>
       <header className="site-header">
+        <ParentBrandBanner />
         <div className="header-inner">
           <Brand />
           <nav className="desktop-nav" aria-label="Main navigation">
@@ -409,7 +415,13 @@ export default function Home() {
         <Testimonials />
         <section id="philosophy" className="philosophy-section section-width">
           <div className="philosophy-topline">
-            <span className="eyebrow">A PRIME PROTOTYPES PROJECT</span>
+            <a
+              className="eyebrow parent-brand-reference"
+              href={brand.companyUrl}
+            >
+              A PRIME PROTOTYPES PRODUCT
+              <ArrowUpRight size={16} aria-hidden="true" />
+            </a>
             <span className="philosophy-flower" aria-hidden="true">
               <Sprout size={33} strokeWidth={1.5} />
             </span>
@@ -424,7 +436,9 @@ export default function Home() {
                 <span>Not empty your pocket.</span>
               </h2>
               <p>
-                Why free? Because we believe useful beats complicated.
+                Groundwork is a product of PRIME Prototypes.
+                <br className="wide-break" /> Why free? Because we believe
+                useful beats complicated.
                 <br className="wide-break" /> The plan is simple: prove it out
                 in the real world, not a pitch deck.
               </p>
@@ -544,6 +558,22 @@ export default function Home() {
         </section>
       </main>
       <footer className="site-footer section-width">
+        <div className="parent-company-card">
+          <div>
+            <span className="eyebrow">THE COMPANY BEHIND GROUNDWORK</span>
+            <a className="parent-company-wordmark" href={brand.companyUrl}>
+              <PrimeBrand />
+            </a>
+            <p>Groundwork is a product of PRIME Prototypes.</p>
+          </div>
+          <a className="parent-company-visit" href={brand.companyUrl}>
+            <span>
+              Visit PRIME Prototypes
+              <span>PRIMEprototypes.com</span>
+            </span>
+            <ArrowUpRight size={23} aria-hidden="true" />
+          </a>
+        </div>
         <div className="footer-top">
           <div>
             <Brand />
@@ -564,9 +594,9 @@ export default function Home() {
           <span>
             © {new Date().getFullYear()} PRIME Prototypes. Built with purpose.
           </span>
-          <a href="#philosophy" aria-label="About PRIME Prototypes">
-            <span className="made-by">A little project by</span>
-            <PrimeBrand />
+          <a href={brand.companyUrl}>
+            A PRIME Prototypes product{" "}
+            <ArrowUpRight size={13} aria-hidden="true" />
           </a>
           <a href="#top">
             Back to the top <ArrowUpRight size={13} />

@@ -1,5 +1,6 @@
 export const brand = {
   company: "PRIME Prototypes",
+  companyUrl: "https://PRIMEprototypes.com/",
   product: "Groundwork",
   launchModel: "free" as "free" | "dollar",
   githubUrl: "https://github.com/bcarrick",

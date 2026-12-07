@@ -1,6 +1,8 @@
 /* Semantic palettes shared by the page, sample interfaces, and portaled signup. */
 :root {
   color-scheme: light;
+  --header-navigation-height: 98px;
+  --parent-brand-row-height: 57px;
   --background: #f8f9f5;
   --foreground: #183e30;
   --card: #ffffff;
@@ -90,6 +92,7 @@ html {
   scroll-padding-top: 116px;
 }
 .site-header {
+  height: auto;
   position: sticky;
   top: 0;
   z-index: 40;
@@ -98,6 +101,7 @@ html {
   box-shadow: 0 5px 16px #00000008;
 }
 .header-inner {
+  height: var(--header-navigation-height);
   gap: 20px;
 }
 .header-actions {
@@ -564,7 +568,10 @@ summary:focus-visible {
     display: flex;
     flex-direction: column;
     padding: 14px 24px 24px;
-    max-height: calc(100dvh - 98px);
+    max-height: calc(
+      100dvh - var(--header-navigation-height) -
+        var(--parent-brand-row-height) - 1px
+    );
     overflow-y: auto;
     background: var(--background);
     border-bottom: 1px solid var(--border);
@@ -607,7 +614,10 @@ summary:focus-visible {
     min-width: 36px;
   }
   .mobile-nav {
-    max-height: calc(100dvh - 76px);
+    max-height: calc(
+      100dvh - var(--header-navigation-height) -
+        var(--parent-brand-row-height) - 1px
+    );
   }
 }
 @media (max-width: 380px) {
@@ -627,5 +637,212 @@ summary:focus-visible {
   }
   .theme-toggle-label {
     max-width: 35px;
+  }
+}
+
+/* Groundwork is visibly part of PRIME Prototypes, not an unrelated brand. */
+.parent-brand-banner {
+  background: var(--inverse-surface);
+  color: var(--inverse-text);
+  border-bottom: 1px solid var(--inverse-border);
+}
+.parent-brand-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 56px;
+  color: var(--inverse-text);
+}
+.parent-brand-lockup,
+.parent-brand-destination {
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
+}
+.parent-brand-descriptor {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: var(--inverse-muted);
+}
+.parent-brand-destination {
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 900;
+}
+.parent-brand-banner .prime-brand,
+.parent-company-card .prime-brand {
+  color: var(--inverse-text);
+}
+.parent-brand-banner .prime-brand b {
+  font-size: 18px;
+  letter-spacing: 2.2px;
+}
+.parent-brand-banner .prime-brand > span:last-child > span {
+  margin-top: 2px;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+}
+.parent-brand-banner .prime-symbol > i,
+.parent-company-card .prime-symbol > i {
+  background: var(--inverse-muted);
+}
+.parent-brand-inner:hover .parent-brand-destination,
+.parent-company-visit:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.parent-brand-inner:focus-visible {
+  outline: 3px solid var(--inverse-text);
+  outline-offset: -3px;
+}
+.parent-brand-reference {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.parent-company-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 32px;
+  padding: 36px;
+  margin-bottom: 42px;
+  border: 1px solid var(--inverse-border);
+  border-radius: 12px;
+  background: var(--inverse-surface);
+  color: var(--inverse-text);
+}
+.parent-company-card .eyebrow {
+  display: block;
+  margin-bottom: 16px;
+  color: var(--inverse-muted);
+  font-weight: 900;
+}
+.parent-company-wordmark {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.parent-company-wordmark .prime-brand {
+  gap: 13px;
+}
+.parent-company-wordmark .prime-brand b {
+  font-size: 36px;
+  letter-spacing: 4px;
+}
+.parent-company-wordmark .prime-brand > span:last-child > span {
+  margin-top: 5px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 3px;
+}
+.parent-company-wordmark .prime-symbol {
+  height: 46px;
+  gap: 4px;
+}
+.parent-company-wordmark .prime-symbol > i {
+  width: 8px;
+  height: 28px;
+}
+.parent-company-wordmark .prime-symbol > i:nth-child(2) {
+  height: 42px;
+}
+.parent-company-wordmark .prime-symbol > i:last-child {
+  height: 21px;
+}
+.parent-company-card p {
+  margin-top: 18px;
+  font-size: 13px;
+  line-height: 1.7;
+  font-weight: 800;
+  color: var(--inverse-muted);
+}
+.parent-company-visit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+  min-height: 60px;
+  padding: 12px 0;
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--inverse-text);
+  border-bottom: 1px solid var(--inverse-border);
+}
+.parent-company-visit > span > span {
+  display: block;
+  margin-top: 7px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--inverse-muted);
+}
+.parent-company-wordmark:focus-visible,
+.parent-company-visit:focus-visible {
+  outline: 3px solid var(--inverse-text);
+  outline-offset: 5px;
+}
+.parent-brand-reference:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 4px;
+}
+html {
+  scroll-padding-top: 172px;
+}
+@media (max-width: 850px) {
+  :root {
+    --header-navigation-height: 80px;
+  }
+  html {
+    scroll-padding-top: 152px;
+  }
+  .parent-company-card {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 24px;
+    padding: 28px;
+  }
+}
+@media (max-width: 650px) {
+  :root {
+    --header-navigation-height: 76px;
+  }
+  html {
+    scroll-padding-top: 148px;
+  }
+  .parent-brand-inner {
+    gap: 12px;
+  }
+  .parent-brand-lockup {
+    gap: 12px;
+  }
+  .parent-brand-descriptor {
+    font-size: 9px;
+    letter-spacing: 0.6px;
+  }
+  .parent-brand-destination > span {
+    display: none;
+  }
+  .parent-company-card {
+    padding: 24px;
+    margin-bottom: 32px;
+  }
+  .parent-company-wordmark .prime-brand b {
+    font-size: 30px;
+  }
+  .parent-company-card p {
+    font-size: 12px;
+  }
+  .mobile-nav {
+    max-height: calc(
+      100dvh - var(--header-navigation-height) -
+        var(--parent-brand-row-height) - 1px
+    );
   }
 }

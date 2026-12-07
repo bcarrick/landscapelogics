@@ -1,4 +1,5 @@
-import { Sprout } from "lucide-react";
+import { ArrowUpRight, Sprout } from "lucide-react";
+import { brand } from "@/lib/brand";
 
 export function Brand({
   light = false,
@@ -36,6 +37,27 @@ export function PrimeBrand() {
         <span>PROTOTYPES</span>
       </span>
     </span>
+  );
+}
+
+export function ParentBrandBanner() {
+  return (
+    <div className="parent-brand-banner">
+      <a
+        className="parent-brand-inner section-width"
+        href={brand.companyUrl}
+        aria-label="Groundwork is a product of PRIME Prototypes. Visit PRIMEprototypes.com"
+      >
+        <span className="parent-brand-lockup">
+          <span className="parent-brand-descriptor">A product of</span>
+          <PrimeBrand />
+        </span>
+        <span className="parent-brand-destination">
+          <span>PRIMEprototypes.com</span>
+          <ArrowUpRight size={17} aria-hidden="true" />
+        </span>
+      </a>
+    </div>
   );
 }
 

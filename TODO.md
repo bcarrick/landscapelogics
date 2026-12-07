@@ -66,3 +66,9 @@ Source-image validation (2026-12-06): six authentic source-app captures are reta
 - [x] Create and validate a ten-slide Groundwork product and architecture deck grounded in the captures, repository README/manifests, and source modules; separate build proof from runtime proof.
 
 Showcase validation (2026-12-06): 84 tests pass, including new featured-capture, untouched-original, placement, and typography checks. TypeScript and production build/prerender pass. The PDF passed strict Typst compilation, deterministic verification (9 checks), and visual review of all five pages. The deck passed Slides validation with all 10 pages edited and delivered. Android native runtime remains unverified in this environment; the user reports their Android step is complete, but no native capture has been supplied or independently checked here.
+
+## Prominent parent-brand backlink
+
+- [x] Link this site back to https://PRIMEprototypes.com and make Groundwork's relationship to PRIME Prototypes clear and prominent in the header, philosophy section, and footer. Preserve the heavy Archivo 800/900 typography, responsive layout, visible theme toggle, and product captures; then commit and push the update.
+
+Parent-brand validation (2026-12-06): 89 tests pass; TypeScript, production build/prerender, and diff checks pass. Initial HTML contains five direct parent-company links. The sticky header now accommodates both branding and navigation rows, and menu viewport limits subtract both rows at mobile/tablet breakpoints. Source-cascade checks cover 320, 390, 768, 1024, and 1280px; no browser-based visual review was performed. Existing product images, theme toggle, and waitlist behavior remain intact.
