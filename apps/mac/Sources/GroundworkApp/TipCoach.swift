@@ -211,12 +211,3 @@ struct ToolTipsSettings: View {
         }
     }
 }
-
-struct GroundworkSettingsView: View {
-    var body: some View {
-        Form { ToolTipsSettings() }
-            .formStyle(.grouped)
-            .frame(width: 420)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-}

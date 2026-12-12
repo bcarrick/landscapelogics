@@ -502,11 +502,15 @@ enum GoogleKeyStore {
 
 struct PropertyCaptureCommands: Commands {
     @Environment(\.openWindow) private var openWindow
+    /// Settings → Features → Property capture.
+    @AppStorage(StudioFeatureFlags.storageKey) private var features = ""
 
     var body: some Commands {
         CommandGroup(after: .newItem) {
-            Button("Capture Property from Address…") { openWindow(id: PropertyCaptureView.windowID) }
-                .keyboardShortcut("n", modifiers: [.command, .option])
+            if StudioFeatureFlags(json: features).isOn(.propertyCapture) {
+                Button("Capture Property from Address…") { openWindow(id: PropertyCaptureView.windowID) }
+                    .keyboardShortcut("n", modifiers: [.command, .option])
+            }
         }
     }
 }

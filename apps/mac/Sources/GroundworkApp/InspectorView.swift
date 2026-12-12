@@ -12,6 +12,11 @@ struct InspectorView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("groundwork.inspectorTab") private var page: ProjectInspectorPage = .site
+    private var features = FeatureFlagsStorage()
+
+    /// The pages Settings → Features leaves on: Analysis belongs to Site analysis.
+    private var pages: [ProjectInspectorPage] { ProjectInspectorPage.allCases.filter { $0 != .analysis || features.isOn(.analysis) } }
+    private var shownPage: ProjectInspectorPage { pages.contains(page) ? page : .site }
 
     private var selection: DesignObject? {
         model.selection.flatMap { project.object(id: $0) }
@@ -23,8 +28,8 @@ struct InspectorView: View {
             VStack(alignment: .leading, spacing: 12) {
                 heading(for: object)
                 if object == nil {
-                    Picker("Project settings", selection: $page) {
-                        ForEach(ProjectInspectorPage.allCases) { page in
+                    Picker("Project settings", selection: Binding(get: { shownPage }, set: { page = $0 })) {
+                        ForEach(pages) { page in
                             Text(page.rawValue).tag(page)
                         }
                     }
@@ -50,12 +55,12 @@ struct InspectorView: View {
                     }
                     .disabled(project.isLocked(object))
                 } else {
-                    ProjectInspector(project: project, model: model, page: page, edit: edit)
+                    ProjectInspector(project: project, model: model, page: shownPage, edit: edit, features: features.flags)
                 }
             }
             .formStyle(.grouped)
             .environment(\.importedMaterials, project.importedMaterials ?? [:])
-            .id(object.map { Context.object($0.id) } ?? .project(page))
+            .id(object.map { Context.object($0.id) } ?? .project(shownPage))
             .transition(.opacity)
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: page)
@@ -149,6 +154,7 @@ private struct ProjectInspector: View {
     let model: EditorModel
     let page: ProjectInspectorPage
     let edit: (String, (inout Project) -> Void) -> Void
+    var features = StudioFeatureFlags()
     @State private var showLoadLot = false
     @State private var showPlotPlan = false
     @State private var showDXF = false
@@ -192,7 +198,7 @@ private struct ProjectInspector: View {
             AnalysisSections(project: project, model: model, edit: edit)
         case .details:
             ProjectCRMDetailsSection(project: project, edit: edit)
-            FieldSummariesSection(projectID: project.id)
+            if features.isOn(.fieldVisits) { FieldSummariesSection(projectID: project.id) }
         }
     }
 
@@ -238,8 +244,10 @@ private struct ProjectInspector: View {
         InspectorSection("Bring in site data", id: "site-import", open: true, summary: project.background == nil ? nil : "Overlay loaded") {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
                 ImportTile(title: "Load lot", symbol: "map", help: "Aerial photo, terrain and building outlines for an address") { showLoadLot = true }
-                ImportTile(title: "Capture", symbol: "camera.viewfinder", help: "Full Property Capture: aerials, Street View, house outline and terrain, as a new design") {
-                    openWindow(id: PropertyCaptureView.windowID)
+                if features.isOn(.propertyCapture) {
+                    ImportTile(title: "Capture", symbol: "camera.viewfinder", help: "Full Property Capture: aerials, Street View, house outline and terrain, as a new design") {
+                        openWindow(id: PropertyCaptureView.windowID)
+                    }
                 }
                 ImportTile(title: "Plot plan", symbol: "photo.on.rectangle", help: "Trace over a scanned plot plan or survey image") { showPlotPlan = true }
                 ImportTile(title: "DXF", symbol: "doc.badge.plus", help: "Import a CAD drawing (.dxf)") { showDXF = true }

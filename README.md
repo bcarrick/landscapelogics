@@ -119,7 +119,7 @@ The page is part of the web app (`apps/web/main.ts` routes `/p/…` to `packages
 
 AI assistants came on by default in Dec 2026. Anyone who never touched it, or who last pressed the old **Defaults** button, now has it on; anyone who switched it (or anything else) themselves keeps their choice (`upgradeSavedFeatures` in `features.ts`).
 
-The list is in `packages/studio/src/app/features.ts` and the store wiring in `featureState.ts`. Gate new optional UI with `useFeature('<id>')` (or `isFeatureOn` outside React). Field's Studio starts with Field visits on. Landscape Logics for Mac doesn't have toggles: its AI features are always shown, which now matches Studio's defaults.
+The list is in `packages/studio/src/app/features.ts` and the store wiring in `featureState.ts`. Gate new optional UI with `useFeature('<id>')` (or `isFeatureOn` outside React). Field's Studio starts with Field visits on. Landscape Logics for Mac has the same nine toggles, names and defaults in its own **Settings → Features** (`StudioFeature` in `apps/mac/Sources/GroundworkCore/StudioFeatures.swift`, stored as JSON under `groundwork.features`), and so does its **Invert zoom** setting. A few things behind the toggles aren't on the Mac yet: the status-bar snap toggles (Precision), the slope map overlay (Site analysis), fast edit mode (Advanced camera), and the full-screen client walkthrough and media viewer (Presentation).
 
 ## Workflow stages
 
