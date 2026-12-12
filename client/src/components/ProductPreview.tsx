@@ -7,7 +7,7 @@ export const productCaptures = [
     label: "Studio design",
     title: "From a site plan to the bigger picture.",
     description: "Landscape Logics Studio · Browser build · Built-in Sample Backyard",
-    src: "/manus-storage/public/groundwork-studio-sample-backyard_5a8adba1.webp",
+    src: "/product-captures/landscape-logics-studio-sample-backyard.webp",
     alt: "Actual Landscape Logics Studio browser interface showing the built-in Sample Backyard in a split 2D site plan and 3D landscape editor.",
     width: 1440,
     height: 900,
@@ -17,7 +17,7 @@ export const productCaptures = [
     label: "Field map",
     title: "A real place for the details you find outside.",
     description: "Landscape Logics Field · Browser build · Fictional practice visit",
-    src: "/manus-storage/public/groundwork-field-desktop-map_0d8b5460.webp",
+    src: "/product-captures/landscape-logics-field-desktop-map.webp",
     alt: "Actual Landscape Logics Field browser interface showing a fictional practice property's site map, lawn and planting-bed zones, and field mapping tools.",
     width: 1600,
     height: 1000,
@@ -28,7 +28,7 @@ export const productCaptures = [
     title: "Keep the observation. Keep the context.",
     description:
       "Landscape Logics Field · Browser build · Practice visit notes and checklist",
-    src: "/manus-storage/public/groundwork-field-desktop-notes_c0bfaef9.webp",
+    src: "/product-captures/landscape-logics-field-desktop-notes.webp",
     alt: "Actual Landscape Logics Field browser interface with visit notes, a zone selector, record-memo control, and a proposal checklist on a fictional practice visit.",
     width: 1600,
     height: 1000,
@@ -39,7 +39,7 @@ export const productCaptures = [
     title: "See where the next project stands.",
     description:
       "Landscape Logics Studio · Browser build · Empty local project workspace",
-    src: "/manus-storage/public/groundwork-studio-projects_6e1f1bdb.webp",
+    src: "/product-captures/landscape-logics-studio-projects.webp",
     alt: "Actual Landscape Logics Studio browser home screen with its project pipeline, client directory navigation, property capture, sample design, and project-file controls.",
     width: 1600,
     height: 1000,
@@ -54,7 +54,7 @@ export function PhonePreview() {
     >
       <img
         className="phone-capture"
-        src="/manus-storage/public/groundwork-field-practice-map_53150514.webp"
+        src="/product-captures/landscape-logics-field-practice-map.webp"
         width={860}
         height={1864}
         alt="Real Landscape Logics Field practice-map screen captured from the compiled browser app, with Back lawn and Entry bed zones."

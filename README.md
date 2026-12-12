@@ -1,39 +1,44 @@
-# Landscape Logics — Less admin. More ground covered.
+# Landscape Logics landing page
 
-React / Express / tRPC / Drizzle starter, adapted from the Sandbox web-db-user template.
+The public page for Landscape Logics (landscapelogics.com). It's a static React + Vite site that Firebase Hosting serves from Landscape Logics' own Firebase project, `landscape-logics`, the same project as the app. There is no server of its own and no outside hosting platform.
 
-- `pnpm dev`: development server; honors `PORT` (default 3000).
-- `pnpm build` / `pnpm start`: build and serve `dist/index.js` and `dist/public/`.
-- `pnpm db:migrate`: apply checked-in migrations. `pnpm db:push`: generate and apply new schema changes.
-- `pnpm check` / `pnpm test`: types and application tests.
+## Commands
 
-Start with the Webdev skill's default-template guide. Platform login, storage, payments and service contracts live in its shared references; read the relevant capability before extending its helper.
-
-`server/_core/publicConfig.ts` exposes only named public runtime values. Private keys stay server-side. The platform serves managed `/manus-storage/` assets; the application does not register a second proxy.
-
-Platform configuration is readable and editable through `webdev.config`. Default settings are initial values, not enforced constraints. The agent may modify the files, commands and configuration or follow the flexible guide for another stack.
-
-## Private GitHub copy and Mac checkout
-
-This repository preserves the Manus landing-page history through checkpoint `40d2b3b29412f5698f209599104641323561449c`, including the contrasting PRIME parent branding, original source-built product captures, and high-resolution glamour PNG masters. It is a separate private source copy, not a change to the website's Manus publishing repository.
-
-The requested Mac destination is `~/Developer/landscapelogics-website/`. With GitHub CLI authenticated to the owning account and the destination absent or empty:
-
-```sh
-mkdir -p ~/Developer
-gh repo clone bcarrick/landscapelogics-website ~/Developer/landscapelogics-website
-cd ~/Developer/landscapelogics-website
-```
-
-Use Node.js compatible with Vite 7 (the source was built using Node 22) and the package's pinned pnpm 10.18.0. Once those tools are available:
+Node 22 and the pinned pnpm (10.18.0):
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm check
-pnpm test
-pnpm build
+pnpm dev      # local preview on port 3000
+pnpm check    # TypeScript
+pnpm test     # Vitest
+pnpm build    # writes dist/public: the page prerendered to HTML, plus a non-indexable 404.html
 ```
 
-`pnpm dev` runs the full application. The waitlist requires a configured MySQL `DATABASE_URL` and the checked-in migrations. The platform integration reads environment variables listed in `server/_core/env.ts`; configure required values privately, never in Git. This source export does not copy live database records, production credentials, or the Manus storage service. Some page assets use platform-served `/manus-storage/` URLs; their service is not provided by a plain Git checkout. The source-built product image files and two high-resolution PNG masters are also committed under `client/public/product-captures/` and `docs/stakeholder-review/assets/`.
+## Publishing
 
-The source checkpoint passed all 91 tests, TypeScript, and its production build before export. The export adds documentation only; it does not claim that dependencies, services, or a local preview have already been set up on the Mac.
+`firebase.json` serves `dist/public` from the Hosting target `landing`, which `.firebaserc` points at the site `landscapelogics-home` in the `landscape-logics` project. The app itself stays on that project's default site (`landscape-logics`), deployed from the `landscapelogics` repo.
+
+```sh
+firebase hosting:sites:create landscapelogics-home --project landscape-logics   # once
+firebase deploy --only hosting:landing --project landscape-logics             # runs pnpm build first
+```
+
+This repo deploys Hosting only. Firestore rules for the whole project live in the `landscapelogics` repo (`apps/web/firestore.rules`); never deploy rules from here, or the app's rules would be replaced.
+
+## Launch list
+
+`client/src/components/LaunchDialog.tsx` saves signups to Firestore at `waitlist/{lowercase email}` with the email, chosen platform and the server's timestamp. `client/src/lib/waitlist.ts` validates the input; `client/src/lib/firebaseWaitlist.ts` does the write and loads only when someone submits, so Firebase isn't part of the page's first load. The rule that allows this is in the app repo's `firestore.rules`: anyone may add an entry with exactly those fields, and no browser may read, change or delete one. A repeat signup is refused by that rule, and the form tells the person they're already on the list. Read the list in the Firebase console (Firestore → `waitlist`).
+
+Requests carry an App Check token from the app's reCAPTCHA Enterprise key, so the landing page's domains must be on that key's domain list. A hidden honeypot field quietly drops simple bots.
+
+## Editing
+
+- `client/src/lib/brand.ts`: company and product names, the free/$1 setting, the GitHub link, the hero image and the FAQ.
+- `client/src/pages/Home.tsx`: page sections and platform cards.
+- `client/src/components/ProductPreview.tsx` and `SignatureShowcase.tsx`: the screenshot gallery and the two presentation images, served from `client/public/product-captures/`. PNG masters are in `docs/stakeholder-review/assets/`. See `SOURCES.md` and `PRODUCT_CAPTURES.json`.
+- `client/public/hero-garden.svg`: the hero illustration.
+- `Testimonials.tsx`: clearly labeled draft quotes. Replace them only with approved real feedback.
+- Appearance: `ThemeContext.tsx`, `lib/theme.ts`, `ThemeToggle.tsx` and `theme.css`. The choice persists under the localStorage key `theme`, and the inline script in `client/index.html` avoids a flash on first paint.
+- `client/src/components/RoiCalculator.tsx` with the arithmetic in `shared/roi.ts`: a user-controlled estimate of time value, not measured savings. Nothing entered there is sent anywhere.
+
+Canonical and og:url metadata are not set yet; add them in `client/index.html` once the production domain is live.

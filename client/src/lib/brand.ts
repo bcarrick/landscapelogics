@@ -10,8 +10,7 @@ export const brand = {
     string,
     string | null
   >,
-  heroImage:
-    "/manus-storage/public/async-images/zjVHEeJI0g5QNQ71zCkzJS/image-1.webp",
+  heroImage: "/hero-garden.svg",
 };
 
 export const faqs = [

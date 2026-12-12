@@ -2,66 +2,66 @@
   "capturedAt": "2026-12-06",
   "method": "Actual local compiled browser apps, built-in fictional practice/sample data",
   "repositories": {
-    "groundwork": "01400a1f4f9b3fcbb37cac2ddd792cc83ea4d5c3",
-    "groundwork-mobile-app": "24ba45b60d3ee38e7a5b953168dceb885b4971fc",
-    "groundwork-native": "50c0ab84dd114b13f0c5e6f44d3857db69733178",
-    "groundwork-windows": "912df398f832d9fd836b05c991a1f660bd38c5b7"
+    "landscapelogics": "01400a1f4f9b3fcbb37cac2ddd792cc83ea4d5c3",
+    "landscapelogics-field (since retired)": "24ba45b60d3ee38e7a5b953168dceb885b4971fc",
+    "landscapelogics-mac (since retired)": "50c0ab84dd114b13f0c5e6f44d3857db69733178",
+    "landscapelogics-windows (since retired)": "912df398f832d9fd836b05c991a1f660bd38c5b7"
   },
   "images": [
     {
-      "file": "client/public/product-captures/groundwork-field-desktop-map.webp",
+      "file": "client/public/product-captures/landscape-logics-field-desktop-map.webp",
       "width": 1600,
       "height": 1000,
       "sha256": "c1a7d39b10d38543c10406869e7fa63b735b2217c84fef0ecf8a471a37e814d0"
     },
     {
-      "file": "client/public/product-captures/groundwork-field-desktop-notes.webp",
+      "file": "client/public/product-captures/landscape-logics-field-desktop-notes.webp",
       "width": 1600,
       "height": 1000,
       "sha256": "6f3c8ff6584d81c1f05475a95f99d9472fe66c4b09fd00a8777fd1107a2e48a7"
     },
     {
-      "file": "client/public/product-captures/groundwork-field-practice-map.webp",
+      "file": "client/public/product-captures/landscape-logics-field-practice-map.webp",
       "width": 860,
       "height": 1864,
       "sha256": "f466f816f64bea0e043a72e6d13bdfa874e9c6f76305f5ca2772803eb19b90da"
     },
     {
-      "file": "client/public/product-captures/groundwork-field-practice-notes.webp",
+      "file": "client/public/product-captures/landscape-logics-field-practice-notes.webp",
       "width": 860,
       "height": 1864,
       "sha256": "24a71d9bdea6da02eca7bb1c5af15e0dc69123f2e1095f3e36aa2cfab0a03c02"
     },
     {
-      "file": "client/public/product-captures/groundwork-studio-projects.webp",
+      "file": "client/public/product-captures/landscape-logics-studio-projects.webp",
       "width": 1600,
       "height": 1000,
       "sha256": "7e80b40c36b226c68e56be94b61d3f07439e5051452cc6a752b26c5d93672529"
     },
     {
-      "file": "client/public/product-captures/groundwork-studio-sample-backyard.webp",
+      "file": "client/public/product-captures/landscape-logics-studio-sample-backyard.webp",
       "width": 1440,
       "height": 900,
       "sha256": "24b8c805f0f8f4d30edd84f831447286cd7f417f5803043ca9edaf27b69b2338"
     },
     {
-      "file": "client/public/product-captures/groundwork-studio-glamour.webp",
+      "file": "client/public/product-captures/landscape-logics-studio-glamour.webp",
       "width": 2560,
       "height": 1440,
       "sha256": "cc1f5cddb1f48a74f72f6cf385090bbabc45bc2f1e32675e029bbd1533558416",
       "presentationFrame": true,
-      "original": "groundwork-studio-sample-backyard.webp",
-      "sourcePng": "/home/ubuntu/groundwork-captures/glamour/groundwork-studio-glamour.png",
+      "original": "landscape-logics-studio-sample-backyard.webp",
+      "sourcePng": "docs/stakeholder-review/assets/landscape-logics-studio-glamour.png",
       "method": "Generated outer frame only; actual captured screenshot inserted unchanged, proportionally fitted without cropping."
     },
     {
-      "file": "client/public/product-captures/groundwork-field-glamour.webp",
+      "file": "client/public/product-captures/landscape-logics-field-glamour.webp",
       "width": 2560,
       "height": 1440,
       "sha256": "d227705bfe61f1ecd357b6cc1152d42e762c666ee7776288c551d9ad9eec4efb",
       "presentationFrame": true,
-      "original": "groundwork-field-desktop-map.webp",
-      "sourcePng": "/home/ubuntu/groundwork-captures/glamour/groundwork-field-glamour.png",
+      "original": "landscape-logics-field-desktop-map.webp",
+      "sourcePng": "docs/stakeholder-review/assets/landscape-logics-field-glamour.png",
       "method": "Generated outer frame only; actual captured screenshot inserted unchanged, proportionally fitted without cropping."
     }
   ]
