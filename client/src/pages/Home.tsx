@@ -162,6 +162,9 @@ export default function Home() {
               <br className="wide-break" /> who'd rather be out doing the work.
             </p>
             <div className="hero-actions">
+              <a className="button button-primary button-large" href="/app">
+                Open app <ArrowRight size={18} />
+              </a>
               <button
                 className="button button-primary button-large"
                 onClick={() => launch()}

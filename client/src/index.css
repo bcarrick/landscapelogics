@@ -330,6 +330,7 @@ h1 > span {
   margin-top: 29px;
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 23px;
 }
 .hero-small {
