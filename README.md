@@ -17,12 +17,12 @@ Platform configuration is readable and editable through `webdev.config`. Default
 
 This repository preserves the Manus landing-page history through checkpoint `40d2b3b29412f5698f209599104641323561449c`, including the contrasting PRIME parent branding, original source-built product captures, and high-resolution glamour PNG masters. It is a separate private source copy, not a change to the website's Manus publishing repository.
 
-The requested Mac destination is `~/Developer/groundwork-website/`. With GitHub CLI authenticated to the owning account and the destination absent or empty:
+The requested Mac destination is `~/Developer/landscapelogics-website/`. With GitHub CLI authenticated to the owning account and the destination absent or empty:
 
 ```sh
 mkdir -p ~/Developer
-gh repo clone bcarrick/groundwork-website ~/Developer/groundwork-website
-cd ~/Developer/groundwork-website
+gh repo clone bcarrick/landscapelogics-website ~/Developer/landscapelogics-website
+cd ~/Developer/landscapelogics-website
 ```
 
 Use Node.js compatible with Vite 7 (the source was built using Node 22) and the package's pinned pnpm 10.18.0. Once those tools are available:
