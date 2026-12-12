@@ -100,3 +100,16 @@ describe("the signup form", () => {
     expect(source).toContain('doc(firestore(), "waitlist", email)');
   });
 });
+
+describe("the way into the app", () => {
+  it("sends Log in and Open the app to app.landscapelogics.com", async () => {
+    const { default: Home } = await import("../client/src/pages/Home");
+    const { ThemeProvider } = await import("../client/src/contexts/ThemeContext");
+    const html = renderToStaticMarkup(
+      createElement(ThemeProvider, { defaultTheme: "light", switchable: true }, createElement(Home))
+    );
+    expect(html).toContain('href="https://app.landscapelogics.com"');
+    expect(html).toContain(">Log in<");
+    expect(html).toContain("Open the app");
+  });
+});

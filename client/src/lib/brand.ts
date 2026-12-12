@@ -3,6 +3,8 @@ export const brand = {
   companyUrl: "https://PRIMEprototypes.com/",
   product: "Landscape Logics",
   launchModel: "free" as "free" | "dollar",
+  // The web app (Studio), on the landscape-logics Firebase project. The landing page is landscapelogics.com itself.
+  appUrl: "https://app.landscapelogics.com",
   githubUrl: "https://github.com/bcarrick",
   githubLabel: "Find us on GitHub",
   // Replace with verified public release URLs when the apps launch.
