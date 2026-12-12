@@ -143,29 +143,36 @@ export function PipelineView({
   query,
   onOpen,
   onRefresh,
+  pipeline = true,
 }: {
+  /** False when Settings → Features → Estimates & proposals is off: plain project cards with no stages, dollar
+   *  figures, follow-ups, CRM export or Pipeline board. */
+  pipeline?: boolean;
   projects: ProjectMeta[];
   clients: ClientRecord[];
   query: string;
   onOpen: (id: string) => void;
   onRefresh: () => void;
 }) {
-  const [layout, setLayout] = useState<'grid' | 'kanban'>('grid');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'due' | ProjectStatus>('all');
+  const [chosenLayout, setLayout] = useState<'grid' | 'kanban'>('grid');
+  const [chosenFilter, setStatusFilter] = useState<'all' | 'due' | ProjectStatus>('all');
+  const layout = pipeline ? chosenLayout : 'grid';
+  const statusFilter = pipeline ? chosenFilter : 'all';
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropStage, setDropStage] = useState<ProjectStatus | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const mobile = useMobileLayout();
   const [renaming, setRenaming] = useState<string | null>(null);
   const [hidden, setHidden] = useState<Set<string>>(() => new Set());
-  const [sort, setSort] = useState<SortKey>(() => (localStorage.getItem(SORT_KEY) as SortKey) || 'edited');
+  const [chosenSort, setSort] = useState<SortKey>(() => (localStorage.getItem(SORT_KEY) as SortKey) || 'edited');
+  const sort: SortKey = !pipeline && chosenSort === 'value' ? 'edited' : chosenSort;
   useEffect(() => {
     try {
-      localStorage.setItem(SORT_KEY, sort);
+      localStorage.setItem(SORT_KEY, chosenSort);
     } catch {
       /* ignore */
     }
-  }, [sort]);
+  }, [chosenSort]);
   const q = query.trim().toLowerCase();
 
   // Compute pipeline KPIs across all saved projects
@@ -244,6 +251,8 @@ export function PipelineView({
     return list.sort(by[sort]);
   }, [projects, statusFilter, q, hidden, sort]);
 
+  const boardStages: ProjectStatus[] = filtered.some((p) => p.status === 'archived') ? [...ACTIVE_BOARD_STAGES, 'archived'] : ACTIVE_BOARD_STAGES;
+
   const moveStage = async (id: string, nextStatus: ProjectStatus) => {
     await updateProjectCrmFromHome(id, { status: nextStatus });
     onRefresh();
@@ -307,7 +316,7 @@ export function PipelineView({
   return (
     <div className="crm-pipeline">
       {/* KPI Summary Bar */}
-      {projects.length > 0 && (
+      {pipeline && projects.length > 0 && (
         <div className="crm-kpi-row">
           <div className="crm-kpi" onClick={() => setStatusFilter('all')}>
             <span className="crm-kpi-label">Active Pipeline</span>
@@ -335,7 +344,7 @@ export function PipelineView({
       )}
 
       {/* Overdue / Due-Soon Follow-Ups Strip */}
-      {dueFollowUps.length > 0 && (
+      {pipeline && dueFollowUps.length > 0 && (
         <div className="followup-strip">
           <div className="followup-head">
             <Bell size={13} color="var(--warning-text, #ffa94d)" />
@@ -374,6 +383,7 @@ export function PipelineView({
 
       {/* Filter Pills + Grid/Kanban Switcher + Export */}
       <div className="pipeline-toolbar">
+        {pipeline ? (
         <div className="pipeline-filters">
           <button
             className={cx('stage-pill', statusFilter === 'all' && 'active')}
@@ -396,6 +406,9 @@ export function PipelineView({
             );
           })}
         </div>
+        ) : (
+          <div className="pipeline-filters" />
+        )}
 
         <div className="pipeline-right">
           <label className="sort-select" title="Sort projects">
@@ -404,10 +417,10 @@ export function PipelineView({
               <option value="edited">Last edited</option>
               <option value="name">Name</option>
               <option value="client">Client</option>
-              <option value="value">Estimate</option>
+              {pipeline && <option value="value">Estimate</option>}
             </select>
           </label>
-          {!mobile && (
+          {pipeline && !mobile && (
           <div style={{ position: 'relative' }}>
             <button
               className="btn btn-sm"
@@ -442,7 +455,7 @@ export function PipelineView({
           </div>
 
           )}
-          {!mobile && (
+          {pipeline && !mobile && (
           <div className="view-toggle">
             <button className={cx(layout === 'grid' && 'active')} onClick={() => setLayout('grid')} title="Card grid view">
               <LayoutGrid size={13} style={{ verticalAlign: -2, marginRight: 4 }} />
@@ -477,18 +490,18 @@ export function PipelineView({
                     className="recent-thumb"
                     style={m.thumb ? { backgroundImage: `url(${m.thumb})` } : undefined}
                   >
-                    <span className="card-stage-badge" style={{ color: st.color, background: 'rgba(18, 20, 24, 0.88)', borderColor: st.color + '55' }}>
+                    {pipeline && <span className="card-stage-badge" style={{ color: st.color, background: 'rgba(18, 20, 24, 0.88)', borderColor: st.color + '55' }}>
                       <span className="stage-dot" style={{ background: st.color }} />
                       {st.label}
-                    </span>
-                    {opt && <span className="card-opt-badge">{opt}</span>}
+                    </span>}
+                    {pipeline && opt && <span className="card-opt-badge">{opt}</span>}
                   </div>
                   <div className="recent-meta">
                     <div className="crm-card-top">
                       <div style={{ minWidth: 0, flex: 1 }}>
                         <EditableTitle m={m} editing={renaming === m.id} onDone={finishRename} className="crm-card-title" />
                       </div>
-                      {(m.estimateTotal ?? 0) > 0 && (
+                      {pipeline && (m.estimateTotal ?? 0) > 0 && (
                         <span className="crm-card-price">{fmtMoney(m.estimateTotal!)}</span>
                       )}
                     </div>
@@ -497,7 +510,7 @@ export function PipelineView({
                       {fmtEdited(m.modified)}
                     </span>
                     <div className="crm-card-foot" onClick={(e) => e.stopPropagation()}>
-                      <select
+                      {pipeline && <select
                         className="card-stage-select"
                         value={m.status ?? 'designing'}
                         onChange={(e) => void moveStage(m.id, e.target.value as ProjectStatus)}
@@ -508,14 +521,14 @@ export function PipelineView({
                             {s.label}
                           </option>
                         ))}
-                      </select>
+                      </select>}
                       <div className="grow" />
                       {(m.pendingRevisions ?? 0) > 0 && (
                         <span className="card-mini-chip" title={`${m.pendingRevisions} open revision items`}>
                           <ListChecks size={11} /> {m.pendingRevisions}
                         </span>
                       )}
-                      {fu && (
+                      {pipeline && fu && (
                         <span className={cx('fu-badge', fu.tone)} title={m.followUpNote || 'Next follow-up'}>
                           <CalendarClock size={10} /> {fu.text}
                         </span>
@@ -529,9 +542,12 @@ export function PipelineView({
           </div>
         )
       ) : (
-        /* Drag-and-drop Kanban Pipeline Board */
-        <div className="kanban-board">
-          {ACTIVE_BOARD_STAGES.map((stageId) => {
+        /* Drag-and-drop Kanban Pipeline Board. Archived projects get their own column whenever the filter shows any,
+           so a project set to Archived / Lost never vanishes from the board. */
+        <>
+        {filtered.length === 0 && (q || statusFilter !== 'all') && <div className="empty">No projects match this filter or search.</div>}
+        <div className="kanban-board" style={{ gridTemplateColumns: `repeat(${boardStages.length}, minmax(195px, 1fr))` }}>
+          {boardStages.map((stageId) => {
             const st = stageMeta(stageId);
             const colItems = filtered.filter((p) => (p.status ?? 'designing') === stageId);
             const colTotal = colItems.reduce((s, p) => s + (p.estimateTotal ?? 0), 0);
@@ -609,6 +625,7 @@ export function PipelineView({
             );
           })}
         </div>
+        </>
       )}
     </div>
   );

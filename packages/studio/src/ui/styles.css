@@ -126,6 +126,30 @@ button {
 .appbar .icon-btn:disabled {
   opacity: 0.3;
 }
+/* Keep every toolbar control at its size; only the project name gives up room, and at narrower widths the pills
+   drop their words and the budget gauge drops its bar, so nothing runs off the right edge. */
+.appbar > * {
+  flex-shrink: 0;
+}
+.appbar > .project-name {
+  flex-shrink: 1;
+}
+.appbar > .grow {
+  flex-shrink: 1;
+  min-width: 4px;
+}
+@media (max-width: 1400px) {
+  .appbar .pill-label,
+  .appbar .budget-gauge .bg-bar {
+    display: none;
+  }
+}
+@media (max-width: 1180px) {
+  .appbar .budget-gauge .bg-sep,
+  .appbar .budget-gauge .bg-target {
+    display: none;
+  }
+}
 .project-name {
   font-weight: 600;
   font-size: 13px;

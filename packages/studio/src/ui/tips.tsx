@@ -124,10 +124,11 @@ export function resetTips() {
   writeState({ off: false, seen: [] });
 }
 
-const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+/** True on a Mac, iPhone or iPad, where shortcuts use ⌘. */
+export const isMacKeys = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 /** Render key tokens for this platform: Mod → ⌘ / Ctrl, Alt → ⌥ / Alt, Shift → ⇧ / Shift, Enter → Return / Enter. */
 export function platformKeys(k: string): string {
-  if (isMac) return k.replace(/Mod\+?/g, '⌘').replace(/Alt\+?/g, '⌥').replace(/Shift\+?/g, '⇧').replace(/Delete/g, '⌫').replace(/\bEnter\b/g, 'Return');
+  if (isMacKeys) return k.replace(/Mod\+?/g, '⌘').replace(/Alt\+?/g, '⌥').replace(/Shift\+?/g, '⇧').replace(/Delete/g, '⌫').replace(/\bEnter\b/g, 'Return');
   return k.replace(/Mod/g, 'Ctrl');
 }
 

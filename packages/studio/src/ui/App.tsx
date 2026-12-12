@@ -6,6 +6,7 @@ import { onCloseRequestedNative, setWindowTitleNative } from '@landscapelogics/p
 import { Home } from './Home';
 import { Editor } from './Editor';
 import { MobileEditor } from './MobileEditor';
+import { EditorBoundary, NoWebGL2, hasWebGL2 } from './EditorBoundary';
 import { useMobileLayout } from './device';
 import './mobile.css';
 import { Dialogs } from './Dialogs';
@@ -77,7 +78,13 @@ export function App() {
     <>
       {gate ?? (
         <>
-          {screen === 'home' ? <Home /> : mobile ? <MobileEditor /> : <Editor />}
+          {screen === 'home' ? (
+            <Home />
+          ) : !hasWebGL2() ? (
+            <NoWebGL2 />
+          ) : (
+            <EditorBoundary>{mobile ? <MobileEditor /> : <Editor />}</EditorBoundary>
+          )}
           <Dialogs />
           <PropertyCaptureHost />
         </>

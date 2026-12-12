@@ -203,7 +203,7 @@ function Config({ onClose }: { onClose: () => void }) {
         />
       </Row>
       <Row label="Grid snap">
-        <Select value={String(c.gridSize)} onChange={(v) => set({ gridSize: Number(v) })} options={[{ value: String(FT / 2), label: '6 in / 0.25 m' }, { value: String(FT), label: '1 ft / 0.5 m' }, { value: String(FT * 2), label: '2 ft / 0.5 m' }]} />
+        <Select value={String(c.gridSize)} onChange={(v) => set({ gridSize: Number(v) })} options={[{ value: String(FT / 2), label: '6 in / 0.15 m' }, { value: String(FT), label: '1 ft / 0.3 m' }, { value: String(FT * 2), label: '2 ft / 0.6 m' }]} />
       </Row>
       <Row label="Graphics quality">
         <Segmented value={c.quality} onChange={(v) => set({ quality: v })} options={[{ value: 'low', label: 'Low' }, { value: 'medium', label: 'Medium' }, { value: 'high', label: 'High' }, { value: 'ultra', label: 'Ultra' }]} />

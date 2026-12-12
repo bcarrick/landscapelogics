@@ -257,7 +257,7 @@ export function ChatGPTDialog({ onClose }: { onClose: () => void }) {
 
 /** Setup for the web app: the connector is mcp/server.mjs in this project, run with Node. */
 function NodeConnectorSetup({ onClose }: { onClose: () => void }) {
-  const projectName = useStore((s) => s.project.name);
+  const projectName = useStore((s) => (s.screen === 'editor' ? s.project.name : ''));
   const { claude, chatgpt, gemini } = useAssistants();
   useTicker(claude.enabled || chatgpt.enabled || gemini.enabled);
   const [path, setPath] = useState(() => {
@@ -278,14 +278,14 @@ function NodeConnectorSetup({ onClose }: { onClose: () => void }) {
     }
   }, [path]);
 
-  const server = path.trim() || '/path/to/groundwork/mcp/server.mjs';
+  const server = path.trim() || '/path/to/landscapelogics/mcp/server.mjs';
   const q = (v: string) => (/\s/.test(v) ? `"${v}"` : v);
   const mcpJson = (name: string, args: string[]) => JSON.stringify({ mcpServers: { [name]: { command: 'node', args: [server, ...args] } } }, null, 2);
 
-  const claudeDesktop = mcpJson('groundwork', []);
-  const claudeCode = `claude mcp add groundwork -- node ${q(server)}`;
-  const codex = ['[mcp_servers.groundwork]', 'command = "node"', `args = [${JSON.stringify(server)}, "--client", "chatgpt"]`].join('\n');
-  const geminiCfg = mcpJson('groundwork', ['--client', 'gemini']);
+  const claudeDesktop = mcpJson('landscapelogics', []);
+  const claudeCode = `claude mcp add landscapelogics -- node ${q(server)}`;
+  const codex = ['[mcp_servers.landscapelogics]', 'command = "node"', `args = [${JSON.stringify(server)}, "--client", "chatgpt"]`].join('\n');
+  const geminiCfg = mcpJson('landscapelogics', ['--client', 'gemini']);
 
   const copyText = async (text: string, which: CopyKey) => {
     try {
@@ -329,7 +329,7 @@ function NodeConnectorSetup({ onClose }: { onClose: () => void }) {
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <strong style={{ fontSize: 12 }}>Connector location on this computer</strong>
-            <TextInput value={path} onChange={setPath} placeholder="/Users/you/Developer/groundwork/mcp/server.mjs" />
+            <TextInput value={path} onChange={setPath} placeholder="/Users/you/Developer/landscapelogics/mcp/server.mjs" />
             <div style={{ fontSize: 11, opacity: 0.7 }}>Fills in the setup snippets below. Saved in this browser only.</div>
           </div>
 
@@ -366,7 +366,7 @@ function NodeConnectorSetup({ onClose }: { onClose: () => void }) {
                 </Button>
               )}
             </div>
-            {chatgpt.enabled ? <AssistantStatusBlock which="chatgpt" st={chatgpt} /> : <div style={note}>Not sharing &quot;{projectName}&quot; with ChatGPT</div>}
+            {chatgpt.enabled ? <AssistantStatusBlock which="chatgpt" st={chatgpt} /> : <div style={note}>{projectName ? <>Not sharing &quot;{projectName}&quot; with ChatGPT</> : 'Open a project to share it with ChatGPT'}</div>}
             <div style={note}>
               Add the connector to Codex in <code>~/.codex/config.toml</code> (used by the Codex CLI, IDE extension and app), or as a STDIO server with command{' '}
               <code>node</code> and these arguments in ChatGPT&apos;s MCP settings.
@@ -412,7 +412,7 @@ function NodeConnectorSetup({ onClose }: { onClose: () => void }) {
 
 /** Setup for Landscape Logics for Windows: the connector is the landscapelogics-mcp.exe helper the installer bundles. */
 function WindowsConnectorSetup({ onClose }: { onClose: () => void }) {
-  const projectName = useStore((s) => s.project.name);
+  const projectName = useStore((s) => (s.screen === 'editor' ? s.project.name : ''));
   const { claude, chatgpt, gemini } = useAssistants();
   useTicker(claude.enabled || chatgpt.enabled || gemini.enabled);
   const [helperPath, setHelperPath] = useState('%LOCALAPPDATA%\\Programs\\Landscape Logics\\landscapelogics-mcp.exe');
@@ -491,7 +491,7 @@ function WindowsConnectorSetup({ onClose }: { onClose: () => void }) {
             }}
           >
             <div style={{ fontSize: 13 }}>
-              <strong>{chatgpt.enabled ? `Sharing "${projectName}" with ChatGPT` : `Not currently sharing "${projectName}" with ChatGPT`}</strong>
+              <strong>{chatgpt.enabled ? `Sharing "${projectName}" with ChatGPT` : projectName ? `Not currently sharing "${projectName}" with ChatGPT` : 'Open a project to share it with ChatGPT'}</strong>
               <div style={{ fontSize: 12, opacity: 0.75, marginTop: 2 }}>
                 ChatGPT can inspect, edit (with full undo history), and render the shared project.
               </div>

@@ -432,7 +432,7 @@ export function PropertyCaptureDialog({
           {phase === 'setup' ? (
             <>
               <div className="tip" style={{ marginTop: 0 }}>
-                Collects top-down aerials (Esri &amp; USGS), building outlines &amp; addresses (USA Structures with OpenStreetMap fallback), county tax parcels &amp; assessor details, 1 m USGS 3DEP bare-earth terrain (with Terrarium fallback), a street map, optional Google Street View photos and 3D views, contact sheets, and a <code>context.md</code> with two messages for Claude (survey the photos, then build the property in Landscape Logics through its MCP tools), plus a Landscape Logics design you can open right away. Everything downloads as one ZIP (<code>&lt;address&gt;.groundwork.zip</code>).
+                Collects top-down aerials (Esri &amp; USGS), building outlines &amp; addresses (USA Structures with OpenStreetMap fallback), county tax parcels &amp; assessor details, 1 m USGS 3DEP bare-earth terrain (with Terrarium fallback), a street map, optional Google Street View photos and 3D views, contact sheets, and a <code>context.md</code> with two messages for Claude (survey the photos, then build the property in Landscape Logics through its MCP tools), plus a Landscape Logics design you can open right away. Everything downloads as one ZIP named after the address.
               </div>
 
               <form
@@ -469,13 +469,26 @@ export function PropertyCaptureDialog({
                       <span>{label}<small style={{ display: 'block' }}>Saved project · {project.name}</small></span>
                     </Button>
                   ))}
-                  {publicSuggestions.map(({ label, key }) => (
-                    <Button key={key} type="button" icon={<MapPin size={14} />} disabled={searching}
-                      style={{ justifyContent: 'flex-start', whiteSpace: 'normal', textAlign: 'left' }}
-                      onClick={() => { setAddress(label); void doSearch(label, key); }}>
-                      {label}
-                    </Button>
-                  ))}
+                  {publicSuggestions.map(({ label, key }) => {
+                    // A suggestion with no house number is a whole street, which can't be captured as one property:
+                    // picking it puts the street in the box and asks for the number instead of failing the search.
+                    const wholeStreet = !/^\d/.test(label.trim());
+                    return (
+                      <Button key={key} type="button" icon={<MapPin size={14} />} disabled={searching}
+                        style={{ justifyContent: 'flex-start', whiteSpace: 'normal', textAlign: 'left' }}
+                        onClick={() => {
+                          if (wholeStreet) {
+                            changeAddress(label);
+                            setSearchError(`Add the house number in front of ${label.split(',')[0]}, then Search.`);
+                          } else {
+                            setAddress(label);
+                            void doSearch(label, key);
+                          }
+                        }}>
+                        <span>{label}{wholeStreet && <small style={{ display: 'block' }}>Street · add a house number</small>}</span>
+                      </Button>
+                    );
+                  })}
                 </div>
               )}
 

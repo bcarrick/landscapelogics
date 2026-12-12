@@ -138,10 +138,22 @@
 .account-sync {
   font-size: 10.5px;
   color: var(--text-3);
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 4px;
   white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+}
+.account-sync svg {
+  flex: none;
+}
+.account-sync-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.account-chip .icon-btn {
+  flex: none;
 }
 .account-sync.synced {
   color: var(--success-text, #a6cbb0);

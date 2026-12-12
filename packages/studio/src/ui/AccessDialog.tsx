@@ -81,7 +81,7 @@ export function AccessDialog({ onClose }: { onClose: () => void }) {
           onKeyDown={(e) => e.key === 'Enter' && void add()}
           aria-label="Email address to add"
         />
-        <Select value={role} onChange={(v) => setRole(v as Role)} options={ROLE_OPTIONS} />
+        <Select label="Role for the new person" value={role} onChange={(v) => setRole(v as Role)} options={ROLE_OPTIONS} />
         <Button variant="primary" icon={<UserPlus size={14} />} disabled={busy || !email.trim()} onClick={() => void add()}>
           Add
         </Button>
@@ -109,7 +109,7 @@ export function AccessDialog({ onClose }: { onClose: () => void }) {
               {p.email}
               {p.email === me && <span className="access-you">you</span>}
             </span>
-            <Select value={p.role} onChange={(v) => void changeRole(p, v as Role)} options={ROLE_OPTIONS} />
+            <Select label={`Role for ${p.email}`} value={p.role} onChange={(v) => void changeRole(p, v as Role)} options={ROLE_OPTIONS} />
             <button
               className="icon-btn"
               title={p.email === me ? 'You can’t remove yourself' : `Remove ${p.email}`}

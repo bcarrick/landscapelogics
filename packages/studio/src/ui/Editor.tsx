@@ -70,7 +70,7 @@ import {
 } from '../app/commands';
 import { buildDemoProject } from '../demo/demo';
 import { setThumbnailProvider } from '../app/persistence';
-import { TipCoach } from './tips';
+import { TipCoach, platformKeys, isMacKeys } from './tips';
 import { isTouchDevice, setLayoutOverride } from './device';
 import { edition } from '@landscapelogics/edition';
 import { fmtLen, fmtMoney } from '../lib/units';
@@ -209,14 +209,14 @@ export function Editor() {
                   <button
                     className={cx(walk === 'walk' && 'active')}
                     onClick={() => store.set({ walk: walk === 'walk' ? null : 'walk' })}
-                    title="Walkthrough (Ctrl+W)"
+                    title={`Walkthrough (${platformKeys('Mod+W')})`}
                   >
                     Walk
                   </button>
                   <button
                     className={cx(walk === 'fly' && 'active')}
                     onClick={() => store.set({ walk: walk === 'fly' ? null : 'fly' })}
-                    title="Fly camera (Ctrl+F)"
+                    title={`Fly camera (${platformKeys('Mod+F')})`}
                   >
                     Fly
                   </button>
@@ -274,6 +274,7 @@ function AppBar() {
   const dirty = useStore((s) => s.dirty);
   const saveState = useStore((s) => s.saveState);
   const lastSaved = useStore((s) => s.lastSaved);
+  const notSaved = useStore((s) => s.notSaved);
   const canUndo = useStore((s) => s.canUndo);
   const canRedo = useStore((s) => s.canRedo);
   const view = useStore((s) => s.view);
@@ -303,7 +304,7 @@ function AppBar() {
       <button
         className="icon-btn"
         onClick={goHomeFlow}
-        title="All projects (Ctrl+O)" aria-label="All projects"
+        title={`All projects (${platformKeys('Mod+O')})`} aria-label="All projects"
         style={{ padding: 0 }}
       >
         <div className="brand-logo">
@@ -336,13 +337,13 @@ function AppBar() {
 
       <div className="sep" />
 
-      <IconButton label="Undo (Ctrl+Z)" disabled={!canUndo} onClick={() => store.undo()}>
+      <IconButton label={`Undo (${platformKeys('Mod+Z')})`} disabled={!canUndo} onClick={() => store.undo()}>
         <Undo2 size={15} />
       </IconButton>
-      <IconButton label="Redo (Ctrl+Y)" disabled={!canRedo} onClick={() => store.redo()}>
+      <IconButton label={`Redo (${platformKeys(isMacKeys ? 'Mod+Shift+Z' : 'Mod+Y')})`} disabled={!canRedo} onClick={() => store.redo()}>
         <Redo2 size={15} />
       </IconButton>
-      <SaveStatus dirty={dirty} state={saveState} lastSaved={lastSaved} />
+      <SaveStatus dirty={dirty} state={saveState} lastSaved={lastSaved} notSaved={notSaved} />
       <IconButton label="Open a project file (.gwnative or .groundwork.json)" onClick={importFlow}>
         <FolderOpen size={15} />
       </IconButton>
@@ -398,8 +399,10 @@ function AppBar() {
         className={cx('toolbar-pill', stage === 'presentation' && rightOpen && 'active')}
         onClick={() => toggleDrawer('presentation')}
         title="Renders, 360° Panoramas, Photo Design, Video & Export"
+        aria-label="Present"
       >
-        <Sparkles size={13} /> Present
+        <Sparkles size={13} />
+        <span className="pill-label">Present</span>
       </button>
       )}
 
@@ -408,8 +411,10 @@ function AppBar() {
         className={cx('toolbar-pill', stage === 'construction' && rightOpen && 'active')}
         onClick={() => toggleDrawer('construction')}
         title="Markup Layers, Page Layout, PDF & DXF"
+        aria-label="Plans"
       >
-        <FileText size={13} /> Plans
+        <FileText size={13} />
+        <span className="pill-label">Plans</span>
       </button>
       )}
 
@@ -418,8 +423,10 @@ function AppBar() {
         className={cx('toolbar-pill', stage === 'data' && rightOpen && 'active')}
         onClick={() => toggleDrawer('data')}
         title="Quantities, Plant Schedule & Cost Estimates"
+        aria-label="Data"
       >
-        <Calculator size={13} /> Data
+        <Calculator size={13} />
+        <span className="pill-label">Data</span>
       </button>
       )}
 
@@ -1092,7 +1099,7 @@ function SelectionActionBar() {
       <button className="sel-bar-btn" disabled={allLocked} onClick={() => rotateSelection(90)} title="Rotate 90° (R for 15°)">
         <RotateCw size={13} />
       </button>
-      <button className="sel-bar-btn" onClick={duplicateSelection} title="Duplicate (Ctrl+D)">
+      <button className="sel-bar-btn" onClick={duplicateSelection} title={`Duplicate (${platformKeys('Mod+D')})`}>
         <Copy size={13} />
       </button>
       <button className="sel-bar-btn" onClick={() => setLocked(selection, !allLocked)} title={allLocked ? 'Unlock' : 'Lock'}>
@@ -1128,7 +1135,7 @@ function QuickStartBanner() {
       <button
         className="qs-btn primary"
         onClick={() => {
-          store.loadProject(buildDemoProject());
+          store.loadProject(buildDemoProject(), { notSaved: true });
           store.toast('Loaded Demo Backyard', 'success');
         }}
       >
@@ -1209,7 +1216,7 @@ const noCloud = () => ({ status: 'off' as const, error: null });
 const useCloudStatus = edition.cloud?.useSyncStatus ?? noCloud;
 
 /** Autosave status: "Saving…" while changes are pending, "Saved" once they're in the project library. */
-function SaveStatus({ dirty, state, lastSaved }: { dirty: boolean; state: 'idle' | 'saving' | 'error'; lastSaved: number | null }) {
+function SaveStatus({ dirty, state, lastSaved, notSaved }: { dirty: boolean; state: 'idle' | 'saving' | 'error'; lastSaved: number | null; notSaved: boolean }) {
   const cloud = useCloudStatus();
   const [, tick] = useState(0);
   useEffect(() => {
@@ -1219,13 +1226,20 @@ function SaveStatus({ dirty, state, lastSaved }: { dirty: boolean; state: 'idle'
   const ago = lastSaved ? relativeTime(lastSaved) : null;
   if (state === 'error') {
     return (
-      <button className="toolbar-pill save-pill error" onClick={saveNow} title="The last save failed. Click to try again (Ctrl+S).">
+      <button className="toolbar-pill save-pill error" onClick={saveNow} title={`The last save failed. Click to try again (${platformKeys('Mod+S')}).`}>
         <AlertCircle size={13} />
         <span>Retry save</span>
       </button>
     );
   }
   const busy = dirty || state === 'saving';
+  if (!busy && notSaved) {
+    return (
+      <button className="toolbar-pill save-pill" onClick={saveNow} title="This sample isn't in your projects yet. Change anything, or click here, to keep it as a project.">
+        <span>Not saved</span>
+      </button>
+    );
+  }
   return (
     <button
       className={cx('toolbar-pill save-pill', busy && 'saving')}
@@ -1233,7 +1247,7 @@ function SaveStatus({ dirty, state, lastSaved }: { dirty: boolean; state: 'idle'
       title={
         busy
           ? 'Saving your changes…'
-          : `All changes saved${ago ? ' ' + ago : ''} · ${cloud.status === 'synced' ? 'in your account' : cloud.status === 'syncing' ? 'uploading to your account' : cloud.status === 'offline' ? 'on this device; uploads when you’re back online' : cloud.status === 'error' ? 'on this device; cloud sync has a problem' : 'on this device'} (Ctrl+S)`
+          : `All changes saved${ago ? ' ' + ago : ''} · ${cloud.status === 'synced' ? 'in your account' : cloud.status === 'syncing' ? 'uploading to your account' : cloud.status === 'offline' ? 'on this device; uploads when you’re back online' : cloud.status === 'error' ? 'on this device; cloud sync has a problem' : 'on this device'} (${platformKeys('Mod+S')})`
       }
     >
       {busy ? <Loader2 size={13} className="spin" /> : <Check size={13} />}
