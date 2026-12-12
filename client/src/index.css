@@ -264,6 +264,9 @@ svg {
 .header-cta {
   padding: 12px 18px;
 }
+.header-signin {
+  padding: 12px 4px;
+}
 .mobile-menu-toggle {
   display: none;
   background: none;

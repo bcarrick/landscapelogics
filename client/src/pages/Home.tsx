@@ -93,6 +93,9 @@ export default function Home() {
             >
               <Github size={20} />
             </a>
+            <a className="button button-plain header-signin" href="/app">
+              Sign in
+            </a>
             <button
               className="button button-primary header-cta"
               onClick={() => launch()}
@@ -127,6 +130,10 @@ export default function Home() {
                 <ArrowUpRight size={16} />
               </a>
             ))}
+            <a href="/app" onClick={() => setMenuOpen(false)}>
+              Sign in
+              <ArrowUpRight size={16} />
+            </a>
             <button className="button button-primary" onClick={() => launch()}>
               {cta} <ArrowRight size={16} />
             </button>
