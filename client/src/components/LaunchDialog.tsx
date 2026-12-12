@@ -1,47 +1,69 @@
 import { useState, type FormEvent } from "react";
-import { ArrowRight, Check, Loader2, ShieldCheck, Sprout } from "lucide-react";
+import { ArrowRight, Check, Loader2, ShieldCheck } from "lucide-react";
+import { LogoMark } from "@/components/Brand";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { trpc } from "@/lib/trpc";
 import ThemeToggle from "@/components/ThemeToggle";
+import {
+  joinWaitlist,
+  WaitlistError,
+  type JoinStatus,
+  type Platform,
+  type WaitlistWriter,
+} from "@/lib/waitlist";
 
-type Platform = "ios" | "android" | "web";
+// Firebase loads only when someone actually joins, so the landing page itself stays light.
+const writeToFirestore: WaitlistWriter = async (email, platform) =>
+  (await import("@/lib/firebaseWaitlist")).writeToFirestore(email, platform);
 
 export default function LaunchDialog({
   open,
   onOpenChange,
   platform = "web",
   restoreFocus,
+  write = writeToFirestore,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   platform?: Platform;
   restoreFocus: () => void;
+  write?: WaitlistWriter;
 }) {
   const [email, setEmail] = useState("");
   const [preferred, setPreferred] = useState<Platform>(platform);
   const [website, setWebsite] = useState("");
   const [consent, setConsent] = useState(false);
-  const [success, setSuccess] = useState<"joined" | "already_joined" | null>(
-    null
-  );
+  const [success, setSuccess] = useState<JoinStatus | null>(null);
   const [localError, setLocalError] = useState("");
-  const join = trpc.waitlist.join.useMutation({
-    onSuccess: result => setSuccess(result.status),
-  });
+  const [pending, setPending] = useState(false);
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setLocalError("");
     if (!consent) {
       setLocalError("Please agree to receive Landscape Logics launch updates.");
       return;
     }
-    join.mutate({ email: email.trim(), platform: preferred, website });
+    setPending(true);
+    try {
+      const result = await joinWaitlist(
+        { email: email.trim(), platform: preferred, website },
+        write
+      );
+      setSuccess(result.status);
+    } catch (error) {
+      setLocalError(
+        error instanceof WaitlistError
+          ? error.message
+          : "Something went wrong. Please try again."
+      );
+    } finally {
+      setPending(false);
+    }
   }
 
   return (
@@ -56,7 +78,7 @@ export default function LaunchDialog({
       >
         <div className="dialog-toolbar">
           <span className="dialog-mark">
-            <Sprout size={28} />
+            <LogoMark size={28} />
           </span>
           <ThemeToggle />
         </div>
@@ -106,14 +128,14 @@ export default function LaunchDialog({
                 required
                 value={email}
                 onChange={e => setEmail(e.target.value)}
-                disabled={join.isPending}
+                disabled={pending}
               />
               <label htmlFor="launch-platform">Your preferred platform</label>
               <select
                 id="launch-platform"
                 value={preferred}
                 onChange={e => setPreferred(e.target.value as Platform)}
-                disabled={join.isPending}
+                disabled={pending}
               >
                 <option value="web">Web / desktop</option>
                 <option value="ios">iPhone / iOS</option>
@@ -141,19 +163,17 @@ export default function LaunchDialog({
                   PRIME Prototypes.
                 </span>
               </label>
-              {(localError || join.error) && (
+              {localError && (
                 <p role="alert" className="form-error">
-                  {localError ||
-                    join.error?.message ||
-                    "Something went wrong. Please try again."}
+                  {localError}
                 </p>
               )}
               <button
                 className="button button-primary signup-button"
                 type="submit"
-                disabled={join.isPending}
+                disabled={pending}
               >
-                {join.isPending ? (
+                {pending ? (
                   <>
                     <Loader2 className="spin" size={17} />
                     Saving your spot…

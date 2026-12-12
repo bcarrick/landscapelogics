@@ -185,7 +185,7 @@ export default function Home() {
             <img
               className="hero-landscape"
               src={brand.heroImage}
-              alt="An aerial view of a carefully maintained green garden"
+              alt="An illustrated aerial view of a carefully maintained garden"
               fetchPriority="high"
             />
             <div className="hero-photo-shade" />

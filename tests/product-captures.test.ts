@@ -18,7 +18,7 @@ describe("real source-built product screenshots", () => {
   it("renders the actual Studio screenshot by default with accessible alternatives", () => {
     const html = renderToStaticMarkup(createElement(DesktopPreview));
     expect(html).toContain("ACTUAL APP CAPTURES");
-    expect(html).toContain("groundwork-studio-sample-backyard_5a8adba1.webp");
+    expect(html).toContain("/product-captures/landscape-logics-studio-sample-backyard.webp");
     expect(html).toContain("Built-in Sample Backyard");
     expect(html).toContain('aria-label="Choose a real product screenshot"');
     expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
@@ -31,7 +31,7 @@ describe("real source-built product screenshots", () => {
 
   it("uses the real Field phone capture rather than the invented job-list interface", () => {
     const html = renderToStaticMarkup(createElement(PhonePreview));
-    expect(html).toContain("groundwork-field-practice-map_53150514.webp");
+    expect(html).toContain("/product-captures/landscape-logics-field-practice-map.webp");
     expect(html).toContain("browser screenshot at phone size");
     expect(html).toContain('width="860" height="1864"');
     expect(html).not.toContain("Today's jobs");
@@ -44,18 +44,18 @@ describe("real source-built product screenshots", () => {
       expect(capture.description).toContain("Browser build");
       expect(capture.alt).toContain("Actual Landscape Logics");
       expect(capture.width / capture.height).toBe(1.6);
-      expect(capture.src).toMatch(/^\/manus-storage\/public\/groundwork-/);
+      expect(capture.src).toMatch(/^\/product-captures\/landscape-logics-/);
     }
   });
 
   it("retains actual WebP image backups for portable source and accurate provenance", () => {
     for (const name of [
-      "groundwork-studio-sample-backyard",
-      "groundwork-field-practice-map",
-      "groundwork-field-practice-notes",
-      "groundwork-field-desktop-map",
-      "groundwork-field-desktop-notes",
-      "groundwork-studio-projects",
+      "landscape-logics-studio-sample-backyard",
+      "landscape-logics-field-practice-map",
+      "landscape-logics-field-practice-notes",
+      "landscape-logics-field-desktop-map",
+      "landscape-logics-field-desktop-notes",
+      "landscape-logics-studio-projects",
     ]) {
       const bytes = readFileSync(
         resolve(root, `client/public/product-captures/${name}.webp`)
@@ -68,26 +68,26 @@ describe("real source-built product screenshots", () => {
 
   it("features both glamorized presentation captures and links their untouched originals", () => {
     const html = renderToStaticMarkup(createElement(SignatureShowcase));
-    expect(html).toContain("groundwork-studio-glamour_ee2edc11.webp");
-    expect(html).toContain("groundwork-field-glamour_64eef6aa.webp");
+    expect(html).toContain("/product-captures/landscape-logics-studio-glamour.webp");
+    expect(html).toContain("/product-captures/landscape-logics-field-glamour.webp");
     expect(html.match(/width="2560" height="1440"/g)).toHaveLength(2);
     expect(html.match(/aria-label="Open the untouched Landscape Logics/g)).toHaveLength(
       2
     );
-    expect(html).toContain("groundwork-studio-sample-backyard_5a8adba1.webp");
-    expect(html).toContain("groundwork-field-desktop-map_0d8b5460.webp");
+    expect(html).toContain("/product-captures/landscape-logics-studio-sample-backyard.webp");
+    expect(html).toContain("/product-captures/landscape-logics-field-desktop-map.webp");
     expect(html).toContain("The app UI is unchanged");
     expect(html).not.toContain("Oliver Residence");
     expect(signatureCaptures).toHaveLength(2);
     for (const capture of signatureCaptures) {
       expect(capture.alt).toContain("actual Landscape Logics");
       expect(capture.width / capture.height).toBeCloseTo(16 / 9, 5);
-      expect(capture.src).toMatch(/^\/manus-storage\/public\/groundwork-/);
-      expect(capture.original).toMatch(/^\/manus-storage\/public\/groundwork-/);
+      expect(capture.src).toMatch(/^\/product-captures\/landscape-logics-/);
+      expect(capture.original).toMatch(/^\/product-captures\/landscape-logics-/);
     }
     for (const name of [
-      "groundwork-studio-glamour",
-      "groundwork-field-glamour",
+      "landscape-logics-studio-glamour",
+      "landscape-logics-field-glamour",
     ]) {
       const bytes = readFileSync(
         resolve(root, `client/public/product-captures/${name}.webp`)
