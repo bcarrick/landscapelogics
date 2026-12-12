@@ -61,7 +61,7 @@ describe("PRIME Prototypes parent branding", () => {
     expect(banner).toContain("A product of");
     expect(banner).toContain("PRIME");
     expect(banner).toContain("PROTOTYPES");
-    expect(banner).toContain("Groundwork is a product of PRIME Prototypes");
+    expect(banner).toContain("Landscape Logics is a product of PRIME Prototypes");
     const header = markup().match(/<header[\s\S]*?<\/header>/)![0];
     expect(header.indexOf('class="parent-brand-banner"')).toBeLessThan(
       header.indexOf('class="header-inner"')
@@ -77,8 +77,8 @@ describe("PRIME Prototypes parent branding", () => {
     const footer = html.match(/<footer[\s\S]*?<\/footer>/)![0];
     expect(philosophy).toContain('href="https://PRIMEprototypes.com/"');
     expect(philosophy).toContain("A PRIME PROTOTYPES PRODUCT");
-    expect(philosophy).toContain("Groundwork is a product of PRIME Prototypes");
-    expect(footer).toContain("THE COMPANY BEHIND GROUNDWORK");
+    expect(philosophy).toContain("Landscape Logics is a product of PRIME Prototypes");
+    expect(footer).toContain("THE COMPANY BEHIND LANDSCAPE LOGICS");
     expect(footer).toContain('class="parent-company-card"');
     expect(
       footer.match(/href="https:\/\/PRIMEprototypes.com\/"/g)

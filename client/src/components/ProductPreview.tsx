@@ -6,9 +6,9 @@ export const productCaptures = [
     id: "studio",
     label: "Studio design",
     title: "From a site plan to the bigger picture.",
-    description: "Groundwork Studio · Browser build · Built-in Sample Backyard",
+    description: "Landscape Logics Studio · Browser build · Built-in Sample Backyard",
     src: "/manus-storage/public/groundwork-studio-sample-backyard_5a8adba1.webp",
-    alt: "Actual Groundwork Studio browser interface showing the built-in Sample Backyard in a split 2D site plan and 3D landscape editor.",
+    alt: "Actual Landscape Logics Studio browser interface showing the built-in Sample Backyard in a split 2D site plan and 3D landscape editor.",
     width: 1440,
     height: 900,
   },
@@ -16,9 +16,9 @@ export const productCaptures = [
     id: "field-map",
     label: "Field map",
     title: "A real place for the details you find outside.",
-    description: "Groundwork Field · Browser build · Fictional practice visit",
+    description: "Landscape Logics Field · Browser build · Fictional practice visit",
     src: "/manus-storage/public/groundwork-field-desktop-map_0d8b5460.webp",
-    alt: "Actual Groundwork Field browser interface showing a fictional practice property's site map, lawn and planting-bed zones, and field mapping tools.",
+    alt: "Actual Landscape Logics Field browser interface showing a fictional practice property's site map, lawn and planting-bed zones, and field mapping tools.",
     width: 1600,
     height: 1000,
   },
@@ -27,9 +27,9 @@ export const productCaptures = [
     label: "Visit notes",
     title: "Keep the observation. Keep the context.",
     description:
-      "Groundwork Field · Browser build · Practice visit notes and checklist",
+      "Landscape Logics Field · Browser build · Practice visit notes and checklist",
     src: "/manus-storage/public/groundwork-field-desktop-notes_c0bfaef9.webp",
-    alt: "Actual Groundwork Field browser interface with visit notes, a zone selector, record-memo control, and a proposal checklist on a fictional practice visit.",
+    alt: "Actual Landscape Logics Field browser interface with visit notes, a zone selector, record-memo control, and a proposal checklist on a fictional practice visit.",
     width: 1600,
     height: 1000,
   },
@@ -38,9 +38,9 @@ export const productCaptures = [
     label: "Project pipeline",
     title: "See where the next project stands.",
     description:
-      "Groundwork Studio · Browser build · Empty local project workspace",
+      "Landscape Logics Studio · Browser build · Empty local project workspace",
     src: "/manus-storage/public/groundwork-studio-projects_6e1f1bdb.webp",
-    alt: "Actual Groundwork Studio browser home screen with its project pipeline, client directory navigation, property capture, sample design, and project-file controls.",
+    alt: "Actual Landscape Logics Studio browser home screen with its project pipeline, client directory navigation, property capture, sample design, and project-file controls.",
     width: 1600,
     height: 1000,
   },
@@ -50,14 +50,14 @@ export function PhonePreview() {
   return (
     <div
       className="phone-device real-phone-preview"
-      aria-label="Actual Groundwork Field browser screenshot at phone size, using a fictional practice visit"
+      aria-label="Actual Landscape Logics Field browser screenshot at phone size, using a fictional practice visit"
     >
       <img
         className="phone-capture"
         src="/manus-storage/public/groundwork-field-practice-map_53150514.webp"
         width={860}
         height={1864}
-        alt="Real Groundwork Field practice-map screen captured from the compiled browser app, with Back lawn and Entry bed zones."
+        alt="Real Landscape Logics Field practice-map screen captured from the compiled browser app, with Back lawn and Entry bed zones."
         decoding="async"
       />
     </div>

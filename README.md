@@ -1,4 +1,4 @@
-# Groundwork — Less admin. More ground covered.
+# Landscape Logics — Less admin. More ground covered.
 
 React / Express / tRPC / Drizzle starter, adapted from the Sandbox web-db-user template.
 

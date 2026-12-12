@@ -78,7 +78,7 @@ export default function Testimonials() {
         These quotes are illustrative draft copy, not verified customer
         feedback. Replace them with Dan and Katie's approved words before
         presenting them as real endorsements. They describe hoped-for time
-        savings, not measured results or a claim that Groundwork currently
+        savings, not measured results or a claim that Landscape Logics currently
         provides invoicing or client-messaging features.
       </p>
     </section>

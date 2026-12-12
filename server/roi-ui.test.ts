@@ -57,7 +57,7 @@ describe("property-care calculator public markup", () => {
     expect(html).toContain("ILLUSTRATIVE ESTIMATE");
     expect(html).toContain("See how it&#x27;s calculated");
     expect(html).toContain(
-      "Groundwork&#x27;s time savings have not been measured"
+      "Landscape Logics&#x27;s time savings have not been measured"
     );
     expect(html).toContain("Monthly estimates are annual totals divided by 12");
     expect(html).toContain("not profit, cash savings, or a percentage ROI");

@@ -33,7 +33,7 @@ describe("solo-operator testimonials", () => {
       expect(quote).toContain("invoicing");
       expect(quote).toContain("clients");
       expect(quote).toMatch(/I'd|ideal working day/);
-      expect(quote).not.toMatch(/\d|saved|saves|has helped|Groundwork lets/i);
+      expect(quote).not.toMatch(/\d|saved|saves|has helped|Landscape Logics lets/i);
     }
     expect(html).toContain("following up with clients");
     expect(html).toContain("back-and-forth with clients");

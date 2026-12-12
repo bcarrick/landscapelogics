@@ -1,4 +1,4 @@
-# Groundwork landing page
+# Landscape Logics landing page
 
 The page is built with React, TypeScript, Vite, Express, tRPC, and MySQL. The launch-access list is real persistent storage, not a simulated form. No payment processing or customer email service is configured, and signup does not send email or provide a download.
 
@@ -34,4 +34,4 @@ Saving a checkpoint and publishing are separate operations. The user's current a
 
 The calculator is in `client/src/components/RoiCalculator.tsx`, with bounded arithmetic in `shared/roi.ts` and focused calculation/prerender tests in `server/roi.test.ts` and `server/roi-ui.test.ts`. Default inputs are illustrative: one person, five admin hours per person per week, a user-assumed 25% reduction, $35/hour, and 48 working weeks. Sliders and a season selector recalculate live; solo/crew examples, reset, monthly/yearly switching, and a formula disclosure are included. Inputs exist only in React state; no calculation data is submitted or persisted.
 
-Annual hours freed = people × weekly admin hours per person × working weeks × assumed reduction. Gross annual time value = annual hours freed × hourly value; monthly figures use annual totals divided by 12. This is not measured Groundwork efficacy, revenue, profit, cash savings, or a financial ROI percentage; it excludes implementation and operating costs. The page explicitly presents these as user-controlled estimates.
+Annual hours freed = people × weekly admin hours per person × working weeks × assumed reduction. Gross annual time value = annual hours freed × hourly value; monthly figures use annual totals divided by 12. This is not measured Landscape Logics efficacy, revenue, profit, cash savings, or a financial ROI percentage; it excludes implementation and operating costs. The page explicitly presents these as user-controlled estimates.

@@ -38,7 +38,7 @@ export default function LaunchDialog({
     event.preventDefault();
     setLocalError("");
     if (!consent) {
-      setLocalError("Please agree to receive Groundwork launch updates.");
+      setLocalError("Please agree to receive Landscape Logics launch updates.");
       return;
     }
     join.mutate({ email: email.trim(), platform: preferred, website });
@@ -72,8 +72,8 @@ export default function LaunchDialog({
             </DialogTitle>
             <DialogDescription id="launch-description">
               {success === "already_joined"
-                ? "This email is already registered for Groundwork launch access. You're all set—no need to sign up again."
-                : "You're on the Groundwork launch list. Thanks for helping us build something useful for the real world."}
+                ? "This email is already registered for Landscape Logics launch access. You're all set—no need to sign up again."
+                : "You're on the Landscape Logics launch list. Thanks for helping us build something useful for the real world."}
             </DialogDescription>
             <p className="signup-note">
               Your interest is saved. Download links and a launch date haven't
@@ -83,7 +83,7 @@ export default function LaunchDialog({
               className="button button-primary"
               onClick={() => onOpenChange(false)}
             >
-              Back to Groundwork <ArrowRight size={17} />
+              Back to Landscape Logics <ArrowRight size={17} />
             </button>
           </div>
         ) : (
@@ -92,7 +92,7 @@ export default function LaunchDialog({
             <DialogTitle>Get in on the ground floor.</DialogTitle>
             <DialogDescription id="launch-description">
               Join the free launch list. Tell us where you'd like to use
-              Groundwork, and help shape what comes next.
+              Landscape Logics, and help shape what comes next.
             </DialogDescription>
             <form onSubmit={submit} className="launch-form">
               <label htmlFor="launch-email">Your email</label>
@@ -137,7 +137,7 @@ export default function LaunchDialog({
                   onChange={e => setConsent(e.target.checked)}
                 />
                 <span>
-                  I agree to receive Groundwork access and launch updates from
+                  I agree to receive Landscape Logics access and launch updates from
                   PRIME Prototypes.
                 </span>
               </label>

@@ -1,19 +1,19 @@
-# Groundwork source notes
+# Landscape Logics source notes
 
 ## User-provided facts
 
-Groundwork is a multi-platform product from PRIME Prototypes for small property-care businesses, field technicians, and solo operators. Target platforms: iOS, Android, Web. Free/open-source or $1 launch under consideration; free launch is the working default, with no pricing tiers. Philosophy: ship simply, put it in front of real people, improve through feedback.
+Landscape Logics is a multi-platform product from PRIME Prototypes for small property-care businesses, field technicians, and solo operators. Target platforms: iOS, Android, Web. Free/open-source or $1 launch under consideration; free launch is the working default, with no pricing tiers. Philosophy: ship simply, put it in front of real people, improve through feedback.
 
 Repositories are on the user's Mac under `~/Developer/`, including intentionally misspelled “Groudwork Moblie App”. GitHub account: `bcarrick`. The user said `groundwork-backend` does not exist on GitHub; no backend repository link was invented.
 
 ## Private source access resolved, 2026-12-06
 
-The initial public GitHub check returned only unrelated public repositories. That was an access limitation, not evidence that Groundwork source did not exist. Authorized GitHub access now identifies the account as `bcarrick` and exposes these private repositories, cloned under `/home/ubuntu/groundwork-source/`:
+The initial public GitHub check returned only unrelated public repositories. That was an access limitation, not evidence that Landscape Logics source did not exist. Authorized GitHub access now identifies the account as `bcarrick` and exposes these private repositories, cloned under `/home/ubuntu/groundwork-source/`:
 
 | Repository                       | Checked-out commit | Verified role                                                                                                         |
 | -------------------------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------- |
-| `bcarrick/groundwork`            | `01400a1`          | Browser-based Groundwork Studio, 2D/3D landscape design with client/project/proposal workflow and Google sign-in      |
-| `bcarrick/groundwork-mobile-app` | `24ba45b`          | Groundwork Field native SwiftUI iOS, native Android Views, browser companion, and an included Studio browser snapshot |
+| `bcarrick/groundwork`            | `01400a1`          | Browser-based Landscape Logics Studio, 2D/3D landscape design with client/project/proposal workflow and Google sign-in      |
+| `bcarrick/groundwork-mobile-app` | `24ba45b`          | Landscape Logics Field native SwiftUI iOS, native Android Views, browser companion, and an included Studio browser snapshot |
 | `bcarrick/groundwork-native`     | `50c0ab8`          | Native macOS Swift/SwiftUI/RealityKit Studio                                                                          |
 | `bcarrick/groundwork-windows`    | `912df39`          | Windows Tauri/React/Three.js Studio                                                                                   |
 

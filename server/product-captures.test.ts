@@ -35,14 +35,14 @@ describe("real source-built product screenshots", () => {
     expect(html).toContain("browser screenshot at phone size");
     expect(html).toContain('width="860" height="1864"');
     expect(html).not.toContain("Today's jobs");
-    expect(html).not.toContain("Illustrative Groundwork");
+    expect(html).not.toContain("Illustrative Landscape Logics");
   });
 
   it("identifies every gallery view as a browser build and preserves the original aspect ratio", () => {
     expect(new Set(productCaptures.map(capture => capture.id)).size).toBe(4);
     for (const capture of productCaptures) {
       expect(capture.description).toContain("Browser build");
-      expect(capture.alt).toContain("Actual Groundwork");
+      expect(capture.alt).toContain("Actual Landscape Logics");
       expect(capture.width / capture.height).toBe(1.6);
       expect(capture.src).toMatch(/^\/manus-storage\/public\/groundwork-/);
     }
@@ -71,7 +71,7 @@ describe("real source-built product screenshots", () => {
     expect(html).toContain("groundwork-studio-glamour_ee2edc11.webp");
     expect(html).toContain("groundwork-field-glamour_64eef6aa.webp");
     expect(html.match(/width="2560" height="1440"/g)).toHaveLength(2);
-    expect(html.match(/aria-label="Open the untouched Groundwork/g)).toHaveLength(
+    expect(html.match(/aria-label="Open the untouched Landscape Logics/g)).toHaveLength(
       2
     );
     expect(html).toContain("groundwork-studio-sample-backyard_5a8adba1.webp");
@@ -80,7 +80,7 @@ describe("real source-built product screenshots", () => {
     expect(html).not.toContain("Oliver Residence");
     expect(signatureCaptures).toHaveLength(2);
     for (const capture of signatureCaptures) {
-      expect(capture.alt).toContain("actual Groundwork");
+      expect(capture.alt).toContain("actual Landscape Logics");
       expect(capture.width / capture.height).toBeCloseTo(16 / 9, 5);
       expect(capture.src).toMatch(/^\/manus-storage\/public\/groundwork-/);
       expect(capture.original).toMatch(/^\/manus-storage\/public\/groundwork-/);

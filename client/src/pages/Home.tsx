@@ -89,7 +89,7 @@ export default function Home() {
               href={brand.githubUrl}
               target="_blank"
               rel="noopener noreferrer"
-              aria-label="Find the Groundwork maker on GitHub"
+              aria-label="Find the Landscape Logics maker on GitHub"
             >
               <Github size={20} />
             </a>
@@ -137,7 +137,7 @@ export default function Home() {
         <section className="hero section-width" aria-labelledby="hero-heading">
           <div className="hero-copy">
             <div className="launch-badge">
-              <span /> SMALL TEAMS. BIG DAYS. MEET GROUNDWORK.
+              <span /> SMALL TEAMS. BIG DAYS. MEET LANDSCAPE LOGICS.
             </div>
             <h1 id="hero-heading">
               Less admin.
@@ -166,7 +166,7 @@ export default function Home() {
               </a>
             </div>
             <p className="hero-small">
-              <Check size={13} /> No big-software baggage. Just the groundwork.
+              <Check size={13} /> No big-software baggage. Just clear thinking.
             </p>
             <div className="hero-platforms">
               <div className="platform-icons">
@@ -202,7 +202,7 @@ export default function Home() {
         </section>
         <section
           className="audience-strip section-width"
-          aria-label="Who Groundwork is built for"
+          aria-label="Who Landscape Logics is built for"
         >
           <span>
             GOOD TOOLS FOR
@@ -240,7 +240,7 @@ export default function Home() {
             <p>
               Big field-service tools come with big complexity.
               <br />
-              Groundwork takes a different approach: start with what matters.
+              Landscape Logics takes a different approach: start with what matters.
             </p>
           </div>
           <div className="features-grid">
@@ -251,7 +251,7 @@ export default function Home() {
               <span className="feature-number">01 / YOUR WORK</span>
               <h3>Keep the whole site in view.</h3>
               <p>
-                Map zones and pins in Groundwork Field, then keep photos and
+                Map zones and pins in Landscape Logics Field, then keep photos and
                 observations with the visit. The details you find outside,
                 together in one place.
               </p>
@@ -304,9 +304,9 @@ export default function Home() {
               </div>
               <div className="product-heading-copy">
                 <p>
-                  Groundwork Studio at your desk.
+                  Landscape Logics Studio at your desk.
                   <br />
-                  Groundwork Field at the property.
+                  Landscape Logics Field at the property.
                 </p>
                 <span className="preview-note">
                   <span /> Real screenshots · Explore the views below
@@ -356,7 +356,7 @@ export default function Home() {
               <span>Or on your desktop.</span>
             </h2>
             <p>
-              Groundwork is being built for iOS, Android, and Web.
+              Landscape Logics is being built for iOS, Android, and Web.
               <br />
               One practical idea. On the platform that works for you.
             </p>
@@ -436,7 +436,7 @@ export default function Home() {
                 <span>Not empty your pocket.</span>
               </h2>
               <p>
-                Groundwork is a product of PRIME Prototypes.
+                Landscape Logics is a product of PRIME Prototypes.
                 <br className="wide-break" /> Why free? Because we believe
                 useful beats complicated.
                 <br className="wide-break" /> The plan is simple: prove it out
@@ -531,7 +531,7 @@ export default function Home() {
           <h2>
             You've got work to do.
             <br />
-            <span>Let's lay the groundwork.</span>
+            <span>Let's map it out.</span>
           </h2>
           <p>Be part of a simpler way to run your working day.</p>
           <div className="closing-actions">
@@ -560,11 +560,11 @@ export default function Home() {
       <footer className="site-footer section-width">
         <div className="parent-company-card">
           <div>
-            <span className="eyebrow">THE COMPANY BEHIND GROUNDWORK</span>
+            <span className="eyebrow">THE COMPANY BEHIND LANDSCAPE LOGICS</span>
             <a className="parent-company-wordmark" href={brand.companyUrl}>
               <PrimeBrand />
             </a>
-            <p>Groundwork is a product of PRIME Prototypes.</p>
+            <p>Landscape Logics is a product of PRIME Prototypes.</p>
           </div>
           <a className="parent-company-visit" href={brand.companyUrl}>
             <span>

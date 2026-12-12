@@ -166,7 +166,7 @@ export default function RoiCalculator({ onLaunch }: { onLaunch: () => void }) {
           <RangeField
             id="roi-reduction"
             label="Admin time you think you could cut"
-            help="Your assumption—not a measured Groundwork result."
+            help="Your assumption—not a measured Landscape Logics result."
             value={inputs.reductionPercent}
             min={0}
             max={75}
@@ -342,7 +342,7 @@ export default function RoiCalculator({ onLaunch }: { onLaunch: () => void }) {
         <Info size={14} />
         <span>
           Example assumptions, not guaranteed savings. Actual results depend on
-          your workflow and adoption. Groundwork's time savings have not been
+          your workflow and adoption. Landscape Logics's time savings have not been
           measured. Your inputs stay in this page and aren't collected or saved.
         </span>
       </p>

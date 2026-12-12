@@ -1,4 +1,4 @@
-# Groundwork landing page
+# Landscape Logics landing page
 
 ## Current request: invoicing/client follow-up drafts and persistent appearance control
 
@@ -11,8 +11,8 @@ Current-request validation (2026-12-06): `pnpm check`, all 77 tests, `pnpm build
 
 ## Prior implementation history (preserved)
 
-- [x] Build a premium, responsive SaaS landing page for PRIME Prototypes and Groundwork, aimed at small property-care and field-service businesses, technicians, and solo operators; use “Less admin. More ground covered.” and a free-launch working default without pricing tiers.
-- [x] Gather feature details and real product screenshots from the user's Groundwork repositories under ~/Developer/, including “Groudwork Moblie App”, or verified bcarrick GitHub repositories. Do not invent a groundwork-backend GitHub link or label conceptual UI as a real screenshot. RESOLVED for browser screenshots: authorized private GitHub access now works, both source browser builds succeed, and actual Studio/Field screenshots replace the concepts. Native Mac/iOS work still requires a shared Mac workspace.
+- [x] Build a premium, responsive SaaS landing page for PRIME Prototypes and Landscape Logics, aimed at small property-care and field-service businesses, technicians, and solo operators; use “Less admin. More ground covered.” and a free-launch working default without pricing tiers.
+- [x] Gather feature details and real product screenshots from the user's Landscape Logics repositories under ~/Developer/, including “Groudwork Moblie App”, or verified bcarrick GitHub repositories. Do not invent a groundwork-backend GitHub link or label conceptual UI as a real screenshot. RESOLVED for browser screenshots: authorized private GitHub access now works, both source browser builds succeed, and actual Studio/Field screenshots replace the concepts. Native Mac/iOS work still requires a shared Mac workspace.
 - [x] Include a product showcase and features grounded in available source information; label illustrative previews and avoid unsupported promises. Current copy is grounded in user-provided product facts. Both phone and interactive desktop concepts are explicitly labeled illustrative and use sample data; they do not fulfill the real-screenshot requirement above.
 - [x] Include iOS, Android, and Web platform information, distinguishing upcoming access from verified available releases. All are marked coming soon, with platform-specific launch-list buttons and no fabricated app-store links.
 - [x] Include a short “Why it's free” section explaining: ship simply, put it in front of real people, and improve it from their feedback. Explain that free is the working plan and a simple $1 launch is also under consideration.
@@ -37,7 +37,7 @@ Heavy typography verified in-browser: Archivo 800 and 900 files are loaded; no t
 ## Interactive property-care ROI calculator
 
 - [x] Add an interactive, responsive calculator for small property-care businesses using editable team size, weekly admin time per person, assumed reduction, hourly time value, and working weeks per year; include solo/small-crew presets and a reset.
-- [x] Show live monthly/yearly estimates for time freed and its monetary value, plus a before/after admin-time visualization and a transparent calculation breakdown. Label assumptions and estimates clearly; do not present them as measured Groundwork results, guaranteed savings, new revenue, or a percentage return on a free product.
+- [x] Show live monthly/yearly estimates for time freed and its monetary value, plus a before/after admin-time visualization and a transparent calculation breakdown. Label assumptions and estimates clearly; do not present them as measured Landscape Logics results, guaranteed savings, new revenue, or a percentage return on a free product.
 - [x] Preserve the heavy Archivo 800/900 typography, keyboard-accessible controls, existing launch-access flow, and responsive layout. Add calculator navigation links and focused calculation tests; keep inputs local with no collection or persistence.
 
 Calculator validation: all 50 tests pass, including 10 calculation tests and 4 public-markup tests. TypeScript and production build pass; the calculator is included in initial HTML and its section links resolve. Existing repository screenshot blocker remains unchanged.
@@ -51,7 +51,7 @@ Testimonial section validation: all 53 tests pass, including 3 testimonial marku
 
 ## Real source-built product images
 
-- [x] Compile and open the actual Groundwork code from the user's GitHub account and replace the illustrative phone and desktop concepts with real app captures. Identify browser captures accurately and preserve the corrected phone proportions and Archivo 800/900 landing-page typography.
+- [x] Compile and open the actual Landscape Logics code from the user's GitHub account and replace the illustrative phone and desktop concepts with real app captures. Identify browser captures accurately and preserve the corrected phone proportions and Archivo 800/900 landing-page typography.
 - [x] Use the apps' own fictional sample/practice workflows, not private customer data or fabricated screenshots; provide a responsive, accessible gallery and full-size image access. Document repository commits and build/capture provenance.
 - [x] Build the actual native Android app without replacing behavior or speech assets: unchanged mobile commit 24ba45b produces a verified, debug-signed app.groundwork.field v0.2.0 APK (96,582,805 bytes). No Android unit tests exist; do not claim runtime verification from compilation.
 - [ ] Run and capture native Android on a compatible emulator/device, and build/open native Apple apps when the user's Mac workspace becomes available. BLOCKED: no connected Android device, no compatible accelerated emulator here, and neither Mac has a shared workspace. Browser captures remain explicitly labeled browser builds, not native Android/iOS screenshots.
@@ -63,21 +63,21 @@ Source-image validation (2026-12-06): six authentic source-app captures are reta
 - [x] Preserve the two real browser captures inside premium presentation frames without redrawing the app UI: 2560 × 1440 PNG masters with provenance linking each frame to its untouched source.
 - [x] Feature both images in a new `SignatureShowcase` above the raw capture gallery, with links to the untouched originals, responsive layout, theme-safe styling, and Archivo 800/900 typography.
 - [x] Export a five-page landscape A4 stakeholder PDF with both captures embedded at native 2560 × 1440 resolution (about 238 PPI), vector typography, and verified provenance.
-- [x] Create and validate a ten-slide Groundwork product and architecture deck grounded in the captures, repository README/manifests, and source modules; separate build proof from runtime proof.
+- [x] Create and validate a ten-slide Landscape Logics product and architecture deck grounded in the captures, repository README/manifests, and source modules; separate build proof from runtime proof.
 
 Showcase validation (2026-12-06): 84 tests pass, including new featured-capture, untouched-original, placement, and typography checks. TypeScript and production build/prerender pass. The PDF passed strict Typst compilation, deterministic verification (9 checks), and visual review of all five pages. The deck passed Slides validation with all 10 pages edited and delivered. Android native runtime remains unverified in this environment; the user reports their Android step is complete, but no native capture has been supplied or independently checked here.
 
 ## Prominent parent-brand backlink
 
-- [x] Link this site back to https://PRIMEprototypes.com and make Groundwork's relationship to PRIME Prototypes clear and prominent in the header, philosophy section, and footer. Preserve the heavy Archivo 800/900 typography, responsive layout, visible theme toggle, and product captures; then commit and push the update.
+- [x] Link this site back to https://PRIMEprototypes.com and make Landscape Logics's relationship to PRIME Prototypes clear and prominent in the header, philosophy section, and footer. Preserve the heavy Archivo 800/900 typography, responsive layout, visible theme toggle, and product captures; then commit and push the update.
 
 Parent-brand validation (2026-12-06): 89 tests pass; TypeScript, production build/prerender, and diff checks pass. Initial HTML contains five direct parent-company links. The sticky header now accommodates both branding and navigation rows, and menu viewport limits subtract both rows at mobile/tablet breakpoints. Source-cascade checks cover 320, 390, 768, 1024, and 1280px; no browser-based visual review was performed. Existing product images, theme toggle, and waitlist behavior remain intact.
 
 ## Parent-site products and contrasting parent-brand identity
 
-- [ ] Add a dedicated Our Products section to the actual PRIMEprototypes.com source highlighting the linked Groundwork landing page; preserve its existing work collection and navigation, and use actual product captures with truthful platform/release wording.
-- [x] Give the PRIME Prototypes promotion on Groundwork a drastically different color/style from the forest-green product identity, while preserving heavy Archivo typography, accessible links, responsive two-row header behavior and the product captures.
+- [ ] Add a dedicated Our Products section to the actual PRIMEprototypes.com source highlighting the linked Landscape Logics landing page; preserve its existing work collection and navigation, and use actual product captures with truthful platform/release wording.
+- [x] Give the PRIME Prototypes promotion on Landscape Logics a drastically different color/style from the forest-green product identity, while preserving heavy Archivo typography, accessible links, responsive two-row header behavior and the product captures.
 
-Distinct parent-brand validation (2026-12-06): the header parent banner, philosophy parent link, and prominent footer company card use a scoped cobalt (#3525C8), warm-white (#FFF6ED), and decorative coral (#FF8D70) identity with sharp corners, boxed CTAs, bold wordmarks, and industrial stripe detail. Groundwork's forest-green light/dark palettes, component markup, genuine app captures, links, navigation-row sizing, mobile menu limits and scroll offsets remain unchanged. PRIME's normal/hover/focus text pairing is 8.736:1; touch targets remain at least 44px, and the mobile philosophy label is protected from inherited small-font specificity. All 91 tests, TypeScript, production build/prerender, and diff checks pass. No browser-based visual review was performed.
+Distinct parent-brand validation (2026-12-06): the header parent banner, philosophy parent link, and prominent footer company card use a scoped cobalt (#3525C8), warm-white (#FFF6ED), and decorative coral (#FF8D70) identity with sharp corners, boxed CTAs, bold wordmarks, and industrial stripe detail. Landscape Logics's forest-green light/dark palettes, component markup, genuine app captures, links, navigation-row sizing, mobile menu limits and scroll offsets remain unchanged. PRIME's normal/hover/focus text pairing is 8.736:1; touch targets remain at least 44px, and the mobile philosophy label is protected from inherited small-font specificity. All 91 tests, TypeScript, production build/prerender, and diff checks pass. No browser-based visual review was performed.
 
-Parent-site access blocker: the live PRIMEprototypes.com portfolio was inspected, but its source is absent from the 16 repositories accessible in the authorized bcarrick account. The related Armstrong Firebase project is a separate site and was not modified. A deferred question requests the actual parent-site repository, existing project, or source folder. No Our Products section has yet been added to the live parent website; keep this outcome open rather than imply that the independent Groundwork restyle completes it.
+Parent-site access blocker: the live PRIMEprototypes.com portfolio was inspected, but its source is absent from the 16 repositories accessible in the authorized bcarrick account. The related Armstrong Firebase project is a separate site and was not modified. A deferred question requests the actual parent-site repository, existing project, or source folder. No Our Products section has yet been added to the live parent website; keep this outcome open rather than imply that the independent Landscape Logics restyle completes it.
