@@ -4,6 +4,7 @@
 // Models, error handling, the design rules, response schemas, price list, catalog digest and every prompt.
 import { DESIGN_TOOL_DECLARATIONS } from './toolDeclarations';
 import { DEFAULT_PRICES } from '../data/smartData';
+import { appCheckMessage, isAppCheckError } from '../cloud/appCheckToken';
 
 // ------------------------------------------------------------------ models
 
@@ -63,7 +64,7 @@ export function explainAiError(e: unknown, model: string = DEFAULT_MODEL): strin
   const msg = (e as Error)?.message ?? String(e);
   // Every Firebase AI error names its service host, so match on the error status/reason, never the URL.
   const detail = ` (${msg.slice(0, 400)})`;
-  if (/appCheck\/|App attestation failed|app check token/i.test(msg)) return 'Firebase App Check rejected the request. Register this browser’s debug token (see the browser console) or set APP_CHECK_SITE_KEY in src/cloud/firebase.ts.' + detail;
+  if (isAppCheckError(msg)) return appCheckMessage() + detail;
   if (/SERVICE_DISABLED|has not been used in project|API has not been enabled/i.test(msg)) return 'Firebase AI Logic is not set up for this project. In the Firebase console open AI Services → AI Logic and click Get started (choose the Gemini Developer API).' + detail;
   if (/\b404\b|NOT_FOUND|is not supported/i.test(msg) && /model/i.test(msg)) return `The model "${model}" is not available. Set a different one with localStorage['groundwork.aiModel'] and reload.` + detail;
   if (isBillingError(e))

@@ -10,20 +10,22 @@ import Foundation
 public enum MapsKey {
     static var endpoint: URL { URL(string: "https://us-central1-\(CloudConfig.projectID).cloudfunctions.net/mapsKey")! }
 
-    /// idToken is the signed-in Firebase session's ID token (AccountStore.validSession()).
-    public static func fetch(idToken: String, http: CloudHTTP) async throws -> String {
+    /// idToken is the signed-in Firebase session's ID token (AccountStore.validSession()); appCheckToken is a one-time
+    /// App Check token (AppCheck.limitedUseToken), sent when there is one.
+    public static func fetch(idToken: String, appCheckToken: String? = nil, http: CloudHTTP) async throws -> String {
         var request = URLRequest(url: endpoint)
         request.httpMethod = "POST"
         request.timeoutInterval = 30
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(idToken)", forHTTPHeaderField: "Authorization")
+        AppCheck.apply(appCheckToken, to: &request)
         request.httpBody = try JSONSerialization.data(withJSONObject: ["data": [String: Any]()])
         let (body, response) = try await http.send(request)
         let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
         guard (200..<300).contains(response.statusCode) else {
             // Callable errors come back as {"error": {"status": "...", "message": "..."}}.
             let message = (json["error"] as? [String: Any])?["message"] as? String
-            throw CloudError.server(response.statusCode, message ?? "Couldn’t get Google Maps access (HTTP \(response.statusCode)).")
+            throw CloudError.server(response.statusCode, message.map(AppCheck.explain) ?? "Couldn’t get Google Maps access (HTTP \(response.statusCode)).")
         }
         let key = ((json["result"] as? [String: Any])?["key"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !key.isEmpty else { throw CloudError.server(response.statusCode, "The server sent no Google Maps key.") }

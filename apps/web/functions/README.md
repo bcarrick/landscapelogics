@@ -22,6 +22,19 @@ without a valid token is logged (`App Check token not valid`) and still answered
 old installs keep working. Once the logs show only expected callers, put `ENFORCE_APP_CHECK=true` in
 `functions/.env` (ignored by git) and redeploy.
 
+How each app gets a token:
+
+| App | Provider | Before turning enforcement on |
+|---|---|---|
+| Web (app.landscapelogics.com) | reCAPTCHA Enterprise | The site key's domain list includes app.landscapelogics.com, and the web app is registered for it under App Check → Apps. |
+| Windows (WinUI and Tauri) | Debug token per install (`packages/studio/src/cloud/appCheckToken.ts`) | Register each install's token under App Check → Apps → the web app → Manage debug tokens. An App Check error in the app shows the token. |
+| Mac | Debug token per Mac, over App Check's REST API (`apps/mac/Sources/GroundworkCore/Cloud/AppCheck.swift`) | Register each Mac's token the same way: **Landscape Logics → Copy App Check Token for This Mac**. |
+| Field, iOS | App Attest (release), debug provider (Debug builds) | App Attest needs a paid Apple developer team. Builds installed from Xcode are Debug, so register their debug token. |
+| Field, Android | Play Integrity (release), debug provider (debug builds) | Play Integrity with the app-signing SHA-256 in App Check; a sideloaded release APK may not pass it. |
+
+Debug tokens are secrets, and an app can have at most 20. Check **App Check → APIs → Cloud Functions** (verified
+versus unverified requests) or the `App Check token not valid` log lines before you switch enforcement on.
+
 ## Setup (once)
 
 `bash scripts/setup.sh` (from `apps/web/functions`, signed in to gcloud and firebase as a project Owner) does steps 1 to 3.

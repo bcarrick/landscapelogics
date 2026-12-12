@@ -64,7 +64,7 @@ enum AIDesigner {
         if !image.isEmpty { parts += [.text("Site plan with the aerial photo:")] + image }
         let contents = [GeminiContent(role: "user", parts: parts)]
         let (text, model) = try await models.withFallback { model in
-            try await Gemini.generate(GeminiRequest(model: model, system: AIRules.designRules, schema: AIRules.planSchema, contents: contents), idToken: try await idToken(), http: http)
+            try await Gemini.generate(GeminiRequest(model: model, system: AIRules.designRules, schema: AIRules.planSchema, contents: contents), idToken: try await idToken(), appCheckToken: await AppCheck.limitedUseToken(http: http), http: http)
         }
         lastModel = model
         guard let plan = try? JSONDecoder().decode(ProposalPlan.self, from: Data(text.utf8)), !plan.options.isEmpty else {
@@ -98,7 +98,7 @@ enum AIDesigner {
                 },
                 onWait: { model, secs in onEvent(.text("\(model) is busy or rate-limited; retrying in \(secs) s…")) }
             ) { model in
-                try await Gemini.generate(GeminiRequest(model: model, system: AIRules.designRules, schema: AIRules.batchSchema, contents: history + [user]), idToken: try await idToken(), http: http)
+                try await Gemini.generate(GeminiRequest(model: model, system: AIRules.designRules, schema: AIRules.batchSchema, contents: history + [user]), idToken: try await idToken(), appCheckToken: await AppCheck.limitedUseToken(http: http), http: http)
             }
             history += [user, GeminiContent(role: "model", parts: [.text(text)])]
             lastModel = model

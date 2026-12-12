@@ -3,6 +3,7 @@
 // apply per-user limits. No Google API key that grants access on its own is built into the app or saved here.
 import { getFunctions, httpsCallable, type HttpsCallableOptions } from 'firebase/functions';
 import { app, auth } from './firebase';
+import { appCheckMessage, isAppCheckError } from './appCheckToken';
 
 const functions = getFunctions(app, 'us-central1');
 
@@ -27,8 +28,14 @@ const getMapsKey = callable<Record<string, never>, { key: string }>('mapsKey');
  */
 export async function fetchMapsKey(): Promise<string> {
   if (!auth.currentUser) throw new SignInRequiredError('Google Street View, Satellite and 3D views');
-  const res = await getMapsKey({});
-  return res.data.key;
+  try {
+    const res = await getMapsKey({});
+    return res.data.key;
+  } catch (e) {
+    const message = (e as Error)?.message ?? String(e);
+    if (isAppCheckError(message)) throw new Error(appCheckMessage());
+    throw e;
+  }
 }
 
 /** Older builds kept a typed or built-in Maps key in this browser. It is no longer used, so remove it. */

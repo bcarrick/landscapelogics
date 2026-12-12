@@ -63,8 +63,9 @@ public enum Gemini {
     static var endpoint: URL { URL(string: "https://us-central1-\(CloudConfig.projectID).cloudfunctions.net/designGenerate")! }
 
     /// One design request through the designGenerate function; returns the reply's text (the JSON the schema asks for).
-    /// idToken is the signed-in Firebase session's ID token (AccountStore.validSession()).
-    public static func generate(_ r: GeminiRequest, idToken: String, http: CloudHTTP) async throws -> String {
+    /// idToken is the signed-in Firebase session's ID token (AccountStore.validSession()); appCheckToken is a one-time
+    /// App Check token (AppCheck.limitedUseToken), sent when there is one.
+    public static func generate(_ r: GeminiRequest, idToken: String, appCheckToken: String? = nil, http: CloudHTTP) async throws -> String {
         let data: [String: Any] = [
             "model": r.model,
             "systemInstruction": r.system,
@@ -78,6 +79,7 @@ public enum Gemini {
         request.timeoutInterval = 300
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(idToken)", forHTTPHeaderField: "Authorization")
+        AppCheck.apply(appCheckToken, to: &request)
         request.httpBody = try JSONSerialization.data(withJSONObject: ["data": data])
         let body: Data, response: HTTPURLResponse
         do {
