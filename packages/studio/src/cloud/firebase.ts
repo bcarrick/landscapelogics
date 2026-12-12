@@ -8,6 +8,7 @@ import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-ch
 import { getAuth } from 'firebase/auth';
 import { connectFirestoreEmulator, initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
+import { desktopAppCheckToken } from './appCheckToken';
 
 const firebaseConfig = {
   apiKey: 'AIzaSyBEScI1v5FL1dj4bnzBAa6Z1iMUIt2DUGg',
@@ -41,15 +42,18 @@ export const app = initializeApp(firebaseConfig);
  * App Check proves requests come from this web app: Firestore, Storage and the Cloud Functions that reach Gemini and
  * the Google Maps key (cloud/functions.ts) check it. reCAPTCHA Enterprise site key from the Firebase console
  * (Security → App Check → Apps → this web app); a site key is public by design. On localhost the debug provider is
- * used instead: the browser console prints a debug token to register under Manage debug tokens.
+ * used instead: the browser console prints a debug token to register under Manage debug tokens. Landscape Logics for
+ * Windows uses a debug token of its own per install (cloud/appCheckToken.ts).
  */
 export const APP_CHECK_SITE_KEY = '6Lda30UuAAAAAJ9JP-yuoAl_S4Mc8tkHXgX4tZBf';
 const isLocal = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
-if (isLocal) (self as any).FIREBASE_APPCHECK_DEBUG_TOKEN = true;
+const desktopToken = desktopAppCheckToken();
+if (desktopToken) (self as any).FIREBASE_APPCHECK_DEBUG_TOKEN = desktopToken;
+else if (isLocal) (self as any).FIREBASE_APPCHECK_DEBUG_TOKEN = true;
 // Local testing only: `VITE_FIRESTORE_EMULATOR=127.0.0.1:8080 npm run dev` talks to the Firestore emulator instead
 // (no App Check there).
 const emulator = import.meta.env.DEV ? (import.meta.env.VITE_FIRESTORE_EMULATOR as string | undefined) : undefined;
-if ((APP_CHECK_SITE_KEY || isLocal) && !emulator) {
+if ((APP_CHECK_SITE_KEY || isLocal || desktopToken) && !emulator) {
   initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(APP_CHECK_SITE_KEY || 'debug'), isTokenAutoRefreshEnabled: true });
 }
 export const auth = getAuth(app);

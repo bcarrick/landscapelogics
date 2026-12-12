@@ -35232,6 +35232,38 @@ var GroundworkInterop = (function(exports) {
 		fn("get_quantities", "Quantities for the design (areas, volumes, walls, deck boards, plant schedule, lighting) plus a rough installed-cost estimate in USD.")
 	];
 	DESIGN_TOOL_DECLARATIONS.map((d) => d.name);
+	// src/cloud/appCheckToken.ts
+	const STORAGE_KEY = "landscapelogics.appCheckDebugToken.v1";
+	/** True in Landscape Logics for Windows. */
+	function isDesktopHost() {
+		return typeof location !== "undefined" && location.hostname === "tauri.localhost";
+	}
+	let cached;
+	/** This Windows install's App Check debug token (made on first use), or null anywhere else. */
+	function desktopAppCheckToken() {
+		if (cached !== void 0) return cached;
+		cached = null;
+		if (!isDesktopHost()) return cached;
+		try {
+			let token = localStorage.getItem(STORAGE_KEY);
+			if (!token) {
+				token = crypto.randomUUID();
+				localStorage.setItem(STORAGE_KEY, token);
+			}
+			cached = token;
+		} catch {}
+		return cached;
+	}
+	/** The functions' own App Check refusal, or the Firebase SDK's. */
+	function isAppCheckError(message) {
+		return /appCheck\/|App attestation failed|app check token|could not be verified \(App Check\)/i.test(message);
+	}
+	/** What to tell the person when App Check turns a request away. */
+	function appCheckMessage() {
+		const token = desktopAppCheckToken();
+		if (token) return `Landscape Logics couldn’t verify this Windows install (Firebase App Check). An admin can register its token, ${token}, in the Firebase console under App Check → Apps → the web app → Manage debug tokens. Treat the token like a password.`;
+		return "Firebase App Check rejected the request. On app.landscapelogics.com, reload and try again. On localhost, register this browser’s debug token (see the browser console) under App Check → Manage debug tokens.";
+	}
 	// src/ai/designPrompts.ts
 	/** Default model. Keep in sync with ai-model.txt (tests/unit/aiModel.test.ts checks it). Override per browser with localStorage['groundwork.aiModel'] (or move it to Remote Config). */
 	const DEFAULT_MODEL = "gemini-3.1-flash-lite";
@@ -35281,7 +35313,7 @@ var GroundworkInterop = (function(exports) {
 	function explainAiError(e, model = DEFAULT_MODEL) {
 		const msg = e?.message ?? String(e);
 		const detail = ` (${msg.slice(0, 400)})`;
-		if (/appCheck\/|App attestation failed|app check token/i.test(msg)) return "Firebase App Check rejected the request. Register this browser’s debug token (see the browser console) or set APP_CHECK_SITE_KEY in src/cloud/firebase.ts." + detail;
+		if (isAppCheckError(msg)) return appCheckMessage() + detail;
 		if (/SERVICE_DISABLED|has not been used in project|API has not been enabled/i.test(msg)) return "Firebase AI Logic is not set up for this project. In the Firebase console open AI Services → AI Logic and click Get started (choose the Gemini Developer API)." + detail;
 		if (/\b404\b|NOT_FOUND|is not supported/i.test(msg) && /model/i.test(msg)) return `The model "${model}" is not available. Set a different one with localStorage['groundwork.aiModel'] and reload.` + detail;
 		if (isBillingError(e)) return "Gemini stopped because the project’s AI credits are used up (billing, not a rate limit, so waiting won’t help). Add credits or change the plan in Google AI Studio (ai.studio/projects → this Firebase project → Billing), then try again." + detail;

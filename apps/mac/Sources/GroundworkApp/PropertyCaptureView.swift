@@ -139,7 +139,8 @@ final class PropertyCaptureModel: ObservableObject {
     private static func mapsKey() async throws -> String {
         let account = AccountStore.shared
         guard account.isSignedIn else { throw SignInRequired() }
-        return try await MapsKey.fetch(idToken: account.validSession().idToken, http: account.http)
+        let idToken = try await account.validSession().idToken
+        return try await MapsKey.fetch(idToken: idToken, appCheckToken: await AppCheck.limitedUseToken(http: account.http), http: account.http)
     }
 
     private func handle(_ e: CaptureEvent) {

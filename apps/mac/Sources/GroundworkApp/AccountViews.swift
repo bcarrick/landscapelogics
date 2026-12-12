@@ -1,5 +1,6 @@
 // Sign-in screen and account menu, matching the web app's (src/ui/SignIn.tsx and AccountChip.tsx there).
 
+import AppKit
 import GroundworkCore
 import SwiftUI
 
@@ -126,6 +127,12 @@ private struct AccountMenuItems: View {
                 Button("Manage Access…") { openWindow(id: ManageAccessView.windowID) }
             }
             Button("Sign Out of \(account.email ?? "Landscape Logics")") { account.signOut() }
+            // For an admin to register under App Check → Manage debug tokens (Cloud/AppCheck.swift). It's a secret.
+            Button("Copy App Check Token for This Mac") {
+                guard let token = AppCheckDebugToken().value() else { return }
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(token, forType: .string)
+            }
         } else {
             Button("Sign In to Landscape Logics…") { Task { await account.signIn() } }
                 .disabled(account.waitingForBrowser)
