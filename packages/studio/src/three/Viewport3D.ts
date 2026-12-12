@@ -933,6 +933,9 @@ export class Viewport3D {
 
   /** Render the current view to a canvas at a given size (tiles for large sizes). */
   async capture(width: number, height: number, cam?: CameraState): Promise<HTMLCanvasElement> {
+    // The scene only follows the project while the 3D view is showing, so bring it up to date first
+    // (otherwise a capture taken from the 2D plan, like the project thumbnail, shows an older design).
+    if (this.pendingSync || store.get().project !== this.lastProject) this.doSync(true);
     const out = document.createElement('canvas');
     out.width = width;
     out.height = height;

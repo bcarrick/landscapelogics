@@ -115,6 +115,8 @@ export function LengthInput(p: { value: number; onChange: (v: number) => void; s
       let c = v;
       if (p.min !== undefined) c = Math.max(p.min, c);
       if (p.max !== undefined) c = Math.min(p.max, c);
+      // Say so when the typed value was out of range, instead of quietly changing it.
+      if (Math.abs(c - v) > 1e-9) store.toast(`${c > v ? 'The smallest' : 'The largest'} allowed is ${fmt(c)}, so it was set to that.`, 'info');
       if (Math.abs(c - p.value) > 1e-9) p.onChange(c);
       setText(fmt(c));
     } else setText(fmt(p.value));
@@ -216,9 +218,9 @@ export function Toggle(p: { value: boolean; onChange: (v: boolean) => void; labe
   );
 }
 
-export function Select<T extends string>(p: { value: T; onChange: (v: T) => void; options: { value: T; label: string }[] }) {
+export function Select<T extends string>(p: { value: T; onChange: (v: T) => void; options: { value: T; label: string }[]; label?: string }) {
   return (
-    <select className="input" value={p.value} onChange={(e) => p.onChange(e.target.value as T)}>
+    <select className="input" aria-label={p.label} value={p.value} onChange={(e) => p.onChange(e.target.value as T)}>
       {p.options.map((o) => (
         <option key={o.value} value={o.value}>
           {o.label}
@@ -254,9 +256,17 @@ export function TextInput(p: { value: string; onChange: (v: string) => void; pla
 
 export function Segmented<T extends string>(p: { value: T; onChange: (v: T) => void; options: { value: T; label: React.ReactNode; title?: string }[] }) {
   return (
-    <span className="segmented">
+    <span className="segmented" role="group">
       {p.options.map((o) => (
-        <button key={o.value} title={o.title} className={cx(p.value === o.value && 'active')} onClick={(e) => (e.preventDefault(), p.onChange(o.value))}>
+        <button
+          key={o.value}
+          title={o.title}
+          // Named by its own label: inside a <Row> (a <label>) the first button would otherwise take the whole row's text.
+          aria-label={typeof o.label === 'string' ? o.label : o.title}
+          aria-pressed={p.value === o.value}
+          className={cx(p.value === o.value && 'active')}
+          onClick={(e) => (e.preventDefault(), p.onChange(o.value))}
+        >
           {o.label}
         </button>
       ))}

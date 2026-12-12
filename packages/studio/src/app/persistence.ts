@@ -164,7 +164,7 @@ export async function saveProject(p: Project = store.get().project, opts: { thum
       d.crm.clientId = copy.crm!.clientId;
     }, { history: false });
   }
-  if (cur.id === copy.id) store.set(unchanged ? { dirty: false, lastSaved: Date.now() } : { lastSaved: Date.now() });
+  if (cur.id === copy.id) store.set(unchanged ? { dirty: false, lastSaved: Date.now(), notSaved: false } : { lastSaved: Date.now(), notSaved: false });
 }
 
 /** Update CRM metadata (status, follow-up date/note, client link, option tier) directly from Home/Pipeline without opening the editor. */
@@ -313,11 +313,37 @@ let saveTimer: number | null = null;
 let saving: Promise<void> | null = null;
 let lastThumbAt = 0;
 let lastThumbProject = '';
+/** True when the project was saved since its thumbnail was last taken, so the card on Home would be out of date. */
+let thumbStale = false;
 let watching = false;
+
+/** Take a fresh thumbnail of the open project and store it on its card, without saving the project again. */
+async function refreshThumbnail(): Promise<void> {
+  const s = store.get();
+  if (s.screen !== 'editor' || !thumbProvider) return;
+  const meta = (await listProjects()).find((m) => m.id === s.project.id);
+  if (!meta) return;
+  const thumb = await thumbProvider().catch(() => undefined);
+  if (!thumb) return;
+  await writeIndex({ ...meta, thumb });
+  thumbStale = false;
+  lastThumbAt = Date.now();
+  lastThumbProject = s.project.id;
+}
 
 function runSave(withThumb: boolean): Promise<void> {
   const s = store.get();
-  if (s.screen !== 'editor' || !s.dirty) return saving ?? Promise.resolve();
+  if (s.screen !== 'editor' || !s.dirty) {
+    // Nothing to save, but the last autosaves may have skipped the thumbnail: catch it up before leaving the editor.
+    if (withThumb && thumbStale && s.screen === 'editor') {
+      const job = (saving ?? Promise.resolve()).catch(() => undefined).then(refreshThumbnail).catch(() => undefined);
+      saving = job.finally(() => {
+        if (saving === job) saving = null;
+      });
+      return saving;
+    }
+    return saving ?? Promise.resolve();
+  }
   const thumb = withThumb || lastThumbProject !== s.project.id || Date.now() - lastThumbAt > THUMB_EVERY_MS;
   const job = (saving ?? Promise.resolve())
     .catch(() => undefined)
@@ -330,7 +356,8 @@ function runSave(withThumb: boolean): Promise<void> {
         if (thumb) {
           lastThumbAt = Date.now();
           lastThumbProject = cur.project.id;
-        }
+          thumbStale = false;
+        } else thumbStale = true;
         store.set({ saveState: 'idle' });
       } catch (e) {
         store.set({ saveState: 'error' });

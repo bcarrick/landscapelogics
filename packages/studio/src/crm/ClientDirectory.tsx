@@ -255,7 +255,7 @@ export function ClientDirectory({
           <form className="client-form" onSubmit={(e) => void handleSaveClient(e)}>
             <div className="client-detail-head">
               <h3>{editing.id ? 'Edit Client' : 'New Client'}</h3>
-              <button type="button" className="icon-btn" onClick={() => setEditing(null)}>
+              <button type="button" className="icon-btn" aria-label="Close" title="Close" onClick={() => setEditing(null)}>
                 <X size={15} />
               </button>
             </div>
@@ -348,7 +348,7 @@ export function ClientDirectory({
                 <button className="btn btn-sm btn-primary" onClick={() => startNewProjectForClient(activeClient, linkedOptions.length === 0 ? 'good' : '')}>
                   <FilePlus2 size={13} /> New Design
                 </button>
-                <button className="icon-btn" title="Delete client" onClick={() => void handleDeleteClient(activeClient)}>
+                <button className="icon-btn" title="Delete client" aria-label="Delete client" onClick={() => void handleDeleteClient(activeClient)}>
                   <Trash2 size={14} />
                 </button>
               </div>

@@ -118,6 +118,8 @@ export interface AppState {
   config: Config;
   dirty: boolean;
   lastSaved: number | null;
+  /** The open project isn't in the project library yet (the sample, until it's changed or saved). */
+  notSaved: boolean;
   /** Library autosave status, shown next to the project name. */
   saveState: 'idle' | 'saving' | 'error';
   /** Phones and tablets: the design can be looked at and its text details edited, but not drawn or moved. */
@@ -215,6 +217,7 @@ class Store {
       config,
       dirty: false,
       lastSaved: null,
+      notSaved: false,
       saveState: 'idle',
       viewOnly: false,
       library: { tab: 'draw', search: '', category: '' },
@@ -272,7 +275,7 @@ class Store {
   }
 
   /** Replace the whole project (open / new). Clears history. */
-  loadProject(p: Project) {
+  loadProject(p: Project, opts: { notSaved?: boolean } = {}) {
     this.past = [];
     this.future = [];
     this.txBase = null;
@@ -287,6 +290,7 @@ class Store {
       canUndo: false,
       canRedo: false,
       screen: 'editor',
+      notSaved: !!opts.notSaved,
       activePage: p.pages[0]?.id ?? null,
       config: { ...this.state.config, units: p.units },
     };

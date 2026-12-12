@@ -32,7 +32,8 @@ export function AccountChip() {
           {user.displayName || user.email}
         </span>
         <span className={'account-sync ' + sync.status} title={sync.error ?? label}>
-          {icon} {label}
+          {icon}
+          <span className="account-sync-text">{label}</span>
         </span>
       </div>
       {role === 'admin' && (

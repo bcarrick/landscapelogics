@@ -44,9 +44,9 @@ Open Claude Desktop's settings, go to **Developer**, and click **Edit Config**. 
 ```json
 {
   "mcpServers": {
-    "groundwork": {
+    "landscapelogics": {
       "command": "node",
-      "args": ["/absolute/path/to/groundwork/mcp/server.mjs"]
+      "args": ["/absolute/path/to/landscapelogics/mcp/server.mjs"]
     }
   }
 }
@@ -57,7 +57,7 @@ Restart Claude Desktop. The Landscape Logics tools then appear under the tools (
 ### Claude Code
 
 ```bash
-claude mcp add groundwork -- node /absolute/path/to/groundwork/mcp/server.mjs
+claude mcp add landscapelogics -- node /absolute/path/to/landscapelogics/mcp/server.mjs
 ```
 
 ### ChatGPT (Codex)
@@ -65,9 +65,9 @@ claude mcp add groundwork -- node /absolute/path/to/groundwork/mcp/server.mjs
 Add this to `~/.codex/config.toml` (used by the Codex CLI, IDE extension and app), then choose **Share This Project** in Landscape Logics' Assistants menu:
 
 ```toml
-[mcp_servers.groundwork]
+[mcp_servers.landscapelogics]
 command = "node"
-args = ["/absolute/path/to/groundwork/mcp/server.mjs", "--client", "chatgpt"]
+args = ["/absolute/path/to/landscapelogics/mcp/server.mjs", "--client", "chatgpt"]
 ```
 
 ### Gemini (Antigravity)
@@ -77,9 +77,9 @@ Add this to Antigravity's `mcp_config.json`, then choose **Connect Gemini** in L
 ```json
 {
   "mcpServers": {
-    "groundwork": {
+    "landscapelogics": {
       "command": "node",
-      "args": ["/absolute/path/to/groundwork/mcp/server.mjs", "--client", "gemini"]
+      "args": ["/absolute/path/to/landscapelogics/mcp/server.mjs", "--client", "gemini"]
     }
   }
 }

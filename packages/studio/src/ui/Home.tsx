@@ -141,7 +141,7 @@ function Welcome() {
             <Camera size={16} /> Start from an address
           </button>
         )}
-        <button className="btn btn-lg" onClick={() => store.loadProject(buildDemoProject())}>
+        <button className="btn btn-lg" onClick={() => store.loadProject(buildDemoProject(), { notSaved: true })}>
           <Sparkles size={16} /> Explore the sample
         </button>
       </div>
@@ -330,7 +330,7 @@ export function Home() {
       {dragging && (
         <div className="drop-overlay">
           <Upload size={28} />
-          <div>Drop a .gwnative or .groundwork.json file to open it</div>
+          <div>Drop a Landscape Logics project file (.gwnative or .groundwork.json) to open it</div>
         </div>
       )}
       {/* Left sidebar */}
@@ -416,7 +416,7 @@ export function Home() {
             Start from an address…
           </button>
         )}
-        <button className="home-nav-item" onClick={() => store.loadProject(buildDemoProject())}>
+        <button className="home-nav-item" onClick={() => store.loadProject(buildDemoProject(), { notSaved: true })}>
           <Sparkles size={15} />
           Explore the sample
         </button>
@@ -523,7 +523,7 @@ export function Home() {
                 )}
                 <button
                   className="home-quick-card"
-                  onClick={() => store.loadProject(buildDemoProject())}
+                  onClick={() => store.loadProject(buildDemoProject(), { notSaved: true })}
                 >
                   <div className="home-quick-ic">
                     <Sparkles size={18} />
@@ -539,7 +539,7 @@ export function Home() {
                   </div>
                   <div>
                     <h3>Open a file</h3>
-                    <p>A .gwnative or .groundwork.json file, or drop one on this page.</p>
+                    <p>A Landscape Logics project file (.gwnative or .groundwork.json), or drop one on this page.</p>
                   </div>
                 </button>
               </div>
@@ -548,6 +548,7 @@ export function Home() {
                 <Clock size={12} /> Your projects
               </div>
               <PipelineView
+                pipeline={estimates}
                 projects={recents}
                 clients={clients}
                 query={query}
