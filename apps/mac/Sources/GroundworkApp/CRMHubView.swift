@@ -27,11 +27,24 @@ struct CRMHubView: View {
     @State private var dropStage: ProjectStage?
     @State private var account = AccountStore.shared
     @State private var fieldVisits = FieldVisitsStore.shared
+    private var features = FeatureFlagsStorage()
+
+    /// The tabs Settings → Features leaves on: the pipeline board belongs to Estimates & proposals, the inbox to Field visits.
+    private var tabs: [Tab] {
+        Tab.allCases.filter { t in
+            switch t {
+            case .kanban: features.isOn(.estimates)
+            case .fieldVisits: features.isOn(.fieldVisits)
+            case .grid, .clients: true
+            }
+        }
+    }
+    private var shownTab: Tab { tabs.contains(tab) ? tab : .grid }
 
     private var filteredProjects: [ProjectSummary] {
         let q = search.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return store.projects.filter { p in
-            if tab == .grid, let f = stageFilter, p.stage != f { return false }
+            if shownTab == .grid, let f = stageFilter, p.stage != f { return false }
             guard !q.isEmpty else { return true }
             return p.name.lowercased().contains(q)
                 || p.clientName.lowercased().contains(q)
@@ -53,7 +66,7 @@ struct CRMHubView: View {
         VStack(spacing: 0) {
             topBar
             Divider()
-            if tab != .clients && tab != .fieldVisits {
+            if shownTab != .clients && shownTab != .fieldVisits {
                 kpiStrip
                 if !store.urgentFollowUps.isEmpty {
                     Divider()
@@ -61,7 +74,7 @@ struct CRMHubView: View {
                 }
                 Divider()
             }
-            switch tab {
+            switch shownTab {
             case .kanban: kanbanBoard
             case .grid: projectsGrid
             case .clients: ClientDirectoryView(store: store)
@@ -111,8 +124,8 @@ struct CRMHubView: View {
             AccountMenu()
             AccountSyncStatusView()
 
-            Picker("View", selection: $tab) {
-                ForEach(Tab.allCases) { t in
+            Picker("View", selection: Binding(get: { shownTab }, set: { tab = $0 })) {
+                ForEach(tabs) { t in
                     let count = t == .fieldVisits ? fieldVisits.newCount(in: store.projects) : 0
                     Text(count > 0 ? "\(t.rawValue) (\(count))" : t.rawValue).tag(t)
                 }
@@ -124,7 +137,7 @@ struct CRMHubView: View {
 
             Spacer()
 
-            if tab != .clients {
+            if shownTab != .clients {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                     TextField("Search projects, clients, addresses…", text: $search)

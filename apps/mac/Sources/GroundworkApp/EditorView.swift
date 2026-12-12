@@ -26,6 +26,9 @@ struct EditorView: View {
     @State private var showExport3D = false
     @State private var showSmartPlanting = false
     @State private var showPathSpacing = false
+    /// Settings → Features: which feature groups' controls this window shows.
+    private var features = FeatureFlagsStorage()
+    @State private var shownFeatures = StudioFeatureFlags.stored()
 
     var project: Project { document.project }
 
@@ -46,7 +49,7 @@ struct EditorView: View {
             VStack(spacing: 0) {
                 NewerInAccountBanner(projectID: project.id)
                 content
-                StatusBar(project: project, model: model, edit: edit, showPlan: { model.viewMode = .split })
+                StatusBar(project: project, model: model, edit: edit, showPlan: { model.viewMode = .split }, features: features.flags)
             }
         }
         .inspector(isPresented: $showInspector) {
@@ -68,34 +71,46 @@ struct EditorView: View {
                 .help("Switch between the site plan, split view, and 3D preview")
             }
             ToolbarItem(placement: .navigation) {
-                Button { openWindow(id: CRMHubView.windowID) } label: {
-                    Label("Pipeline & CRM", systemImage: "rectangle.3.group")
+                if features.isOn(.estimates) {
+                    Button { openWindow(id: CRMHubView.windowID) } label: {
+                        Label("Pipeline & CRM", systemImage: "rectangle.3.group")
+                    }
+                    .help("Open Projects Pipeline, Kanban, Client Directory & Follow-Ups (⇧⌘P)")
                 }
-                .help("Open Projects Pipeline, Kanban, Client Directory & Follow-Ups (⇧⌘P)")
                 Button { showDesign.toggle() } label: {
                     Label(showDesign ? "Show Library" : "Design Objects", systemImage: showDesign ? "books.vertical" : "list.bullet.rectangle")
                 }
                 .help(showDesign ? "Show the drawing tools and catalog" : "Show, hide, lock and select design objects")
-                AssistantsButton { showChatGPT = true }
+                if features.isOn(.assistants) { AssistantsButton { showChatGPT = true } }
             }
             ToolbarItem {
-                PresentMenu(project: project, model: model, edit: edit, showPhoto: $showPhoto, showPhotoDesign: $showPhotoDesign, showPanorama: $showPanorama, showPathTrace: $showPathTrace, showVideo: $showVideo, showAR: $showAR, showProposal: $showProposal)
+                if features.isOn(.presentation) {
+                    PresentMenu(project: project, model: model, edit: edit, showPhoto: $showPhoto, showPhotoDesign: $showPhotoDesign, showPanorama: $showPanorama, showPathTrace: $showPathTrace, showVideo: $showVideo, showAR: $showAR, showProposal: $showProposal)
+                }
             }
             ToolbarItem {
-                Button { showAIDesign = true } label: { Label("Design with AI", systemImage: "sparkles") }
-                    .help("Design with AI: draft Good / Better / Best proposal options from the client’s wishes, or describe a change")
+                if features.isOn(.assistants) {
+                    Button { showAIDesign = true } label: { Label("Design with AI", systemImage: "sparkles") }
+                        .help("Design with AI: draft Good / Better / Best proposal options from the client’s wishes, or describe a change")
+                }
             }
             ToolbarItem {
-                Button { showProposal = true } label: { Label("Proposal", systemImage: "doc.text.image") }
-                    .help("Generate a Branded Client Proposal PDF (⇧⌘B)")
+                if features.isOn(.estimates) {
+                    Button { showProposal = true } label: { Label("Proposal", systemImage: "doc.text.image") }
+                        .help("Generate a Branded Client Proposal PDF (⇧⌘B)")
+                }
             }
             ToolbarItem {
-                Button { showConstruction = true } label: { Label("Construction", systemImage: "doc.richtext") }
-                    .help("Construction documents: plan sheets, legends, sections, PDF and DXF")
+                if features.isOn(.construction) {
+                    Button { showConstruction = true } label: { Label("Construction", systemImage: "doc.richtext") }
+                        .help("Construction documents: plan sheets, legends, sections, PDF and DXF")
+                }
             }
             ToolbarItem {
-                Button { showData = true } label: { Label("Smart Data", systemImage: "tablecells") }
-                    .help("Quantities, plant schedule and cost estimate")
+                if features.isOn(.estimates) {
+                    Button { showData = true } label: { Label("Smart Data", systemImage: "tablecells") }
+                        .help("Quantities, plant schedule and cost estimate")
+                }
             }
             ToolbarItem {
                 Button { showInspector.toggle() } label: { Label("Inspector", systemImage: "sidebar.right") }
@@ -121,7 +136,9 @@ struct EditorView: View {
         .sheet(isPresented: $showSmartPlanting) { SmartPlantingSheet(project: project, initialBedID: model.selection, edit: edit) }
         .sheet(isPresented: $showPathSpacing) { PathSpacingSheet(project: project, initialObjectID: model.selection, edit: edit) }
         .focusedSceneValue(\.editorModel, model)
-        .focusedSceneValue(\.editorActions, EditorActions(deleteSelection: deleteSelection, fitSite: fitSite, export3D: { showExport3D = true }, openProposal: { showProposal = true }))
+        .focusedSceneValue(\.editorActions, EditorActions(deleteSelection: deleteSelection, fitSite: fitSite, export3D: { showExport3D = true },
+                                                           openProposal: features.isOn(.estimates) ? { showProposal = true } : nil))
+        .onChange(of: features.flags) { _, now in closeFeatures(now.turnedOff(since: shownFeatures)); shownFeatures = now }
         .onDeleteCommand(perform: deleteSelection)
         .onExitCommand {
             model.tool = .select
@@ -203,9 +220,9 @@ struct EditorView: View {
                 HStack(spacing: 3) {
                     WorkspaceIconButton(title: "Smart Auto-Populate Planting Bed…", symbol: "sparkles") { showSmartPlanting = true }
                     WorkspaceIconButton(title: "Space Lights / Plants Along Path…", symbol: "point.topleft.down.to.point.bottomright.curvepath") { showPathSpacing = true }
-                    siteAnalysisMenu
+                    if features.isOn(.analysis) { siteAnalysisMenu }
                     Divider().frame(height: 16).padding(.horizontal, 4)
-                    planLayersMenu
+                    if features.isOn(.precision) { planLayersMenu }
                     Menu {
                         Picker("Plan Appearance", selection: Binding(get: { project.planAppearance ?? .color }, set: { style in
                             edit("Change Plan Appearance") { $0.planAppearance = style == .color ? nil : style }
@@ -225,8 +242,8 @@ struct EditorView: View {
             }
             PlanView(project: project, model: model, edit: edit)
                 .overlay(alignment: .bottomTrailing) { northArrow }
-                .overlay(alignment: .bottomLeading) { PlanAnalysisLegendOverlay(model: model) }
-                .overlay(alignment: .topLeading) { overlapLayerPill }
+                .overlay(alignment: .bottomLeading) { if features.isOn(.analysis) { PlanAnalysisLegendOverlay(model: model) } }
+                .overlay(alignment: .topLeading) { if features.isOn(.precision) { overlapLayerPill } }
                 .overlay(alignment: .top) { TipCoach(model: model) }
         }
     }
@@ -397,9 +414,11 @@ struct EditorView: View {
     private var scene: some View {
         VStack(spacing: 0) {
             WorkspaceHeader(title: "3D preview", symbol: "cube") {
-                lookPresetMenu
-                cameraAngleMenu
-                CameraModePicker(camera: model.camera)
+                if features.isOn(.camera) {
+                    lookPresetMenu
+                    cameraAngleMenu
+                    CameraModePicker(camera: model.camera)
+                }
                 WorkspaceIconButton(title: "Frame 3D View", symbol: "viewfinder", action: frameScene)
             }
             SceneView(project: project, camera: model.camera, onSelect: { id in
@@ -512,6 +531,26 @@ struct EditorView: View {
         model.camera.frame(project, force: true, animated: !reduceMotion)
     }
 
+    /// Closes whatever a feature had open in this window when it is switched off, so nothing it owns stays on screen
+    /// (Studio's closeFeature in featureState.ts).
+    private func closeFeatures(_ off: [StudioFeature]) {
+        for f in off {
+            switch f {
+            case .presentation: showPhoto = false; showPhotoDesign = false; showPanorama = false; showPathTrace = false; showVideo = false; showAR = false
+            case .estimates: showData = false; showProposal = false
+            case .construction: showConstruction = false
+            case .analysis:
+                model.showSunHoursOverlay = false
+                model.showDrainageOverlay = false
+                model.showSetbacksOverlay = false
+            case .camera: if model.camera.mode != .orbit { model.camera.setMode(.orbit) }
+            case .assistants: showChatGPT = false; showAIDesign = false
+            case .precision: model.overlapStack = []; model.hiddenPlanLayers.removeAll()
+            case .propertyCapture, .fieldVisits: break
+            }
+        }
+    }
+
     private func fitSite() {
         if model.viewMode != .scene { model.fitRequest += 1 }
         if model.viewMode != .plan { frameScene() }
@@ -551,6 +590,7 @@ struct StatusBar: View {
     let model: EditorModel
     let edit: (String, (inout Project) -> Void) -> Void
     let showPlan: () -> Void
+    var features = StudioFeatureFlags()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var hint: String {
@@ -562,7 +602,7 @@ struct StatusBar: View {
         if model.tool == .select {
             return project.objects.isEmpty
                 ? "Choose a shape in the library to start drawing."
-                : "Click to select. Option-click or Tab cycles overlapping layers."
+                : features.isOn(.precision) ? "Click to select. Option-click or Tab cycles overlapping layers." : "Click to select."
         }
         if drawsShapes { return (model.tool == .carve ? "Select the shape first. " : "") + model.shapeMode.hint }
         return model.tool.hint
@@ -609,8 +649,10 @@ struct StatusBar: View {
                     .transition(.opacity)
             }
             Spacer(minLength: 4)
-            SiteGaugesCluster(project: project, model: model, edit: edit)
-            Divider().frame(height: 12)
+            if features.isOn(.estimates) {
+                SiteGaugesCluster(project: project, model: model, edit: edit)
+                Divider().frame(height: 12)
+            }
             if model.viewMode == .scene && model.tool != .select {
                 Button("Show Plan", action: showPlan)
                     .controlSize(.small)
@@ -638,7 +680,8 @@ struct EditorActions {
     var deleteSelection: () -> Void
     var fitSite: () -> Void
     var export3D: () -> Void = {}
-    var openProposal: () -> Void = {}
+    /// nil while Settings → Features → Estimates & proposals is off.
+    var openProposal: (() -> Void)? = {}
 }
 
 extension FocusedValues {
@@ -652,9 +695,9 @@ struct EditorCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .importExport) {
-            Button("Branded Client Proposal PDF…") { actions?.openProposal() }
+            Button("Branded Client Proposal PDF…") { actions?.openProposal?() }
                 .keyboardShortcut("b", modifiers: [.command, .shift])
-                .disabled(actions == nil)
+                .disabled(actions?.openProposal == nil)
             Button("Export 3D Model…") { actions?.export3D() }
                 .keyboardShortcut("e", modifiers: [.command, .shift])
                 .disabled(actions == nil)

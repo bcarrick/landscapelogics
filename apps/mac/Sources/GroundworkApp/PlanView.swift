@@ -1078,10 +1078,12 @@ final class PlanCanvas: NSView {
         case .select:
             if let handled = pathHandleDown(event, vp: vp, p: p), handled { break }
             let hits = hitTestAll(p)
-            model?.overlapStack = hits.count > 1 ? hits : []
+            // Cycling through overlapping objects belongs to Settings → Features → Precision drawing aids.
+            let precision = StudioFeatureFlags.stored().isOn(.precision)
+            model?.overlapStack = precision && hits.count > 1 ? hits : []
             if !hits.isEmpty {
                 let chosen: String
-                if event.modifierFlags.contains(.option), hits.count > 1,
+                if precision, event.modifierFlags.contains(.option), hits.count > 1,
                    let cur = model?.selection, let idx = hits.firstIndex(of: cur) {
                     let next = (idx + 1) % hits.count
                     chosen = hits[next]
@@ -1715,7 +1717,7 @@ final class PlanCanvas: NSView {
     override func scrollWheel(with event: NSEvent) {
         let vp = convert(event.locationInWindow, from: nil)
         if event.modifierFlags.contains(.command) || event.modifierFlags.contains(.control) || !event.hasPreciseScrollingDeltas {
-            zoom(by: pow(1.0025, event.scrollingDeltaY * (event.hasPreciseScrollingDeltas ? 1 : 10)), at: vp)
+            zoom(by: pow(1.0025, event.scrollingDeltaY * (PlanZoom.inverted ? -1 : 1) * (event.hasPreciseScrollingDeltas ? 1 : 10)), at: vp)
         } else {
             center = Vec2(center.x - Double(event.scrollingDeltaX / scale), center.y + Double(event.scrollingDeltaY / scale))
             needsDisplay = true
