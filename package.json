@@ -16,7 +16,8 @@
     "test": "npm test -w @landscapelogics/studio",
     "test:rules": "npm run test:rules -w @landscapelogics/web",
     "catalogs:native": "node scripts/export-native-catalogs.mjs",
-    "interop:native": "node scripts/export-native-interop.mjs"
+    "interop:native": "node scripts/export-native-interop.mjs",
+    "features:check": "node scripts/check-feature-parity.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2"

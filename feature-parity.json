@@ -1,0 +1,27 @@
+{
+  "_about": "Which native apps have each Settings → Features toggle. Studio (web, Windows, Field) has them all from packages/studio. For every feature in packages/studio/src/app/features.ts, each app needs true or a sentence saying why it doesn't have the toggle yet. npm run features:check compares this with the Mac's StudioFeatures.swift and WinUI's Menus.cs.",
+  "apps": {
+    "mac": {
+      "propertyCapture": true,
+      "presentation": true,
+      "estimates": true,
+      "construction": true,
+      "analysis": true,
+      "camera": true,
+      "assistants": true,
+      "precision": true,
+      "fieldVisits": true
+    },
+    "winui": {
+      "propertyCapture": true,
+      "presentation": true,
+      "estimates": true,
+      "construction": true,
+      "analysis": true,
+      "camera": true,
+      "assistants": true,
+      "precision": true,
+      "fieldVisits": true
+    }
+  }
+}

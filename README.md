@@ -25,7 +25,7 @@ Every app opens and saves the same project files (`.gwnative`, and the older `.g
 - `apps/field`: the Landscape Logics Field site-visit app (`src/field`, `field.html`, the Capacitor `ios/` and `android/` projects and its Node `server/`) and Field's copy of Studio (the `field` edition, with the web platform layer). See [apps/field/README.md](apps/field/README.md).
 - `apps/mac`: Landscape Logics for Mac. It loads catalogs, the interop bundle and the LiDAR script generated from the shared code. See [apps/mac/README.md](apps/mac/README.md).
 - `mcp/`: the Landscape Logics MCP server, which lets Claude, ChatGPT or Gemini design in the live app. See [mcp/README.md](mcp/README.md).
-- `scripts/`: exports from the shared code into `apps/mac` (`npm run catalogs:native`, `npm run interop:native`).
+- `scripts/`: exports from the shared code into `apps/mac` (`npm run catalogs:native`, `npm run interop:native`), and the feature toggle check (`npm run features:check`).
 - `.github/workflows/`: `checks.yml`, `checks-mac.yml`, `release-winui.yml`, `release-windows.yml`, `release-field.yml` and `release-mac.yml`.
 
 In the rest of this README, paths that start with `src/` are in `packages/studio`.
@@ -57,7 +57,7 @@ npm install
 - `npm run typecheck`: type-checks the shared code against every app's own edition and platform layer.
 - `npm test`: Studio's unit tests (`packages/studio/tests/unit`).
 - `npm run test:rules`: Firestore and Storage rules in the Firebase emulators (needs Java).
-- The **Checks** workflow runs these on pull requests and `main`, builds the web app and the Windows frontend, and fails when the Mac catalogs, interop bundle, `lidar_analyze.py` or the connector tool lists drift from the shared code. Regenerate them with `npm run catalogs:native`, `npm run interop:native`, `npm run lidar:sync -w @landscapelogics/windows` and `npm run mcp:schemas -w @landscapelogics/windows`; the Mac connector's tool list is updated by hand, and `node apps/mac/scripts/check-tool-schemas.mjs` shows what differs.
+- The **Checks** workflow runs these on pull requests and `main`, builds the web app and the Windows frontend, and fails when the Mac catalogs, interop bundle, `lidar_analyze.py` or the connector tool lists drift from the shared code. Regenerate them with `npm run catalogs:native`, `npm run interop:native`, `npm run lidar:sync -w @landscapelogics/windows` and `npm run mcp:schemas -w @landscapelogics/windows`; the Mac connector's tool list is updated by hand, and `node apps/mac/scripts/check-tool-schemas.mjs` shows what differs. It also fails when the feature toggles drift between apps (`npm run features:check`, see [Feature toggles](#feature-toggles)).
 - **Checks · Mac** runs the Swift tests on a `macos-26` runner for pull requests that change `apps/mac`.
 
 ## Releases and builds
@@ -120,6 +120,8 @@ The page is part of the web app (`apps/web/main.ts` routes `/p/…` to `packages
 AI assistants came on by default in Dec 2026. Anyone who never touched it, or who last pressed the old **Defaults** button, now has it on; anyone who switched it (or anything else) themselves keeps their choice (`upgradeSavedFeatures` in `features.ts`).
 
 The list is in `packages/studio/src/app/features.ts` and the store wiring in `featureState.ts`. Gate new optional UI with `useFeature('<id>')` (or `isFeatureOn` outside React). Field's Studio starts with Field visits on. Landscape Logics for Mac has the same nine toggles, names and defaults in its own **Settings → Features** (`StudioFeature` in `apps/mac/Sources/GroundworkCore/StudioFeatures.swift`, stored as JSON under `groundwork.features`), and so does its **Invert zoom** setting. A few things behind the toggles aren't on the Mac yet: the status-bar snap toggles (Precision), the slope map overlay (Site analysis), fast edit mode (Advanced camera), and the full-screen client walkthrough and media viewer (Presentation).
+
+The Mac and WinUI apps aren't built on Studio and keep their own copies of the list (`StudioFeature` in the Mac's `StudioFeatures.swift`, `FeatureToggles` in WinUI's `Menus.cs`). `npm run features:check` reads both and fails when an id, label or default (the Mac's) differs from `features.ts`. `feature-parity.json` says for every feature whether each of those apps has its toggle (`true`) or why not yet, so a feature added to Studio fails the **Checks** workflow until the same pull request decides about every app.
 
 ## Workflow stages
 

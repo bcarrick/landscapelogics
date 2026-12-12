@@ -93,6 +93,11 @@ jobs:
       - name: Mac connector tool list matches mcp/
         run: node apps/mac/scripts/check-tool-schemas.mjs
 
+      # Settings → Features: the Mac's and WinUI's own toggle lists must match features.ts, and feature-parity.json
+      # must say for every feature whether each of those apps has its toggle (true) or why not yet.
+      - name: Feature toggles match on every app
+        run: npm run features:check
+
   winui:
     name: WinUI app compiles
     runs-on: ubuntu-latest
