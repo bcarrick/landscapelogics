@@ -93,6 +93,9 @@ export default function Home() {
             >
               <Github size={20} />
             </a>
+            <a className="header-login" href={brand.appUrl}>
+              Log in
+            </a>
             <button
               className="button button-primary header-cta"
               onClick={() => launch()}
@@ -127,6 +130,10 @@ export default function Home() {
                 <ArrowUpRight size={16} />
               </a>
             ))}
+            <a href={brand.appUrl} onClick={() => setMenuOpen(false)}>
+              Log in to the app
+              <ArrowUpRight size={16} />
+            </a>
             <button className="button button-primary" onClick={() => launch()}>
               {cta} <ArrowRight size={16} />
             </button>
@@ -161,6 +168,9 @@ export default function Home() {
               >
                 {cta} <ArrowUpRight size={18} />
               </button>
+              <a className="button button-plain" href={brand.appUrl}>
+                Open the app <ArrowUpRight size={16} />
+              </a>
               <a className="button button-plain" href="#product">
                 Take a look around <ArrowDown size={16} />
               </a>

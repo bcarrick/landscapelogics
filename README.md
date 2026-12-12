@@ -16,7 +16,7 @@ pnpm build    # writes dist/public: the page prerendered to HTML, plus a non-ind
 
 ## Publishing
 
-`firebase.json` serves `dist/public` from the Hosting target `landing`, which `.firebaserc` points at the site `landscapelogics-home` in the `landscape-logics` project. The app itself stays on that project's default site (`landscape-logics`), deployed from the `landscapelogics` repo.
+`firebase.json` serves `dist/public` from the Hosting target `landing`, which `.firebaserc` points at the site `landscapelogics-home` in the `landscape-logics` project. The app itself stays on that project's default site (`landscape-logics`), deployed from the `landscapelogics` repo and served at app.landscapelogics.com; the page's Log in and Open the app links go there (`brand.appUrl`).
 
 ```sh
 firebase hosting:sites:create landscapelogics-home --project landscape-logics   # once
