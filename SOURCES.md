@@ -27,6 +27,6 @@ Two 2560 × 1440 presentation images frame the Studio Sample Backyard capture an
 
 Verified from the app's code and documentation: Field site maps, zones and pins, photos, scoped notes, voice memos, a proposal checklist, practice mode, visit packages and handoff to Studio; Studio 2D/3D landscape design, a client directory, a project pipeline, estimates, proposals and construction-plan tools. The screenshots use fictional data and don't establish field accuracy, reliability, availability or measured time savings. Landscape Logics is landscape-design and site-visit software, not an invoicing or messaging product.
 
-## Testimonial drafts
+## Testimonials
 
-The names Dan Armstrong and Katie Short were supplied for testimonials about saving time on invoicing and client follow-up. No actual feedback or approved quotes were supplied, so `Testimonials.tsx` uses clearly labeled sample copy with no ratings, measured savings, business names or portraits. Replace it with their approved words before presenting these as real endorsements.
+The landing page has no testimonials. The earlier sample quotes were removed because no real, approved customer feedback had been supplied. Add a section back only with approved real words.

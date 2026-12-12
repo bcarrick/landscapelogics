@@ -30,7 +30,6 @@ import { DesktopPreview, PhonePreview } from "@/components/ProductPreview";
 import SignatureShowcase from "@/components/SignatureShowcase";
 import LaunchDialog from "@/components/LaunchDialog";
 import RoiCalculator from "@/components/RoiCalculator";
-import Testimonials from "@/components/Testimonials";
 import ThemeToggle from "@/components/ThemeToggle";
 import { brand, faqs } from "@/lib/brand";
 
@@ -422,7 +421,6 @@ export default function Home() {
             your interest to be part of what's next.
           </p>
         </section>
-        <Testimonials />
         <section id="philosophy" className="philosophy-section section-width">
           <div className="philosophy-topline">
             <a

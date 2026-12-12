@@ -171,15 +171,12 @@ describe("safe theme initialization and switching", () => {
       "product",
       "calculator",
       "platforms",
-      "testimonials",
       "philosophy",
       "faq",
     ]) {
       expect(markup).toContain(`id="${id}"`);
     }
     expect(markup).toContain("Actual Field browser capture");
-    expect(markup).toContain("Dan Armstrong");
-    expect(markup).toContain("Katie Short");
   });
 });
 
