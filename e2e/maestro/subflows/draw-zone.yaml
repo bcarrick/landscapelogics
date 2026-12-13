@@ -13,7 +13,7 @@ appId: app.groundwork.field
 - runFlow: { file: scroll-down-to.yaml, env: { TARGET: "Tape length \\(ft\\)" } }
 - tapOn: "Tape length \\(ft\\)"
 - inputText: ${TAPE_FT}
-- hideKeyboard
+- runFlow: hide-keyboard.yaml
 - runFlow: { file: scroll-down-to.yaml, env: { TARGET: "Save tape measurements" } }
 - tapOn: "Save tape measurements"
 - takeScreenshot: 04b-tape

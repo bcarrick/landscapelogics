@@ -11,7 +11,7 @@ appId: app.groundwork.field
     commands:
       - tapOn: "Note text"
 - inputText: ${NOTE}
-- hideKeyboard
+- runFlow: hide-keyboard.yaml
 - scrollUntilVisible:
     element: "Save note"
     direction: DOWN

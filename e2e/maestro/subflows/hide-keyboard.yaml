@@ -1,0 +1,14 @@
+appId: app.groundwork.field
+---
+# Puts the keyboard away. On iPhone, Field shows its own Done bar above the keyboard (the number pads have
+# no return key), and Maestro's hideKeyboard doesn't work with SwiftUI text fields.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "Hide keyboard"

@@ -56,6 +56,7 @@ struct RootFieldView: View {
                 }
             }
         }
+        .modifier(KeyboardDoneBar(palette: palette))
         .background(palette.bg.ignoresSafeArea())
         .preferredColorScheme(palette.colorScheme)
         .tint(palette.accentDot)
@@ -78,6 +79,39 @@ struct RootFieldView: View {
                 palette: palette
             )
         }
+    }
+}
+
+/// A Done button above the keyboard. The number pads (tape length and area) have no return key, so without it
+/// the keyboard can only be put away by dragging the page.
+private struct KeyboardDoneBar: ViewModifier {
+    let palette: FieldPalette
+    @State private var keyboardShown = false
+
+    func body(content: Content) -> some View {
+        content
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if keyboardShown {
+                    HStack {
+                        Spacer()
+                        Button("Done") {
+                            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                        }
+                        .font(.body.bold())
+                        .foregroundColor(palette.ink)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .accessibilityLabel("Hide keyboard")
+                    }
+                    .background(palette.well)
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                keyboardShown = true
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                keyboardShown = false
+            }
     }
 }
 

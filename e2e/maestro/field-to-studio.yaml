@@ -45,7 +45,7 @@ env:
     timeout: 15000
 - tapOn: "Street address or latitude, longitude"
 - inputText: ${COORDS}
-- hideKeyboard
+- runFlow: subflows/hide-keyboard.yaml
 - tapOn: "Search address or coordinates"
 - extendedWaitUntil:
     visible: "(Start visit|Continue)"
