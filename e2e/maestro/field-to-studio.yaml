@@ -79,9 +79,10 @@ env:
     direction: DOWN
     timeout: 20000
 - tapOn: "Link CRM project"
+# The project list reloads from the cloud here, which the iPhone simulator can take a while over.
 - extendedWaitUntil:
     visible: ".*${PROJECT}.*"
-    timeout: 60000
+    timeout: 150000
 - tapOn: ".*${PROJECT}.*"
 - takeScreenshot: 07-linked
 - scrollUntilVisible:
