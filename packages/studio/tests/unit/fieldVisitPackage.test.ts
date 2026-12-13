@@ -5,14 +5,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { extractDesignText } from '../../src/app/fieldVisitImport';
+import { extractVisitPackage } from '../../src/app/fieldVisitImport';
 import { parseProjectText } from '../../src/app/projectFile';
 import { parseVisitDoc } from '../../src/cloud/fieldVisitModel';
 
 const zip = new Uint8Array(readFileSync(new URL('../fixtures/field-visit/ios-practice.zip', import.meta.url)));
 
 test('the iOS sample package opens as a design', () => {
-  const p = parseProjectText(extractDesignText(zip));
+  const extracted = extractVisitPackage(zip);
+  const p = parseProjectText(extracted.designText);
   assert.equal(p.name, 'Practice property');
   assert.equal(p.units, 'imperial');
   const counts: Record<string, number> = {};
@@ -23,6 +24,10 @@ test('the iOS sample package opens as a design', () => {
     ['Whole property', 'Client wants patio', true],
   ]);
   assert.ok(p.terrain.gis);
+  assert.equal(extracted.photos.length, 1);
+  assert.equal(extracted.memos.length, 1);
+  assert.equal(extracted.memos[0].blob.type, 'audio/mp4');
+  assert.equal(extracted.maps.length, 0);
 });
 
 test('the Firestore record the phones write for it is accepted', () => {

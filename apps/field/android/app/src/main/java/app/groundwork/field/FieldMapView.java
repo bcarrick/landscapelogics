@@ -1,15 +1,35 @@
 package app.groundwork.field;
 
 import android.content.Context;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
 import android.graphics.*;
+import android.os.Bundle;
 import android.view.*;
+import android.widget.FrameLayout;
+import android.widget.TextView;
+
+import com.google.android.gms.maps.CameraUpdateFactory;
+import com.google.android.gms.maps.GoogleMap;
+import com.google.android.gms.maps.MapView;
+import com.google.android.gms.maps.model.CircleOptions;
+import com.google.android.gms.maps.model.Dash;
+import com.google.android.gms.maps.model.Dot;
+import com.google.android.gms.maps.model.Gap;
+import com.google.android.gms.maps.model.LatLng;
+import com.google.android.gms.maps.model.LatLngBounds;
+import com.google.android.gms.maps.model.MarkerOptions;
+import com.google.android.gms.maps.model.PatternItem;
+import com.google.android.gms.maps.model.PolygonOptions;
+import com.google.android.gms.maps.model.PolylineOptions;
+
 import org.json.*;
 import java.io.File;
 import java.util.*;
 import java.util.concurrent.*;
 import static app.groundwork.field.FieldData.*;
 
-final class FieldMapView extends View {
+final class LegacyFieldMapView extends View {
     interface TapListener { void onMapTap(double lon, double lat); }
 
     private FieldData data;
@@ -22,7 +42,7 @@ final class FieldMapView extends View {
     private JSONArray checkpointPoint;
     private boolean online;
     private boolean useEsri;
-    private boolean darkMode;
+    private FieldTheme.Palette palette = FieldTheme.current();
     private TapListener tapListener;
 
     // Camera viewport in geographic coordinates (center lon/lat + pixels per meter)
@@ -35,6 +55,7 @@ final class FieldMapView extends View {
     private final Map<String, Bitmap> esriBitmaps = new ConcurrentHashMap<>();
     private final Set<String> loadingEsri = Collections.newSetFromMap(new ConcurrentHashMap<>());
     private final ExecutorService tileExecutor = Executors.newFixedThreadPool(4);
+    private volatile boolean destroyed;
 
     // Gestures
     private final ScaleGestureDetector scaleDetector;
@@ -59,7 +80,7 @@ final class FieldMapView extends View {
     private final Paint hudTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint aerialPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
 
-    FieldMapView(Context context) {
+    LegacyFieldMapView(Context context) {
         super(context);
         touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
         float d = getResources().getDisplayMetrics().density;
@@ -112,7 +133,7 @@ final class FieldMapView extends View {
 
     void setState(FieldData data, JSONObject visit, JSONObject pack, JSONObject fix,
                   String selectedZoneId, JSONArray draftPoints, boolean draftPolygon,
-                  JSONArray checkpointPoint, boolean online, boolean useEsri, boolean darkMode) {
+                  JSONArray checkpointPoint, boolean online, boolean useEsri, String themeId) {
         boolean visitChanged = this.visit == null || visit == null
                 || !visit.optString("id").equals(this.visit.optString("id"));
         this.data = data;
@@ -125,9 +146,10 @@ final class FieldMapView extends View {
         this.checkpointPoint = checkpointPoint;
         this.online = online;
         this.useEsri = useEsri;
-        this.darkMode = darkMode;
+        this.palette = FieldTheme.palette(themeId);
+        draftStroke.setColor(palette.accent());
 
-        if (darkMode) {
+        if (palette.dark()) {
             ColorMatrix cm = new ColorMatrix();
             cm.setSaturation(0.85f);
             float b = 0.80f;
@@ -176,7 +198,7 @@ final class FieldMapView extends View {
     }
 
     private void loadNysBitmaps() {
-        if (data == null || visit == null || pack == null) return;
+        if (destroyed || data == null || visit == null || pack == null) return;
         String visitId = visit.optString("id");
         JSONArray tiles = items(pack, "tiles");
         for (int i = 0; i < tiles.length(); i++) {
@@ -190,7 +212,7 @@ final class FieldMapView extends View {
                     File f = data.media(visitId, rel);
                     if (f.isFile()) {
                         Bitmap bmp = BitmapFactory.decodeFile(f.getAbsolutePath());
-                        if (bmp != null) {
+                        if (bmp != null && !destroyed) {
                             nysBitmaps.put(id, bmp);
                             postInvalidate();
                         }
@@ -201,7 +223,7 @@ final class FieldMapView extends View {
     }
 
     private void prefetchEsriTiles() {
-        if (visit == null) return;
+        if (destroyed || visit == null) return;
         JSONArray b = bounds(visit);
         List<FieldGis.EsriTile> tiles = FieldGis.esriTiles(b.optDouble(0), b.optDouble(1), b.optDouble(2), b.optDouble(3));
         for (FieldGis.EsriTile t : tiles) {
@@ -210,7 +232,7 @@ final class FieldMapView extends View {
                 try {
                     byte[] bytes = FieldGis.httpBytes(t.url, 12_000);
                     Bitmap bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
-                    if (bmp != null) {
+                    if (bmp != null && !destroyed) {
                         esriBitmaps.put(t.id, bmp);
                         postInvalidate();
                     }
@@ -245,10 +267,10 @@ final class FieldMapView extends View {
         float d = getResources().getDisplayMetrics().density;
 
         // Background
-        canvas.drawColor(darkMode ? 0xFF15221B : 0xFFE8EFE7);
+        canvas.drawColor(palette.mapBackground());
 
         // Subtle coordinate grid
-        gridPaint.setColor(darkMode ? 0x22A2C4A7 : 0x22244538);
+        gridPaint.setColor(palette.mapGrid());
         float step = (float) Math.max(24 * d, 10.0 * pxPerMeter);
         for (float x = (getWidth() / 2f) % step; x < getWidth(); x += step) {
             canvas.drawLine(x, 0, x, getHeight(), gridPaint);
@@ -288,8 +310,8 @@ final class FieldMapView extends View {
         // Parcel rings
         JSONObject parcel = visit.optJSONObject("parcel");
         if (parcel != null) {
-            parcelFill.setColor(darkMode ? 0x1FD6EDAA : 0x1A1E4635);
-            parcelStroke.setColor(darkMode ? 0xFFD6EDAA : 0xFF1E4635);
+            parcelFill.setColor((palette.accent() & 0x00FFFFFF) | 0x22000000);
+            parcelStroke.setColor(palette.accent());
             JSONArray rings = items(parcel, "rings");
             for (int i = 0; i < rings.length(); i++) {
                 Path path = ringToPath(rings.optJSONArray(i), true);
@@ -302,8 +324,8 @@ final class FieldMapView extends View {
 
         // Building outlines
         if (pack != null) {
-            buildingFill.setColor(darkMode ? 0x66495E52 : 0x66697B72);
-            buildingStroke.setColor(darkMode ? 0xFFC5DAC9 : 0xFF2E3F37);
+            buildingFill.setColor((palette.secondary() & 0x00FFFFFF) | 0x66000000);
+            buildingStroke.setColor(palette.muted());
             JSONArray buildings = items(pack, "buildings");
             for (int i = 0; i < buildings.length(); i++) {
                 JSONObject b = buildings.optJSONObject(i);
@@ -337,7 +359,7 @@ final class FieldMapView extends View {
                 Path path = ringToPath(pts, true);
                 if (path != null) {
                     zoneFill.setColor((color & 0x00FFFFFF) | (isSel ? 0x77000000 : 0x44000000));
-                    zoneStroke.setColor(isSel ? 0xFFFFFFFF : color);
+                    zoneStroke.setColor(isSel ? palette.accent() : color);
                     zoneStroke.setStrokeWidth((isSel ? 3.2f : 2.2f) * d);
                     canvas.drawPath(path, zoneFill);
                     canvas.drawPath(path, zoneStroke);
@@ -347,7 +369,7 @@ final class FieldMapView extends View {
             } else if (sh == 1) {
                 Path path = ringToPath(pts, false);
                 if (path != null) {
-                    zoneStroke.setColor(isSel ? 0xFFFFFFFF : color);
+                    zoneStroke.setColor(isSel ? palette.accent() : color);
                     zoneStroke.setStrokeWidth((isSel ? 4.0f : 2.8f) * d);
                     canvas.drawPath(path, zoneStroke);
                     float[] c = centroidScreen(pts);
@@ -358,7 +380,7 @@ final class FieldMapView extends View {
                 float sx = toScreenX(lon(p0)), sy = toScreenY(lat(p0));
                 zoneFill.setColor(color);
                 canvas.drawCircle(sx, sy, (isSel ? 9f : 7f) * d, zoneFill);
-                zoneStroke.setColor(isSel ? 0xFFFFFFFF : 0xFF16241D);
+                zoneStroke.setColor(isSel ? palette.accent() : palette.ink());
                 zoneStroke.setStrokeWidth(2f * d);
                 canvas.drawCircle(sx, sy, (isSel ? 9f : 7f) * d, zoneStroke);
                 drawLabel(canvas, z.optString("name", ""), sx, sy - 12 * d, d);
@@ -370,7 +392,7 @@ final class FieldMapView extends View {
             Path dp = ringToPath(draftPoints, draftPolygon && draftPoints.length() >= 3);
             if (dp != null) {
                 if (draftPolygon && draftPoints.length() >= 3) {
-                    zoneFill.setColor(0x44D6EDAA);
+                    zoneFill.setColor((palette.accent() & 0x00FFFFFF) | 0x44000000);
                     canvas.drawPath(dp, zoneFill);
                 }
                 canvas.drawPath(dp, draftStroke);
@@ -378,7 +400,7 @@ final class FieldMapView extends View {
             for (int i = 0; i < draftPoints.length(); i++) {
                 JSONArray p = draftPoints.optJSONArray(i);
                 float sx = toScreenX(lon(p)), sy = toScreenY(lat(p));
-                gpsDotPaint.setColor(0xFFD6EDAA);
+                gpsDotPaint.setColor(palette.accent());
                 canvas.drawCircle(sx, sy, 5.5f * d, gpsDotPaint);
             }
             gpsDotPaint.setColor(0xFF4EA8FF);
@@ -406,8 +428,8 @@ final class FieldMapView extends View {
         }
 
         // HUD: North indicator & Scale bar & Imagery credit
-        hudBgPaint.setColor(darkMode ? 0xCC101B16 : 0xCCFFFFFF);
-        hudTextPaint.setColor(darkMode ? 0xFFEDF5E9 : 0xFF16241D);
+        hudBgPaint.setColor((palette.paper() & 0x00FFFFFF) | 0xCC000000);
+        hudTextPaint.setColor(palette.ink());
 
         // North badge
         RectF northRect = new RectF(getWidth() - 38 * d, 10 * d, getWidth() - 10 * d, 38 * d);
@@ -437,9 +459,9 @@ final class FieldMapView extends View {
     private void drawLabel(Canvas canvas, String text, float x, float y, float d) {
         if (text == null || text.isEmpty()) return;
         float w = labelPaint.measureText(text) + 12 * d;
-        hudBgPaint.setColor(darkMode ? 0xCC111A16 : 0xDDF4F7F2);
+        hudBgPaint.setColor((palette.paper() & 0x00FFFFFF) | 0xDD000000);
         canvas.drawRoundRect(new RectF(x - w / 2, y - 13 * d, x + w / 2, y + 4 * d), 5 * d, 5 * d, hudBgPaint);
-        labelPaint.setColor(darkMode ? 0xFFEDF5E9 : 0xFF16241D);
+        labelPaint.setColor(palette.ink());
         canvas.drawText(text, x, y, labelPaint);
     }
 
@@ -471,6 +493,14 @@ final class FieldMapView extends View {
         double[] steps = {5, 10, 20, 25, 50, 100, 200, 500, 1000};
         for (double s : steps) if (ft <= s * 1.4) return s;
         return 1000;
+    }
+
+    void shutdown() {
+        destroyed = true;
+        tileExecutor.shutdownNow();
+        loadingEsri.clear();
+        nysBitmaps.clear();
+        esriBitmaps.clear();
     }
 
     @Override
@@ -509,6 +539,531 @@ final class FieldMapView extends View {
                 return true;
             default:
                 return super.onTouchEvent(event);
+        }
+    }
+}
+
+final class FieldMapView extends FrameLayout {
+    interface TapListener { void onMapTap(double lon, double lat); }
+
+    private final LegacyFieldMapView legacy;
+    private final FieldProjectPlanView projectPlan;
+    private final TextView message;
+    private final MapView googleView;
+    private final boolean mapsConfigured;
+    private GoogleMap googleMap;
+    private boolean attached;
+    private boolean started;
+    private boolean resumed;
+    private boolean destroyed;
+    private boolean showGoogle;
+    private boolean fitGoogleOnNextRender;
+    private TapListener tapListener;
+    private JSONObject visit;
+    private JSONObject pack;
+    private JSONObject project;
+    private JSONObject fix;
+    private String selectedZoneId;
+    private JSONArray draftPoints;
+    private boolean draftPolygon;
+    private JSONArray checkpointPoint;
+    private boolean online;
+    private boolean useGoogleLayer;
+    private FieldTheme.Palette palette = FieldTheme.current();
+
+    FieldMapView(Context context) {
+        super(context);
+        mapsConfigured = hasMapsKey(context);
+
+        legacy = new LegacyFieldMapView(context);
+        addView(legacy, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
+        projectPlan = new FieldProjectPlanView(context);
+        projectPlan.setVisibility(GONE);
+        addView(projectPlan, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
+        MapView map = null;
+        if (mapsConfigured) {
+            map = new MapView(context);
+            map.onCreate((Bundle) null);
+            map.setVisibility(GONE);
+            addView(map, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+            map.getMapAsync(value -> {
+                if (destroyed) return;
+                googleMap = value;
+                googleMap.setMapType(GoogleMap.MAP_TYPE_SATELLITE);
+                googleMap.getUiSettings().setCompassEnabled(true);
+                googleMap.getUiSettings().setZoomControlsEnabled(true);
+                googleMap.getUiSettings().setMapToolbarEnabled(false);
+                googleMap.setOnMapClickListener(latLng -> {
+                    if (tapListener != null && project == null) {
+                        tapListener.onMapTap(latLng.longitude, latLng.latitude);
+                    }
+                });
+                renderGoogle();
+            });
+        }
+        googleView = map;
+
+        message = new TextView(context);
+        message.setBackgroundColor((palette.paper() & 0x00FFFFFF) | 0xDD000000);
+        message.setTextColor(palette.ink());
+        message.setTextSize(12);
+        float density = getResources().getDisplayMetrics().density;
+        message.setPadding(Math.round(10 * density), Math.round(7 * density),
+                Math.round(10 * density), Math.round(7 * density));
+        LayoutParams lp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        lp.bottomMargin = Math.round(8 * density);
+        message.setLayoutParams(lp);
+        message.setVisibility(GONE);
+        addView(message);
+    }
+
+    void setTapListener(TapListener listener) {
+        tapListener = listener;
+        legacy.setTapListener((lon, lat) -> {
+            if (listener != null) listener.onMapTap(lon, lat);
+        });
+    }
+
+    void setState(FieldData data, JSONObject visit, JSONObject pack, JSONObject fix,
+                  String selectedZoneId, JSONArray draftPoints, boolean draftPolygon,
+                  JSONArray checkpointPoint, boolean online, boolean useGoogleLayer, String themeId) {
+        boolean visitChanged = project != null || this.visit == null || visit == null
+                || !visit.optString("id").equals(this.visit.optString("id"));
+        boolean wasShowingGoogle = showGoogle;
+        project = null;
+        this.visit = visit;
+        this.pack = pack;
+        this.fix = fix;
+        this.selectedZoneId = selectedZoneId;
+        this.draftPoints = draftPoints;
+        this.draftPolygon = draftPolygon;
+        this.checkpointPoint = checkpointPoint;
+        this.online = online;
+        this.useGoogleLayer = useGoogleLayer;
+        this.palette = FieldTheme.palette(themeId);
+        message.setBackgroundColor((palette.paper() & 0x00FFFFFF) | 0xDD000000);
+        message.setTextColor(palette.ink());
+        showGoogle = mapsConfigured && online && useGoogleLayer;
+        fitGoogleOnNextRender |= visitChanged || (showGoogle && !wasShowingGoogle);
+        legacy.setState(data, visit, pack, fix, selectedZoneId, draftPoints, draftPolygon,
+                checkpointPoint, online, useGoogleLayer && !mapsConfigured, themeId);
+        projectPlan.setVisibility(GONE);
+        updateVisibility();
+        renderGoogle();
+    }
+
+    void setProjectState(JSONObject project, boolean online, String themeId) {
+        this.project = project;
+        this.visit = null;
+        this.pack = null;
+        this.fix = null;
+        this.online = online;
+        this.useGoogleLayer = true;
+        this.palette = FieldTheme.palette(themeId);
+        message.setBackgroundColor((palette.paper() & 0x00FFFFFF) | 0xDD000000);
+        message.setTextColor(palette.ink());
+        projectPlan.setProject(project, themeId);
+        showGoogle = mapsConfigured && online && projectHasLocation(project);
+        fitGoogleOnNextRender = true;
+        projectPlan.setVisibility(showGoogle ? GONE : VISIBLE);
+        legacy.setVisibility(GONE);
+        updateVisibility();
+        renderGoogle();
+    }
+
+    void fitToVisit() {
+        fitGoogleOnNextRender = true;
+        if (showGoogle && googleMap != null) {
+            moveToContentBounds();
+        } else if (project == null) {
+            legacy.fitToVisit();
+        }
+    }
+
+    void centerOnFix() {
+        if (showGoogle && googleMap != null && fix != null) {
+            JSONArray point = fix.optJSONArray("point");
+            if (point != null && valid(point)) {
+                googleMap.animateCamera(CameraUpdateFactory.newLatLngZoom(
+                        new LatLng(lat(point), lon(point)), 19f));
+            }
+        } else {
+            legacy.centerOnFix();
+        }
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        attached = true;
+        startLifecycle();
+    }
+
+    void resumeLifecycle() {
+        startLifecycle();
+    }
+
+    private void startLifecycle() {
+        if (!attached || destroyed || googleView == null) return;
+        if (!started) {
+            googleView.onStart();
+            started = true;
+        }
+        if (!resumed) {
+            googleView.onResume();
+            resumed = true;
+        }
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        pauseLifecycle();
+        attached = false;
+        super.onDetachedFromWindow();
+    }
+
+    void pauseLifecycle() {
+        if (googleView == null || destroyed) return;
+        if (resumed) googleView.onPause();
+        if (started) googleView.onStop();
+        resumed = false;
+        started = false;
+    }
+
+    void shutdown() {
+        if (destroyed) return;
+        pauseLifecycle();
+        legacy.shutdown();
+        if (googleView != null) googleView.onDestroy();
+        destroyed = true;
+    }
+
+    void onLowMemory() {
+        if (googleView != null && !destroyed) googleView.onLowMemory();
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        if (showGoogle && getParent() != null) {
+            boolean disallow = event.getActionMasked() != MotionEvent.ACTION_UP
+                    && event.getActionMasked() != MotionEvent.ACTION_CANCEL;
+            getParent().requestDisallowInterceptTouchEvent(disallow);
+        }
+        return super.dispatchTouchEvent(event);
+    }
+
+    private void updateVisibility() {
+        legacy.setVisibility(project == null && !showGoogle ? VISIBLE : GONE);
+        if (googleView != null) googleView.setVisibility(showGoogle ? VISIBLE : GONE);
+        projectPlan.setVisibility(project != null && !showGoogle ? VISIBLE : GONE);
+
+        String text = "";
+        if (!mapsConfigured && (project != null || (online && useGoogleLayer))) {
+            text = "Google satellite unavailable: set a package-restricted GW_ANDROID_MAPS_API_KEY when building this app.";
+        } else if (project != null && !projectHasLocation(project)) {
+            text = "This design has no property location. Showing its local plan.";
+        } else if (!showGoogle && visit != null && !online) {
+            text = "Offline: using the downloaded job pack.";
+        }
+        message.setText(text);
+        message.setVisibility(text.isEmpty() ? GONE : VISIBLE);
+    }
+
+    private void renderGoogle() {
+        if (!showGoogle || googleMap == null) return;
+        googleMap.clear();
+        List<LatLng> points = project == null ? renderVisit(googleMap) : renderProject(googleMap);
+        if (!points.isEmpty()) {
+            if (fitGoogleOnNextRender) {
+                moveToBounds(points);
+                fitGoogleOnNextRender = false;
+            }
+        }
+    }
+
+    private List<LatLng> renderVisit(GoogleMap map) {
+        List<LatLng> all = new ArrayList<>();
+        if (visit == null) return all;
+
+        JSONObject parcel = visit.optJSONObject("parcel");
+        if (parcel != null) {
+            JSONArray rings = items(parcel, "rings");
+            for (int index = 0; index < rings.length(); index++) {
+                List<LatLng> ring = visitPoints(rings.optJSONArray(index));
+                addPolygon(map, ring, withAlpha(palette.accent(), 0x32), palette.accent(), true);
+                all.addAll(ring);
+            }
+        }
+
+        if (pack != null) {
+            JSONArray buildings = items(pack, "buildings");
+            for (int index = 0; index < buildings.length(); index++) {
+                JSONObject building = buildings.optJSONObject(index);
+                if (building == null) continue;
+                JSONArray outline = building.optJSONArray("outline");
+                List<LatLng> points = new ArrayList<>();
+                if (outline != null) {
+                    for (int pointIndex = 0; pointIndex < outline.length(); pointIndex++) {
+                        JSONArray point = outline.optJSONArray(pointIndex);
+                        if (point != null && point.length() >= 2) {
+                            LatLng value = new LatLng(point.optDouble(0), point.optDouble(1));
+                            points.add(value);
+                        }
+                    }
+                }
+                addPolygon(map, points, withAlpha(palette.secondary(), 0x88), palette.muted(), false);
+                all.addAll(points);
+            }
+        }
+
+        JSONArray zones = items(visit, "zones");
+        for (int index = 0; index < zones.length(); index++) {
+            JSONObject zone = zones.optJSONObject(index);
+            if (zone == null) continue;
+            String id = zone.optString("id");
+            List<LatLng> points = visitPoints(items(zone, "points"));
+            if (points.isEmpty()) continue;
+            int color = kindColor(zone.optString("kind", "bed"));
+            boolean selected = id.equals(selectedZoneId);
+            int outline = selected ? palette.accent() : color;
+            int shape = shape(zone.optString("kind", "bed"));
+            if (shape == 2) addPolygon(map, points, (color & 0x00FFFFFF) | 0x66000000, outline, false);
+            else if (shape == 1) map.addPolyline(new PolylineOptions().addAll(points).width(selected ? 7 : 5).color(outline));
+            else map.addMarker(new MarkerOptions().position(points.get(0)).title(zone.optString("name")));
+            all.addAll(points);
+        }
+
+        if (draftPoints != null && draftPoints.length() > 0) {
+            List<LatLng> draft = visitPoints(draftPoints);
+            if (draftPolygon && draft.size() > 2) {
+                addPolygon(map, draft, withAlpha(palette.accent(), 0x44), palette.accent(), false);
+            } else if (!draft.isEmpty()) {
+                map.addPolyline(new PolylineOptions().addAll(draft).width(6).color(palette.accent()));
+            }
+            for (LatLng point : draft) {
+                map.addCircle(new CircleOptions().center(point).radius(1.4).strokeColor(palette.accent())
+                        .fillColor(palette.accent()).strokeWidth(2));
+            }
+            all.addAll(draft);
+        }
+
+        if (checkpointPoint != null && valid(checkpointPoint)) {
+            LatLng checkpoint = new LatLng(lat(checkpointPoint), lon(checkpointPoint));
+            map.addCircle(new CircleOptions().center(checkpoint).radius(3.5)
+                    .strokeColor(0xFFF5B642).strokeWidth(3).fillColor(0x55F5B642));
+            all.add(checkpoint);
+        }
+        if (fix != null && valid(fix.optJSONArray("point"))) {
+            JSONArray point = fix.optJSONArray("point");
+            LatLng gps = new LatLng(lat(point), lon(point));
+            map.addCircle(new CircleOptions().center(gps).radius(Math.max(4, fix.optDouble("accuracy", 5)))
+                    .strokeColor(0xFF4EA8FF).strokeWidth(2).fillColor(0x334EA8FF));
+            map.addCircle(new CircleOptions().center(gps).radius(1.5)
+                    .strokeColor(Color.WHITE).strokeWidth(2).fillColor(0xFF3898FF));
+        }
+        return all;
+    }
+
+    private List<LatLng> renderProject(GoogleMap map) {
+        List<LatLng> all = new ArrayList<>();
+        JSONObject site = project == null ? null : project.optJSONObject("site");
+        if (site == null || !projectHasLocation(project)) return all;
+        JSONArray objects = project.optJSONArray("objects");
+        if (objects != null) {
+            for (int index = 0; index < objects.length(); index++) {
+                JSONObject object = objects.optJSONObject(index);
+                if (object == null || object.optBoolean("hidden")) continue;
+                JSONArray path = object.optJSONArray("points");
+                if (path != null && path.length() > 0) {
+                    List<LatLng> points = projectPoints(site, path);
+                    String type = object.optString("type");
+                    boolean closed = isProjectClosed(object);
+                    if (closed && points.size() > 2) {
+                        int fill = "propertyLine".equals(type)
+                                ? withAlpha(palette.accent(), 0x24) : withAlpha(projectColor(type, palette), 0x55);
+                        addPolygon(map, points, fill,
+                                "propertyLine".equals(type) ? palette.accent() : projectColor(type, palette),
+                                "propertyLine".equals(type));
+                    } else if (!points.isEmpty()) {
+                        map.addPolyline(new PolylineOptions().addAll(points).width(5).color(projectColor(type, palette)));
+                    }
+                    all.addAll(points);
+                } else if (object.has("x") && object.has("y")) {
+                    LatLng value = projectPoint(site, object.optDouble("x"), object.optDouble("y"));
+                    if (value != null) {
+                        map.addCircle(new CircleOptions().center(value).radius("plant".equals(object.optString("type")) ? 2.5 : 1.5)
+                                .strokeColor(palette.ink()).strokeWidth(2)
+                                .fillColor(projectColor(object.optString("type"), palette)));
+                        all.add(value);
+                    }
+                }
+            }
+        }
+
+        if (all.isEmpty()) {
+            double x = site.optDouble("x", 0), y = site.optDouble("y", 0);
+            double width = site.optDouble("width", 0), depth = site.optDouble("depth", 0);
+            List<LatLng> rectangle = new ArrayList<>();
+            rectangle.add(projectPoint(site, x, y));
+            rectangle.add(projectPoint(site, x + width, y));
+            rectangle.add(projectPoint(site, x + width, y + depth));
+            rectangle.add(projectPoint(site, x, y + depth));
+            addPolygon(map, rectangle, withAlpha(palette.accent(), 0x24), palette.accent(), true);
+            all.addAll(rectangle);
+        }
+        return all;
+    }
+
+    private void addPolygon(GoogleMap map, List<LatLng> points, int fillColor, int strokeColor, boolean dashed) {
+        if (points.size() < 3) return;
+        PolygonOptions options = new PolygonOptions().addAll(points)
+                .fillColor(fillColor).strokeColor(strokeColor).strokeWidth(dashed ? 4 : 3);
+        if (dashed) {
+            List<PatternItem> pattern = Arrays.asList(new Dash(18), new Gap(9));
+            options.strokePattern(pattern);
+        }
+        map.addPolygon(options);
+    }
+
+    private static boolean isProjectClosed(JSONObject object) {
+        String type = object.optString("type");
+        return "house".equals(type)
+                || "hardscape".equals(type)
+                || "deck".equals(type)
+                || "planter".equals(type)
+                || "custom".equals(type)
+                || "pergola".equals(type)
+                || ("propertyLine".equals(type) && object.optBoolean("closed", true))
+                || ("terrainLine".equals(type) && object.optBoolean("closed"));
+    }
+
+    private static int withAlpha(int color, int alpha) {
+        return (color & 0x00FFFFFF) | (alpha << 24);
+    }
+
+    private static int projectColor(String type, FieldTheme.Palette palette) {
+        return switch (type) {
+            case "propertyLine" -> palette.accent();
+            case "plant" -> 0xFF75B55E;
+            case "house" -> 0xFF758A80;
+            case "wall" -> 0xFFAF855B;
+            default -> palette.primary();
+        };
+    }
+
+    private static List<LatLng> projectPoints(JSONObject site, JSONArray points) {
+        List<LatLng> result = new ArrayList<>();
+        for (int index = 0; index < points.length(); index++) {
+            JSONObject point = points.optJSONObject(index);
+            if (point == null) continue;
+            LatLng value = projectPoint(site, point.optDouble("x", Double.NaN), point.optDouble("y", Double.NaN));
+            if (value != null) result.add(value);
+        }
+        return result;
+    }
+
+    private static LatLng projectPoint(JSONObject site, double x, double y) {
+        if (!Double.isFinite(x) || !Double.isFinite(y) || site == null) return null;
+        double lat = site.optDouble("lat", Double.NaN);
+        double lon = site.optDouble("lon", Double.NaN);
+        if (!Double.isFinite(lat) || !Double.isFinite(lon)) return null;
+        double centerX = site.optDouble("x", 0) + site.optDouble("width", 0) / 2;
+        double centerY = site.optDouble("y", 0) + site.optDouble("depth", 0) / 2;
+        double[] geo = FieldProjectGeometry.planToLatLon(
+                lat, lon, centerX, centerY, site.optDouble("north", 0), x, y);
+        return new LatLng(geo[0], geo[1]);
+    }
+
+    private static boolean projectHasLocation(JSONObject project) {
+        JSONObject site = project == null ? null : project.optJSONObject("site");
+        return site != null
+                && Double.isFinite(site.optDouble("lat", Double.NaN))
+                && Double.isFinite(site.optDouble("lon", Double.NaN));
+    }
+
+    private static List<LatLng> visitPoints(JSONArray points) {
+        List<LatLng> result = new ArrayList<>();
+        if (points == null) return result;
+        for (int index = 0; index < points.length(); index++) {
+            JSONArray point = points.optJSONArray(index);
+            if (point == null || !valid(point)) continue;
+            result.add(new LatLng(lat(point), lon(point)));
+        }
+        return result;
+    }
+
+    private void moveToContentBounds() {
+        List<LatLng> points = project == null ? renderContentPoints() : renderProjectPoints();
+        if (!points.isEmpty()) moveToBounds(points);
+    }
+
+    private List<LatLng> renderContentPoints() {
+        List<LatLng> result = new ArrayList<>();
+        if (visit == null) return result;
+        JSONObject parcel = visit.optJSONObject("parcel");
+        if (parcel != null) {
+            JSONArray rings = items(parcel, "rings");
+            for (int index = 0; index < rings.length(); index++) {
+                result.addAll(visitPoints(rings.optJSONArray(index)));
+            }
+        }
+        JSONArray zones = items(visit, "zones");
+        for (int index = 0; index < zones.length(); index++) {
+            JSONObject zone = zones.optJSONObject(index);
+            if (zone != null) result.addAll(visitPoints(items(zone, "points")));
+        }
+        if (result.isEmpty()) {
+            JSONArray target = visit.optJSONArray("target");
+            if (valid(target)) result.add(new LatLng(lat(target), lon(target)));
+        }
+        return result;
+    }
+
+    private List<LatLng> renderProjectPoints() {
+        List<LatLng> result = new ArrayList<>();
+        JSONObject site = project == null ? null : project.optJSONObject("site");
+        JSONArray objects = project == null ? null : project.optJSONArray("objects");
+        if (site == null || objects == null) return result;
+        for (int index = 0; index < objects.length(); index++) {
+            JSONObject object = objects.optJSONObject(index);
+            if (object == null) continue;
+            JSONArray points = object.optJSONArray("points");
+            if (points != null) result.addAll(projectPoints(site, points));
+            else if (object.has("x") && object.has("y")) {
+                LatLng point = projectPoint(site, object.optDouble("x"), object.optDouble("y"));
+                if (point != null) result.add(point);
+            }
+        }
+        return result;
+    }
+
+    private void moveToBounds(List<LatLng> points) {
+        if (googleMap == null || points.isEmpty()) return;
+        LatLngBounds.Builder bounds = LatLngBounds.builder();
+        for (LatLng point : points) {
+            if (point != null) bounds.include(point);
+        }
+        try {
+            googleMap.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds.build(), 44));
+        } catch (IllegalStateException ignored) {
+            if (points.size() == 1) {
+                googleMap.moveCamera(CameraUpdateFactory.newLatLngZoom(points.get(0), 19));
+            }
+        }
+    }
+
+    private static boolean hasMapsKey(Context context) {
+        try {
+            ApplicationInfo info = context.getPackageManager().getApplicationInfo(
+                    context.getPackageName(), PackageManager.GET_META_DATA);
+            Bundle metadata = info.metaData;
+            return metadata != null
+                    && !metadata.getString("com.google.android.geo.API_KEY", "").trim().isEmpty();
+        } catch (Exception ignored) {
+            return false;
         }
     }
 }

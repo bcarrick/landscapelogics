@@ -55,7 +55,7 @@ Choose **File > Capture Property from Address…** (Option-Command-N), type an a
 | `context.md` | Only what the assistant needs to build the model: the two messages to paste (survey, then build), the images to attach, the trees and shrubs by ID, the yard (street side, slope, lot lines) and the house (size, height, roof planes, numbered walls). Everything else, including each image's camera, is in `metadata.json` | OpenStreetMap, Terrarium elevation |
 | `metadata.json` | The same, for scripts | |
 
-**Picking the house.** After you pick the address match, a satellite map shows the recorded building outlines around it, labeled with their house numbers, and highlights the one the capture will use (the building recorded at that address, or the nearest one to the address point). Click a different building to capture that one instead.
+**Picking the house.** After you pick the address match, a satellite map shows the recorded building outlines around it, labeled with their house numbers, plus the county parcel outline when one is available, and highlights the building the capture will use (the building recorded at that address, or the nearest one to the address point). Click a different building to capture that one instead.
 
 **Address check.** In the US, the capture finds the building by its recorded address (USA Structures, FEMA/ORNL), loads the county tax parcel (lot lines plus assessor details such as year built, stories and living area; owner names are never read), and with a Google key reads the house number in narrow Street View shots of the front with Apple's Vision text recognition. The result (confirmed, may not be the right house, or not verified) appears in the window and at the top of `context.md`, with the neighbors' addresses for orientation.
 
@@ -148,6 +148,10 @@ To download it, open this repository on GitHub, select **Releases** in the right
 - View in AR: export a USDZ at real-world or tabletop size, preview it in Quick Look, and send it to an iPhone, iPad or Apple Vision Pro for AR Quick Look; or save a GLB for Android AR, the web, Blender and other 3D apps
 - Load Lot from Address: aerial imagery, terrain elevation and building footprints for a real property (the address is sent to OpenStreetMap)
 - Inspector for each object type: sizes in feet and inches or meters, materials, colors, roof style and pitch
+- The Site inspector shows an Apple satellite map for located projects, with the property address and closed property lines at the plan's rotation and scale
+- Six native Studio appearances in **Settings → Appearance**; the choice is stored per account, syncs in the background, and remains available offline without changing a design's plan style
+- Signed-in account projects stay in sync with Studio; with **Field visits** enabled, new visit revisions import automatically in the background, and account projects refresh periodically and when the app becomes active without replacing an open document underneath you
+- Signing out or switching accounts closes only that account's project editors, using the normal Save/Cancel/Don't Save flow before account data disappears; local projects in Documents or Desktop stay open
 
 ## Design with ChatGPT
 

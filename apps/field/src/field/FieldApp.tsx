@@ -1,29 +1,34 @@
-import { ArrowDownToLine, ArrowLeft, ArrowRight, Check, ChevronRight, Cloud, CloudOff, Compass, Download, FolderOpen, Layers3, LocateFixed, MapPin, Monitor, Moon, Plus, Search, Settings, Smartphone, Sun, WifiOff } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { themeChoices, useAppearance } from './appearance';
+import { ArrowDownToLine, ArrowLeft, ArrowRight, Check, ChevronRight, Cloud, CloudOff, Compass, Download, FolderOpen, Layers3, LocateFixed, MapPin, Plus, Search, Settings, Smartphone, WifiOff } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useAppearance } from './appearance';
+import { themeChoices } from './themeChoices';
 import { VisitWorkspace } from './VisitWorkspace';
 import { currentLocation, recentFix, watchLocation } from './device';
 import { downloadPack, parcelsAt } from './gis';
 import { addressCoordinates, addressKey, canSuggestAddresses, findNysAddresses, matchesAddress, suggestNysAddresses,
   type AddressLocation, type AddressSuggestion } from '@landscapelogics/studio/gis/addressLookup';
-import { archiveLimit, decodeVisit, exportVisit, mergeVisit, newProjectFromVisit, type ImportedVisit } from './files';
+import { archiveLimit, decodeVisit, disposeArchiveBlob, exportVisit, mergeVisit, newProjectFromVisit, type ImportedVisit } from './files';
 import { inParcel, newVisit, type Fix, type JobPack, type Parcel, type Position, type Visit } from './model';
 import { practiceVisit } from './practice';
 import { prepareSpeech, speechReady } from './speech';
-import { changeVisit, getPack, loadVisits, savePack, saveVisit } from './storage';
+import { changeVisit, claimUnownedVisits, countUnownedVisits, fieldStorage, getPack, loadVisits, savePack, saveVisit } from './storage';
 import { getTeamKey, getTeamServer, readInbox, receive, setTeamConfiguration, syncVisits, validateServer, type InboxEntry } from './sync';
 import { isNativeField, openExternal, shareZip } from './native';
 import { captureFolderName } from '@landscapelogics/studio/gis/captureDesign';
+import { signInWithGoogle, signOut, useAuth } from '@landscapelogics/studio/cloud/auth';
 
 type Page = 'visits' | 'setup' | 'workspace' | 'inbox' | 'settings' | 'privacy';
 interface Candidate { label: string; point: Position; parcel?: Parcel; gps?: number }
 interface PromptInstall extends Event { prompt(): Promise<{ outcome: 'accepted' | 'dismissed' }> }
-const activeKey = 'groundwork-field-active';
+const activeKey = (namespace: string) => `groundwork-field-active:${namespace}`;
 const errorText = (e: unknown) => e && typeof e === 'object' && 'message' in e ? String(e.message) : e == null ? 'The device could not finish saving the data.' : String(e);
 const formatTime = (time: number) => new Date(time).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
-async function downloadFile(blob: Blob, title: string) {
-  if (isNativeField) { await shareZip(blob, title); return; }
+async function downloadFile(blob: Blob, title: string, releaseArchive = true) {
+  if (isNativeField) {
+    try { await shareZip(blob, title); } finally { if (releaseArchive) await disposeArchiveBlob(blob); }
+    return;
+  }
   const url = URL.createObjectURL(blob);
   const el = document.createElement('a');
   el.href = url;
@@ -31,17 +36,26 @@ async function downloadFile(blob: Blob, title: string) {
   document.body.append(el);
   el.click();
   el.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 15_000);
+  setTimeout(() => {
+    URL.revokeObjectURL(url);
+    if (releaseArchive) void disposeArchiveBlob(blob);
+  }, 15_000);
 }
 
 const lockedSiteLink = new URL(location.href).searchParams.get('project') ?? '';
 
-const themes = { system: { label: 'System', icon: Monitor }, light: { label: 'Light', icon: Sun }, dark: { label: 'Dark', icon: Moon } };
-
 export function FieldApp() {
-  const { appearance, setAppearance } = useAppearance();
+  const { appearance, appearanceStatus, setAppearance } = useAppearance();
+  const auth = useAuth();
+  const authReady = auth.status !== 'loading';
+  const uid = auth.status === 'signed-in' ? auth.user?.uid ?? null : null;
+  const storage = useMemo(() => fieldStorage(uid), [uid]);
+  const storageRef = useRef(storage);
+  storageRef.current = storage;
   const [page, setPage] = useState<Page>(location.pathname.endsWith('/inbox') ? 'inbox' : 'visits');
-  const [visits, setVisits] = useState<Visit[]>([]);
+  const [storedVisits, setStoredVisits] = useState<Visit[]>([]);
+  const [loadedNamespace, setLoadedNamespace] = useState('');
+  const visits = loadedNamespace === storage.namespace ? storedVisits : [];
   const [active, setActive] = useState<string>();
   const [pack, setPack] = useState<JobPack>();
   const [fix, setFix] = useState<Fix | null>(null);
@@ -71,6 +85,9 @@ export function FieldApp() {
     Boolean((navigator as Navigator & { standalone?: boolean }).standalone));
   const [ready, setReady] = useState(false);
   const [preselecting, setPreselecting] = useState(false);
+  const [claimableCount, setClaimableCount] = useState(0);
+  const [claimConfirmation, setClaimConfirmation] = useState(false);
+  const [claiming, setClaiming] = useState(false);
   const syncTimer = useRef<number>(0);
   const retryTimer = useRef<number>(0);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -79,25 +96,60 @@ export function FieldApp() {
   const packGeneration = useRef(0);
   const visit = visits.find((v) => v.id === active);
 
-  const reload = useCallback(async () => {
-    const rows = await loadVisits();
-    setVisits(rows);
+  const reload = useCallback(async (target = storageRef.current) => {
+    const rows = await loadVisits(target);
+    if (storageRef.current !== target) return [];
+    setStoredVisits(rows);
+    setLoadedNamespace(target.namespace);
     return rows;
   }, []);
   useEffect(() => {
+    if (!authReady) {
+      setReady(false);
+      setStoredVisits([]);
+      setLoadedNamespace('');
+      setActive(undefined);
+      setPack(undefined);
+      setReview(undefined);
+      setReviewBlob(undefined);
+      setCandidates([]);
+      setStatus('');
+      setBusy('');
+      setSyncProgress('');
+      setSyncError('');
+      return;
+    }
     let stopped = false;
-    void reload().then((rows) => {
-      if (stopped) return;
-      const preferred = rows.find((v) => v.id === localStorage.getItem(activeKey));
-      if (preferred && page !== 'inbox' && !lockedSiteLink) {
+    const target = storage;
+    setStoredVisits([]);
+    setLoadedNamespace('');
+    setActive(undefined);
+    setPack(undefined);
+    setReview(undefined);
+    setReviewBlob(undefined);
+    setCandidates([]);
+    setBusy('');
+    setSyncProgress('');
+    setSyncError('');
+    setClaimConfirmation(false);
+    autoLookup.current = false;
+    setStatus('');
+    void reload(target).then((rows) => {
+      if (stopped || storageRef.current !== target) return;
+      const saved = localStorage.getItem(activeKey(target.namespace)) ??
+        (target.namespace === 'unowned' ? localStorage.getItem('groundwork-field-active') : null);
+      const preferred = rows.find((v) => v.id === saved);
+      if (preferred && !lockedSiteLink) {
         setActive(preferred.id);
-        setPage('workspace');
-      } else if (lockedSiteLink && page !== 'inbox') setPage('setup');
+        setPage((current) => current === 'inbox' || current === 'settings' || current === 'privacy' ? current : 'workspace');
+      } else if (lockedSiteLink) setPage((current) => current === 'inbox' ? current : 'setup');
       setReady(true);
     }).catch((e) => { setStatus(errorText(e)); setReady(true); });
     void speechReady().then(setSpeech).catch(() => {});
     return () => { stopped = true; };
-  }, [reload]);
+  }, [authReady, reload, storage]);
+  useEffect(() => () => { void review?.dispose(); }, [review]);
+  useEffect(() => () => { if (reviewBlob) void disposeArchiveBlob(reviewBlob); }, [reviewBlob]);
 
   const savedAddresses = new Set<string>();
   const matchingVisits = addressMode === 'selected' ? [] : visits.flatMap((saved) => {
@@ -140,10 +192,13 @@ export function FieldApp() {
   useEffect(() => {
     const generation = ++packGeneration.current;
     setPack(undefined);
-    if (active) void getPack(active).then((value) => {
-      if (generation === packGeneration.current) setPack(value);
-    }).catch((error) => setStatus(errorText(error)));
-  }, [active]);
+    const target = storage;
+    if (active) void getPack(target, active).then((value) => {
+      if (generation === packGeneration.current && storageRef.current === target) setPack(value);
+    }).catch((error) => {
+      if (storageRef.current === target) setStatus(errorText(error));
+    });
+  }, [active, storage]);
 
   useEffect(() => {
     const connected = () => setOnline(navigator.onLine);
@@ -173,7 +228,7 @@ export function FieldApp() {
     const existing = visits.find((v) => v.parcel && !v.practice && inParcel(v.parcel, fix.point));
     if (existing) {
       autoLookup.current = true;
-      localStorage.setItem(activeKey, existing.id);
+      localStorage.setItem(activeKey(storage.namespace), existing.id);
       setActive(existing.id);
       setPage('workspace');
       return;
@@ -187,16 +242,35 @@ export function FieldApp() {
     }).catch((e) => {
       if (!userLookup.current) setStatus(`Could not load the current parcel. ${errorText(e)}`);
     }).finally(() => setPreselecting(false));
-  }, [ready, online, page, active, fix, visits]);
+  }, [ready, online, page, active, fix, visits, storage]);
 
   const syncNow = useCallback(() => {
     window.clearTimeout(syncTimer.current);
     if (!online || !key) return;
+    const target = storageRef.current;
     setSyncError('');
-    void syncVisits(key, setSyncProgress).then(reload).catch((error) => setSyncError(errorText(error))).finally(() => setSyncProgress(''));
+    void syncVisits(target, key, (text) => {
+      if (storageRef.current === target) setSyncProgress(text);
+    }).then(() => reload(target)).catch((error) => {
+      if (storageRef.current === target) setSyncError(errorText(error));
+    }).finally(() => {
+      if (storageRef.current === target) setSyncProgress('');
+    });
   }, [online, key, reload]);
   const pending = visits.filter((v) => !v.practice && (v.syncedRevision ?? 0) < v.revision).length;
   const revisions = visits.map((v) => `${v.id}:${v.revision}`).join(',');
+  useEffect(() => {
+    if (auth.status !== 'signed-in' || !storage.uid) {
+      setClaimableCount(0);
+      setClaimConfirmation(false);
+      return;
+    }
+    let stopped = false;
+    void countUnownedVisits().then((count) => {
+      if (!stopped && storageRef.current === storage) setClaimableCount(count);
+    }).catch(() => {});
+    return () => { stopped = true; };
+  }, [auth.status, storage]);
   useEffect(() => {
     if (!key || !online || !pending) return;
     syncTimer.current = window.setTimeout(syncNow, 6000);
@@ -218,7 +292,7 @@ export function FieldApp() {
 
   function open(v: Visit) {
     userLookup.current = true;
-    localStorage.setItem(activeKey, v.id);
+    localStorage.setItem(activeKey(storage.namespace), v.id);
     setActive(v.id);
     setPage('workspace');
     setStatus('');
@@ -230,39 +304,48 @@ export function FieldApp() {
       setBusy('');
     }
     userLookup.current = true;
+    if (next !== 'inbox') {
+      setReview(undefined);
+      setReviewBlob(undefined);
+    }
     setStatus('');
     setPage(next);
     if (next === 'visits') {
       setActive(undefined);
-      localStorage.removeItem(activeKey);
+      localStorage.removeItem(activeKey(storage.namespace));
+      if (storage.namespace === 'unowned') localStorage.removeItem('groundwork-field-active');
     }
     window.scrollTo(0, 0);
   }
   async function start(candidate: Candidate) {
+    const target = storage;
     setBusy('Saving visit…');
     try {
       const r = newVisit(candidate.label, candidate.point, candidate.parcel);
       const link = projects.find((p) => p.id === linkedProject);
       if (link) { r.projectId = link.id; r.projectName = link.name; }
-      await saveVisit(r);
-      await reload();
+      await saveVisit(target, r);
+      await reload(target);
+      if (storageRef.current !== target) return;
       open(r);
       // The parcel is saved immediately. Preview imagery, terrain and footprints can be downloaded
       // from Job pack, so opening a visit never waits on the slower services.
-    } catch (e) { setStatus(errorText(e)); }
+    } catch (e) { if (storageRef.current === target) setStatus(errorText(e)); }
     finally { setBusy(''); }
   }
   async function practice() {
+    const target = storage;
     setBusy('Opening practice visit…');
     try {
       const existing = visits.find((v) => v.practice);
       if (existing) { open(existing); return; }
       const result = practiceVisit();
-      await savePack(result.visit.id, result.pack);
-      await saveVisit(result.visit);
-      await reload();
+      await savePack(target, result.visit.id, result.pack);
+      await saveVisit(target, result.visit);
+      await reload(target);
+      if (storageRef.current !== target) return;
       open(result.visit);
-    } catch (e) { setStatus(errorText(e)); } finally { setBusy(''); }
+    } catch (e) { if (storageRef.current === target) setStatus(errorText(e)); } finally { setBusy(''); }
   }
 
   function changeAddress(text: string) {
@@ -368,8 +451,11 @@ export function FieldApp() {
   }
   async function edit(change: (current: Visit) => Visit) {
     if (!visit) throw new Error('Open a visit first.');
-    const updated = await changeVisit(visit.id, change);
-    setVisits((current) => current.map((v) => v.id === updated.id && updated.revision >= v.revision ? updated : v));
+    const target = storage;
+    const updated = await changeVisit(target, visit.id, change);
+    if (storageRef.current === target) {
+      setStoredVisits((current) => current.map((v) => v.id === updated.id && updated.revision >= v.revision ? updated : v));
+    }
     return updated;
   }
   async function previewCandidate(token: Candidate) {
@@ -381,6 +467,7 @@ export function FieldApp() {
     if (!visit || busy) return;
     setBusy('Preparing the job pack…');
     setStatus('');
+    const target = storage;
     try {
       // Also handles visits started on a disconnected device, or when GPS landed outside the parcel.
       let target = visit;
@@ -390,14 +477,14 @@ export function FieldApp() {
         if (matches.length > 1) throw new Error('More than one parcel matches this location. Open a visit by street address to choose the correct parcel.');
       }
       const saved = await downloadPack(target, target.parcel?.id === visit.parcel?.id ? pack : undefined, setBusy);
-      await savePack(target.id, saved);
-      setPack(saved);
+      await savePack(storage, target.id, saved);
+      if (storageRef.current === storage) setPack(saved);
       await edit((v) => v); // A newly available elevation patch changes the handoff package.
       if (saved.savedAt) {
         void navigator.storage?.persist?.().catch(() => {});
-        setStatus('The job pack is ready for offline use.');
-      } else setStatus('Part of the pack was saved. Retry when connected to get missing resources.');
-    } catch (e) { setStatus(errorText(e)); } finally { setBusy(''); }
+        if (storageRef.current === storage) setStatus('The job pack is ready for offline use.');
+      } else if (storageRef.current === storage) setStatus('Part of the pack was saved. Retry when connected to get missing resources.');
+    } catch (e) { if (storageRef.current === storage) setStatus(errorText(e)); } finally { setBusy(''); }
   }
   async function downloadSpeech() {
     setBusy('Preparing offline English…');
@@ -407,11 +494,12 @@ export function FieldApp() {
 
   async function saveZip() {
     if (!visit) return;
+    const target = storage;
     setBusy('Building the Landscape Logics ZIP…');
     try {
       await downloadFile(await exportVisit(visit, pack), `${captureFolderName(visit.title)}.groundwork.zip`);
-      setStatus('Visit export created.');
-    } catch (e) { setStatus(errorText(e)); } finally { setBusy(''); }
+      if (storageRef.current === target) setStatus('Visit export created.');
+    } catch (e) { if (storageRef.current === target) setStatus(errorText(e)); } finally { setBusy(''); }
   }
   async function teamSettings() {
     const token = typedKey.trim();
@@ -429,35 +517,78 @@ export function FieldApp() {
     } catch (e) { setStatus(errorText(e)); } finally { setBusy(''); }
   }
 
+  async function claimVisits() {
+    const target = storage;
+    if (!target.uid) return;
+    setClaiming(true);
+    setStatus('');
+    try {
+      const claimed = await claimUnownedVisits(target);
+      if (storageRef.current !== target) return;
+      setClaimConfirmation(false);
+      setClaimableCount(await countUnownedVisits());
+      await reload(target);
+      setStatus(claimed ? `${claimed} ${claimed === 1 ? 'visit is' : 'visits are'} now saved to this account.` : 'No visits were claimed. Newer local edits can be retried.');
+    } catch (e) {
+      if (storageRef.current === target) setStatus(errorText(e));
+    } finally {
+      if (storageRef.current === target) setClaiming(false);
+    }
+  }
+
   async function reviewZip(source: Blob | Promise<Blob>) {
     setBusy('Opening the visit package…');
+    let blob: Blob | undefined;
     try {
-      const blob = await source;
-      if (blob.size > archiveLimit) throw new Error('This ZIP exceeds the 120 MB handoff limit.');
+      blob = await source;
+      if (blob.size > archiveLimit) throw new Error('This ZIP exceeds the 200 MB full-capture limit.');
       const data = await decodeVisit(blob);
       setReview(data);
       setReviewBlob(blob);
       setPage('inbox');
       setLinkedProject(projects.some((p) => p.id === data.visit.projectId) ? data.visit.projectId! : lockedSiteLink);
       setStatus('');
-    } catch (e) { setStatus(errorText(e)); } finally { setBusy(''); }
+    } catch (e) {
+      if (blob) await disposeArchiveBlob(blob);
+      setStatus(errorText(e));
+    } finally { setBusy(''); }
   }
 
   async function importToStudio() {
     if (!review) return;
+    const decoded = review;
+    const packageBlob = reviewBlob;
     setBusy('Creating the Landscape Logics design…');
     try {
       const p = await import('@landscapelogics/studio/app/persistence');
       const existing = linkedProject ? await p.loadProject(linkedProject) : null;
       if (linkedProject && !existing) throw new Error('Choose a project available in this browser.');
-      const design = existing ? mergeVisit(existing, review) : newProjectFromVisit(review);
+      const design = existing ? mergeVisit(existing, decoded) : newProjectFromVisit(decoded);
       await p.saveProject(design, { thumb: false });
-      for (const item of review.visit.photos) {
-        const area = review.visit.zones.find((z) => z.id === item.zoneId)?.name ?? 'Whole property';
-        await p.attachFieldMedia(design.id, item, `${area} · ${formatTime(item.created)}`);
+      for (const asset of decoded.assets) {
+        const photo = decoded.visit.photos.find((item) => item.id === asset.id);
+        const name = photo
+          ? `${decoded.visit.zones.find((z) => z.id === photo.zoneId)?.name ?? 'Whole property'} · ${formatTime(photo.created)}`
+          : asset.name;
+        await p.attachProjectMedia(design.id, {
+          id: asset.id,
+          mediaId: asset.category === 'photo'
+            ? `field-photo-${design.id}-${asset.id}`
+            : `field-asset-${design.id}-${asset.id}`,
+          kind: asset.kind,
+          blob: asset.blob,
+          created: asset.created,
+        }, name);
       }
       location.assign(`/?fieldProject=${encodeURIComponent(design.id)}`);
-    } catch (e) { setStatus(errorText(e)); } finally { setBusy(''); }
+    } catch (e) { setStatus(errorText(e)); }
+    finally {
+      await decoded.dispose();
+      if (packageBlob) await disposeArchiveBlob(packageBlob);
+      setReview(undefined);
+      setReviewBlob(undefined);
+      setBusy('');
+    }
   }
 
   function openStudio() {
@@ -496,7 +627,7 @@ export function FieldApp() {
       </div>}
       {page === 'workspace' && visit && <VisitWorkspace key={visit.id} visit={visit} pack={pack} fix={visit.practice ? null : fix} gpsStatus={gpsStatus}
         syncLabel={syncLabel} busy={busy} speech={speech} online={online} leave={() => go('visits')} edit={edit}
-        status={setStatus} download={() => void packDownload()} speechDownload={() => void downloadSpeech()}
+        status={(message) => { if (storageRef.current === storage) setStatus(message); }} download={() => void packDownload()} speechDownload={() => void downloadSpeech()}
         exportZip={() => void saveZip()} close={() => { syncNow(); go('visits'); setStatus('Visit saved to My visits.'); }} />}
       {page === 'visits' && <>
         <section className="field-hero">
@@ -509,7 +640,9 @@ export function FieldApp() {
         {preselecting && <p className="field-help locating"><LocateFixed size={16} /> Looking up your current parcel…</p>}
         {candidates.length > 0 && <section className="field-card field-detail field-current"><div><h2>At your location</h2><p>Confirm the parcel for this visit.</p></div>{propertyOptions}</section>}
         <section className="field-my-visits">
-          <div className="field-line"><div><h2>My visits</h2><p>{visits.some((v) => !v.practice) ? 'Visits on this device' : 'Your saved visits will appear here.'}</p></div>
+          <div className="field-line"><div><h2>My visits</h2><p>{visits.some((v) => !v.practice)
+            ? auth.status === 'signed-in' ? `Visits for ${auth.user?.email ?? 'this account'}` : 'Visits in the signed-out space on this device'
+            : 'Your saved visits will appear here.'}</p></div>
             <span className="field-pill"><span />{online ? 'Connected' : 'Working offline'}</span></div>
           <div className="field-visit-grid">
             {visits.map((v) => <button key={v.id} className="field-card field-visit-card" onClick={() => open(v)}>
@@ -566,16 +699,57 @@ export function FieldApp() {
       {page === 'settings' && <section className="field-page-small">
         <button className="field-back" onClick={() => go(active ? 'workspace' : 'visits')}><ArrowLeft size={17} /> Back</button>
         <h1>Field settings</h1>
-        <section className="field-card field-detail">
-          <div><h2 id="appearance-heading">Appearance</h2><p>Use your phone’s display setting or choose a theme.</p></div>
-          <div className="field-theme" role="group" aria-labelledby="appearance-heading">
-            {themeChoices.map((choice) => {
-              const { icon: Icon, label } = themes[choice];
-              return <button type="button" key={choice} aria-pressed={appearance === choice} onClick={() => setAppearance(choice)}>
-                <Icon size={17} /> {label}
-              </button>;
-            })}
+        <section className="field-card field-detail field-account-settings">
+          <div>
+            <h2>Google account</h2>
+            {auth.status === 'signed-in' ? <>
+              <p>Visits and job packs in this browser are separated for <strong>{auth.user?.email}</strong>.</p>
+              <button className="field-btn secondary" onClick={() => void signOut().catch((e) => setStatus(errorText(e)))}>Sign out</button>
+            </> : auth.status === 'loading' ? <p>Checking your Landscape Logics account…</p>
+              : <>
+                <p>{auth.status === 'denied' ? `This Google account (${auth.user?.email ?? 'unknown'}) does not have Landscape Logics access. ` : ''}
+                  Signed-out Field records stay in a separate, device-only unowned space.</p>
+                {auth.error && <p className="field-help warning">{auth.error}</p>}
+                <button className="field-btn secondary" onClick={() => void (auth.status === 'denied'
+                  ? signOut().then(signInWithGoogle)
+                  : signInWithGoogle())}>Continue with Google</button>
+                {auth.status === 'denied' && <button className="field-btn tertiary" onClick={() => void signOut()}>Sign out</button>}
+              </>}
           </div>
+          {auth.status === 'signed-in' && claimableCount > 0 && <div className="field-claim">
+            <div><h3>Unowned visits on this device</h3>
+              <p>{claimableCount} {claimableCount === 1 ? 'regular visit is' : 'regular visits are'} available from before you signed in. Practice visits stay unowned.</p></div>
+            {!claimConfirmation ? <button className="field-btn secondary" disabled={claiming} onClick={() => setClaimConfirmation(true)}>
+              Review claim
+            </button> : <div className="field-claim-confirm" role="alert">
+              <p>Claim all {claimableCount} unowned {claimableCount === 1 ? 'visit' : 'visits'} for {auth.user?.email}? They will no longer be shown while signed out.</p>
+              <div className="field-actions">
+                <button className="field-btn tertiary" disabled={claiming} onClick={() => setClaimConfirmation(false)}>Cancel</button>
+                <button className="field-btn primary" disabled={claiming} onClick={() => void claimVisits()}>{claiming ? 'Claiming…' : `Claim ${claimableCount}`}</button>
+              </div>
+            </div>}
+          </div>}
+        </section>
+        <section className="field-card field-detail">
+          <div><h2 id="appearance-heading">Appearance</h2><p>Choose a Studio theme. Your preference is saved on this device.</p></div>
+          <div className="field-theme" role="group" aria-labelledby="appearance-heading">
+            <div className="theme-grid">
+              {themeChoices.map(({ id, name, description }) => <label key={id} className="theme-choice">
+                <input type="radio" name="field-theme" value={id} checked={appearance === id} onChange={() => setAppearance(id)} />
+                <span className="theme-card">
+                  <span className="theme-preview" data-studio-theme={id} aria-hidden="true">
+                    <span className="theme-preview-rail"><i /><i /><i /></span>
+                    <span className="theme-preview-page"><b>Aa</b><i /></span>
+                  </span>
+                  <span className="theme-caption">
+                    <span><strong>{name}</strong><small>{description}</small></span>
+                    <span className="theme-mark" aria-hidden="true">{appearance === id && <Check size={10} strokeWidth={3} />}</span>
+                  </span>
+                </span>
+              </label>)}
+            </div>
+          </div>
+          <p className="field-help" role="status">{appearanceStatus}</p>
         </section>
         <div className="field-card field-detail">
           <div><h2>Connect to Landscape Logics Studio</h2><p>Use the same Landscape Logics server and team key on the phone and the computer.</p></div>
@@ -598,9 +772,9 @@ export function FieldApp() {
         <button className="field-back" onClick={() => go('settings')}><ArrowLeft size={17} /> Field settings</button>
         <h1>Privacy and data</h1>
         <div className="field-card field-detail">
-          <div><h2>Field records</h2><p>Landscape Logics uses foreground location to find parcels, map zones and tag photos. A voice memo stays on the device during transcription. Visits and downloaded maps are saved to this device.</p></div>
+          <div><h2>Field records</h2><p>Landscape Logics uses foreground location to find parcels, map zones and tag photos. A voice memo stays on the device during transcription. Visits and downloaded maps are saved in a separate IndexedDB namespace for the verified Google account, or in an explicit signed-out space.</p></div>
           <div><h2>Map and sync services</h2><p>Map providers receive the coordinates or address needed to find a parcel and its imagery, buildings, and terrain. When you pair a team server, the visit ZIP, including location, photos, voice memos and notes, is sent to that server. People with the same team key can open it.</p></div>
-          <div><h2>Access and removal</h2><p>Manage device permissions in system settings. Clearing local app data removes the device copy. Ask your Landscape Logics server operator to remove synced copies and backups.</p></div>
+          <div><h2>Access and removal</h2><p>Signing out switches to the unowned visit space; it does not reveal another account's records. Claiming old unowned visits requires confirmation in Field settings. Manage device permissions in system settings. Clearing local app data removes the device copies. Ask your Landscape Logics server operator to remove synced copies and backups.</p></div>
         </div>
       </section>}
       {page === 'inbox' && <section className="field-page-small inbox">
@@ -616,7 +790,7 @@ export function FieldApp() {
                 <option value="">Create a new design</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}{p.address ? ` · ${p.address}` : ''}</option>)}
               </select></label>}
             <div className="field-actions"><button className="field-btn tertiary" onClick={() => { setReview(undefined); setReviewBlob(undefined); }}>Back to inbox</button>
-              {reviewBlob && <button className="field-btn secondary" onClick={() => void downloadFile(reviewBlob, `${captureFolderName(review.visit.title)}.groundwork.zip`).catch((e) => setStatus(errorText(e)))}><ArrowDownToLine size={16} /> Save ZIP</button>}
+              {reviewBlob && <button className="field-btn secondary" onClick={() => void downloadFile(reviewBlob, `${captureFolderName(review.visit.title)}.groundwork.zip`, false).catch((e) => setStatus(errorText(e)))}><ArrowDownToLine size={16} /> Save ZIP</button>}
               {isNativeField ? <button className="field-btn primary" onClick={openStudio}>Open Studio inbox</button>
                 : <button className="field-btn primary" disabled={Boolean(busy)} onClick={() => void importToStudio()}><Check size={17} /> Open in Landscape Logics</button>}</div>
           </> : <>

@@ -66,7 +66,7 @@ npm install
 |---|---|---|
 | Windows (WinUI) | Push a `winui-v*` tag. Every `main` push that changes `apps/winui` or `packages/studio` also builds. | `LandscapeLogics-Setup-<version>-x64.exe` (per-user, no admin) and a portable zip: on the GitHub Release for a tag, or under the run's artifacts. Unsigned, so SmartScreen asks once (**More info → Run anyway**). |
 | Windows (Tauri) | Push a `windows-v*` tag. Every `main` push that changes `apps/windows` or `packages/studio` also builds. | NSIS `.exe` and `.msi` installers: on the GitHub Release for a tag, or under the run's artifacts. They are unsigned, so SmartScreen asks once (**More info → Run anyway**). |
-| Field | Push a `field-vMAJOR.MINOR.PATCH` tag matching Android's `versionName` and iOS's `MARKETING_VERSION`. Running the workflow by hand builds from a branch without a release. | A signed Android `.apk` and `.aab` (the Android signing secrets are set), and an unsigned iOS `.ipa`. |
+| Field | Push a `field-vMAJOR.MINOR.PATCH` tag matching Android's `versionName` and iOS's `MARKETING_VERSION`. Running the workflow by hand builds from a branch without a release. | A signed Android `.apk` and `.aab` (tagged builds require all Android signing secrets), and an unsigned iOS `.ipa`. |
 | Mac | Push a `mac-v*` tag matching `CFBundleShortVersionString`. Every `main` push that changes `apps/mac` publishes an Apple silicon `mac-build-<run>-<commit>` release. For a `mac-test-*` prerelease of a branch, run **Actions → Release · Mac → Run workflow** on it. | `LandscapeLogics-Mac-<version>.dmg`, signed ad hoc and not notarized. |
 
 Landscape Logics isn't in the paid Apple Developer Program, so Apple builds are unsigned on purpose:

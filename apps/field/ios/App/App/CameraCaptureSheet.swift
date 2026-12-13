@@ -6,6 +6,7 @@ import UIKit
 struct CameraCaptureSheet: View {
     let title: String
     let fix: Fix?
+    let palette: FieldPalette
     let onCaptured: (Data, Fix?, OrientationPose) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -16,23 +17,23 @@ struct CameraCaptureSheet: View {
 
     var body: some View {
         ZStack {
-            Color(hex: 0x111A16).ignoresSafeArea()
+            palette.bg.ignoresSafeArea()
             VStack(spacing: 12) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("FIELD PHOTO")
                             .font(.caption2.bold())
-                            .foregroundColor(Color(hex: 0xC6E19C))
+                            .foregroundColor(palette.accentDot)
                         Text(title)
                             .font(.headline)
-                            .foregroundColor(Color(hex: 0xEDF5E9))
+                            .foregroundColor(palette.ink)
                     }
                     Spacer()
                     Button("Close") { dismiss() }
                         .padding(.horizontal, 12)
                         .padding(.vertical, 7)
-                        .background(Color(hex: 0x24372C))
-                        .foregroundColor(Color(hex: 0xDBEFDB))
+                        .background(palette.secondaryBg)
+                        .foregroundColor(palette.secondaryInk)
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                 }
 
@@ -41,15 +42,15 @@ struct CameraCaptureSheet: View {
                         CameraPreviewRepresentable(session: camera.session)
                     } else {
                         RoundedRectangle(cornerRadius: 14)
-                            .fill(Color(hex: 0x15221B))
+                            .fill(palette.well)
                             .overlay(
                                 VStack(spacing: 8) {
                                     Image(systemName: "camera")
                                         .font(.largeTitle)
-                                        .foregroundColor(Color(hex: 0xADC1B5))
+                                        .foregroundColor(palette.muted)
                                     Text(camera.statusText)
                                         .font(.caption)
-                                        .foregroundColor(Color(hex: 0xADC1B5))
+                                        .foregroundColor(palette.muted)
                                         .multilineTextAlignment(.center)
                                         .padding(.horizontal)
                                 }
@@ -73,17 +74,20 @@ struct CameraCaptureSheet: View {
                     }
                 }
                 .font(.caption)
-                .foregroundColor(Color(hex: 0xC0D5BF))
+                .foregroundColor(palette.ink)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
                 .frame(maxWidth: .infinity)
-                .background(Color(hex: 0x2B4134))
+                .background(palette.raised)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
 
                 if !errorMessage.isEmpty {
                     Text(errorMessage)
                         .font(.caption)
-                        .foregroundColor(Color(hex: 0xFFC1B8))
+                        .foregroundColor(palette.dangerInk)
+                        .padding(8)
+                        .background(palette.dangerBg)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
                 }
 
                 HStack(spacing: 10) {
@@ -92,8 +96,8 @@ struct CameraCaptureSheet: View {
                             .font(.subheadline.bold())
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
-                            .background(Color(hex: 0x24372C))
-                            .foregroundColor(Color(hex: 0xDBEFDB))
+                            .background(palette.secondaryBg)
+                            .foregroundColor(palette.secondaryInk)
                             .clipShape(RoundedRectangle(cornerRadius: 10))
                     }
 
@@ -113,8 +117,8 @@ struct CameraCaptureSheet: View {
                             .font(.subheadline.bold())
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
-                            .background(Color(hex: 0xD6EDAA))
-                            .foregroundColor(Color(hex: 0x192A19))
+                            .background(palette.primaryBg)
+                            .foregroundColor(palette.primaryInk)
                             .clipShape(RoundedRectangle(cornerRadius: 10))
                     }
                     .disabled(!camera.isReady)
@@ -122,6 +126,8 @@ struct CameraCaptureSheet: View {
             }
             .padding(16)
         }
+        .preferredColorScheme(palette.colorScheme)
+        .tint(palette.accentDot)
         .onAppear {
             motion.start()
             camera.start()

@@ -2,6 +2,7 @@ node_modules/
 dist/
 dist-single/
 .firebase/
+/.build/
 *.log
 .DS_Store
 .claude/settings.local.json

@@ -83,6 +83,8 @@ struct FieldVisitsListView: View {
             if let imported {
                 Label("Imported", systemImage: "checkmark.circle").font(.caption).foregroundStyle(.green)
                 Button("Open Design") { crm.openProject(imported) }
+            } else if visits.wasDeleted(v) {
+                Label("Deleted from your account", systemImage: "trash").font(.caption).foregroundStyle(.secondary)
             } else if visits.busy.contains(importedID) {
                 ProgressView().controlSize(.small)
                 Text("Importing…").font(.caption).foregroundStyle(.secondary)

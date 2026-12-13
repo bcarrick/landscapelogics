@@ -43,8 +43,8 @@ internal sealed class InspectorPane : Grid
         Width = 320;
         Visibility = Visibility.Collapsed;
         BorderThickness = new Thickness(1, 0, 0, 0);
-        BorderBrush = Brush("CardStrokeColorDefaultBrush");
-        Background = Brush("LayerFillColorDefaultBrush");
+        BorderBrush = NativeThemes.Border;
+        Background = NativeThemes.Surface;
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
@@ -477,7 +477,7 @@ internal sealed class InspectorPane : Grid
 
     private FrameworkElement ColorField(FieldRef field)
     {
-        var swatch = new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1), BorderBrush = Brush("CardStrokeColorDefaultBrush") };
+        var swatch = new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1), BorderBrush = NativeThemes.Border };
         var text = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
         var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         content.Children.Add(swatch);
@@ -543,7 +543,7 @@ internal sealed class InspectorPane : Grid
 
     private FrameworkElement Material(FieldRef field)
     {
-        var swatch = new Border { Width = 26, Height = 26, CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1), BorderBrush = Brush("CardStrokeColorDefaultBrush") };
+        var swatch = new Border { Width = 26, Height = 26, CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1), BorderBrush = NativeThemes.Border };
         var name = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
         var content = new Grid { ColumnSpacing = 8 };
         content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -559,7 +559,7 @@ internal sealed class InspectorPane : Grid
             ToolTipService.SetToolTip(button, name.Text);
             var id = Str(f, "v");
             var color = ParseColor(Str(f, "tint")) ?? ParseColor(list?.OfType<JsonObject>().FirstOrDefault(m => Str(m, "id") == id) is { } m ? Str(m, "color") : null);
-            swatch.Background = new SolidColorBrush(color ?? Color.FromArgb(255, 0x80, 0x80, 0x80));
+            swatch.Background = new SolidColorBrush(color ?? NativeThemes.Current.Surface3);
         }
 
         // The picker: search box over a list grouped by category, from Studio's material catalog.
@@ -708,7 +708,7 @@ internal sealed class InspectorPane : Grid
         };
         var variant = Str(field.F, "variant");
         if (variant == "primary") b.Style = Res("AccentButtonStyle");
-        if (variant == "danger") b.Foreground = new SolidColorBrush(Color.FromArgb(255, 0xE8, 0x5C, 0x4A));
+        if (variant == "danger") b.Foreground = NativeThemes.Danger;
         var tip = Str(field.F, "tip");
         if (!string.IsNullOrEmpty(tip)) ToolTipService.SetToolTip(b, tip);
         b.Click += (_, _) => _ = Click(field.F);
@@ -775,7 +775,7 @@ internal sealed class InspectorPane : Grid
             for (var i = 0; i < values.Count && i < now.Count; i++)
             {
                 values[i].Text = Str(now[i], "value") ?? "";
-                values[i].Foreground = Bool(now[i], "warn") ? new SolidColorBrush(Color.FromArgb(255, 0xE8, 0xA3, 0x3D)) : Brush("TextFillColorPrimaryBrush");
+                values[i].Foreground = Bool(now[i], "warn") ? NativeThemes.Warning : NativeThemes.Foreground;
             }
         }
         Show(field.F);
@@ -867,6 +867,4 @@ internal sealed class InspectorPane : Grid
 
     private static Style Res(string key) => (Style)Application.Current.Resources[key];
 
-    private static Brush Brush(string key) =>
-        Application.Current.Resources.TryGetValue(key, out var b) && b is Brush brush ? brush : new SolidColorBrush(Colors.Transparent);
 }

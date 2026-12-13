@@ -4,16 +4,20 @@ import ImageIO
 
 @main
 struct GroundworkFieldApp: App {
-    @StateObject private var store = FieldStore()
+    @StateObject private var store: FieldStore
     @Environment(\.scenePhase) private var scenePhase
 
-    init() { FieldNoteSummary.configureFirebase() }
+    init() {
+        FieldNoteSummary.configureFirebase()
+        _store = StateObject(wrappedValue: FieldStore())
+    }
 
     var body: some Scene {
         WindowGroup {
             RootFieldView()
                 .environmentObject(store)
                 .preferredColorScheme(store.appearance.colorScheme)
+                .tint(FieldPalette(theme: store.appearance).accentDot)
                 .onOpenURL { FieldCrm.handleURL($0) }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active { store.triggerCloudSync() }
@@ -24,9 +28,7 @@ struct GroundworkFieldApp: App {
 
 struct RootFieldView: View {
     @EnvironmentObject var store: FieldStore
-    @Environment(\.colorScheme) var colorScheme
-
-    var palette: FieldPalette { FieldPalette(dark: colorScheme == .dark) }
+    var palette: FieldPalette { FieldPalette(theme: store.appearance) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -55,10 +57,36 @@ struct RootFieldView: View {
             }
         }
         .background(palette.bg.ignoresSafeArea())
+        .preferredColorScheme(palette.colorScheme)
+        .tint(palette.accentDot)
+        .onAppear { applyFieldSystemAppearance(palette.colorScheme) }
+        .onChange(of: store.appearance) { _, _ in applyFieldSystemAppearance(palette.colorScheme) }
+        .task {
+            store.observeCloudAccount()
+            store.refreshCloudAccount()
+            store.refreshCloudProjects()
+        }
         .sheet(isPresented: Binding(get: { store.shareURL != nil }, set: { if !$0 { store.shareURL = nil } })) {
             if let url = store.shareURL {
                 ActivityShareSheet(items: [url])
             }
+        }
+        .sheet(item: $store.studioProjectPreview) { preview in
+            StudioProjectPreviewView(
+                preview: preview,
+                isRefreshing: store.studioProjectRefreshing,
+                palette: palette
+            )
+        }
+    }
+}
+
+private func applyFieldSystemAppearance(_ colorScheme: ColorScheme) {
+    let style: UIUserInterfaceStyle = colorScheme == .dark ? .dark : .light
+    for scene in UIApplication.shared.connectedScenes {
+        guard let windowScene = scene as? UIWindowScene else { continue }
+        for window in windowScene.windows {
+            window.overrideUserInterfaceStyle = style
         }
     }
 }
@@ -237,6 +265,76 @@ private struct VisitsHomeView: View {
             .background(palette.hero)
             .clipShape(RoundedRectangle(cornerRadius: 16))
 
+            FieldCard(palette: palette) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Studio projects").font(.headline).foregroundColor(palette.ink)
+                        Text(store.cloudAccount ?? "Sign in to see the designs from this account.")
+                            .font(.caption).foregroundColor(palette.muted)
+                    }
+                    Spacer()
+                    if store.cloudProjectsLoading {
+                        ProgressView().tint(palette.primaryBg)
+                    } else if store.cloudAccount != nil {
+                        Button {
+                            store.refreshCloudProjects()
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                                .foregroundColor(palette.secondaryInk)
+                                .padding(8)
+                                .background(palette.secondaryBg)
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                        }
+                    }
+                }
+
+                if store.cloudAccount == nil {
+                    Text("The same Google account used in Studio gives Field a read-only, offline-cached copy of each design.")
+                        .font(.caption).foregroundColor(palette.muted)
+                    Button {
+                        store.go(.settings)
+                    } label: {
+                        Text("Open cloud settings")
+                            .font(.caption.bold())
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 9)
+                            .background(palette.secondaryBg)
+                            .foregroundColor(palette.secondaryInk)
+                            .clipShape(RoundedRectangle(cornerRadius: 9))
+                    }
+                } else if store.cloudProjects.isEmpty {
+                    Text(store.cloudProjectsStatus.isEmpty ? "No Studio projects downloaded yet." : store.cloudProjectsStatus)
+                        .font(.caption).foregroundColor(palette.muted)
+                } else {
+                    ForEach(store.cloudProjects.prefix(5)) { project in
+                        Button {
+                            store.openCloudProject(project)
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(project.name).font(.subheadline.bold()).foregroundColor(palette.ink)
+                                    let detail = [project.address, project.option].filter { !$0.isEmpty }.joined(separator: " · ")
+                                    if !detail.isEmpty {
+                                        Text(detail).font(.caption2).foregroundColor(palette.muted).lineLimit(1)
+                                    }
+                                    Text("\(project.objectCount) objects · \(formatDate(project.modified)) · View design")
+                                        .font(.caption2).foregroundColor(palette.muted)
+                                }
+                                Spacer()
+                                Image(systemName: "map").foregroundColor(palette.accentDot)
+                            }
+                            .padding(10)
+                            .background(palette.well)
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if !store.cloudProjectsStatus.isEmpty {
+                        Text(store.cloudProjectsStatus).font(.caption2).foregroundColor(palette.muted)
+                    }
+                }
+            }
+
             if !store.candidates.isEmpty {
                 FieldCard(palette: palette) {
                     Text("At your location").font(.headline).foregroundColor(palette.ink)
@@ -247,13 +345,46 @@ private struct VisitsHomeView: View {
                 }
             }
 
+            if !store.localLegacyVisits.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("Local legacy").font(.title3.bold()).foregroundColor(palette.ink)
+                        Spacer()
+                        Text("Not syncing").font(.caption.bold()).foregroundColor(palette.warningInk)
+                    }
+                    Text("These visits were created before account ownership was recorded. You can review them while signed out, or claim them in Field settings.")
+                        .font(.caption)
+                        .foregroundColor(palette.muted)
+                }
+                .padding(.top, 4)
+
+                ForEach(store.localLegacyVisits.reversed()) { visit in
+                    Button { store.openVisit(visit) } label: {
+                        FieldCard(palette: palette) {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(visit.title).font(.headline).foregroundColor(palette.ink)
+                                    Text("\(formatDate(visit.updated)) · Stored only on this device")
+                                        .font(.caption).foregroundColor(palette.muted)
+                                    Text("\(visit.zones.count) zones · \(visit.photos.count) photos · \(visit.notes.count) notes")
+                                        .font(.caption).foregroundColor(palette.muted)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundColor(palette.muted)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
             HStack {
                 Text("My visits").font(.title3.bold()).foregroundColor(palette.ink)
                 Spacer()
                 PillBadge(text: store.network.isOnline ? "Connected" : "Working offline", palette: palette)
             }
 
-            ForEach(store.visits.reversed()) { v in
+            ForEach(store.visibleVisits.reversed()) { v in
                 Button { store.openVisit(v) } label: {
                     FieldCard(palette: palette) {
                         HStack {
@@ -272,7 +403,7 @@ private struct VisitsHomeView: View {
                 .buttonStyle(.plain)
             }
 
-            if !store.visits.contains(where: { $0.practice ?? false }) {
+            if !store.visibleVisits.contains(where: { $0.practice ?? false }) {
                 FieldCard(palette: palette) {
                     Text("Open a practice visit").font(.headline).foregroundColor(palette.ink)
                     Text("Try the map, zones, photos, and offline field tools on a sample Monroe County site.")
@@ -455,7 +586,8 @@ private struct VisitWorkspaceView: View {
         .sheet(isPresented: $showCamera) {
             CameraCaptureSheet(
                 title: activeCheckpoint?.title ?? visit.title,
-                fix: (visit.practice ?? false) ? nil : store.location.fix
+                fix: (visit.practice ?? false) ? nil : store.location.fix,
+                palette: palette
             ) { jpeg, fix, pose in
                 store.savePhoto(jpegData: jpeg, fix: fix, pose: pose, checkpointId: activeCheckpoint?.id)
             }
@@ -549,15 +681,17 @@ private struct MapTabView: View {
             FieldCard(palette: palette) {
                 if !(visit.practice ?? false) {
                     HStack {
-                        Button(store.useEsriLayer ? "Layer: Esri (online)" : "Layer: NYS (offline)") {
-                            store.useEsriLayer.toggle()
-                        }
-                        .font(.caption.bold())
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(palette.secondaryBg)
-                        .foregroundColor(palette.secondaryInk)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        let usesOfflineImagery = !store.network.isOnline && !(store.activePack?.tiles.isEmpty ?? true)
+                        Label(
+                            usesOfflineImagery ? "Offline job-pack imagery" : "Apple satellite imagery",
+                            systemImage: usesOfflineImagery ? "arrow.down.circle.fill" : "map"
+                        )
+                            .font(.caption.bold())
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(usesOfflineImagery ? palette.warningBg : palette.secondaryBg)
+                            .foregroundColor(usesOfflineImagery ? palette.warningInk : palette.secondaryInk)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
                         Spacer()
                     }
                 }
@@ -570,9 +704,10 @@ private struct MapTabView: View {
                     draft: store.draft,
                     checkpoint: nextStop,
                     online: store.network.isOnline && !(visit.practice ?? false),
-                    useEsri: store.useEsriLayer,
-                    darkMode: palette.dark,
-                    mediaURL: { rel in try store.mediaURL(visitId: visit.id, relative: rel) },
+                    palette: palette,
+                    mediaURL: { relative in
+                        try store.mediaURL(visitId: visit.id, relative: relative)
+                    },
                     onTap: { pt in store.handleMapTap(point: pt) },
                     mapState: $mapState
                 )
@@ -633,7 +768,7 @@ private struct MapTabView: View {
                             syncTapeFields()
                         } label: {
                             HStack {
-                                Circle().fill(zone.kind.color).frame(width: 10, height: 10)
+                                Circle().fill(palette.zoneColor(zone.kind)).frame(width: 10, height: 10)
                                 VStack(alignment: .leading) {
                                     Text(zone.name).font(.subheadline.bold()).foregroundColor(palette.ink)
                                     Text(zone.kind.displayName).font(.caption2).foregroundColor(palette.muted)
@@ -1082,7 +1217,7 @@ private struct PackTabView: View {
                     }
                     Text(store.syncLabel(for: visit)).font(.caption).foregroundColor(palette.muted)
                 }
-                Text("Export the Landscape Logics visit ZIP (metadata.json, context.md, zones.geojson, photos, terrain, and .gwnative design) or finish to sync.")
+                Text("Export the Landscape Logics visit ZIP (metadata, context, zones, saved map tiles, photos, memo audio, 3D captures, terrain, and the .gwnative design; 200 MB maximum) or finish to sync.")
                     .font(.caption).foregroundColor(palette.muted)
                 HStack(spacing: 8) {
                     Button { store.exportActiveVisitZIP() } label: {
@@ -1208,25 +1343,23 @@ private struct FieldSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Button("← Back") { store.go(store.activeId != nil ? .workspace : .visits) }
+            Button("← Back") { store.go(store.activeVisit != nil ? .workspace : .visits) }
                 .font(.subheadline.bold()).foregroundColor(palette.ink)
             Text("Field settings").font(.title2.bold()).foregroundColor(palette.ink)
 
             FieldCard(palette: palette) {
                 Text("Appearance").font(.headline).foregroundColor(palette.ink)
-                HStack(spacing: 6) {
+                Text("Choose the same Studio theme for Field, its map overlays, and project previews.")
+                    .font(.caption).foregroundColor(palette.muted)
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                     ForEach(AppearanceMode.allCases) { mode in
-                        let active = store.appearance == mode
-                        Button(mode.label) {
-                            store.appearance = mode
-                            store.saveIndex()
+                        ThemeAppearanceCard(
+                            mode: mode,
+                            active: store.appearance == mode,
+                            enclosingPalette: palette
+                        ) {
+                            store.setAppearance(mode)
                         }
-                        .font(.caption.bold())
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 9)
-                        .background(active ? palette.primaryBg : palette.secondaryBg)
-                        .foregroundColor(active ? palette.primaryInk : palette.secondaryInk)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
                     }
                 }
             }
@@ -1242,6 +1375,25 @@ private struct FieldSettingsView: View {
                     .disabled(store.cloudAccount != nil)
                     Button("Retry queued cloud visits") { store.triggerCloudSync() }
                         .disabled(store.cloudAccount == nil || !store.network.isOnline)
+                }
+            }
+            if let account = store.cloudAccount {
+                FieldCard(palette: palette) {
+                    Text("Legacy visits").font(.headline).foregroundColor(palette.ink)
+                    Text("\(store.legacyClaimableVisitCount) legacy visit\(store.legacyClaimableVisitCount == 1 ? "" : "s") on this device can be assigned to this account. This is explicit and never happens on sign-in.")
+                        .font(.caption).foregroundColor(palette.muted)
+                    Button {
+                        store.claimLegacyVisits()
+                    } label: {
+                        Text("Claim \(store.legacyClaimableVisitCount) visit\(store.legacyClaimableVisitCount == 1 ? "" : "s") for \(account)")
+                            .font(.subheadline.bold())
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(palette.primaryBg)
+                            .foregroundColor(palette.primaryInk)
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                    }
+                    .disabled(store.legacyClaimableVisitCount == 0)
                 }
             }
             if !store.teamKey.isEmpty || !store.serverUrl.isEmpty {
@@ -1287,6 +1439,51 @@ private struct FieldSettingsView: View {
     }
 }
 
+private struct ThemeAppearanceCard: View {
+    let mode: AppearanceMode
+    let active: Bool
+    let enclosingPalette: FieldPalette
+    let select: () -> Void
+    private var preview: FieldPalette { FieldPalette(theme: mode) }
+
+    var body: some View {
+        Button(action: select) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 5) {
+                    RoundedRectangle(cornerRadius: 4).fill(preview.bg).frame(height: 28)
+                    RoundedRectangle(cornerRadius: 4).fill(preview.paper).frame(height: 28)
+                    RoundedRectangle(cornerRadius: 4).fill(preview.accentDot).frame(height: 28)
+                    RoundedRectangle(cornerRadius: 4).fill(preview.warningBg).frame(height: 28)
+                }
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(mode.name).font(.caption.bold()).foregroundColor(enclosingPalette.ink)
+                        Text(mode.description)
+                            .font(.caption2)
+                            .foregroundColor(enclosingPalette.muted)
+                            .lineLimit(2)
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: active ? "checkmark.circle.fill" : "circle")
+                        .foregroundColor(active ? enclosingPalette.accentDot : enclosingPalette.subtle)
+                }
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(enclosingPalette.well)
+            .overlay(
+                RoundedRectangle(cornerRadius: 10)
+                    .stroke(active ? enclosingPalette.accentDot : enclosingPalette.line,
+                            lineWidth: active ? 2 : 1)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(mode.name), \(mode.description)")
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+}
+
 private struct PrivacyView: View {
     @EnvironmentObject var store: FieldStore
     let palette: FieldPalette
@@ -1319,7 +1516,7 @@ private struct SyncInboxView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Button("← Back") { store.go(store.activeId != nil ? .workspace : .visits) }
+            Button("← Back") { store.go(store.activeVisit != nil ? .workspace : .visits) }
                 .font(.subheadline.bold()).foregroundColor(palette.ink)
             Text("Sync inbox").font(.title2.bold()).foregroundColor(palette.ink)
             FieldCard(palette: palette) {

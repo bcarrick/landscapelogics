@@ -1,7 +1,7 @@
 // Local persistence (IndexedDB): projects, autosave revisions, and project media.
 // Each signed-in account gets its own set of databases (useUserStorage); projects and clients are also
 // synced to that account in the cloud (src/cloud/sync.ts), with these databases as the fast offline copy.
-import { createStore, get, set, del, keys } from 'idb-keyval';
+import { createStore, get, set, update, del, keys } from 'idb-keyval';
 import type { Project } from '../model/types';
 import type { ActivityEntry, ClientRecord, OptionTier, ProjectCrm, ProjectStatus } from '../crm/types';
 import { defaultProjectCrm, stageMeta } from '../crm/types';
@@ -12,10 +12,16 @@ import { isTauri, openProjectTextNative, saveBlobNative } from '@landscapelogics
 import { projectFileText } from './interop';
 import { metaFromProject, type ProjectMeta } from './projectMeta';
 import { migrate, parseProjectText } from './projectFile';
+import { saveNewProjectCompensated } from './newProjectPersistence';
+import {
+  browserLegacyMigrationPrimitives,
+  migrateLegacyStorage,
+  type LegacyMigrationPrimitives,
+} from './legacyStorageMigration';
 
 export { migrate, parseProjectText };
 import { edition } from '@landscapelogics/edition';
-import { listClients, putClientLocal, removeClientLocal, useClientStorage, legacyClientsDB, clientsStore } from '../crm/clients';
+import { getClient, listClients, putClientLocal, removeClientLocal, useClientStorage, legacyClientsDB, clientsStore } from '../crm/clients';
 
 type Store = ReturnType<typeof createStore>;
 const legacy = {
@@ -28,44 +34,195 @@ let projectsDB: Store = legacy.projects;
 let metaDB: Store = legacy.meta;
 let mediaDB: Store = legacy.media;
 let autosaveDB: Store = legacy.autosave;
+const projectListListeners = new Set<() => void>();
+let storageScope = 'legacy';
+let storageGeneration = 0;
+let activeUserStorage: UserStorage | null = null;
+const newProjectLocks = new Map<string, Promise<void>>();
 
-/** Point all local storage at one account's own databases (separate per user on a shared computer). */
-export function useUserStorage(userId: string) {
-  const ns = (name: string) => `${name}-${userId}`;
-  projectsDB = createStore(ns('groundwork-projects'), 'projects');
-  metaDB = createStore(ns('groundwork-meta'), 'meta');
-  mediaDB = createStore(ns('groundwork-media'), 'media');
-  autosaveDB = createStore(ns('groundwork-autosave'), 'autosave');
-  useClientStorage(userId);
+export function onProjectListChange(listener: () => void) {
+  projectListListeners.add(listener);
+  return () => {
+    projectListListeners.delete(listener);
+  };
 }
 
-const LEGACY_MOVED = 'groundwork.legacyDataMovedTo';
+function emitProjectListChange() {
+  projectListListeners.forEach((listener) => listener());
+}
+
+interface StorageDatabases {
+  projects: Store;
+  meta: Store;
+  media: Store;
+  autosave: Store;
+  clients: Store;
+}
+
+export type StorageGuard = () => boolean;
+
+function stillCurrent(handle: UserStorage, guard?: StorageGuard) {
+  return handle.isCurrent() && (guard?.() ?? true);
+}
+
+function abortStorageOperation(): never {
+  throw new DOMException('The account session changed before storage completed.', 'AbortError');
+}
+
+/** A LocalStore/session handle whose database references never follow a later account switch. */
+export class UserStorage implements LocalStore {
+  readonly userId: string;
+  readonly generation: number;
+  readonly databases: StorageDatabases;
+
+  constructor(userId: string, generation: number, databases: StorageDatabases) {
+    this.userId = userId;
+    this.generation = generation;
+    this.databases = databases;
+  }
+
+  isCurrent() {
+    return activeUserStorage === this;
+  }
+
+  listProjects(): Promise<ProjectMeta[]> {
+    return listProjectsFrom(this.databases.meta);
+  }
+
+  getProject(id: string): Promise<Project | null> {
+    return withNewProjectLock(this.userId, id, () => getProjectFrom(id, this.databases.projects));
+  }
+
+  async putProject(p: Project, meta: ProjectMeta, guard?: StorageGuard): Promise<void> {
+    if (!stillCurrent(this, guard)) return;
+    await set(p.id, p, this.databases.projects);
+    if (!stillCurrent(this, guard)) return;
+    await writeIndexRecord(meta, this.databases.meta);
+    if (!this.isCurrent()) return;
+    emitProjectListChange();
+  }
+
+  async removeProject(id: string, guard?: StorageGuard): Promise<void> {
+    if (!stillCurrent(this, guard)) return;
+    await removeProjectFrom(id, this.databases, guard);
+    if (this.isCurrent() && (guard?.() ?? true)) emitProjectListChange();
+  }
+
+  listClients(): Promise<ClientRecord[]> {
+    return listClients(this.databases.clients);
+  }
+
+  getClient(id: string): Promise<ClientRecord | null> {
+    return getClient(id, this.databases.clients);
+  }
+
+  async putClient(c: ClientRecord, guard?: StorageGuard): Promise<void> {
+    if (!stillCurrent(this, guard)) return;
+    await putClientLocal(c, this.databases.clients, () => stillCurrent(this, guard));
+  }
+
+  async removeClient(id: string, deletedAt?: number, guard?: StorageGuard): Promise<void> {
+    if (!stillCurrent(this, guard)) return;
+    await removeClientLocal(id, this.databases.clients, deletedAt, () => stillCurrent(this, guard));
+  }
+
+  saveNewProject(p: Project, signal?: AbortSignal): Promise<void> {
+    return saveNewProjectForStorage(this, p, signal);
+  }
+
+  addActivityOnce(id: string, entry: ActivityEntry, signal?: AbortSignal): Promise<void> {
+    return addProjectActivityOnceForStorage(this, id, entry, signal);
+  }
+
+  attachMedia(projectId: string, attachment: ProjectMediaAttachment, name: string, signal?: AbortSignal): Promise<void> {
+    return attachMediaForStorage(this, projectId, attachment, name, signal);
+  }
+
+  attachFieldMedia(projectId: string, photo: { id: string; blob: Blob; created: number }, name: string, signal?: AbortSignal): Promise<void> {
+    return attachFieldMediaForStorage(this, projectId, photo, name, signal);
+  }
+
+  listMedia(projectId: string): Promise<MediaItem[]> {
+    return listMediaFrom(projectId, this.databases.media);
+  }
+
+  updateFieldVisitMediaReference(
+    projectId: string,
+    reference: Pick<NonNullable<Project['fieldVisit']>, 'assetIds' | 'photoIds'>,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    return updateFieldVisitMediaReferenceForStorage(this, projectId, reference, signal);
+  }
+}
+
+/** Point global UI persistence at one account and return a permanently account-bound handle. */
+export function useUserStorage(userId: string): UserStorage {
+  if (activeUserStorage?.userId === userId && storageScope === userId) return activeUserStorage;
+  const generation = ++storageGeneration;
+  const ns = (name: string) => `${name}-${userId}`;
+  const projects = createStore(ns('groundwork-projects'), 'projects');
+  const meta = createStore(ns('groundwork-meta'), 'meta');
+  const media = createStore(ns('groundwork-media'), 'media');
+  const autosave = createStore(ns('groundwork-autosave'), 'autosave');
+  const clients = useClientStorage(userId);
+  const handle = new UserStorage(userId, generation, { projects, meta, media, autosave, clients });
+  storageScope = userId;
+  projectsDB = projects;
+  metaDB = meta;
+  mediaDB = media;
+  autosaveDB = autosave;
+  activeUserStorage = handle;
+  return handle;
+}
+
+/** Capture the currently selected account. Detached/cross-account imports cannot use a global store. */
+export function currentUserStorage(userId: string): UserStorage {
+  const current = activeUserStorage;
+  if (!current || current.userId !== userId) {
+    throw new Error('The selected account’s local storage is not ready.');
+  }
+  return current;
+}
+
 /**
  * Move projects saved before sign-in existed (the shared, un-namespaced databases) into the first account
  * that signs in on this browser. Runs once per browser; later accounts start empty.
  */
-export async function adoptLegacyData(userId: string): Promise<number> {
-  if (localStorage.getItem(LEGACY_MOVED)) return 0;
-  let moved = 0;
-  const copyAll = async (from: Store, to: Store) => {
-    for (const k of await keys(from)) {
-      const v = await get(k, from);
-      if (v !== undefined && (await get(k, to)) === undefined) {
-        await set(k, v, to);
-        if (from === legacy.projects) moved++;
+export async function adoptLegacyData(
+  userId: string,
+  target = currentUserStorage(userId),
+  overrides: Partial<LegacyMigrationPrimitives> = {},
+): Promise<number> {
+  const defaults = browserLegacyMigrationPrimitives();
+  const primitives = { ...defaults, ...overrides };
+  return migrateLegacyStorage(userId, async () => {
+    let moved = 0;
+    const copyAll = async (from: Store, to: Store) => {
+      for (const k of await keys(from)) {
+        const v = await get(k, from);
+        if (v !== undefined && (await get(k, to)) === undefined) {
+          await set(k, v, to);
+          if (from === legacy.projects) moved++;
+        }
       }
-    }
-  };
-  await copyAll(legacy.projects, projectsDB);
-  await copyAll(legacy.autosave, autosaveDB);
-  await copyAll(legacy.media, mediaDB);
-  await copyAll(legacyClientsDB, clientsStore());
-  const oldIndex = ((await get('index', legacy.meta)) as ProjectMeta[] | undefined) ?? [];
-  const newIndex = ((await get('index', metaDB)) as ProjectMeta[] | undefined) ?? [];
-  const merged = [...newIndex, ...oldIndex.filter((m) => !newIndex.some((n) => n.id === m.id))];
-  await set('index', merged, metaDB);
-  localStorage.setItem(LEGACY_MOVED, userId);
-  return moved;
+    };
+    await copyAll(legacy.projects, target.databases.projects);
+    if (!target.isCurrent()) abortStorageOperation();
+    await copyAll(legacy.autosave, target.databases.autosave);
+    if (!target.isCurrent()) abortStorageOperation();
+    await copyAll(legacy.media, target.databases.media);
+    if (!target.isCurrent()) abortStorageOperation();
+    await copyAll(legacyClientsDB, target.databases.clients);
+    if (!target.isCurrent()) abortStorageOperation();
+    const oldIndex = ((await get('index', legacy.meta)) as ProjectMeta[] | undefined) ?? [];
+    if (!target.isCurrent()) abortStorageOperation();
+    await update('index', (current: ProjectMeta[] | undefined) => {
+      const next = current ?? [];
+      return [...next, ...oldIndex.filter((m) => !next.some((n) => n.id === m.id))];
+    }, target.databases.meta);
+    if (!target.isCurrent()) abortStorageOperation();
+    return moved;
+  }, primitives);
 }
 
 /** The local side of cloud sync: reads and writes that don't trigger another upload. */
@@ -74,11 +231,12 @@ export interface LocalStore {
   listProjects(): Promise<ProjectMeta[]>;
   getProject(id: string): Promise<Project | null>;
   /** Write a downloaded project locally without scheduling another upload. */
-  putProject(p: Project, meta: ProjectMeta): Promise<void>;
-  removeProject(id: string): Promise<void>;
+  putProject(p: Project, meta: ProjectMeta, guard?: StorageGuard): Promise<void>;
+  removeProject(id: string, guard?: StorageGuard): Promise<void>;
   listClients(): Promise<ClientRecord[]>;
-  putClient(c: ClientRecord): Promise<void>;
-  removeClient(id: string): Promise<void>;
+  getClient(id: string): Promise<ClientRecord | null>;
+  putClient(c: ClientRecord, guard?: StorageGuard): Promise<void>;
+  removeClient(id: string, deletedAt?: number, guard?: StorageGuard): Promise<void>;
 }
 
 export const localStore: LocalStore = {
@@ -90,16 +248,30 @@ export const localStore: LocalStore = {
   },
   removeProject: (id) => deleteProject(id, { cloud: false }),
   listClients: () => listClients(),
+  getClient: (id) => getClient(id),
   putClient: (c) => putClientLocal(c),
-  removeClient: (id) => removeClientLocal(id),
+  removeClient: (id, deletedAt) => removeClientLocal(id, clientsStore(), deletedAt),
 };
 
 export type { ProjectMeta } from './projectMeta';
 
+export type ProjectMediaKind = 'photo' | 'video' | 'audio' | 'image';
+
+export interface ProjectMediaAttachment {
+  id: string;
+  /** Full IndexedDB key for attachments whose package-local id differs from their project media id. */
+  mediaId?: string;
+  kind: ProjectMediaKind;
+  blob: Blob;
+  created: number;
+  width?: number;
+  height?: number;
+}
+
 export interface MediaItem {
   id: string;
   projectId: string;
-  kind: 'photo' | 'video';
+  kind: ProjectMediaKind;
   name: string;
   created: number;
   blob: Blob;
@@ -109,23 +281,44 @@ export interface MediaItem {
 
 type StoredMediaItem = MediaItem | (Omit<MediaItem, 'blob'> & { bytes: ArrayBuffer; mime: string });
 
-async function saveMediaItem({ blob, ...item }: MediaItem) {
-  await set(item.id, { ...item, bytes: await blob.arrayBuffer(), mime: blob.type }, mediaDB);
+async function saveMediaItem({ blob, ...item }: MediaItem, database = mediaDB) {
+  await set(item.id, {
+    ...item,
+    blob: blob.type === projectMediaMimeType(item.name, blob.type, item.kind)
+      ? blob
+      : new Blob([blob], { type: projectMediaMimeType(item.name, blob.type, item.kind) }),
+  }, database);
+}
+
+async function listProjectsFrom(database: Store): Promise<ProjectMeta[]> {
+  const list = ((await get('index', database)) as ProjectMeta[] | undefined) ?? [];
+  return list.sort((a, b) => b.modified - a.modified);
 }
 
 export async function listProjects(): Promise<ProjectMeta[]> {
-  const list = ((await get('index', metaDB)) as ProjectMeta[] | undefined) ?? [];
-  return list.sort((a, b) => b.modified - a.modified);
+  return listProjectsFrom(metaDB);
+}
+
+async function getProjectFrom(id: string, database: Store): Promise<Project | null> {
+  const project = (await get(id, database)) as Project | undefined;
+  return project ? migrate(project) : null;
 }
 
 /** Every change to a saved project ends here, so this is also where its cloud upload is scheduled. */
 async function writeIndex(meta: ProjectMeta, opts: { upload?: boolean } = {}) {
-  const list = ((await get('index', metaDB)) as ProjectMeta[] | undefined) ?? [];
-  const i = list.findIndex((m) => m.id === meta.id);
-  if (i >= 0) list[i] = { ...list[i], ...meta };
-  else list.push(meta);
-  await set('index', list, metaDB);
-  if (opts.upload !== false) edition.cloud?.scheduleProjectUpload(meta.id);
+  await writeIndexRecord(meta, metaDB);
+  emitProjectListChange();
+  if (opts.upload !== false) edition.cloud?.scheduleProjectUpload(meta.id, storageScope === 'legacy' ? undefined : storageScope);
+}
+
+async function writeIndexRecord(meta: ProjectMeta, database: Store = metaDB) {
+  await update('index', (current: ProjectMeta[] | undefined) => {
+    const list = current ? [...current] : [];
+    const i = list.findIndex((m) => m.id === meta.id);
+    if (i >= 0) list[i] = { ...list[i], ...meta };
+    else list.push(meta);
+    return list;
+  }, database);
 }
 
 let thumbProvider: (() => Promise<string | undefined>) | null = null;
@@ -134,6 +327,11 @@ export function setThumbnailProvider(fn: () => Promise<string | undefined>) {
 }
 
 export async function saveProject(p: Project = store.get().project, opts: { thumb?: boolean } = {}): Promise<void> {
+  const handle = activeUserStorage;
+  const projectDatabase = projectsDB;
+  const indexDatabase = metaDB;
+  const accountId = handle?.userId;
+  const stillCurrent = () => !handle || handle.isCurrent();
   const crm: ProjectCrm = { ...defaultProjectCrm(p.id), ...(p.crm ?? {}) };
   let copy: Project = { ...p, crm, modified: Date.now() };
   try {
@@ -144,7 +342,9 @@ export async function saveProject(p: Project = store.get().project, opts: { thum
   } catch {
     /* ignore client directory sync errors */
   }
-  await set(copy.id, copy, projectsDB);
+  if (!stillCurrent()) abortStorageOperation();
+  await set(copy.id, copy, projectDatabase);
+  if (!stillCurrent()) abortStorageOperation();
   let thumb: string | undefined;
   if (opts.thumb !== false && thumbProvider) {
     try {
@@ -153,7 +353,11 @@ export async function saveProject(p: Project = store.get().project, opts: { thum
       thumb = undefined;
     }
   }
-  await writeIndex(metaFromProject(copy, thumb));
+  if (!stillCurrent()) abortStorageOperation();
+  await writeIndexRecord(metaFromProject(copy, thumb), indexDatabase);
+  if (!stillCurrent()) abortStorageOperation();
+  emitProjectListChange();
+  edition.cloud?.scheduleProjectUpload(copy.id, accountId);
   // Only mark the editor clean if nothing changed while this save was running.
   const unchanged = store.get().project === p;
   // If saving the active editor project and clientId was newly assigned, persist it on the store silently
@@ -199,21 +403,155 @@ export async function updateProjectCrmFromHome(
  * and leaves the client directory alone (the import copies the client link instead of re-syncing details).
  */
 export async function saveNewProject(p: Project): Promise<void> {
-  if (await get(p.id, projectsDB)) throw new Error(`A project with id ${p.id} already exists`);
-  await set(p.id, p, projectsDB);
-  await writeIndex(metaFromProject(p));
+  const handle = activeUserStorage;
+  if (handle) return saveNewProjectForStorage(handle, p);
+  await withNewProjectLock('legacy', p.id, async () => {
+    await saveNewProjectCompensated(p, {
+      insert: async (project) => {
+        let inserted = false;
+        await update(project.id, (existing) => {
+          if (existing !== undefined) return existing;
+          inserted = true;
+          return project;
+        }, projectsDB);
+        return inserted;
+      },
+      writeIndex: (project) => writeIndexRecord(metaFromProject(project)),
+      rollback: rollbackNewProjectBody,
+    });
+    emitProjectListChange();
+    edition.cloud?.scheduleProjectUpload(p.id);
+  });
+}
+
+async function saveNewProjectForStorage(handle: UserStorage, p: Project, signal?: AbortSignal): Promise<void> {
+  const isActive = () => handle.isCurrent() && !signal?.aborted;
+  if (!isActive()) abortStorageOperation();
+  const { databases } = handle;
+  await withNewProjectLock(handle.userId, p.id, async () => {
+    await saveNewProjectCompensated(p, {
+      insert: async (project) => {
+        if (!isActive()) abortStorageOperation();
+        let inserted = false;
+        await update(project.id, (existing) => {
+          if (existing !== undefined) return existing;
+          inserted = true;
+          return project;
+        }, databases.projects);
+        return inserted;
+      },
+      writeIndex: async (project) => {
+        if (!isActive()) abortStorageOperation();
+        await writeIndexRecord(metaFromProject(project), databases.meta);
+        if (!isActive()) abortStorageOperation();
+      },
+      rollback: (project) => rollbackNewProjectForStorage(project, databases),
+    }, isActive);
+    if (!isActive()) abortStorageOperation();
+    emitProjectListChange();
+    edition.cloud?.scheduleProjectUpload(p.id, handle.userId);
+  });
+}
+
+async function withNewProjectLock<T>(scope: string, projectId: string, run: () => Promise<T>): Promise<T> {
+  const name = `landscapelogics-new-project-${scope}-${projectId}`;
+  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+  if (locks) {
+    let entered = false;
+    try {
+      return await locks.request(name, async () => {
+        entered = true;
+        return run();
+      });
+    } catch (error) {
+      if (entered) throw error;
+    }
+  }
+
+  const previous = newProjectLocks.get(name) ?? Promise.resolve();
+  const job = previous.catch(() => undefined).then(run);
+  const settled = job.then(() => undefined, () => undefined);
+  newProjectLocks.set(name, settled);
+  try {
+    return await job;
+  } finally {
+    if (newProjectLocks.get(name) === settled) newProjectLocks.delete(name);
+  }
+}
+
+async function rollbackNewProjectBody(project: Project): Promise<void> {
+  await projectsDB('readwrite', (objectStore) => new Promise<void>((resolve, reject) => {
+    const transaction = objectStore.transaction;
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = transaction.onerror = () => reject(transaction.error ?? new Error('Could not roll back project body'));
+    const request = objectStore.get(project.id);
+    request.onsuccess = () => {
+      if (JSON.stringify(request.result) === JSON.stringify(project)) {
+        objectStore.delete(project.id);
+      }
+    };
+    request.onerror = () => reject(request.error ?? new Error('Could not read project body for rollback'));
+  }));
+}
+
+async function rollbackNewProjectForStorage(project: Project, databases: StorageDatabases): Promise<void> {
+  let removedBody = false;
+  await databases.projects('readwrite', (objectStore) => new Promise<void>((resolve, reject) => {
+    const transaction = objectStore.transaction;
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = transaction.onerror = () => reject(transaction.error ?? new Error('Could not roll back project body'));
+    const request = objectStore.get(project.id);
+    request.onsuccess = () => {
+      if (JSON.stringify(request.result) === JSON.stringify(project)) {
+        removedBody = true;
+        objectStore.delete(project.id);
+      }
+    };
+    request.onerror = () => reject(request.error ?? new Error('Could not read project body for rollback'));
+  }));
+  if (removedBody) {
+    await update('index', (current: ProjectMeta[] | undefined) =>
+      (current ?? []).filter((meta) => meta.id !== project.id || meta.modified !== project.modified), databases.meta);
+  }
 }
 
 /** Add one activity to a saved project's CRM log unless an entry with that id is there; nothing else changes. */
 export async function addProjectActivityOnce(id: string, entry: ActivityEntry): Promise<void> {
-  const existing = (await get(id, projectsDB)) as Project | undefined;
+  if (activeUserStorage) return addProjectActivityOnceForStorage(activeUserStorage, id, entry);
+  return addProjectActivityOnceFrom(id, entry, { projects: projectsDB, meta: metaDB }, undefined);
+}
+
+async function addProjectActivityOnceForStorage(
+  handle: UserStorage,
+  id: string,
+  entry: ActivityEntry,
+  signal?: AbortSignal,
+): Promise<void> {
+  if (!handle.isCurrent() || signal?.aborted) abortStorageOperation();
+  await addProjectActivityOnceFrom(id, entry, handle.databases, () => handle.isCurrent() && !signal?.aborted);
+}
+
+async function addProjectActivityOnceFrom(
+  id: string,
+  entry: ActivityEntry,
+  databases: Pick<StorageDatabases, 'projects' | 'meta'>,
+  guard?: StorageGuard,
+): Promise<void> {
+  const existing = (await get(id, databases.projects)) as Project | undefined;
+  if (guard && !guard()) abortStorageOperation();
   if (!existing || existing.crm?.activities?.some((a) => a.id === entry.id)) return;
   const crm: ProjectCrm = { ...defaultProjectCrm(existing.id), ...(existing.crm ?? {}) };
   crm.activities = [entry, ...(crm.activities ?? [])];
   const updated: Project = { ...existing, crm, modified: Date.now() };
-  await set(id, updated, projectsDB);
-  const list = ((await get('index', metaDB)) as ProjectMeta[] | undefined) ?? [];
-  await writeIndex(metaFromProject(updated, list.find((m) => m.id === id)?.thumb));
+  if (guard && !guard()) abortStorageOperation();
+  await set(id, updated, databases.projects);
+  if (guard && !guard()) return;
+  const list = ((await get('index', databases.meta)) as ProjectMeta[] | undefined) ?? [];
+  if (guard && !guard()) return;
+  await writeIndexRecord(metaFromProject(updated, list.find((m) => m.id === id)?.thumb), databases.meta);
+  if (guard && !guard()) return;
+  emitProjectListChange();
+  edition.cloud?.scheduleProjectUpload(id, activeUserStorage?.userId);
 }
 
 /** Duplicate an existing saved project as a new Good/Better/Best design option linked to the same client. */
@@ -282,23 +620,36 @@ export async function exportSavedProject(id: string): Promise<void> {
 }
 
 export async function loadProject(id: string): Promise<Project | null> {
-  const p = (await get(id, projectsDB)) as Project | undefined;
-  return p ? migrate(p) : null;
+  // Don't let another tab observe a new body in the gap before its index commit or rollback.
+  return withNewProjectLock(storageScope, id, () => getProjectFrom(id, projectsDB));
 }
 
 export async function deleteProject(id: string, opts: { cloud?: boolean } = {}) {
-  if (opts.cloud !== false) void edition.cloud?.deleteCloudProject(id);
-  await del(id, projectsDB);
-  await del(id, autosaveDB);
-  const list = ((await get('index', metaDB)) as ProjectMeta[] | undefined) ?? [];
-  await set(
+  const handle = activeUserStorage;
+  const accountId = handle?.userId;
+  const databases = handle?.databases ?? { projects: projectsDB, meta: metaDB, media: mediaDB, autosave: autosaveDB, clients: clientsStore() };
+  if (opts.cloud !== false) void edition.cloud?.deleteCloudProject(id, accountId);
+  await removeProjectFrom(id, databases);
+  if (!handle || handle.isCurrent()) emitProjectListChange();
+}
+
+async function removeProjectFrom(id: string, databases: StorageDatabases, guard?: StorageGuard) {
+  if (guard && !guard()) return;
+  await del(id, databases.projects);
+  if (guard && !guard()) return;
+  await del(id, databases.autosave);
+  if (guard && !guard()) return;
+  await update(
     'index',
-    list.filter((m) => m.id !== id),
-    metaDB,
+    (list: ProjectMeta[] | undefined) => (list ?? []).filter((m) => m.id !== id),
+    databases.meta,
   );
-  for (const k of await keys(mediaDB)) {
-    const m = await get<StoredMediaItem>(k, mediaDB);
-    if (m && m.projectId === id) await del(k, mediaDB);
+  if (guard && !guard()) return;
+  for (const k of await keys(databases.media)) {
+    if (guard && !guard()) return;
+    const m = await get<StoredMediaItem>(k, databases.media);
+    if (guard && !guard()) return;
+    if (m && m.projectId === id) await del(k, databases.media);
   }
 }
 
@@ -319,13 +670,20 @@ let watching = false;
 
 /** Take a fresh thumbnail of the open project and store it on its card, without saving the project again. */
 async function refreshThumbnail(): Promise<void> {
+  const handle = activeUserStorage;
+  const indexDatabase = metaDB;
   const s = store.get();
   if (s.screen !== 'editor' || !thumbProvider) return;
-  const meta = (await listProjects()).find((m) => m.id === s.project.id);
+  const meta = (await listProjectsFrom(indexDatabase)).find((m) => m.id === s.project.id);
+  if (handle && !handle.isCurrent()) return;
   if (!meta) return;
   const thumb = await thumbProvider().catch(() => undefined);
+  if (handle && !handle.isCurrent()) return;
   if (!thumb) return;
-  await writeIndex({ ...meta, thumb });
+  await writeIndexRecord({ ...meta, thumb }, indexDatabase);
+  if (handle && !handle.isCurrent()) return;
+  emitProjectListChange();
+  edition.cloud?.scheduleProjectUpload(meta.id, handle?.userId);
   thumbStale = false;
   lastThumbAt = Date.now();
   lastThumbProject = s.project.id;
@@ -419,9 +777,12 @@ export function startAutosave() {
   autosaveTimer = window.setInterval(async () => {
     const s = store.get();
     if (s.screen !== 'editor' || !s.dirty) return;
-    const revs = ((await get(s.project.id, autosaveDB)) as { t: number; p: Project }[] | undefined) ?? [];
+    const handle = activeUserStorage;
+    const database = autosaveDB;
+    const revs = ((await get(s.project.id, database)) as { t: number; p: Project }[] | undefined) ?? [];
+    if (handle && !handle.isCurrent()) return;
     revs.unshift({ t: Date.now(), p: s.project });
-    await set(s.project.id, revs.slice(0, 3), autosaveDB);
+    await set(s.project.id, revs.slice(0, 3), database);
   }, minutes * 60 * 1000);
 }
 
@@ -437,24 +798,157 @@ export async function addMedia(kind: 'photo' | 'video', blob: Blob, name: string
   return m;
 }
 
-/** Stable IDs make a repeated import of the same field visit safe. */
-export async function attachFieldMedia(projectId: string, photo: { id: string; blob: Blob; created: number }, name: string) {
-  const media: MediaItem = { id: `field-photo-${projectId}-${photo.id}`, projectId, kind: 'photo', name, blob: photo.blob, created: photo.created };
-  await saveMediaItem(media);
+/** Attach one stable, project-owned media item to the selected account's database. */
+export async function attachProjectMedia(
+  projectId: string,
+  attachment: ProjectMediaAttachment,
+  name: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  if (activeUserStorage) return attachMediaForStorage(activeUserStorage, projectId, attachment, name, signal);
+  await saveMediaItem(mediaItemFromAttachment(projectId, attachment, name));
 }
 
-export async function listMedia(projectId = store.get().project.id): Promise<MediaItem[]> {
+/** Stable IDs make a repeated import of the same field visit safe. */
+export async function attachFieldMedia(projectId: string, photo: { id: string; blob: Blob; created: number }, name: string) {
+  const mediaId = `field-photo-${projectId}-${photo.id}`;
+  return attachProjectMedia(projectId, {
+    id: photo.id,
+    mediaId,
+    kind: 'photo',
+    blob: photo.blob,
+    created: photo.created,
+  }, name);
+}
+
+function mediaItemFromAttachment(projectId: string, attachment: ProjectMediaAttachment, name: string): MediaItem {
+  const id = attachment.mediaId ?? `project-media-${projectId}-${attachment.id}`;
+  if (!/^[A-Za-z0-9._-]+$/.test(projectId) || !/^[A-Za-z0-9._-]+$/.test(attachment.id)) {
+    throw new Error('The project media id is not safe.');
+  }
+  if (!/^[A-Za-z0-9._-]+$/.test(id)) throw new Error('The media attachment id is not safe.');
+  if (attachment.mediaId && ![
+    `field-photo-${projectId}-`,
+    `field-asset-${projectId}-`,
+    `project-media-${projectId}-`,
+  ].some((prefix) => id.startsWith(prefix))) {
+    throw new Error('The media attachment id does not belong to this project.');
+  }
+  return {
+    id,
+    projectId,
+    kind: attachment.kind,
+    name,
+    blob: new Blob([attachment.blob], { type: projectMediaMimeType(name, attachment.blob.type, attachment.kind) }),
+    created: attachment.created,
+    width: attachment.width,
+    height: attachment.height,
+  };
+}
+
+async function attachMediaForStorage(
+  handle: UserStorage,
+  projectId: string,
+  attachment: ProjectMediaAttachment,
+  name: string,
+  signal?: AbortSignal,
+) {
+  if (!handle.isCurrent() || signal?.aborted) abortStorageOperation();
+  const media = mediaItemFromAttachment(projectId, attachment, name);
+  const item = {
+    id: media.id,
+    projectId: media.projectId,
+    kind: media.kind,
+    name: media.name,
+    created: media.created,
+    width: media.width,
+    height: media.height,
+    blob: media.blob,
+  };
+  await set(item.id, item, handle.databases.media);
+  if (!handle.isCurrent() || signal?.aborted) abortStorageOperation();
+}
+
+function attachFieldMediaForStorage(
+  handle: UserStorage,
+  projectId: string,
+  photo: { id: string; blob: Blob; created: number },
+  name: string,
+  signal?: AbortSignal,
+) {
+  return attachMediaForStorage(handle, projectId, {
+    id: photo.id,
+    mediaId: `field-photo-${projectId}-${photo.id}`,
+    kind: 'photo',
+    blob: photo.blob,
+    created: photo.created,
+  }, name, signal);
+}
+
+async function updateFieldVisitMediaReferenceForStorage(
+  handle: UserStorage,
+  projectId: string,
+  reference: Pick<NonNullable<Project['fieldVisit']>, 'assetIds' | 'photoIds'>,
+  signal?: AbortSignal,
+) {
+  if (!handle.isCurrent() || signal?.aborted) abortStorageOperation();
+  let updated: Project | null = null;
+  await handle.databases.projects('readwrite', (objectStore) => new Promise<void>((resolve, reject) => {
+    const transaction = objectStore.transaction;
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = transaction.onerror = () => reject(transaction.error ?? new Error('Could not update Field media reference'));
+    const request = objectStore.get(projectId);
+    request.onsuccess = () => {
+      const current = request.result as Project | undefined;
+      if (!current?.fieldVisit || !handle.isCurrent() || signal?.aborted) return;
+      updated = {
+        ...current,
+        modified: Math.max(Date.now(), current.modified + 0.001),
+        fieldVisit: {
+          ...current.fieldVisit,
+          assetIds: [...new Set(reference.assetIds ?? [])],
+          photoIds: [...new Set(reference.photoIds ?? [])],
+        },
+      };
+      objectStore.put(updated, projectId);
+    };
+    request.onerror = () => reject(request.error ?? new Error('Could not read project for Field media update'));
+  }));
+  if (!handle.isCurrent() || signal?.aborted) abortStorageOperation();
+  if (!updated) return;
+  await writeIndexRecord(metaFromProject(updated), handle.databases.meta);
+  if (!handle.isCurrent() || signal?.aborted) abortStorageOperation();
+  const open = store.get();
+  if (open.project.id === projectId && open.project.fieldVisit) {
+    store.set({ project: {
+      ...open.project,
+      fieldVisit: {
+        ...open.project.fieldVisit,
+        assetIds: [...(reference.assetIds ?? [])],
+        photoIds: [...(reference.photoIds ?? [])],
+      },
+    } });
+  }
+  emitProjectListChange();
+  edition.cloud?.scheduleProjectUpload(projectId, handle.userId);
+}
+
+async function listMediaFrom(projectId: string, database: Store): Promise<MediaItem[]> {
   const out: MediaItem[] = [];
-  for (const k of await keys(mediaDB)) {
-    const m = await get<StoredMediaItem>(k, mediaDB);
+  for (const k of await keys(database)) {
+    const m = await get<StoredMediaItem>(k, database);
     if (m?.projectId !== projectId) continue;
     if ('blob' in m) out.push(m);
     else {
       const { bytes, mime, ...item } = m;
-      out.push({ ...item, blob: new Blob([bytes], { type: mime }) });
+      out.push({ ...item, blob: new Blob([bytes], { type: projectMediaMimeType(item.name, mime, item.kind) }) });
     }
   }
   return out.sort((a, b) => b.created - a.created);
+}
+
+export async function listMedia(projectId = store.get().project.id): Promise<MediaItem[]> {
+  return listMediaFrom(projectId, mediaDB);
 }
 
 export async function deleteMedia(id: string) {
@@ -462,6 +956,20 @@ export async function deleteMedia(id: string) {
 }
 
 // ------------------------------------------------------------------ files
+export function projectMediaMimeType(name: string, supplied = '', kind?: ProjectMediaKind): string {
+  if (supplied && supplied !== 'application/octet-stream') return supplied;
+  const ext = name.toLowerCase().split('.').pop();
+  if (ext === 'png') return 'image/png';
+  if (ext === 'webp') return 'image/webp';
+  if (ext === 'jpg' || ext === 'jpeg') return 'image/jpeg';
+  if (ext === 'm4a') return 'audio/mp4';
+  if (ext === 'webm') return kind === 'video' || supplied.includes('video/') ? 'video/webm' : 'audio/webm';
+  if (ext === 'mp3') return 'audio/mpeg';
+  if (ext === 'wav') return 'audio/wav';
+  if (ext === 'mp4') return 'video/mp4';
+  return supplied || 'application/octet-stream';
+}
+
 export function downloadBlob(blob: Blob, filename: string) {
   if (isTauri()) {
     void saveBlobNative(blob, filename)

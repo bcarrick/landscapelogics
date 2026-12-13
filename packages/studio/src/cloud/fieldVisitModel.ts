@@ -83,6 +83,19 @@ export function importedProjectName(visit: Pick<FieldVisit, 'title' | 'revision'
   return visit.revision > 1 ? `${base} (rev ${visit.revision})` : base;
 }
 
+/** Revisions to pass through the deterministic import/hydration path, newest first as supplied. */
+export function fieldVisitImportsNeeded(
+  visits: FieldVisit[],
+  alreadyStarted: ReadonlySet<string> = new Set(),
+  cloudTombstones: Iterable<string> = [],
+): FieldVisit[] {
+  const deleted = new Set(cloudTombstones);
+  return visits.filter((visit) => {
+    const id = importedProjectId(visit.id, visit.revision);
+    return !alreadyStarted.has(id) && !deleted.has(id);
+  });
+}
+
 export interface LinkableProject {
   id: string;
   name: string;

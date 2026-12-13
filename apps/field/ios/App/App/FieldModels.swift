@@ -4,23 +4,60 @@ import SwiftUI
 typealias Position = [Double] // [lon, lat]
 typealias Bounds = [Double]   // [west, south, east, north]
 
-enum AppearanceMode: String, Codable, CaseIterable, Identifiable {
-    case system, light, dark
+enum AppearanceMode: String, CaseIterable, Identifiable {
+    case dark, light, blueprint, terracotta, dusk, signal
     var id: String { rawValue }
-    var label: String {
+    var name: String {
         switch self {
-        case .system: return "System"
-        case .light: return "Light"
-        case .dark: return "Dark"
+        case .dark: return "Landscape Logics"
+        case .light: return "Daylight"
+        case .blueprint: return "Blueprint"
+        case .terracotta: return "Terracotta"
+        case .dusk: return "Dusk"
+        case .signal: return "Signal"
         }
     }
-    var colorScheme: ColorScheme? {
+    var description: String {
         switch self {
-        case .system: return nil
-        case .light: return .light
-        case .dark: return .dark
+        case .dark: return "Forest & charcoal"
+        case .light: return "White & cobalt"
+        case .blueprint: return "Navy & cyan"
+        case .terracotta: return "Parchment & clay"
+        case .dusk: return "Plum & orchid"
+        case .signal: return "High contrast"
         }
     }
+    var label: String { name }
+    var colorScheme: ColorScheme { self == .light || self == .terracotta ? .light : .dark }
+}
+
+extension AppearanceMode: Codable {
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        // "system" was the old automatic setting. Exact Studio themes have no
+        // system option, so migrate it to the original dark Studio palette.
+        self = AppearanceMode(rawValue: raw) ?? .dark
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+
+    #if DEBUG
+    static func assertStudioThemeCases() {
+        assert(allCases.map(\.id) == ["dark", "light", "blueprint", "terracotta", "dusk", "signal"])
+        assert(allCases.map(\.name) == [
+            "Landscape Logics", "Daylight", "Blueprint", "Terracotta", "Dusk", "Signal",
+        ])
+        assert(allCases.map(\.description) == [
+            "Forest & charcoal", "White & cobalt", "Navy & cyan", "Parchment & clay",
+            "Plum & orchid", "High contrast",
+        ])
+        assert((try? JSONDecoder().decode(AppearanceMode.self, from: Data(#""system""#.utf8))) == .dark)
+        assert(AppearanceMode(rawValue: "not-a-theme") == nil)
+    }
+    #endif
 }
 
 enum ZoneShape: String {
@@ -182,6 +219,10 @@ struct Visit: Codable, Identifiable, Equatable {
     var cloudProjectOwner: String? = nil
     var cloudSyncOwner: String? = nil
     var cloudSyncedRevision: Int? = nil
+    var cloudRemoteRevision: Int? = nil
+    var cloudStalePackages: [FieldCloudStalePackage]? = nil
+    var ownerlessLegacy: Bool? = nil
+    var explicitlyUnowned: Bool? = nil
     var title: String
     var target: Position
     var parcel: Parcel?
@@ -224,6 +265,503 @@ struct InboxEntry: Codable, Identifiable, Equatable {
     var title: String? = nil
     var packageID: String? = nil
     var ownerID: String? = nil
+}
+
+struct FieldCloudStalePackage: Codable, Equatable {
+    let ownerID: String
+    let packageID: String
+}
+
+struct StudioProjectSummary: Codable, Identifiable, Equatable {
+    let id: String
+    let ownerID: String
+    let name: String
+    let address: String
+    let option: String
+    let modified: Double
+    let version: Int64
+    let chunks: Int
+    let objectCount: Int
+}
+
+enum FieldVisitUploadResult: Equatable {
+    case acceptedLocalRevision(Int)
+    case staleRemoteRevision(Int)
+}
+
+enum FieldSyncPolicy {
+    static let maxStalePackages = 32
+
+    static func acceptsUpload(incoming: Int, remote: Int) -> Bool {
+        incoming > remote
+    }
+
+    static func uploadResult(incoming: Int, remote: Int) -> FieldVisitUploadResult {
+        acceptsUpload(incoming: incoming, remote: remote)
+            ? .acceptedLocalRevision(incoming)
+            : .staleRemoteRevision(remote)
+    }
+
+    static func apply(
+        _ result: FieldVisitUploadResult,
+        syncedRevision: Int,
+        remoteRevision: Int
+    ) -> (syncedRevision: Int, remoteRevision: Int) {
+        switch result {
+        case .acceptedLocalRevision(let revision):
+            return (revision, remoteRevision)
+        case .staleRemoteRevision(let revision):
+            return (syncedRevision, max(remoteRevision, revision))
+        }
+    }
+
+    static func normalizeLegacyAcknowledgement(
+        localRevision: Int,
+        syncedRevision: Int,
+        remoteRevision: Int
+    ) -> (syncedRevision: Int, remoteRevision: Int, changed: Bool) {
+        guard syncedRevision > localRevision else {
+            return (syncedRevision, remoteRevision, false)
+        }
+        return (
+            min(syncedRevision, localRevision),
+            max(remoteRevision, syncedRevision),
+            true
+        )
+    }
+
+    static func nextRevisionAfterEdit(current: Int, remoteRevision: Int) -> Int {
+        max(current, remoteRevision) + 1
+    }
+
+    static func hasCloudRevisionConflict(localRevision: Int, remoteRevision: Int) -> Bool {
+        remoteRevision >= localRevision
+    }
+
+    static func needsCloudUpload(
+        localRevision: Int,
+        syncedRevision: Int,
+        remoteRevision: Int
+    ) -> Bool {
+        syncedRevision < localRevision
+            || hasCloudRevisionConflict(localRevision: localRevision, remoteRevision: remoteRevision)
+    }
+
+    static func canUploadCloudRevision(
+        localRevision: Int,
+        syncedRevision: Int,
+        remoteRevision: Int
+    ) -> Bool {
+        syncedRevision < localRevision && remoteRevision < localRevision
+    }
+
+    static func isSafeAccountID(_ raw: String) -> Bool {
+        (1...256).contains(raw.utf8.count)
+            && raw.utf8.allSatisfy {
+                (48...57).contains($0) || (65...90).contains($0)
+                    || (97...122).contains($0) || $0 == 45 || $0 == 95
+            }
+    }
+
+    static func isSafePathID(_ raw: String) -> Bool {
+        raw != "." && raw != ".." && (1...200).contains(raw.utf8.count)
+            && raw.utf8.allSatisfy {
+                (48...57).contains($0) || (65...90).contains($0)
+                    || (97...122).contains($0) || $0 == 45 || $0 == 46 || $0 == 95
+            }
+    }
+
+    static func packagePath(ownerID: String, visitID: String, packageID: String) -> String? {
+        guard isSafeAccountID(ownerID), isSafePathID(visitID), isSafePathID(packageID) else { return nil }
+        return "users/\(ownerID)/fieldVisits/\(visitID)/\(packageID)"
+    }
+
+    static func cleanupCandidates(
+        pointerSucceeded: Bool,
+        priorPackageID: String?,
+        uploadedPackageID: String
+    ) -> [String] {
+        var candidates = pointerSucceeded ? [priorPackageID].compactMap { $0 } : []
+        candidates.append(uploadedPackageID)
+        return Array(Set(candidates)).filter(isSafePathID).sorted()
+    }
+
+    static func packagesToDelete(candidates: [String], currentPackageID: String?) -> [String] {
+        Array(Set(candidates))
+            .filter { isSafePathID($0) && $0 != currentPackageID }
+            .sorted()
+    }
+
+    static func enqueueStalePackages(
+        _ existing: [FieldCloudStalePackage],
+        ownerID: String,
+        packageIDs: [String]
+    ) -> [FieldCloudStalePackage] {
+        var result: [FieldCloudStalePackage] = []
+        var seen = Set<String>()
+        let additions = packageIDs.filter(isSafePathID).map {
+            FieldCloudStalePackage(ownerID: ownerID, packageID: $0)
+        }
+        for package in existing + additions {
+            guard isSafeAccountID(package.ownerID), isSafePathID(package.packageID) else { continue }
+            let key = "\(package.ownerID)\u{0}\(package.packageID)"
+            if seen.insert(key).inserted { result.append(package) }
+        }
+        return Array(result.suffix(maxStalePackages))
+    }
+
+    #if DEBUG
+    static func assertPackageCleanupCases() {
+        let old = "old.zip"
+        let current = "current.zip"
+        let loser = "loser.zip"
+        assert(
+            packagesToDelete(
+                candidates: cleanupCandidates(
+                    pointerSucceeded: true, priorPackageID: old, uploadedPackageID: current
+                ),
+                currentPackageID: current
+            ) == [old]
+        )
+        assert(
+            packagesToDelete(
+                candidates: cleanupCandidates(
+                    pointerSucceeded: false, priorPackageID: old, uploadedPackageID: loser
+                ),
+                currentPackageID: old
+            ) == [loser]
+        )
+        assert(
+            packagesToDelete(
+                candidates: cleanupCandidates(
+                    pointerSucceeded: true, priorPackageID: old, uploadedPackageID: current
+                ),
+                currentPackageID: "newer.zip"
+            ) == [current, old]
+        )
+        assert(!isSafeAccountID("../account"))
+        assert(!isSafeAccountID("account\n"))
+        assert(!isSafePathID("../package.zip"))
+        assert(!isSafePathID("package.zip\n"))
+        assert(packagePath(ownerID: "owner", visitID: "visit", packageID: old)
+            == "users/owner/fieldVisits/visit/\(old)")
+        let queued = enqueueStalePackages(
+            [],
+            ownerID: "owner",
+            packageIDs: (0...maxStalePackages).map { "package-\($0).zip" }
+        )
+        assert(queued.count == maxStalePackages)
+    }
+
+    static func assertRevisionConflictCases() {
+        let legacy = normalizeLegacyAcknowledgement(
+            localRevision: 5, syncedRevision: 10, remoteRevision: 0
+        )
+        assert(legacy.syncedRevision == 5)
+        assert(legacy.remoteRevision == 10)
+        assert(legacy.changed)
+
+        let localRevision = 5
+        let syncedBeforeRejection = 4
+        let stale = uploadResult(incoming: localRevision, remote: 10)
+        assert(stale == .staleRemoteRevision(10))
+        let rejected = apply(
+            stale, syncedRevision: syncedBeforeRejection, remoteRevision: 0
+        )
+        assert(rejected.syncedRevision == syncedBeforeRejection)
+        assert(
+            needsCloudUpload(
+                localRevision: localRevision,
+                syncedRevision: rejected.syncedRevision,
+                remoteRevision: rejected.remoteRevision
+            )
+        )
+        let editedRevision = nextRevisionAfterEdit(
+            current: localRevision, remoteRevision: rejected.remoteRevision
+        )
+        assert(editedRevision == 11)
+        let accepted = uploadResult(incoming: editedRevision, remote: rejected.remoteRevision)
+        assert(accepted == .acceptedLocalRevision(11))
+        let uploaded = apply(
+            accepted,
+            syncedRevision: rejected.syncedRevision,
+            remoteRevision: rejected.remoteRevision
+        )
+        assert(uploaded.syncedRevision == 11)
+        assert(
+            !needsCloudUpload(
+                localRevision: editedRevision,
+                syncedRevision: uploaded.syncedRevision,
+                remoteRevision: uploaded.remoteRevision
+            )
+        )
+    }
+    #endif
+}
+
+struct FieldThemePreference: Codable, Equatable {
+    var studioTheme: AppearanceMode
+    var modified: Double
+    var needsCloudSync: Bool
+
+    init(studioTheme: AppearanceMode, modified: Double, needsCloudSync: Bool = true) {
+        self.studioTheme = studioTheme
+        self.modified = modified
+        self.needsCloudSync = needsCloudSync
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        studioTheme = try container.decodeIfPresent(AppearanceMode.self, forKey: .studioTheme) ?? .dark
+        modified = try container.decodeIfPresent(Double.self, forKey: .modified) ?? 0
+        needsCloudSync = try container.decodeIfPresent(Bool.self, forKey: .needsCloudSync) ?? false
+    }
+}
+
+enum FieldThemePreferencePolicy {
+    static let maxModified: Double = 8_640_000_000_000_000
+
+    static func validModified(_ modified: Double) -> Bool {
+        modified.isFinite && modified.rounded() == modified
+            && modified >= 0 && modified <= maxModified
+    }
+
+    static func nextModified(after previous: Double) -> Double {
+        let now = (Date().timeIntervalSince1970 * 1000).rounded(.down)
+        guard validModified(previous) else { return now }
+        return min(maxModified, max(now, previous + 1))
+    }
+
+    static func newest(local: FieldThemePreference, remote: FieldThemePreference) -> FieldThemePreference {
+        remote.modified > local.modified ? remote : local
+    }
+
+    static func needsWrite(local: FieldThemePreference, remote: FieldThemePreference?) -> Bool {
+        guard let remote else { return true }
+        return local.modified > remote.modified
+            || (local.needsCloudSync && remote.studioTheme != local.studioTheme)
+    }
+
+    #if DEBUG
+    static func assertPreferenceCases() {
+        let local = FieldThemePreference(studioTheme: .light, modified: 20)
+        let old = FieldThemePreference(studioTheme: .dark, modified: 10, needsCloudSync: false)
+        let new = FieldThemePreference(studioTheme: .blueprint, modified: 30, needsCloudSync: false)
+        assert(newest(local: local, remote: old) == local)
+        assert(newest(local: local, remote: new) == new)
+        assert(validModified(1_796_572_123))
+        assert(!validModified(1.5))
+        assert(!validModified(.infinity))
+        assert(!validModified(-1))
+        assert(nextModified(after: 1) > 1)
+        assert(needsWrite(local: local, remote: old))
+        assert(!needsWrite(local: FieldThemePreference(studioTheme: .light, modified: 20, needsCloudSync: false),
+                          remote: FieldThemePreference(studioTheme: .light, modified: 20, needsCloudSync: false)))
+    }
+    #endif
+}
+
+enum FieldVisitAccessPolicy {
+    static func isVisible(
+        syncOwner: String?,
+        projectOwner: String?,
+        verifiedUserID: String?,
+        practice: Bool = false,
+        explicitlyUnowned: Bool = false,
+        ownerlessLegacy: Bool = false
+    ) -> Bool {
+        if practice { return true }
+        if ownerlessLegacy { return false }
+        if let syncOwner, let projectOwner, syncOwner != projectOwner {
+            return false
+        }
+        guard let owner = syncOwner ?? projectOwner else {
+            return verifiedUserID == nil && explicitlyUnowned
+        }
+        return owner == verifiedUserID
+    }
+
+    static func isVisible(_ visit: Visit, verifiedUserID: String?) -> Bool {
+        isVisible(
+            syncOwner: visit.cloudSyncOwner,
+            projectOwner: visit.cloudProjectOwner,
+            verifiedUserID: verifiedUserID,
+            practice: visit.practice == true,
+            explicitlyUnowned: visit.explicitlyUnowned == true,
+            ownerlessLegacy: visit.ownerlessLegacy == true
+        )
+    }
+
+    static func isLocallyLegacyVisible(_ visit: Visit, verifiedUserID: String?) -> Bool {
+        verifiedUserID == nil
+            && visit.practice != true
+            && visit.cloudSyncOwner == nil
+            && visit.cloudProjectOwner == nil
+            && visit.ownerlessLegacy == true
+    }
+
+    static func canQueue(_ visit: Visit, verifiedUserID: String?) -> Bool {
+        guard visit.practice != true, let verifiedUserID else { return false }
+        guard visit.ownerlessLegacy != true, visit.explicitlyUnowned != true else { return false }
+        if let syncOwner = visit.cloudSyncOwner, syncOwner != verifiedUserID { return false }
+        if let projectOwner = visit.cloudProjectOwner, projectOwner != verifiedUserID { return false }
+        return true
+    }
+
+    static func canAutoSync(_ visit: Visit, verifiedUserID: String?) -> Bool {
+        guard visit.practice != true,
+              visit.ownerlessLegacy != true,
+              visit.explicitlyUnowned != true,
+              verifiedUserID != nil,
+              isVisible(visit, verifiedUserID: verifiedUserID) else { return false }
+        return visit.cloudSyncOwner != nil || visit.cloudProjectOwner != nil
+    }
+
+    #if DEBUG
+    static func assertAccessCases() {
+        assert(!isVisible(syncOwner: nil, projectOwner: nil, verifiedUserID: nil))
+        assert(isVisible(
+            syncOwner: nil, projectOwner: nil, verifiedUserID: nil, explicitlyUnowned: true
+        ))
+        assert(!isVisible(
+            syncOwner: nil, projectOwner: nil, verifiedUserID: "A", explicitlyUnowned: true
+        ))
+        assert(isVisible(syncOwner: nil, projectOwner: nil, verifiedUserID: "A", practice: true))
+        assert(!isVisible(syncOwner: "A", projectOwner: nil, verifiedUserID: nil))
+        assert(isVisible(syncOwner: "A", projectOwner: nil, verifiedUserID: "A"))
+        assert(!isVisible(syncOwner: "A", projectOwner: nil, verifiedUserID: "B"))
+        assert(isVisible(syncOwner: nil, projectOwner: "A", verifiedUserID: "A"))
+        assert(isVisible(syncOwner: "A", projectOwner: "A", verifiedUserID: "A"))
+        assert(!isVisible(syncOwner: "A", projectOwner: "B", verifiedUserID: "A"))
+        assert(!isVisible(syncOwner: "A", projectOwner: "B", verifiedUserID: "B"))
+        assert(isVisible(syncOwner: "A", projectOwner: "A", verifiedUserID: "B", practice: true))
+        assert(isVisible(syncOwner: "A", projectOwner: "B", verifiedUserID: "A", practice: true))
+        assert(!isVisible(
+            syncOwner: nil,
+            projectOwner: nil,
+            verifiedUserID: nil,
+            explicitlyUnowned: true,
+            ownerlessLegacy: true
+        ))
+        assert(!isVisible(
+            syncOwner: nil, projectOwner: nil, verifiedUserID: "A", ownerlessLegacy: true
+        ))
+        var legacy = FieldOwnerlessVisitMigrationPolicy.testVisit(id: "legacy")
+        legacy.ownerlessLegacy = true
+        assert(isLocallyLegacyVisible(legacy, verifiedUserID: nil))
+        assert(!isLocallyLegacyVisible(legacy, verifiedUserID: "A"))
+        assert(!canAutoSync(legacy, verifiedUserID: nil))
+        assert(!canQueue(legacy, verifiedUserID: "A"))
+        var explicitlyUnowned = FieldOwnerlessVisitMigrationPolicy.testVisit(id: "local")
+        explicitlyUnowned.explicitlyUnowned = true
+        assert(isVisible(explicitlyUnowned, verifiedUserID: nil))
+        assert(!canAutoSync(explicitlyUnowned, verifiedUserID: nil))
+        var owned = explicitlyUnowned
+        owned.explicitlyUnowned = nil
+        owned.cloudSyncOwner = "A"
+        assert(canAutoSync(owned, verifiedUserID: "A"))
+        assert(!canAutoSync(owned, verifiedUserID: "B"))
+    }
+    #endif
+}
+
+enum FieldOwnerlessVisitMigrationPolicy {
+    static let currentVersion = 1
+
+    static func isClaimable(_ visit: Visit) -> Bool {
+        visit.practice != true
+            && visit.cloudSyncOwner == nil
+            && visit.cloudProjectOwner == nil
+            && visit.ownerlessLegacy == true
+    }
+
+    static func migrate(_ visits: [Visit], completedVersion: Int) -> ([Visit], Int, Bool) {
+        guard completedVersion < currentVersion else {
+            return (visits, completedVersion, false)
+        }
+        let migrated = visits.map { visit -> Visit in
+            guard visit.practice != true,
+                  visit.cloudSyncOwner == nil,
+                  visit.cloudProjectOwner == nil,
+                  visit.explicitlyUnowned != true,
+                  visit.ownerlessLegacy != true else { return visit }
+            var legacy = visit
+            legacy.ownerlessLegacy = true
+            return legacy
+        }
+        return (migrated, currentVersion, true)
+    }
+
+    static func claim(_ visits: [Visit], owner: String) -> ([Visit], Int) {
+        guard FieldSyncPolicy.isSafeAccountID(owner) else { return (visits, 0) }
+        var claimed = 0
+        let updated = visits.map { visit -> Visit in
+            guard isClaimable(visit) else { return visit }
+            var visit = visit
+            visit.cloudSyncOwner = owner
+            visit.cloudProjectOwner = visit.projectId == nil ? nil : owner
+            visit.cloudSyncedRevision = nil
+            visit.cloudRemoteRevision = nil
+            visit.ownerlessLegacy = nil
+            visit.explicitlyUnowned = nil
+            claimed += 1
+            return visit
+        }
+        return (updated, claimed)
+    }
+
+    #if DEBUG
+    static func testVisit(id: String, projectID: String? = nil) -> Visit {
+        Visit(
+            id: id,
+            created: 1,
+            updated: 1,
+            revision: 1,
+            syncedRevision: nil,
+            title: id,
+            target: [0, 0],
+            parcel: nil,
+            zones: [],
+            photos: [],
+            notes: [],
+            tasks: [],
+            practice: nil,
+            projectId: projectID
+        )
+    }
+
+    static func assertMigrationCases() {
+        let old = testVisit(id: "old", projectID: "project")
+        var explicit = testVisit(id: "explicit")
+        explicit.explicitlyUnowned = true
+        var owned = testVisit(id: "owned")
+        owned.cloudSyncOwner = "A"
+        var practice = testVisit(id: "practice")
+        practice.practice = true
+        let (migrated, version, changed) = migrate(
+            [old, explicit, owned, practice],
+            completedVersion: 0
+        )
+        assert(changed && version == currentVersion)
+        assert(migrated[0].ownerlessLegacy == true)
+        assert(migrated[1].ownerlessLegacy != true && migrated[1].explicitlyUnowned == true)
+        assert(migrated[2].ownerlessLegacy != true)
+        assert(migrated[3].ownerlessLegacy != true)
+        assert(!migrate(migrated, completedVersion: version).2)
+
+        let (claimed, count) = claim(migrated, owner: "A")
+        assert(count == 1)
+        assert(claimed[0].ownerlessLegacy == nil)
+        assert(claimed[0].cloudSyncOwner == "A")
+        assert(claimed[0].cloudProjectOwner == "A")
+        assert(claimed[0].cloudSyncedRevision == nil)
+        assert(claimed[0].cloudRemoteRevision == nil)
+        assert(claimed[1].cloudSyncOwner == nil)
+        assert(claimed[2].cloudSyncOwner == "A")
+        assert(claimed[3].cloudSyncOwner == nil)
+        assert(!FieldVisitAccessPolicy.isVisible(claimed[0], verifiedUserID: "B"))
+    }
+    #endif
 }
 
 // MARK: - Geometry Helpers (exact parity with src/field/model.ts)

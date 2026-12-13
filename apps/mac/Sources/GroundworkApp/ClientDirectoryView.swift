@@ -41,7 +41,7 @@ struct ClientDirectoryView: View {
                     }
                     .padding(.horizontal, 8)
                     .padding(.vertical, 6)
-                    .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 7))
+                    .background(GroundworkStyle.raisedSurface, in: RoundedRectangle(cornerRadius: 7))
                     Button { showNewClient = true } label: {
                         Image(systemName: "person.badge.plus")
                     }
@@ -248,13 +248,13 @@ private struct ClientDetailPane: View {
                             .font(.callout)
                             .frame(minHeight: 56, maxHeight: 90)
                             .padding(4)
-                            .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
-                            .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Color(nsColor: .separatorColor)) }
+                            .background(GroundworkStyle.subtleSurface, in: RoundedRectangle(cornerRadius: 6))
+                            .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(GroundworkStyle.border) }
                     }
                 }
                 .padding(14)
-                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
-                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color(nsColor: .separatorColor)) }
+                .background(GroundworkStyle.surface, in: RoundedRectangle(cornerRadius: 12))
+                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(GroundworkStyle.border) }
 
                 // Multi-Option Comparison (Good / Better / Best)
                 VStack(alignment: .leading, spacing: 10) {
@@ -276,7 +276,7 @@ private struct ClientDetailPane: View {
                             Button("Create Option A…") { onNewOption(nil) }
                         }
                         .padding(14)
-                        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
+                        .background(GroundworkStyle.raisedSurface, in: RoundedRectangle(cornerRadius: 10))
                     } else {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(alignment: .top, spacing: 12) {
@@ -308,8 +308,8 @@ private struct ClientDetailPane: View {
                                     .controlSize(.small)
                             }
                             .padding(10)
-                            .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 9))
-                            .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(Color(nsColor: .separatorColor)) }
+                            .background(GroundworkStyle.raisedSurface, in: RoundedRectangle(cornerRadius: 9))
+                            .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(GroundworkStyle.border) }
                         }
                     }
                 }
@@ -392,8 +392,8 @@ private struct ClientDetailPane: View {
         }
         .padding(14)
         .frame(width: 248, alignment: .leading)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
-        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color(nsColor: .separatorColor)) }
+        .background(GroundworkStyle.surface, in: RoundedRectangle(cornerRadius: 12))
+        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(GroundworkStyle.border) }
     }
 
     private func breakdownRow(_ label: String, _ value: Double) -> some View {
@@ -460,7 +460,7 @@ struct NewClientSheet: View {
                 .disabled(record.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             .padding(16)
-            .background(.bar)
+            .background(GroundworkStyle.bar)
         }
         .frame(width: 460, height: 470)
     }
@@ -513,7 +513,7 @@ struct NewOptionSheet: View {
                 .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             .padding(16)
-            .background(.bar)
+            .background(GroundworkStyle.bar)
         }
         .frame(width: 470, height: 340)
     }

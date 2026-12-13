@@ -18,7 +18,13 @@ enum PhotoCheck {
 
     static func photoNames(_ p: Project) -> [String] {
         guard case .array(let cams) = p.cameras else { return [] }
-        return cams.compactMap { $0["name"]?.stringValue }.filter { $0.hasPrefix("Photo") }
+        return cams.compactMap { camera in
+            guard let name = camera["name"]?.stringValue else { return nil }
+            let isFieldPhoto = p.fieldVisit.flatMap { origin in
+                camera["id"]?.stringValue.flatMap { FieldVisits.photoID(fromCameraID: $0, origin: origin) }
+            } != nil
+            return name.hasPrefix("Photo") || isFieldPhoto ? name : nil
+        }
     }
 
     /// The saved photo view named in `view`, with its photo loaded from the capture folder (or `photo`).
@@ -40,12 +46,23 @@ enum PhotoCheck {
         if let given = a["photo"]?.stringValue, !given.isEmpty {
             let path = (given as NSString).expandingTildeInPath
             file = path.hasPrefix("/") ? URL(fileURLWithPath: path) : folder?.appendingPathComponent(path)
-        } else if let folder {
-            let base = name.hasPrefix("Photo: ") ? String(name.dropFirst(7)) : name
-            let found = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])?
-                .compactMap { $0 as? URL }
-                .filter { ["jpg", "jpeg", "png"].contains($0.pathExtension.lowercased()) && $0.deletingPathExtension().lastPathComponent == base } ?? []
-            file = found.min { $0.path.count < $1.path.count }
+        } else {
+            if let folder {
+                let base = name.hasPrefix("Photo: ") ? String(name.dropFirst(7)) : name
+                let found = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])?
+                    .compactMap { $0 as? URL }
+                    .filter { ["jpg", "jpeg", "png"].contains($0.pathExtension.lowercased()) && $0.deletingPathExtension().lastPathComponent == base } ?? []
+                file = found.min { $0.path.count < $1.path.count }
+            }
+            if file == nil, let origin = p.fieldVisit, let cameraID = c["id"]?.stringValue,
+               let photoID = FieldVisits.photoID(fromCameraID: cameraID, origin: origin),
+               let uid = AccountStore.shared.uid {
+                do {
+                    file = try FieldVisits.materializeCachedPhoto(id: photoID, uid: uid, project: p)
+                } catch {
+                    throw ToolError("Couldn't load the Field photo for \"\(name)\": \(error.localizedDescription)")
+                }
+            }
         }
         guard let file else {
             throw ToolError(folder == nil

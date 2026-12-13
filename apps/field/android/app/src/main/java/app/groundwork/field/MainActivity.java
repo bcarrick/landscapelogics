@@ -3,7 +3,6 @@ package app.groundwork.field;
 import android.Manifest;
 import android.content.*;
 import android.content.pm.PackageManager;
-import android.content.res.Configuration;
 import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
 import android.location.*;
@@ -24,13 +23,14 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.appcompat.app.AppCompatDelegate;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import androidx.core.graphics.Insets;
 import androidx.core.splashscreen.SplashScreen;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
+import com.google.firebase.FirebaseApp;
+import com.google.firebase.auth.FirebaseAuth;
 import org.json.*;
 import java.io.*;
 import java.text.SimpleDateFormat;
@@ -59,7 +59,7 @@ public class MainActivity extends AppCompatActivity {
 
     // Guided perimeter walk
     private boolean walkPerimeter = false;
-    private boolean useEsriLayer = false;
+    private boolean useEsriLayer = true;
 
     // Setup / search state
     private final List<JSONObject> candidates = new ArrayList<>();
@@ -84,6 +84,7 @@ public class MainActivity extends AppCompatActivity {
     private boolean recording = false;
     private MediaPlayer audioPlayer;
     private AlertDialog noteSummaryDialog;
+    private CameraCaptureDialog cameraCaptureDialog;
 
     // Sync / status
     private boolean online = true;
@@ -101,6 +102,15 @@ public class MainActivity extends AppCompatActivity {
     private boolean views3DKeyPending;
     private final List<Object[]> views3DTaken = new ArrayList<>();
     private final List<JSONObject> inboxEntries = new ArrayList<>();
+    private final List<FieldCrm.Project> studioProjects = new ArrayList<>();
+    private boolean studioProjectsLoading;
+    private String studioProjectsOwner = "";
+    private String studioProjectStatus = "";
+    private AlertDialog studioDesignDialog;
+    private FirebaseAuth cloudAuth;
+    private FirebaseAuth.AuthStateListener cloudAuthListener;
+    private String cloudAccountId;
+    private FieldStudioPreferences studioPreferences;
 
     // Location & network
     private LocationManager locationManager;
@@ -155,14 +165,23 @@ public class MainActivity extends AppCompatActivity {
             finish();
             return;
         }
-        applyAppearance(data.appearance);
+        cloudAccountId = FieldCrm.cloudUserId(this);
+        String legacyTheme = null;
+        try {
+            legacyTheme = data.reconcileVerifiedAccount(cloudAccountId);
+        } catch (IOException ignored) {
+        }
+        studioPreferences = new FieldStudioPreferences(this, this::onStudioThemeChanged);
+        studioPreferences.start(cloudAccountId, legacyTheme);
+        applyAppearance(FieldTheme.currentId());
 
-        if (data.current() != null) {
+        if (currentVisit() != null) {
             page = Page.WORKSPACE;
-            activePack = data.loadPack(data.current().optString("id"));
+            activePack = data.loadPack(currentVisit().optString("id"));
         }
 
         buildShell();
+        observeCloudAccount();
         setupConnectivity();
         requestInitialPermissions();
         render();
@@ -171,13 +190,19 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (mapView != null) mapView.resumeLifecycle();
         startLocationUpdates();
-        if (data != null) triggerAutoSync();
+        if (data != null) {
+            if (reconcileCloudAccount()) render();
+            triggerAutoSync();
+            refreshStudioProjects();
+        }
     }
 
     @Override
     protected void onPause() {
         super.onPause();
+        if (mapView != null) mapView.pauseLifecycle();
         stopLocationUpdates();
         stopAudioPlayer();
     }
@@ -185,9 +210,16 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         cancelAddressLookup();
+        if (studioPreferences != null) studioPreferences.stop();
+        if (cloudAuth != null && cloudAuthListener != null) {
+            cloudAuth.removeAuthStateListener(cloudAuthListener);
+        }
         if (cloudPicker != null) cloudPicker.dismiss();
+        if (cameraCaptureDialog != null) cameraCaptureDialog.dismiss();
+        if (studioDesignDialog != null) studioDesignDialog.dismiss();
         if (noteSummaryDialog != null) noteSummaryDialog.dismiss();
         if (google3D != null) google3D.destroy();
+        if (mapView != null) mapView.shutdown();
         super.onDestroy();
         if (connectivityManager != null && networkCallback != null) {
             try { connectivityManager.unregisterNetworkCallback(networkCallback); } catch (Exception ignored) {}
@@ -199,19 +231,114 @@ public class MainActivity extends AppCompatActivity {
         stopAudioPlayer();
     }
 
+    @Override
+    public void onLowMemory() {
+        super.onLowMemory();
+        if (mapView != null) mapView.onLowMemory();
+    }
+
+    private void observeCloudAccount() {
+        if (FirebaseApp.getApps(this).isEmpty()) return;
+        cloudAuth = FirebaseAuth.getInstance();
+        cloudAuthListener = ignored -> ui.post(() -> {
+            boolean changed = reconcileCloudAccount();
+            if (changed) render();
+        });
+        cloudAuth.addAuthStateListener(cloudAuthListener);
+    }
+
+    private boolean reconcileCloudAccount() {
+        String nextAccountId = FieldCrm.cloudUserId(this);
+        boolean changed = !Objects.equals(cloudAccountId, nextAccountId);
+        cloudAccountId = nextAccountId;
+        if (changed) {
+            String legacyTheme = null;
+            try {
+                legacyTheme = data.reconcileVerifiedAccount(nextAccountId);
+            } catch (IOException ignored) {
+            }
+            if (studioPreferences != null) studioPreferences.start(nextAccountId, legacyTheme);
+            studioProjects.clear();
+            studioProjectsOwner = "";
+            studioProjectStatus = "";
+            studioProjectsLoading = false;
+            inboxEntries.clear();
+            if (studioDesignDialog != null) {
+                studioDesignDialog.dismiss();
+                studioDesignDialog = null;
+            }
+        }
+        JSONObject hidden = data == null ? null : data.selectedVisit();
+        if (hidden == null
+                || FieldVisitAccess.isVisible(hidden, nextAccountId)) {
+            return changed;
+        }
+        data.selected = "";
+        activePack = null;
+        selectedZoneId = null;
+        editingNoteId = null;
+        noteDraftText = "";
+        drafting = false;
+        draftPoints = arr();
+        walkPerimeter = false;
+        busyText = "";
+        if (cameraCaptureDialog != null) {
+            cameraCaptureDialog.dismiss();
+            cameraCaptureDialog = null;
+        }
+        if (noteSummaryDialog != null) {
+            noteSummaryDialog.dismiss();
+            noteSummaryDialog = null;
+        }
+        if (page == Page.WORKSPACE) page = Page.VISITS;
+        if (google3D != null && google3DVisitId != null
+                && google3DVisitId.equals(hidden.optString("id"))) {
+            google3D.cancel();
+            google3D.destroy();
+            google3D = null;
+            google3DVisitId = null;
+            views3DKeyPending = false;
+            views3DTaken.clear();
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
+        if (recorder != null) {
+            try { recorder.stop(); } catch (Exception ignored) {}
+            try { recorder.release(); } catch (Exception ignored) {}
+            recorder = null;
+            recording = false;
+        }
+        stopAudioPlayer();
+        try { data.save(); } catch (Exception ignored) {}
+        return true;
+    }
+
+    private boolean canUseVisit(JSONObject visit) {
+        return FieldVisitAccess.isVisible(visit, FieldCrm.cloudUserId(this));
+    }
+
+    private JSONObject currentVisit() {
+        if (data == null) return null;
+        JSONObject visit = data.current(FieldCrm.cloudUserId(this));
+        if (visit != null || data.selectedVisit() == null) return visit;
+        reconcileCloudAccount();
+        return null;
+    }
+
     private void applyAppearance(String mode) {
-        int night = "dark".equals(mode) ? AppCompatDelegate.MODE_NIGHT_YES
-                : "light".equals(mode) ? AppCompatDelegate.MODE_NIGHT_NO
-                : AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM;
-        AppCompatDelegate.setDefaultNightMode(night);
+        FieldTheme.setCurrent(mode);
+        FieldTheme.applyActivity(this);
+        if (rootLayout != null) rootLayout.setBackgroundColor(FieldTheme.color(R.color.gw_bg));
     }
 
-    private boolean isDark() {
-        int mask = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
-        return mask == Configuration.UI_MODE_NIGHT_YES;
+    private void onStudioThemeChanged(String theme) {
+        applyAppearance(theme);
+        if (rootLayout != null) render();
     }
 
-    private int color(int resId) { return ContextCompat.getColor(this, resId); }
+    private int color(int resId) {
+        int value = FieldTheme.color(resId);
+        return value == 0 ? ContextCompat.getColor(this, resId) : value;
+    }
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
 
     private void buildShell() {
@@ -244,7 +371,7 @@ public class MainActivity extends AppCompatActivity {
         online = caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
         networkCallback = new ConnectivityManager.NetworkCallback() {
             @Override public void onAvailable(@NonNull Network network) {
-                ui.post(() -> { online = true; render(); triggerAutoSync(); });
+                ui.post(() -> { online = true; render(); triggerAutoSync(); refreshStudioProjects(); });
             }
             @Override public void onLost(@NonNull Network network) {
                 ui.post(() -> { online = false; render(); });
@@ -305,7 +432,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void handleLocationUpdate(Location loc) {
-        JSONObject visit = data.current();
+        JSONObject visit = currentVisit();
         if (page == Page.WORKSPACE && visit != null && drafting && draftGps && !visit.optBoolean("practice")) {
             if (loc.getTime() > lastGpsTraceTime && loc.getAccuracy() <= 12f) {
                 JSONArray pt = point(loc.getLongitude(), loc.getLatitude());
@@ -330,7 +457,8 @@ public class MainActivity extends AppCompatActivity {
             JSONArray pt = point(loc.getLongitude(), loc.getLatitude());
             for (int i = 0; i < data.visits.length(); i++) {
                 JSONObject v = data.visits.optJSONObject(i);
-                if (v != null && !v.optBoolean("practice") && inParcel(v.optJSONObject("parcel"), pt)) {
+                if (v != null && canUseVisit(v) && !v.optBoolean("practice")
+                        && inParcel(v.optJSONObject("parcel"), pt)) {
                     autoLookupDone = true;
                     openVisit(v);
                     return;
@@ -366,12 +494,17 @@ public class MainActivity extends AppCompatActivity {
         int count = 0;
         for (int i = 0; i < data.visits.length(); i++) {
             JSONObject visit = data.visits.optJSONObject(i);
-            if (visit == null || visit.optBoolean("practice")) continue;
+            if (visit == null || visit.optBoolean("practice") || !canUseVisit(visit)) continue;
             int revision = visit.optInt("revision", 1);
             String owner = visit.optString("cloudSyncOwner");
             if (owner.isEmpty()) {
                 if (hasTeamServer && visit.optInt("syncedRevision") < revision) count++;
-            } else if (owner.equals(account) && visit.optInt("cloudSyncedRevision") < revision) {
+            } else if (owner.equals(account)
+                    && (FieldVisitPackagePolicy.needsCloudUpload(
+                            revision,
+                            visit.optInt("cloudSyncedRevision"),
+                            visit.optInt("cloudRemoteRevision"))
+                    || data.hasCloudStalePackages(visit.optString("id"), owner))) {
                 count++;
             }
         }
@@ -381,8 +514,16 @@ public class MainActivity extends AppCompatActivity {
     private String syncStatusLabel(JSONObject visit) {
         if (visit.optBoolean("practice")) return "Training only";
         if (!visit.optString("cloudSyncOwner").isEmpty()) {
-            return visit.optInt("cloudSyncedRevision") >= visit.optInt("revision", 1)
-                    ? "Synced to Studio" : "Queued for cloud sync";
+            int localRevision = visit.optInt("revision", 1);
+            int syncedRevision = visit.optInt("cloudSyncedRevision");
+            int remoteRevision = visit.optInt("cloudRemoteRevision");
+            if (FieldVisitPackagePolicy.hasCloudRevisionConflict(
+                    localRevision, remoteRevision)) {
+                return "Updated elsewhere; local changes need sync";
+            }
+            return FieldVisitPackagePolicy.needsCloudUpload(
+                    localRevision, syncedRevision, remoteRevision)
+                    ? "Queued for cloud sync" : "Synced to Studio";
         }
         if (data.teamKey.isEmpty() || data.serverUrl.isEmpty()) return "Saved on device";
         if (visit.optInt("syncedRevision", 0) >= visit.optInt("revision", 1)) return "Synced";
@@ -392,6 +533,8 @@ public class MainActivity extends AppCompatActivity {
     // ---- Rendering ----
 
     private void render() {
+        JSONObject selectedVisit = currentVisit();
+        if (page == Page.WORKSPACE && selectedVisit == null) page = Page.VISITS;
         int addressCursor = page == Page.SETUP && addressInput != null && addressInput.hasFocus()
                 ? addressInput.getSelectionEnd() : -1;
         bodyContainer.removeAllViews();
@@ -526,7 +669,7 @@ public class MainActivity extends AppCompatActivity {
         SimpleDateFormat df = new SimpleDateFormat("MMM d, h:mm a", Locale.US);
         for (int i = data.visits.length() - 1; i >= 0; i--) {
             JSONObject v = data.visits.optJSONObject(i);
-            if (v == null) continue;
+            if (v == null || !canUseVisit(v)) continue;
             if (v.optBoolean("practice")) hasPractice = true;
             LinearLayout item = cardView();
             item.setOnClickListener(view -> openVisit(v));
@@ -539,6 +682,9 @@ public class MainActivity extends AppCompatActivity {
             item.addView(label(counts, 12, color(R.color.gw_muted), false));
             root.addView(item);
         }
+
+        renderLocalLegacyVisits(root);
+        renderStudioDesigns(root);
 
         if (!hasPractice) {
             LinearLayout pCard = cardView();
@@ -556,6 +702,91 @@ public class MainActivity extends AppCompatActivity {
             pCard.addView(openPractice);
             root.addView(pCard);
         }
+    }
+
+    private void renderLocalLegacyVisits(LinearLayout root) {
+        String account = FieldCrm.cloudUserId(this);
+        if (account != null) return;
+        List<JSONObject> legacy = new ArrayList<>();
+        for (int index = data.visits.length() - 1; index >= 0; index--) {
+            JSONObject visit = data.visits.optJSONObject(index);
+            if (FieldVisitAccess.isLocalLegacy(visit, null)) legacy.add(visit);
+        }
+        if (legacy.isEmpty()) return;
+
+        LinearLayout card = cardView();
+        card.addView(label("Local legacy visits", 18, color(R.color.gw_ink), true));
+        card.addView(label("These visits were saved before account ownership existed. They are not in My visits, are never synced, and can only be exported while signed out.",
+                13, color(R.color.gw_muted), false));
+        SimpleDateFormat df = new SimpleDateFormat("MMM d, h:mm a", Locale.US);
+        for (JSONObject visit : legacy) {
+            LinearLayout item = innerBox();
+            item.addView(label(visit.optString("title", "Visit"), 15, color(R.color.gw_ink), true));
+            item.addView(label(df.format(new Date(visit.optLong("updated"))) + " · Local legacy",
+                    12, color(R.color.gw_muted), false));
+            Button export = styledButton("Export visit ZIP", color(R.color.gw_secondary_bg),
+                    color(R.color.gw_secondary_ink));
+            addTopMargin(export, 8);
+            export.setOnClickListener(view -> exportLocalLegacyZip(visit));
+            item.addView(export);
+            card.addView(item);
+        }
+        root.addView(card);
+    }
+
+    private void renderStudioDesigns(LinearLayout root) {
+        LinearLayout card = cardView();
+        LinearLayout head = row();
+        TextView title = label("Studio designs", 18, color(R.color.gw_ink), true);
+        title.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        head.addView(title);
+        card.addView(head);
+        String owner = FieldCrm.cloudUserId(this);
+        if (owner == null) {
+            card.addView(label("Sign in with the same Google account as Studio to view your synced designs here.",
+                    13, color(R.color.gw_muted), false));
+            Button signIn = styledButton("Sign in with Google", color(R.color.gw_secondary_bg),
+                    color(R.color.gw_secondary_ink));
+            addTopMargin(signIn, 8);
+            signIn.setOnClickListener(view -> signInForCloud());
+            card.addView(signIn);
+        } else {
+            card.addView(label("Synced designs are read-only in Field. Cached copies remain available offline.",
+                    13, color(R.color.gw_muted), false));
+            Button refresh = styledButton(studioProjectsLoading ? "Refreshing…" : "Refresh designs",
+                    color(R.color.gw_secondary_bg), color(R.color.gw_secondary_ink));
+            refresh.setEnabled(!studioProjectsLoading);
+            addTopMargin(refresh, 6);
+            refresh.setOnClickListener(view -> refreshStudioProjects());
+            card.addView(refresh);
+            if (studioProjectsLoading) {
+                ProgressBar progress = new ProgressBar(this);
+                progress.setIndeterminate(true);
+                card.addView(progress);
+            }
+            if (!studioProjectStatus.isEmpty()) {
+                card.addView(label(studioProjectStatus, 12, color(R.color.gw_muted), false));
+            }
+            boolean hasOwnerProjects = owner.equals(studioProjectsOwner);
+            if (hasOwnerProjects && studioProjects.isEmpty() && !studioProjectsLoading) {
+                card.addView(label("No Studio projects are synced to this account yet.",
+                        13, color(R.color.gw_muted), false));
+            } else if (hasOwnerProjects) {
+                for (FieldCrm.Project project : studioProjects) {
+                    LinearLayout row = innerBox();
+                    row.addView(label(project.name(), 15, color(R.color.gw_ink), true));
+                    List<String> details = new ArrayList<>();
+                    if (!project.address().isEmpty()) details.add(project.address());
+                    details.add(project.objectCount() + " objects");
+                    if (!project.option().isEmpty()) details.add(project.option());
+                    row.addView(label(String.join(" · ", details), 12, color(R.color.gw_muted), false));
+                    row.setOnClickListener(view -> openStudioProject(project));
+                    row.setContentDescription("Open read-only Studio design " + project.name());
+                    card.addView(row);
+                }
+            }
+        }
+        root.addView(card);
     }
 
     private void renderSetup(LinearLayout root) {
@@ -655,7 +886,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void renderWorkspace(LinearLayout root) {
-        JSONObject visit = data.current();
+        JSONObject visit = currentVisit();
         if (visit == null) { go(Page.VISITS); return; }
 
         // Top nav + title + sync/gps pills
@@ -720,7 +951,7 @@ public class MainActivity extends AppCompatActivity {
         // Layer & view controls
         LinearLayout controls = row();
         if (!visit.optBoolean("practice")) {
-            Button layerBtn = styledButton(useEsriLayer ? "Layer: Esri (online)" : "Layer: NYS (offline)",
+            Button layerBtn = styledButton(useEsriLayer ? "Layer: Google satellite" : "Layer: downloaded pack",
                     color(R.color.gw_secondary_bg), color(R.color.gw_secondary_ink));
             layerBtn.setTextSize(12);
             layerBtn.setOnClickListener(v -> { useEsriLayer = !useEsriLayer; render(); });
@@ -902,7 +1133,9 @@ public class MainActivity extends AppCompatActivity {
             gpsPin.setOnClickListener(v -> {
                 if (latestLocation == null) { setBanner("GPS fix unavailable. Tap the map to place the pin.", true); return; }
                 JSONArray pt = point(latestLocation.getLongitude(), latestLocation.getLatitude());
-                if (distance(items(data.current(), "target"), pt) > 500) {
+                JSONObject visit = currentVisit();
+                if (visit == null) return;
+                if (distance(items(visit, "target"), pt) > 500) {
                     setBanner("Your GPS position is outside this job. Tap the map to place the pin.", true);
                     return;
                 }
@@ -982,7 +1215,7 @@ public class MainActivity extends AppCompatActivity {
                     }
                     set(sel, "tapeFeet", fVal);
                     set(sel, "tapeSqFt", sVal);
-                    data.edit(visit);
+                    editVisit(visit);
                     setBanner("Tape measurements saved.", false);
                 } catch (Exception e) {
                     setBanner("Enter valid numbers for tape measurements.", true);
@@ -1200,7 +1433,7 @@ public class MainActivity extends AppCompatActivity {
             cb.setChecked(t.optBoolean("done"));
             cb.setOnCheckedChangeListener((buttonView, isChecked) -> {
                 set(t, "done", isChecked);
-                try { data.edit(visit); } catch (Exception ignored) {}
+                try { editVisit(visit); } catch (Exception ignored) {}
             });
             checkCard.addView(cb);
         }
@@ -1246,13 +1479,13 @@ public class MainActivity extends AppCompatActivity {
                 Button link = styledButton("Link CRM project", color(R.color.gw_secondary_bg), color(R.color.gw_secondary_ink));
                 link.setOnClickListener(v -> cloudPicker = new FieldCrm.Picker(this, bg, selected -> {
                     String claimed = visit.optString("cloudSyncOwner", "");
-                    if (!claimed.isEmpty() && !claimed.equals(selected.ownerId())) return;
+                    if ((!claimed.isEmpty() && !claimed.equals(selected.ownerId()))
+                            || !FieldVisitAccess.isVisible(visit, selected.ownerId())) return;
                     set(visit, "cloudProjectOwner", selected.ownerId());
                     set(visit, "projectId", selected.projectId());
                     set(visit, "projectName", selected.projectName());
-                    try { data.edit(visit); }
+                    try { editVisit(visit); }
                     catch (IOException error) { setBanner(error.getMessage(), true); return; }
-                    if (!claimed.isEmpty()) triggerCloudSync();
                     render();
                 }));
                 handoff.addView(link);
@@ -1262,13 +1495,11 @@ public class MainActivity extends AppCompatActivity {
             sync.setOnClickListener(v -> queueCloudVisit(visit));
             handoff.addView(sync);
             if (!visit.optString("cloudSyncOwner").isEmpty()) {
-                String status = visit.optInt("cloudSyncedRevision") >= visit.optInt("revision", 1)
-                        ? "Synced to Studio" : "Queued for cloud sync";
-                handoff.addView(label(status, 13, color(R.color.gw_muted), false));
+                handoff.addView(label(syncStatusLabel(visit), 13, color(R.color.gw_muted), false));
             }
         }
 
-        handoff.addView(label("Export the Landscape Logics visit ZIP (metadata.json, context.md, zones.geojson, photos, terrain, and .gwnative design) or finish to sync.",
+        handoff.addView(label("Export the Landscape Logics visit ZIP (metadata, context, zones, all photos, voice memos, maps, 3D views, terrain, and the .gwnative design; up to 200 MB) or finish to sync.",
                 13, color(R.color.gw_muted), false));
         LinearLayout hRow = row();
         addTopMargin(hRow, 10);
@@ -1295,32 +1526,82 @@ public class MainActivity extends AppCompatActivity {
 
     private void renderSettings(LinearLayout root) {
         Button back = styledButton("← Back", Color.TRANSPARENT, color(R.color.gw_ink));
-        back.setOnClickListener(v -> go(data.current() != null ? Page.WORKSPACE : Page.VISITS));
+        back.setOnClickListener(v -> go(currentVisit() != null ? Page.WORKSPACE : Page.VISITS));
         root.addView(back);
         root.addView(label("Field settings", 22, color(R.color.gw_ink), true));
 
-        // Appearance card
+        // Appearance cards
         LinearLayout appCard = cardView();
         addTopMargin(appCard, 10);
-        appCard.addView(label("Appearance", 16, color(R.color.gw_ink), true));
-        LinearLayout themeRow = row();
-        addTopMargin(themeRow, 8);
-        String[][] themes = {{"system", "System"}, {"light", "Light"}, {"dark", "Dark"}};
-        for (String[] t : themes) {
-            boolean active = t[0].equals(data.appearance);
-            Button b = styledButton(t[1], active ? color(R.color.gw_primary_bg) : color(R.color.gw_secondary_bg),
-                    active ? color(R.color.gw_primary_ink) : color(R.color.gw_secondary_ink));
-            b.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            b.setOnClickListener(v -> {
-                data.appearance = t[0];
-                try { data.save(); } catch (Exception ignored) {}
-                applyAppearance(t[0]);
-                render();
+        appCard.addView(label("Studio theme", 17, color(R.color.gw_ink), true));
+        appCard.addView(label(cloudAccountId == null
+                ? "Sign in to keep this theme with your Landscape Logics account. Until then, changes stay on this screen."
+                : "Saved for this Landscape Logics account and synced with Studio.",
+                12, color(R.color.gw_muted), false));
+        for (FieldTheme.Definition definition : FieldTheme.THEMES) {
+            FieldTheme.Palette preview = FieldTheme.palette(definition.id());
+            boolean active = definition.id().equals(FieldTheme.currentId());
+            LinearLayout choice = new LinearLayout(this);
+            choice.setOrientation(LinearLayout.HORIZONTAL);
+            choice.setGravity(Gravity.CENTER_VERTICAL);
+            choice.setBackground(roundedWithStroke(preview.paper(),
+                    active ? preview.primary() : preview.line(), 12));
+            choice.setPadding(dp(12), dp(10), dp(12), dp(10));
+            choice.setContentDescription(definition.name() + ", " + definition.description()
+                    + (active ? ", selected" : ""));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = dp(8);
+            choice.setLayoutParams(lp);
+
+            LinearLayout swatches = new LinearLayout(this);
+            swatches.setOrientation(LinearLayout.HORIZONTAL);
+            int[] swatchColors = {preview.background(), preview.primary(), preview.secondary(), preview.accent()};
+            for (int swatchColor : swatchColors) {
+                View swatch = new View(this);
+                swatch.setBackground(rounded(swatchColor, 4));
+                LinearLayout.LayoutParams swatchLp = new LinearLayout.LayoutParams(dp(22), dp(32));
+                swatchLp.rightMargin = dp(4);
+                swatch.setLayoutParams(swatchLp);
+                swatches.addView(swatch);
+            }
+            choice.addView(swatches);
+
+            LinearLayout words = new LinearLayout(this);
+            words.setOrientation(LinearLayout.VERTICAL);
+            words.setPadding(dp(10), 0, 0, 0);
+            words.addView(label(definition.name(), 14, preview.ink(), true));
+            words.addView(label(definition.description(), 12, preview.muted(), false));
+            if (active) words.addView(label("Selected", 11, preview.accent(), true));
+            words.setLayoutParams(new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            choice.addView(words);
+            choice.setOnClickListener(v -> {
+                if (studioPreferences != null) studioPreferences.choose(definition.id());
+                else onStudioThemeChanged(definition.id());
             });
-            themeRow.addView(b);
+            appCard.addView(choice);
         }
-        appCard.addView(themeRow);
         root.addView(appCard);
+
+        String signedInOwner = FieldCrm.cloudUserId(this);
+        if (signedInOwner != null) {
+            String email = FieldCrm.cloudUserEmail(this);
+            if (email.isEmpty()) email = "your Landscape Logics account";
+            int claimable = data.claimableLegacyVisitCount();
+            LinearLayout legacy = cardView();
+            legacy.addView(label("Legacy visits", 16, color(R.color.gw_ink), true));
+            legacy.addView(label(claimable + " claimable legacy "
+                    + (claimable == 1 ? "visit is" : "visits are")
+                    + " saved on this device. Claiming is explicit and queues them for this account’s cloud sync.",
+                    12, color(R.color.gw_muted), false));
+            Button claim = styledButton("Claim " + claimable + " legacy visits for " + email,
+                    color(R.color.gw_primary_bg), color(R.color.gw_primary_ink));
+            claim.setEnabled(claimable > 0);
+            claim.setOnClickListener(view -> claimLegacyVisits(signedInOwner));
+            legacy.addView(claim);
+            root.addView(legacy);
+        }
 
         if (FieldCrm.isAvailable(this)) {
             LinearLayout cloud = cardView();
@@ -1388,7 +1669,7 @@ public class MainActivity extends AppCompatActivity {
         TextView h2 = label("Map and sync services", 15, color(R.color.gw_ink), true);
         addTopMargin(h2, 10);
         card.addView(h2);
-        card.addView(label("Public GIS providers receive only the coordinates or address needed for parcels, imagery, buildings, and terrain. When you choose Sync visit to Studio, the visit ZIP is uploaded to the Landscape Logics account you signed in with.", 13, color(R.color.gw_muted), false));
+        card.addView(label("Public GIS providers receive only the coordinates or address needed for parcels, imagery, buildings, and terrain. Google Maps satellite imagery is used only for the property shown. Studio project summaries and full design files are cached in this app's private, account-specific storage for offline viewing. When you choose Sync visit to Studio, the visit ZIP is uploaded to the Landscape Logics account you signed in with.", 13, color(R.color.gw_muted), false));
         if (FieldNoteSummary.isAvailable(this)) {
             TextView summaryPrivacy = label("AI note summaries", 15, color(R.color.gw_ink), true);
             addTopMargin(summaryPrivacy, 10);
@@ -1401,7 +1682,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void renderInbox(LinearLayout root) {
         Button back = styledButton("← Back", Color.TRANSPARENT, color(R.color.gw_ink));
-        back.setOnClickListener(v -> go(data.current() != null ? Page.WORKSPACE : Page.VISITS));
+        back.setOnClickListener(v -> go(currentVisit() != null ? Page.WORKSPACE : Page.VISITS));
         root.addView(back);
         root.addView(label("Sync inbox", 22, color(R.color.gw_ink), true));
 
@@ -1436,6 +1717,74 @@ public class MainActivity extends AppCompatActivity {
 
     // ---- Actions ----
 
+    private void refreshStudioProjects() {
+        if (data == null) return;
+        String owner = FieldCrm.cloudUserId(this);
+        if (owner == null) {
+            studioProjects.clear();
+            studioProjectsOwner = "";
+            studioProjectStatus = "";
+            return;
+        }
+        if (studioProjectsLoading) return;
+        studioProjectsLoading = true;
+        studioProjectStatus = "";
+        if (page == Page.VISITS) render();
+        bg.execute(() -> {
+            try {
+                List<FieldCrm.Project> loaded = FieldCrm.projects(this);
+                ui.post(() -> {
+                    studioProjectsLoading = false;
+                    if (!owner.equals(FieldCrm.cloudUserId(this))) return;
+                    studioProjectsOwner = owner;
+                    studioProjects.clear();
+                    studioProjects.addAll(loaded);
+                    studioProjectStatus = online ? "" : "Offline · showing projects cached on this device.";
+                    render();
+                });
+            } catch (Exception error) {
+                ui.post(() -> {
+                    studioProjectsLoading = false;
+                    if (!owner.equals(FieldCrm.cloudUserId(this))) return;
+                    studioProjectsOwner = owner;
+                    studioProjectStatus = error.getMessage() == null
+                            ? "Couldn’t load Studio designs." : error.getMessage();
+                    render();
+                });
+            }
+        });
+    }
+
+    private void openStudioProject(FieldCrm.Project project) {
+        String owner = FieldCrm.cloudUserId(this);
+        if (owner == null || !owner.equals(project.ownerId())) {
+            setBanner("Sign in with the account that owns this Studio design.", true);
+            return;
+        }
+        busyText = "Opening Studio design…";
+        render();
+        bg.execute(() -> {
+            try {
+                FieldCrm.ProjectDesign design = FieldCrm.loadProject(this, project);
+                ui.post(() -> {
+                    busyText = "";
+                    if (!owner.equals(FieldCrm.cloudUserId(this)) || page != Page.VISITS) {
+                        render();
+                        return;
+                    }
+                    if (studioDesignDialog != null) studioDesignDialog.dismiss();
+                    studioDesignDialog = FieldDesignViewer.show(this, project, design);
+                    render();
+                });
+            } catch (Exception error) {
+                ui.post(() -> {
+                    busyText = "";
+                    setBanner(error.getMessage() == null ? "Couldn’t open the Studio design." : error.getMessage(), true);
+                });
+            }
+        });
+    }
+
     private void go(Page next) {
         if (page == Page.SETUP && next != Page.SETUP) leaveAddressSetup();
         page = next;
@@ -1448,6 +1797,15 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void openVisit(JSONObject visit) {
+        if (!canUseVisit(visit)) {
+            if (visit != null && visit.optString("id").equals(data.selected)) {
+                data.selected = "";
+                activePack = null;
+                try { data.save(); } catch (Exception ignored) {}
+            }
+            setBanner("This visit belongs to another Landscape Logics account.", true);
+            return;
+        }
         if (page == Page.SETUP) leaveAddressSetup();
         data.selected = visit.optString("id");
         try { data.save(); } catch (Exception ignored) {}
@@ -1467,7 +1825,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void updateMapView() {
-        JSONObject visit = data.current();
+        JSONObject visit = currentVisit();
         if (mapView == null || visit == null) return;
         List<JSONObject> stops = perimeterStops(visit.optJSONObject("parcel"));
         JSONObject nextStop = walkPerimeter ? nextPerimeterStop(visit, stops) : null;
@@ -1479,11 +1837,11 @@ public class MainActivity extends AppCompatActivity {
                 nextStop == null ? null : nextStop.optJSONArray("point"),
                 online && !visit.optBoolean("practice"),
                 useEsriLayer,
-                isDark());
+                FieldTheme.currentId());
     }
 
     private void onMapTap(double lon, double lat) {
-        JSONObject visit = data.current();
+        JSONObject visit = currentVisit();
         if (visit == null) return;
         JSONArray pt = point(lon, lat);
         if (drafting) {
@@ -1513,7 +1871,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void finishDraftZone() {
-        JSONObject visit = data.current();
+        JSONObject visit = currentVisit();
         if (visit == null) return;
         int sh = shape(draftKind);
         JSONArray pts = open(draftPoints);
@@ -1539,7 +1897,7 @@ public class MainActivity extends AppCompatActivity {
         if (draftAccuracy != null) set(zone, "traceAccuracyM", draftAccuracy);
         items(visit, "zones").put(zone);
         try {
-            data.edit(visit);
+            editVisit(visit);
             selectedZoneId = zone.optString("id");
             drafting = false;
             draftPoints = arr();
@@ -1567,7 +1925,7 @@ public class MainActivity extends AppCompatActivity {
         }
         selectedZoneId = null;
         try {
-            data.edit(visit);
+            editVisit(visit);
             setBanner("Zone removed. Its photos and notes are under Whole property.", false);
         } catch (Exception e) {
             setBanner(e.getMessage(), true);
@@ -1730,15 +2088,17 @@ public class MainActivity extends AppCompatActivity {
     private void startVisitFromCandidate(JSONObject candidate) {
         try {
             JSONObject visit = visit(candidate.optString("label"), candidate.optJSONArray("point"), candidate.optJSONObject("parcel"));
-            data.visits.put(visit);
+            String owner = FieldCrm.cloudUserId(this);
+            data.addVisit(visit, owner);
             openVisit(visit);
+            if (owner != null) triggerCloudSync();
         } catch (Exception e) {
             setBanner(e.getMessage(), true);
         }
     }
 
     private void openCameraForCurrentVisit(JSONObject checkpointStop) {
-        JSONObject visit = data.current();
+        JSONObject visit = currentVisit();
         if (visit == null) return;
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             permissionLauncher.launch(new String[]{Manifest.permission.CAMERA});
@@ -1762,6 +2122,10 @@ public class MainActivity extends AppCompatActivity {
                             imagePicker.launch("image/*");
                         }
                     });
+            cameraCaptureDialog = dialog;
+            dialog.setOnDismissListener(ignored -> {
+                if (cameraCaptureDialog == dialog) cameraCaptureDialog = null;
+            });
             dialog.show();
         } catch (Exception e) {
             setBanner(e.getMessage(), true);
@@ -1769,7 +2133,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void attachPickedImage(Uri uri) {
-        JSONObject visit = data.current();
+        JSONObject visit = currentVisit();
         if (visit == null) return;
         try (InputStream in = getContentResolver().openInputStream(uri)) {
             if (in == null) return;
@@ -1787,6 +2151,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void recordSavedPhoto(JSONObject visit, String photoId, String rel,
                                   JSONObject fix, JSONObject pose, String checkpointId) {
+        if (!canUseVisit(visit)) return;
         boolean gpsReliable = fix != null && fix.optDouble("accuracy", 999) <= 25.0;
         JSONObject parcel = visit.optJSONObject("parcel");
         boolean gpsInParcel = gpsReliable && parcel != null && inParcel(parcel, fix.optJSONArray("point"));
@@ -1808,7 +2173,7 @@ public class MainActivity extends AppCompatActivity {
         );
         items(visit, "photos").put(photo);
         try {
-            data.edit(visit);
+            editVisit(visit);
             setBanner("Photo saved to visit.", false);
         } catch (Exception e) {
             setBanner(e.getMessage(), true);
@@ -1816,6 +2181,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void saveTextNote(JSONObject visit, String text) {
+        if (!canUseVisit(visit)) return;
         JSONArray notes = items(visit, "notes");
         if (editingNoteId != null) {
             JSONObject existing = find(notes, editingNoteId);
@@ -1826,7 +2192,7 @@ public class MainActivity extends AppCompatActivity {
         editingNoteId = null;
         noteDraftText = "";
         try {
-            data.edit(visit);
+            editVisit(visit);
             setBanner("Note saved.", false);
         } catch (Exception e) {
             setBanner(e.getMessage(), true);
@@ -1834,6 +2200,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void toggleMemoRecording(JSONObject visit) {
+        if (!canUseVisit(visit)) return;
         if (recording) {
             stopMemoRecording(visit);
             return;
@@ -1872,6 +2239,7 @@ public class MainActivity extends AppCompatActivity {
                 recorder.release();
                 recorder = null;
             }
+            if (!canUseVisit(visit)) return;
             String rel = "memos/" + activeMemoId + ".m4a";
             JSONObject note = obj(
                     "id", activeMemoId,
@@ -1882,7 +2250,7 @@ public class MainActivity extends AppCompatActivity {
                     "transcription", "recorded"
             );
             items(visit, "notes").put(note);
-            data.edit(visit);
+            editVisit(visit);
             render();
             transcribeNote(visit, activeMemoId, rel);
         } catch (Exception e) {
@@ -1899,6 +2267,7 @@ public class MainActivity extends AppCompatActivity {
                 String text = FieldSpeech.transcribeFile(this, f);
                 ui.post(() -> {
                     busyText = "";
+                    if (!canUseVisit(visit)) return;
                     if (text.isEmpty()) {
                         setBanner("No speech detected. The recording is saved and you can edit the transcript.", false);
                         return;
@@ -1907,7 +2276,7 @@ public class MainActivity extends AppCompatActivity {
                     if (n != null && n.optString("text", "").isEmpty()) {
                         set(n, "text", text);
                         set(n, "transcription", "transcribed");
-                        try { data.edit(visit); } catch (Exception ignored) {}
+                        try { editVisit(visit); } catch (Exception ignored) {}
                     }
                     setBanner("English transcript saved.", false);
                 });
@@ -1918,6 +2287,8 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void playMemo(String visitId, String rel) {
+        JSONObject visit = currentVisit();
+        if (visit == null || !visitId.equals(visit.optString("id"))) return;
         stopAudioPlayer();
         try {
             File f = data.media(visitId, rel);
@@ -1949,6 +2320,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void toggleTask(JSONObject visit, String zoneId, String tag) {
+        if (!canUseVisit(visit)) return;
         JSONArray tasks = items(visit, "tasks");
         JSONArray next = arr();
         boolean removed = false;
@@ -1964,7 +2336,7 @@ public class MainActivity extends AppCompatActivity {
         if (!removed) next.put(obj("zoneId", zoneId, "tag", tag, "done", false));
         set(visit, "tasks", next);
         try {
-            data.edit(visit);
+            editVisit(visit);
             render();
         } catch (Exception e) {
             setBanner(e.getMessage(), true);
@@ -1972,28 +2344,32 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void downloadCurrentPack(JSONObject visit) {
+        if (!canUseVisit(visit)) return;
         busyText = "Preparing offline job pack…";
         render();
         bg.execute(() -> {
             try {
                 if (visit.optJSONObject("parcel") == null) {
+                    if (!canUseVisit(visit)) return;
                     JSONArray target = items(visit, "target");
                     List<JSONObject> matches = FieldGis.parcelsAt(lon(target), lat(target));
                     if (matches.size() == 1) {
                         set(visit, "parcel", matches.get(0));
                         String addr = matches.get(0).optJSONObject("record").optString("address", "");
                         if (!addr.isEmpty()) set(visit, "title", addr);
-                        data.edit(visit);
+                        editVisit(visit);
                     }
                 }
                 JSONObject saved = FieldGis.downloadPack(data, visit, activePack, msg -> ui.post(() -> {
                     busyText = msg;
                     render();
                 }));
+                if (!canUseVisit(visit)) return;
                 data.savePack(visit.optString("id"), saved);
-                data.edit(visit);
+                editVisit(visit);
                 ui.post(() -> {
                     busyText = "";
+                    if (!canUseVisit(visit)) return;
                     activePack = saved;
                     setBanner(saved.optLong("savedAt", 0) > 0
                             ? "The job pack is ready for offline use."
@@ -2056,6 +2432,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void takeGoogle3DViews(JSONObject visit) {
+        if (!canUseVisit(visit)) return;
         if (google3D != null) return;
         if (!Field3DViews.pageBundled(this)) {
             setBanner("This build of Field doesn’t include the Google 3D views page. Build it with npm run build:native.", true);
@@ -2070,6 +2447,7 @@ public class MainActivity extends AppCompatActivity {
         FieldFunctions.mapsKey().addOnCompleteListener(this, task -> {
             views3DKeyPending = false;
             views3DStatus = "";
+            if (!canUseVisit(visit)) return;
             if (!task.isSuccessful()) {
                 setBanner(FieldNoteSummary.errorMessage(task.getException(), "Google 3D views",
                         "Couldn’t get Google access. Check your connection and try again."), true);
@@ -2081,7 +2459,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void startGoogle3DViews(JSONObject visit, String mapsKey) {
-        if (google3D != null || isFinishing()) return;
+        if (!canUseVisit(visit) || google3D != null || isFinishing()) return;
         views3DTaken.clear();
         views3DCancelled = false;
         views3DStatus = "Starting…";
@@ -2116,6 +2494,7 @@ public class MainActivity extends AppCompatActivity {
         }
         List<Object[]> taken = new ArrayList<>(views3DTaken);
         views3DTaken.clear();
+        if (!canUseVisit(visit)) return;
         if (views3DCancelled || message.optBoolean("cancelled")) {
             setBanner("3D views stopped; nothing was changed.", false);
             render();
@@ -2143,7 +2522,7 @@ public class MainActivity extends AppCompatActivity {
                 for (String rel : stale) {
                     try { data.media(visitId, rel).delete(); } catch (IOException ignored) {}
                 }
-                data.edit(visit);
+                editVisit(visit);
                 ui.post(() -> {
                     setBanner(taken.size() + " Google 3D views saved to the visit.", false);
                     render();
@@ -2155,14 +2534,40 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void exportAndShareZip(JSONObject visit) {
+        exportAndShareZip(visit, activePack, false);
+    }
+
+    private void exportLocalLegacyZip(JSONObject visit) {
+        exportAndShareZip(visit, data.loadPack(visit.optString("id")), true);
+    }
+
+    private void exportAndShareZip(JSONObject visit, JSONObject pack, boolean localLegacyOnly) {
+        String account = FieldCrm.cloudUserId(this);
+        boolean available = localLegacyOnly
+                ? FieldVisitAccess.isLocalLegacy(visit, account)
+                : canUseVisit(visit);
+        if (!available) {
+            setBanner("This visit belongs to another Landscape Logics account.", true);
+            return;
+        }
         busyText = "Building Landscape Logics visit ZIP…";
         render();
         bg.execute(() -> {
             try {
                 File exportsDir = new File(getCacheDir(), "exports");
                 File zipFile = new File(exportsDir, FieldExport.captureFolderName(visit.optString("title")) + ".groundwork.zip");
-                FieldExport.exportVisitZip(this, data, visit, activePack, zipFile);
+                FieldExport.exportVisitZip(this, data, visit, pack, zipFile);
                 ui.post(() -> {
+                    String latestAccount = FieldCrm.cloudUserId(this);
+                    boolean stillAvailable = localLegacyOnly
+                            ? FieldVisitAccess.isLocalLegacy(visit, latestAccount)
+                            : canUseVisit(visit);
+                    if (!stillAvailable) {
+                        zipFile.delete();
+                        busyText = "";
+                        setBanner("This visit is no longer available for this account.", true);
+                        return;
+                    }
                     busyText = "";
                     render();
                     Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", zipFile);
@@ -2176,6 +2581,35 @@ public class MainActivity extends AppCompatActivity {
                 ui.post(() -> { busyText = ""; setBanner("Export failed: " + e.getMessage(), true); });
             }
         });
+    }
+
+    private void editVisit(JSONObject visit) throws IOException {
+        data.edit(visit);
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            triggerCloudSync();
+        } else {
+            ui.post(this::triggerCloudSync);
+        }
+    }
+
+    private void claimLegacyVisits(String expectedOwner) {
+        String owner = FieldCrm.cloudUserId(this);
+        if (owner == null || !owner.equals(expectedOwner)) {
+            setBanner("The Landscape Logics account changed. Review the claim before continuing.", true);
+            return;
+        }
+        try {
+            int claimed = data.claimLegacyVisits(owner);
+            if (claimed == 0) {
+                setBanner("There are no legacy visits left to claim.", false);
+                return;
+            }
+            setBanner("Claimed " + claimed + " legacy " + (claimed == 1 ? "visit" : "visits")
+                    + " for this Landscape Logics account.", false);
+            triggerCloudSync();
+        } catch (IOException error) {
+            setBanner("Could not claim legacy visits: " + error.getMessage(), true);
+        }
     }
 
     private void saveTeamSettings(String rawUrl, String rawKey) {
@@ -2214,13 +2648,14 @@ public class MainActivity extends AppCompatActivity {
             File tmpDir = new File(getCacheDir(), "sync-tmp");
             for (int i = 0; i < data.visits.length(); i++) {
                 JSONObject v = data.visits.optJSONObject(i);
-                if (v == null || v.optBoolean("practice")) continue;
+                if (v == null || v.optBoolean("practice") || !canUseVisit(v)) continue;
                 int rev = v.optInt("revision", 1);
                 if (v.optInt("syncedRevision", 0) >= rev) continue;
                 String id = v.optString("id");
                 File tmp = new File(tmpDir, id + "-" + rev + ".zip");
                 try {
                     FieldExport.exportVisitZip(this, data, v, data.loadPack(id), tmp);
+                    if (!canUseVisit(v)) continue;
                     int ack = FieldExport.uploadVisitZip(data.serverUrl, data.teamKey, id, rev, tmp);
                     if (ack >= rev) data.acknowledgeSync(id, ack);
                 } catch (Exception ignored) {
@@ -2235,6 +2670,7 @@ public class MainActivity extends AppCompatActivity {
     private void signInForCloud() {
         cloudPicker = new FieldCrm.Picker(this, bg, ignored -> {}, () -> {
             triggerCloudSync();
+            refreshStudioProjects();
             render();
         });
     }
@@ -2243,6 +2679,10 @@ public class MainActivity extends AppCompatActivity {
         String owner = FieldCrm.cloudUserId(this);
         if (owner == null) {
             signInForCloud();
+            return;
+        }
+        if (!canUseVisit(visit)) {
+            setBanner("This visit belongs to another Landscape Logics account.", true);
             return;
         }
         try {
@@ -2268,8 +2708,14 @@ public class MainActivity extends AppCompatActivity {
         List<JSONObject> queued = new ArrayList<>();
         for (int i = 0; i < data.visits.length(); i++) {
             JSONObject visit = data.visits.optJSONObject(i);
-            if (visit == null || visit.optBoolean("practice") || !owner.equals(visit.optString("cloudSyncOwner"))
-                    || visit.optInt("cloudSyncedRevision") >= visit.optInt("revision", 1)) continue;
+            if (visit == null || visit.optBoolean("practice")
+                    || !FieldVisitAccess.isVisible(visit, owner)
+                    || !owner.equals(visit.optString("cloudSyncOwner"))
+                    || (!FieldVisitPackagePolicy.needsCloudUpload(
+                            visit.optInt("revision", 1),
+                            visit.optInt("cloudSyncedRevision"),
+                            visit.optInt("cloudRemoteRevision"))
+                    && !data.hasCloudStalePackages(visit.optString("id"), owner))) continue;
             try { queued.add(new JSONObject(visit.toString())); }
             catch (JSONException error) { setBanner("Could not read a queued visit.", true); }
         }
@@ -2277,14 +2723,35 @@ public class MainActivity extends AppCompatActivity {
         cloudSyncRunning = true;
         bg.execute(() -> {
             String failure = null;
+            boolean hasConflict = false;
+            boolean didSync = false;
             for (JSONObject visit : queued) {
                 if (!owner.equals(FieldCrm.cloudUserId(this))) break;
                 String id = visit.optString("id");
+                try {
+                    FieldCrm.retryStalePackages(this, data, id, owner);
+                } catch (Exception error) {
+                    if (failure == null) failure = error.getMessage();
+                }
+                int localRevision = visit.optInt("revision", 1);
+                int syncedRevision = visit.optInt("cloudSyncedRevision");
+                int remoteRevision = visit.optInt("cloudRemoteRevision");
+                if (FieldVisitPackagePolicy.hasCloudRevisionConflict(
+                        localRevision, remoteRevision)) {
+                    hasConflict = true;
+                }
+                if (!FieldVisitPackagePolicy.canUploadCloudRevision(
+                        localRevision, syncedRevision, remoteRevision)) continue;
                 File zip = new File(new File(getCacheDir(), "cloud-sync"), "visit-" + uuid() + ".zip");
                 try {
                     FieldExport.exportVisitZip(this, data, visit, data.loadPack(id), zip);
-                    int revision = FieldCrm.uploadVisit(this, visit, zip, owner);
-                    data.acknowledgeCloudVisit(id, owner, revision);
+                    FieldVisitUploadResult result =
+                            FieldCrm.uploadVisit(this, data, visit, zip, owner);
+                    if (data.recordCloudUploadResult(id, owner, result)) {
+                        hasConflict = true;
+                    } else {
+                        didSync = true;
+                    }
                 } catch (Exception error) {
                     failure = error.getMessage();
                     if (failure == null) failure = "Could not upload the visit.";
@@ -2293,10 +2760,18 @@ public class MainActivity extends AppCompatActivity {
                 }
             }
             String problem = failure;
+            boolean conflict = hasConflict;
+            boolean synced = didSync;
             ui.post(() -> {
                 cloudSyncRunning = false;
                 if (isDestroyed()) return;
-                setBanner(problem == null ? "Visit synced to Studio." : "Cloud sync: " + problem, problem != null);
+                if (problem != null) {
+                    setBanner("Cloud sync: " + problem, true);
+                } else if (conflict) {
+                    setBanner("Updated elsewhere; local changes need sync.", true);
+                } else if (synced) {
+                    setBanner("Visit synced to Studio.", false);
+                }
                 if (cloudSyncRequested) {
                     cloudSyncRequested = false;
                     triggerCloudSync();

@@ -79,15 +79,19 @@ public enum CloudProjects {
         }
         let record: [String: Any] = ["meta": meta, "modified": modified, "version": version, "chunks": parts.count, "deleted": false]
         try await commit([update("users/\(uid)/projects/\(projectID)", record)], idToken: idToken, http: http)
-        try await removeChunks(uid: uid, projectID: projectID, keeping: version, idToken: idToken, http: http)
+        try await removeChunks(uid: uid, projectID: projectID, olderThan: version, idToken: idToken, http: http)
     }
 
     /// Deletes a project, leaving a tombstone so other devices remove it too instead of uploading it again.
     public static func delete(uid: String, projectID: String, idToken: String, http: CloudHTTP, now: Date = Date()) async throws {
         let ms = (now.timeIntervalSince1970 * 1000).rounded()
         let tomb: [String: Any] = ["meta": ["id": projectID, "name": "", "modified": ms, "objects": 0], "modified": ms, "version": 0, "chunks": 0, "deleted": true]
-        try await commit([update("users/\(uid)/projects/\(projectID)", tomb)], idToken: idToken, http: http)
-        try await removeChunks(uid: uid, projectID: projectID, keeping: nil, idToken: idToken, http: http)
+        let path = "users/\(uid)/projects/\(projectID)"
+        try await commit([update(path, tomb)], idToken: idToken, http: http)
+        guard let fields = try await getDocument(path, idToken: idToken, http: http),
+              let current = projectRecord(id: projectID, fields: fields),
+              current.deleted, current.modified == ms else { return }
+        try await removeChunks(uid: uid, projectID: projectID, olderThan: ms, idToken: idToken, http: http)
     }
 
     public static func putClient(uid: String, rec: [String: Any], idToken: String, http: CloudHTTP) async throws {
@@ -124,9 +128,14 @@ public enum CloudProjects {
     /// The version in chunk ids, as the web app writes it (Date.now(): an integer).
     static func versionString(_ v: Double) -> String { String(Int64(v)) }
 
-    private static func removeChunks(uid: String, projectID: String, keeping version: Double?, idToken: String, http: CloudHTTP) async throws {
+    private static func removeChunks(uid: String, projectID: String, olderThan version: Double, idToken: String, http: CloudHTTP) async throws {
+        let cutoff = Int64(version)
         let docs = try await listDocuments("users/\(uid)/projects/\(projectID)/chunks", idToken: idToken, http: http)
-        let stale = docs.map(\.0).filter { version == nil || !$0.hasPrefix("\(versionString(version!))_") }
+        let stale = docs.map(\.0).filter {
+            guard let separator = $0.lastIndex(of: "_"),
+                  let chunkVersion = Int64($0[..<separator]) else { return false }
+            return chunkVersion < cutoff
+        }
         for start in stride(from: 0, to: stale.count, by: 400) {
             let writes: [[String: Any]] = stale[start..<min(stale.count, start + 400)].map { ["delete": documentName("users/\(uid)/projects/\(projectID)/chunks/\($0)")] }
             try await commit(writes, idToken: idToken, http: http)
@@ -178,6 +187,14 @@ public enum CloudProjects {
         } catch CloudError.server(404, _) {
             return nil
         }
+    }
+
+    private static func projectRecord(id: String, fields: [String: Any]) -> CloudProjectRecord? {
+        guard let modified = fields["modified"] as? Double else { return nil }
+        return CloudProjectRecord(id: id, meta: fields["meta"] as? [String: Any] ?? [:], modified: modified,
+                                 version: fields["version"] as? Double ?? 0,
+                                 chunks: Int(fields["chunks"] as? Double ?? 0),
+                                 deleted: fields["deleted"] as? Bool ?? false)
     }
 
     // MARK: - Firestore values <-> plain JSON (as the web SDK writes them: whole numbers as integers)

@@ -83,6 +83,7 @@ final class FieldNoteSummary {
                     .setPositiveButton("Send to Gemini", null);
             if (FieldCrm.isAvailable(activity)) builder.setNeutralButton("Add CRM context", null);
             dialog = builder.show();
+            FieldTheme.styleDialog(dialog);
             dialog.setOnDismissListener(ignored -> {
                 if (picker != null) picker.dismiss();
                 if (reviewDialog != null) reviewDialog.dismiss();
@@ -175,6 +176,7 @@ final class FieldNoteSummary {
                     .setView(content)
                     .setNegativeButton("Close", null)
                     .setPositiveButton("Save reviewed summary", null).show();
+            FieldTheme.styleDialog(reviewDialog);
             AlertDialog editorDialog = reviewDialog;
             Button save = editorDialog.getButton(AlertDialog.BUTTON_POSITIVE);
             Button close = editorDialog.getButton(AlertDialog.BUTTON_NEGATIVE);

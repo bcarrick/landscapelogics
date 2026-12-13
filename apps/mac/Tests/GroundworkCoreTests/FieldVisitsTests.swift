@@ -54,6 +54,28 @@ import Testing
         #expect(FieldVisits.sorted([a, b, c]).map(\.id) == ["c", "b", "a"])
     }
 
+    @Test func automaticImportPlanSkipsExistingAndDeletedRevisions() {
+        let a = FieldVisitRecord(id: "a", title: "", revision: 1, projectId: "", updatedAt: nil, bytes: 0, packageId: "p")
+        let b = FieldVisitRecord(id: "b", title: "", revision: 2, projectId: "", updatedAt: nil, bytes: 0, packageId: "p")
+        let c = FieldVisitRecord(id: "c", title: "", revision: 3, projectId: "", updatedAt: nil, bytes: 0, packageId: "p")
+        let existing = FieldVisits.importedProjectID(visitID: "a", revision: 1)
+        let deleted = FieldVisits.importedProjectID(visitID: "b", revision: 2)
+        #expect(FieldVisits.pendingImports([a, b, c], accountProjectIDs: [existing],
+                                           deletedProjectIDs: [deleted]).map(\.id) == ["c"])
+    }
+
+    @Test func inboxOwnershipClearsOnAccountChangeAndRejectsStaleSnapshots() {
+        let visit = FieldVisitRecord(id: "a", title: "", revision: 1, projectId: "", updatedAt: nil, bytes: 0, packageId: "p")
+        #expect(FieldVisitOwnership.visits(afterBinding: "account-a", previousOwnerUID: "account-a", visits: [visit]) == [visit])
+        #expect(FieldVisitOwnership.visits(afterBinding: "account-b", previousOwnerUID: "account-a", visits: [visit]).isEmpty)
+        #expect(FieldVisitOwnership.visits(afterBinding: nil, previousOwnerUID: "account-a", visits: [visit]).isEmpty)
+
+        let snapshot = FieldVisitInboxSnapshot(ownerUID: "account-a", visits: [visit])
+        #expect(snapshot.isCurrent(accountUID: "account-a", activeOwnerUID: "account-a"))
+        #expect(!snapshot.isCurrent(accountUID: "account-b", activeOwnerUID: "account-a"))
+        #expect(!snapshot.isCurrent(accountUID: "account-a", activeOwnerUID: nil))
+    }
+
     @Test func listsTheAccountsVisitsAcrossPages() async throws {
         let http = StubHTTP { request in
             let token = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "pageToken" }?.value
@@ -86,17 +108,122 @@ import Testing
 
     @Test func readsTheDesignFromBothSamplePackages() throws {
         for name in ["field-visit-ios.zip", "field-visit-web.zip"] {
-            let design = try FieldVisits.designData(fromPackage: try fixture(name))
-            let p = try Project.decode(design)
+            let archive = try fixture(name)
+            let extracted = try FieldVisits.extractPackage(fromPackage: archive)
+            let p = try Project.decode(extracted.design)
             #expect(p.name == "Practice property", "\(name)")
+            #expect(extracted.photoIds.count == 1, "\(name)")
+            #expect(try FieldVisits.designData(fromPackage: archive) == extracted.design, "\(name)")
         }
         #expect(throws: FieldVisitError.message("The visit package isn’t a readable ZIP file.")) { _ = try FieldVisits.designData(fromPackage: Data([1, 2, 3])) }
+    }
+
+    @Test func extractsOnlyPathSafeUniquePhotoIDsFromTheDesignsMetadata() throws {
+        let design = try Project.new(name: "Photos").encoded()
+        let metadata = try JSONSerialization.data(withJSONObject: [
+            "fieldVisit": [
+                "photos": [
+                    ["id": "photo-1"],
+                    ["id": "photo-1"],
+                    ["id": "../escape"],
+                    ["id": "photo/two"],
+                    ["id": "."],
+                    ["id": "not ascii-🌳"],
+                    ["id": "photo_2.jpg"],
+                    ["id": 4],
+                ],
+            ],
+        ])
+        let archive = ZipWriter.archive([
+            .init(path: "visit/design.gwnative", data: design),
+            .init(path: "other/metadata.json", data: Data(#"{"fieldVisit":{"photos":[{"id":"wrong-root"}]}}"#.utf8)),
+            .init(path: "visit/metadata.json", data: metadata),
+        ])
+
+        let extracted = try FieldVisits.extractPackage(fromPackage: archive)
+        #expect(extracted.design == design)
+        #expect(extracted.photoIds == ["photo-1", "photo_2.jpg"])
+    }
+
+    @Test func extractsManifestPhotosWithoutWritingArchivePaths() throws {
+        let design = try Project.new(name: "Photos").encoded()
+        let photo = Data([1, 2, 3, 4])
+        func archive(file: String) throws -> Data {
+            let metadata = try JSONSerialization.data(withJSONObject: [
+                "fieldVisit": ["photos": [["id": "photo-1", "file": file]]],
+            ])
+            return ZipWriter.archive([
+                .init(path: "visit/design.gwnative", data: design),
+                .init(path: "visit/metadata.json", data: metadata),
+                .init(path: "visit/photos/photo-1.jpg", data: photo),
+            ])
+        }
+
+        let extracted = try FieldVisits.extractPhoto(id: "photo-1", fromPackage: try archive(file: "photos/photo-1.jpg"))
+        #expect(extracted.id == "photo-1")
+        #expect(extracted.path == "photos/photo-1.jpg")
+        #expect(extracted.data == photo)
+        #expect(throws: FieldVisitError.self) {
+            _ = try FieldVisits.extractPhoto(id: "photo-1", fromPackage: try archive(file: "photos/photo-1.jpg"), maxBytes: 3)
+        }
+        #expect(throws: FieldVisitError.self) {
+            _ = try FieldVisits.extractPhoto(id: "../photo-1", fromPackage: try archive(file: "photos/photo-1.jpg"))
+        }
+        #expect(throws: FieldVisitError.self) {
+            _ = try FieldVisits.extractPhoto(id: "photo-1", fromPackage: try archive(file: "../secret.jpg"))
+        }
+    }
+
+    @Test func packageCacheIsFoundFromPersistedProjectOriginAndMaterializesPhotos() throws {
+        let visit = FieldVisitRecord(id: "visit-cache", title: "Cached", revision: 3, projectId: "",
+                                     updatedAt: nil, bytes: 0, packageId: "package.zip")
+        let origin = FieldVisitOrigin(visitId: visit.id, revision: visit.revision, packageId: visit.packageId,
+                                      linkedProjectId: "", importedAt: 1_700_000_000_000)
+        var project = Project.new(name: "Cached")
+        project.id = FieldVisits.importedProjectID(visitID: visit.id, revision: visit.revision)
+        project.fieldVisit = origin
+        let photo = Data([9, 8, 7])
+        let metadata = try JSONSerialization.data(withJSONObject: [
+            "fieldVisit": ["photos": [["id": "photo-old", "file": "photos/photo-old.jpg"]]],
+        ])
+        let package = ZipWriter.archive([
+            .init(path: "visit/design.gwnative", data: try Project.new().encoded()),
+            .init(path: "visit/metadata.json", data: metadata),
+            .init(path: "visit/photos/photo-old.jpg", data: photo),
+        ])
+        let cacheRoot = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+            .appendingPathComponent(".field-visits-tests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: cacheRoot) }
+
+        let packageURL = try FieldVisits.cachePackage(package, uid: "account-1", visit: visit, in: cacheRoot)
+        #expect(try FieldVisits.packageCacheURL(uid: "account-1", project: project, in: cacheRoot) == packageURL)
+        #expect(FieldVisits.cachedPackage(uid: "account-1", project: project, in: cacheRoot) == package)
+        let materialized = try FieldVisits.materializeCachedPhoto(id: "photo-old", uid: "account-1",
+                                                                   project: project, in: cacheRoot)
+        #expect(try Data(contentsOf: materialized) == photo)
+        #expect(try Data(contentsOf: packageURL) == package)
+        #expect(project.fieldVisit?.photoIds == nil)
+
+        project.id = "prj_different"
+        #expect(throws: FieldVisitError.self) {
+            _ = try FieldVisits.packageCacheURL(uid: "account-1", project: project, in: cacheRoot)
+        }
+    }
+
+    @Test func resolvesFieldCameraPhotoIDsFromOriginMetadata() {
+        let origin = FieldVisitOrigin(visitId: "visit-123", revision: 2, packageId: "package.zip",
+                                      linkedProjectId: "", importedAt: 0)
+        #expect(FieldVisits.photoID(fromCameraID: "field-visit-123-photo-7.jpg", origin: origin) == "photo-7.jpg")
+        #expect(FieldVisits.photoID(fromCameraID: "property-approach", origin: origin) == nil)
+        #expect(FieldVisits.photoID(fromCameraID: "field-another-visit-photo-7", origin: origin) == nil)
+        #expect(FieldVisits.photoID(fromCameraID: "field-visit-123-../photo-7", origin: origin) == nil)
+        #expect(FieldVisits.photoID(fromCameraID: "field-visit-123-photo", visitID: "../unsafe") == nil)
     }
 
     @Test func importBuildsTheSameProjectAsTheWebApp() throws {
         let visit = FieldVisitRecord(id: "3125e8c7-ae19-419d-a3c7-2ffd08c10291", title: "Practice property", revision: 2, projectId: "prj_linked",
                                      updatedAt: nil, bytes: 25161, packageId: "pkg.zip")
-        let design = try FieldVisits.designData(fromPackage: try fixture("field-visit-ios.zip"))
+        let extracted = try FieldVisits.extractPackage(fromPackage: try fixture("field-visit-ios.zip"))
         var linked = Project.new(name: "Smith backyard")
         linked.id = "prj_linked"
         linked.info.client = "Pat Smith"
@@ -106,11 +233,14 @@ import Testing
         linked.crm = lcrm
         let now = Date(timeIntervalSince1970: 1_796_600_000)
 
-        let p = try FieldVisits.project(from: visit, design: design, linked: linked, now: now)
+        let p = try FieldVisits.project(from: visit, design: extracted.design, linked: linked, now: now,
+                                        photoIds: extracted.photoIds + ["../unsafe", "1b6f3a2e-0c4d-4f5e-9a7b-2c3d4e5f6a7b"])
         #expect(p.id == "prj_fv_3125e8c7-ae19-419d-a3c7-2ffd08c10291_1xcj801_r2")
         #expect(p.name == "Practice property (rev 2)")
         #expect(p.created == 1_796_600_000_000 && p.modified == p.created)
-        #expect(p.fieldVisit == FieldVisitOrigin(visitId: visit.id, revision: 2, packageId: "pkg.zip", linkedProjectId: "prj_linked", importedAt: 1_796_600_000_000))
+        #expect(p.fieldVisit == FieldVisitOrigin(visitId: visit.id, revision: 2, packageId: "pkg.zip",
+                                                photoIds: ["1b6f3a2e-0c4d-4f5e-9a7b-2c3d4e5f6a7b"],
+                                                linkedProjectId: "prj_linked", importedAt: 1_796_600_000_000))
         let crm = try #require(p.crm)
         #expect(crm.otherFields["quoteNumber"] == .string("GW-2026-1731"))
         #expect(crm.stage == .proposalSent && crm.clientID == "client-7" && crm.otherFields["leadSource"] == .string("Referral"))
@@ -125,5 +255,23 @@ import Testing
         let entry = FieldVisits.linkedProjectActivity(visit: visit, importedName: p.name, now: now)
         #expect(entry.id == crm.activities.first?.id)
         #expect(entry.text == "Field visit “Practice property” (revision 2) imported as “Practice property (rev 2)”")
+    }
+
+    @Test func oldFieldVisitOriginDecodesAndReencodesWithoutPhotoIDs() throws {
+        var projectJSON = try #require(try JSONSerialization.jsonObject(with: Project.new().encoded()) as? [String: Any])
+        projectJSON["fieldVisit"] = [
+            "visitId": "old-visit",
+            "revision": 1,
+            "packageId": "old.zip",
+            "linkedProjectId": "",
+            "importedAt": 1_700_000_000_000,
+        ]
+        let oldData = try JSONSerialization.data(withJSONObject: projectJSON)
+
+        let opened = try Project.decode(oldData)
+        #expect(opened.fieldVisit?.photoIds == nil)
+        let saved = try JSONSerialization.jsonObject(with: try opened.encoded()) as? [String: Any]
+        let savedOrigin = try #require(saved?["fieldVisit"] as? [String: Any])
+        #expect(savedOrigin["photoIds"] == nil)
     }
 }

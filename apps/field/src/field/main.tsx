@@ -1,5 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import { FieldApp } from './FieldApp';
+import '@landscapelogics/studio/ui/styles.css';
+import '@landscapelogics/studio/ui/appearance.css';
 import './field.css';
 import './theme.css';
 import { isNativeField } from './native';

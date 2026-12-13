@@ -8,7 +8,7 @@ Gemini or Maps key.
 | --- | --- | --- | --- |
 | `summarizeNotes` | Field | Summarizes field notes with Gemini (`SUMMARY_MODEL` in `src/model.ts`) | 6 a minute, 100 a day (team 1,000 a day) |
 | `designGenerate` | Web app | Runs one AI design or proposal turn with one of `DESIGN_MODELS` | 15 a minute, 300 a day (team 2,000 a day) |
-| `mapsKey` | Web, Windows, Field | Hands out the Google Maps key for one Property Capture or Google 3D capture | 10 an hour, 30 a day (team 300 a day) |
+| `mapsKey` | Web, Windows, Field | Hands out either the capture-only key or the referrer-restricted Maps JavaScript browser key | 10 an hour, 30 a day (team 300 a day) |
 
 Each call must come from a verified Google account that is the owner or on the `access` list (the same list the
 Firestore rules use). Gemini runs on Vertex AI in `landscape-logics` with the functions' service
@@ -37,14 +37,19 @@ versus unverified requests) or the `App Check token not valid` log lines before 
 
 ## Setup (once)
 
-`bash scripts/setup.sh` (from `apps/web/functions`, signed in to gcloud and firebase as a project Owner) does steps 1 to 3.
+`bash scripts/setup.sh` (from `apps/web/functions`, signed in to gcloud and firebase as a project Owner) does this
+setup. It is safe to rerun and never prints either key.
 
 1. Create the service account `landscape-logics-functions@landscape-logics.iam.gserviceaccount.com` with
    **Vertex AI User**, **Cloud Datastore User**, **Firebase App Check Token Verifier** and **Secret Manager Secret
    Accessor**, and enable the Vertex AI, Secret Manager, Cloud Functions and Cloud Run APIs.
-2. Create a Google Maps key limited to Map Tiles API, Maps Static API and Street View Static API, with daily quota
-   caps, and store it: `firebase functions:secrets:set MAPS_API_KEY`.
-3. From `apps/web`: `firebase deploy --only functions,firestore:rules`.
+2. Create the capture key used by `MAPS_API_KEY`, restricted only to **Map Tiles API**, **Maps Static API** and
+   **Street View Static API**. Native/web capture callers retain the default `capture` purpose.
+3. Create the browser key used by `MAPS_BROWSER_API_KEY`, restricted only to **Maps JavaScript API**. Its HTTP
+   referrers are `https://landscape-logics.web.app/*`, `https://app.landscapelogics.com/*`, `http://localhost:*/*`,
+   `http://127.0.0.1:*/*`, `http://tauri.localhost/*` and `https://tauri.localhost/*`.
+4. Store both keys as Firebase Functions secrets and deploy the functions and Firestore rules. Set daily quota
+   caps for each API in Google Cloud Console → APIs & Services → Quotas.
 
 ## Checks
 

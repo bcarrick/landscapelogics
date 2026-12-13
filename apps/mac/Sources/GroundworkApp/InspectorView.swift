@@ -39,7 +39,7 @@ struct InspectorView: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 13)
-            .background(Color(nsColor: .windowBackgroundColor))
+            .background(GroundworkStyle.surface)
 
             Divider()
 
@@ -63,6 +63,7 @@ struct InspectorView: View {
             .id(object.map { Context.object($0.id) } ?? .project(shownPage))
             .transition(.opacity)
         }
+        .background(GroundworkStyle.background)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: page)
     }
 
@@ -73,9 +74,9 @@ struct InspectorView: View {
         return HStack(spacing: 10) {
             Image(systemName: object?.inspectorSymbol ?? "slider.horizontal.3")
                 .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(.tint)
+                .foregroundStyle(GroundworkStyle.accent)
                 .frame(width: 34, height: 34)
-                .background(.tint.opacity(0.12), in: .rect(cornerRadius: 9))
+                .background(GroundworkStyle.accent.opacity(0.12), in: .rect(cornerRadius: 9))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -189,6 +190,7 @@ private struct ProjectInspector: View {
     var body: some View {
         switch page {
         case .site:
+            location
             lot
             importData
             terrain
@@ -204,6 +206,24 @@ private struct ProjectInspector: View {
 
     private var lotSummary: String {
         "\(LengthFormat.format(project.site.width, units: project.units)) × \(LengthFormat.format(project.site.depth, units: project.units))"
+    }
+
+    @ViewBuilder private var location: some View {
+        if project.site.lat != nil, project.site.lon != nil {
+            InspectorSection("Location", id: "site-location", open: true,
+                             summary: project.info.address.isEmpty ? project.site.address : project.info.address) {
+                PropertySiteMap(project: project)
+                if project.info.address.isEmpty && project.site.address.isEmpty {
+                    Text("The site has coordinates but no address. The red marker is at the site location.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                if project.site.lat != nil, project.site.lon != nil,
+                   SiteMapCoordinates.propertyOutlines(in: project).isEmpty {
+                    Text("No closed property line is available to show on the map.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
     }
 
     private var lot: some View {

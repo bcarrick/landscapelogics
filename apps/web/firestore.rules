@@ -54,8 +54,69 @@ service cloud.firestore {
     match /users/{userId} {
       allow read, write: if isMe(userId);
 
+      // One strict Studio appearance preference per account. Its millisecond timestamp prevents an older
+      // device's queued offline save from replacing a newer choice. Deletes are never part of the sync protocol.
+      match /preferences/{preferenceId} {
+        function validStudioPreference(d) {
+          return preferenceId == 'studio'
+            && d.keys().hasOnly(['schemaVersion', 'studioTheme', 'modified'])
+            && d.keys().hasAll(['schemaVersion', 'studioTheme', 'modified'])
+            && d.schemaVersion is int && d.schemaVersion == 1
+            && d.studioTheme in ['dark', 'light', 'blueprint', 'terracotta', 'dusk', 'signal']
+            && d.modified is number
+            && d.modified >= 0
+            && d.modified <= 8640000000000000;
+        }
+        allow read: if isMe(userId);
+        allow create: if isMe(userId) && validStudioPreference(request.resource.data);
+        allow update: if isMe(userId)
+          && validStudioPreference(request.resource.data)
+          && request.resource.data.modified > resource.data.modified;
+        allow delete: if false;
+      }
+
       match /clients/{clientId} {
-        allow read, write: if isMe(userId);
+        function validClientRecord(rec, clientModified) {
+          return rec.keys().hasOnly([
+              'id', 'name', 'phone', 'email', 'address', 'leadSource', 'budgetRange', 'notes',
+              'captureFolder', 'created', 'modified'
+            ])
+            && rec.keys().hasAll([
+              'id', 'name', 'phone', 'email', 'address', 'leadSource', 'budgetRange', 'notes',
+              'created', 'modified'
+            ])
+            && rec.id == clientId
+            && rec.name is string && rec.name.size() <= 1000
+            && rec.phone is string && rec.phone.size() <= 200
+            && rec.email is string && rec.email.size() <= 500
+            && rec.address is string && rec.address.size() <= 1000
+            && rec.leadSource is string && rec.leadSource.size() <= 100
+            && rec.budgetRange is string && rec.budgetRange.size() <= 100
+            && rec.notes is string && rec.notes.size() <= 100000
+            && (!rec.keys().hasAny(['captureFolder']) || (rec.captureFolder is string && rec.captureFolder.size() <= 1000))
+            && rec.created is number && rec.created >= 0 && rec.created <= 8640000000000000
+            && rec.modified is number && rec.modified >= 0 && rec.modified <= 8640000000000000
+            && rec.modified == clientModified;
+        }
+        function validCloudClient(d) {
+          return d.keys().hasOnly(['rec', 'modified', 'deleted'])
+            && d.keys().hasAll(['rec', 'modified', 'deleted'])
+            && d.modified is number && d.modified >= 0 && d.modified <= 8640000000000000
+            && d.deleted is bool
+            && (d.deleted
+              ? d.rec == null
+              : (d.rec is map && validClientRecord(d.rec, d.modified)));
+        }
+        allow read: if isMe(userId);
+        allow create: if isMe(userId)
+          && clientId.matches('^[A-Za-z0-9._-]{1,200}$')
+          && validCloudClient(request.resource.data);
+        // Last-write-wins: an equal timestamp belongs to the existing cloud record and can never replace it.
+        allow update: if isMe(userId)
+          && clientId.matches('^[A-Za-z0-9._-]{1,200}$')
+          && validCloudClient(request.resource.data)
+          && request.resource.data.modified > resource.data.modified;
+        allow delete: if false;
       }
 
       // Field visits saved by Landscape Logics Field (iOS/Android); the web app lists them in its Field visits inbox and
@@ -84,11 +145,65 @@ service cloud.firestore {
       }
 
       match /projects/{projectId} {
-        allow read, write: if isMe(userId);
+        function validProjectMeta(m, projectModified, tombstone) {
+          return m.keys().hasOnly([
+              'id', 'name', 'modified', 'objects', 'thumb', 'client', 'clientId', 'clientPhone',
+              'clientEmail', 'address', 'status', 'estimateTotal', 'followUpDate', 'followUpNote',
+              'optionTier', 'optionLabel', 'quoteNumber', 'pendingRevisions'
+            ])
+            && m.keys().hasAll(['id', 'name', 'modified', 'objects'])
+            && m.id == projectId
+            && m.name is string && m.name.size() <= 1000
+            && m.modified is number && m.modified >= 0 && m.modified <= 8640000000000000 && m.modified == projectModified
+            && m.objects is int && m.objects >= 0 && m.objects <= 1000000
+            && (!m.keys().hasAny(['thumb']) || (m.thumb is string && m.thumb.size() <= 1000000))
+            && (!m.keys().hasAny(['client']) || (m.client is string && m.client.size() <= 1000))
+            && (!m.keys().hasAny(['clientId']) || (m.clientId is string && m.clientId.size() <= 200))
+            && (!m.keys().hasAny(['clientPhone']) || (m.clientPhone is string && m.clientPhone.size() <= 200))
+            && (!m.keys().hasAny(['clientEmail']) || (m.clientEmail is string && m.clientEmail.size() <= 500))
+            && (!m.keys().hasAny(['address']) || (m.address is string && m.address.size() <= 1000))
+            && (!m.keys().hasAny(['status']) || (m.status is string && m.status.size() <= 100))
+            && (!m.keys().hasAny(['estimateTotal']) || m.estimateTotal is number)
+            && (!m.keys().hasAny(['followUpDate']) || (m.followUpDate is string && m.followUpDate.size() <= 100))
+            && (!m.keys().hasAny(['followUpNote']) || (m.followUpNote is string && m.followUpNote.size() <= 2000))
+            && (!m.keys().hasAny(['optionTier']) || (m.optionTier is string && m.optionTier.size() <= 100))
+            && (!m.keys().hasAny(['optionLabel']) || (m.optionLabel is string && m.optionLabel.size() <= 500))
+            && (!m.keys().hasAny(['quoteNumber']) || (m.quoteNumber is string && m.quoteNumber.size() <= 200))
+            && (!m.keys().hasAny(['pendingRevisions']) || (m.pendingRevisions is int && m.pendingRevisions >= 0))
+            && (!tombstone || (m.name == '' && m.objects == 0));
+        }
+        function validCloudProject(d) {
+          return d.keys().hasOnly(['meta', 'modified', 'version', 'chunks', 'deleted'])
+            && d.keys().hasAll(['meta', 'modified', 'version', 'chunks', 'deleted'])
+            && d.modified is number && d.modified >= 0 && d.modified <= 8640000000000000
+            && d.version is int && d.version >= 0
+            && d.chunks is int && d.chunks >= 0 && d.chunks <= 1000
+            && d.deleted is bool
+            && d.meta is map && validProjectMeta(d.meta, d.modified, d.deleted)
+            && (d.deleted ? (d.version == 0 && d.chunks == 0) : (d.version > 0 && d.chunks > 0));
+        }
+        allow read: if isMe(userId);
+        allow create: if isMe(userId)
+          && projectId.matches('^[A-Za-z0-9._-]{1,200}$')
+          && validCloudProject(request.resource.data);
+        // Last-write-wins: an equal timestamp belongs to the existing cloud record and can never replace it.
+        allow update: if isMe(userId)
+          && projectId.matches('^[A-Za-z0-9._-]{1,200}$')
+          && validCloudProject(request.resource.data)
+          && request.resource.data.modified > resource.data.modified;
+        allow delete: if false;
 
         // The design itself, split into chunks by src/cloud/sync.ts.
         match /chunks/{chunkId} {
-          allow read, write: if isMe(userId);
+          allow read: if isMe(userId);
+          allow create, update: if isMe(userId)
+            && chunkId.matches('^[0-9]+_[0-9]+$')
+            && request.resource.data.keys().hasOnly(['d'])
+            && request.resource.data.keys().hasAll(['d'])
+            && request.resource.data.d is string
+            && request.resource.data.d.size() > 0
+            && request.resource.data.d.size() <= 700000;
+          allow delete: if isMe(userId);
         }
 
         // Reviewed AI summaries saved by Landscape Logics Field (iOS/Android). Kept apart from the design chunks so

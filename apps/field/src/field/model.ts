@@ -60,6 +60,12 @@ export function newVisit(title: string, target: Position, parcel?: Parcel): Visi
 export const projectPoint = (origin: Position, p: Position) => toLocal(origin[1], origin[0], p[1], p[0]);
 export const validPosition = (p: unknown): p is Position => Array.isArray(p) && p.length === 2 &&
   p.every(Number.isFinite) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) < 85;
+export const validBounds = (bounds: unknown): bounds is Bounds => Array.isArray(bounds) && bounds.length === 4 &&
+  bounds.every(Number.isFinite) && bounds[0] >= -180 && bounds[2] <= 180 && bounds[1] >= -90 && bounds[3] <= 90 &&
+  bounds[0] < bounds[2] && bounds[1] < bounds[3];
+export const boundsContain = (outer: Bounds, inner: Bounds, epsilon = 1e-9) =>
+  inner[0] >= outer[0] - epsilon && inner[1] >= outer[1] - epsilon &&
+  inner[2] <= outer[2] + epsilon && inner[3] <= outer[3] + epsilon;
 export function openRing(points: Position[]): Position[] {
   const first = points[0], last = points.at(-1);
   return points.length > 1 && first[0] === last?.[0] && first[1] === last[1] ? points.slice(0, -1) : points;

@@ -57,7 +57,7 @@ try {
   await until(heading('Practice property'));
   const base = await evaluate(`({
     offline: !navigator.onLine,
-    appearance: document.documentElement.dataset.theme,
+    appearance: document.documentElement.dataset.studioTheme,
     active: Boolean(localStorage.getItem('groundwork-field-active')),
   })`);
   assert.equal(base.active, true);

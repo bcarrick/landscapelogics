@@ -70,9 +70,10 @@ final class CameraCaptureDialog extends Dialog {
 
     private void buildUi(Context ctx, String title) {
         float d = ctx.getResources().getDisplayMetrics().density;
+        FieldTheme.Palette palette = FieldTheme.current();
         LinearLayout root = new LinearLayout(ctx);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xFF111A16);
+        root.setBackgroundColor(palette.background());
         root.setPadding((int) (16 * d), (int) (40 * d), (int) (16 * d), (int) (24 * d));
 
         LinearLayout header = new LinearLayout(ctx);
@@ -81,12 +82,12 @@ final class CameraCaptureDialog extends Dialog {
 
         TextView titleView = new TextView(ctx);
         titleView.setText(title);
-        titleView.setTextColor(0xFFEDF5E9);
+        titleView.setTextColor(palette.ink());
         titleView.setTextSize(18);
         titleView.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         header.addView(titleView);
 
-        Button closeBtn = pillButton(ctx, "Close", 0xFF24372C, 0xFFDBEFDB);
+        Button closeBtn = pillButton(ctx, "Close", palette.secondary(), palette.secondaryInk());
         closeBtn.setOnClickListener(v -> dismiss());
         header.addView(closeBtn);
         root.addView(header);
@@ -100,11 +101,11 @@ final class CameraCaptureDialog extends Dialog {
         root.addView(previewView);
 
         sensorText = new TextView(ctx);
-        sensorText.setTextColor(0xFFC0D5BF);
+        sensorText.setTextColor(palette.muted());
         sensorText.setTextSize(13);
         sensorText.setPadding((int) (10 * d), (int) (8 * d), (int) (10 * d), (int) (8 * d));
         GradientDrawable sensorBg = new GradientDrawable();
-        sensorBg.setColor(0xFF2B4134);
+        sensorBg.setColor(palette.well());
         sensorBg.setCornerRadius(10 * d);
         sensorText.setBackground(sensorBg);
         root.addView(sensorText);
@@ -116,7 +117,7 @@ final class CameraCaptureDialog extends Dialog {
         actLp.topMargin = (int) (12 * d);
         actions.setLayoutParams(actLp);
 
-        Button attachBtn = pillButton(ctx, "Attach image", 0xFF24372C, 0xFFDBEFDB);
+        Button attachBtn = pillButton(ctx, "Attach image", palette.secondary(), palette.secondaryInk());
         attachBtn.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         attachBtn.setOnClickListener(v -> {
             dismiss();
@@ -128,7 +129,7 @@ final class CameraCaptureDialog extends Dialog {
         spacer.setLayoutParams(new LinearLayout.LayoutParams((int) (10 * d), 1));
         actions.addView(spacer);
 
-        Button captureBtn = pillButton(ctx, "Take photo", 0xFFD6EDAA, 0xFF192A19);
+        Button captureBtn = pillButton(ctx, "Take photo", palette.primary(), palette.primaryInk());
         captureBtn.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         captureBtn.setOnClickListener(v -> captureNow(captureBtn));
         actions.addView(captureBtn);

@@ -4,6 +4,9 @@
 import { store, setStage, type AppState } from '@landscapelogics/studio/app/store';
 import { isFeatureOn, setFeature } from '@landscapelogics/studio/app/featureState';
 import type { FeatureId } from '@landscapelogics/studio/app/features';
+import { readStudioTheme, studioThemes, type StudioTheme } from '@landscapelogics/studio/app/themes';
+import { currentUser } from '@landscapelogics/studio/cloud/auth';
+import { saveStudioPreference } from '@landscapelogics/studio/cloud/studioPreferences';
 import {
   copySelection,
   cutSelection,
@@ -47,6 +50,9 @@ export interface HostMenuState {
   /** View → Windows inspector: the inspector is drawn with WinUI controls (inspectorBridge.ts). */
   nativeInspector: boolean;
   drawer: StageId;
+  /** The six-theme preference. Older Studio data only has `theme`, so this can be null. */
+  webTheme: StudioTheme | null;
+  /** Legacy light/dark preference, retained for older hosts and saved settings. */
   theme: 'light' | 'dark';
   fastEdit: boolean;
   features: Record<FeatureId, boolean>;
@@ -101,6 +107,7 @@ function snapshot(s: AppState): HostMenuState {
     rightPanel: s.panel.right,
     nativeInspector: nativeInspectorOn(),
     drawer: s.stage,
+    webTheme: s.config.webTheme ?? null,
     theme: s.config.theme,
     fastEdit: s.fastEdit,
     features,
@@ -129,6 +136,15 @@ function inEditor(): boolean {
 export function runHostCommand(id: string): void {
   const s = store.get();
   const editor = inEditor();
+  if (id.startsWith('view.theme.')) {
+    const theme = id.slice('view.theme.'.length) as StudioTheme;
+    if (!studioThemes.some(({ id: known }) => known === theme)) {
+      console.warn('[host] unknown Studio theme', theme);
+      return;
+    }
+    setStudioTheme(theme);
+    return;
+  }
   if (id.startsWith('feature.')) {
     const f = id.slice('feature.'.length) as FeatureId;
     if (FEATURE_IDS.includes(f)) setFeature(f, !isFeatureOn(f));
@@ -247,7 +263,7 @@ export function runHostCommand(id: string): void {
       if (editor && isFeatureOn('presentation')) store.set({ dialog: { kind: 'media' } });
       return;
     case 'view.theme':
-      store.set((st) => ({ config: { ...st.config, theme: st.config.theme === 'dark' ? 'light' : 'dark' } }));
+      setStudioTheme(isLightTheme(store.get()) ? 'dark' : 'light');
       return;
     // Design drawers
     case 'drawer.presentation':
@@ -288,6 +304,28 @@ export function runHostCommand(id: string): void {
     default:
       console.warn('[host] unknown menu command', id);
   }
+}
+
+function setStudioTheme(theme: StudioTheme): void {
+  store.set((st) => ({
+    config: {
+      ...st.config,
+      webTheme: theme,
+      webThemeModified: Math.max(Date.now(), st.config.webThemeModified + 1),
+      theme: theme === 'light' || theme === 'terracotta' ? 'light' : 'dark',
+    },
+  }));
+  const user = currentUser();
+  if (user) {
+    void saveStudioPreference(theme, user.uid).catch((e) => {
+      console.error('[host] saving Studio appearance failed', e);
+    });
+  }
+}
+
+function isLightTheme(state: AppState): boolean {
+  const theme = readStudioTheme(state.config.webTheme ?? state.config.theme);
+  return theme === 'light' || theme === 'terracotta';
 }
 
 /** Opens a design file the app read from disk (File → Open Recent, or a file opened while Landscape Logics was running). */

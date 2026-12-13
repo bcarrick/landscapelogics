@@ -912,6 +912,10 @@ export interface FieldVisitOrigin {
   visitId: string;
   revision: number;
   packageId: string;
+  /** Stable photo ids retained by the deterministic Field package import. */
+  photoIds?: string[];
+  /** Lightweight manifest reference for every photo, memo, 3D view and job-pack map asset. */
+  assetIds?: string[];
   /** The CRM project the visit was linked to on the phone ('' if none). */
   linkedProjectId: string;
   importedAt: number;

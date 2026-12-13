@@ -6,17 +6,20 @@
 import type { ComponentType, ReactNode } from 'react';
 import type { ClientRecord } from '../crm/types';
 import type { ProjectMeta } from './persistence';
+import type { StudioTheme } from './themes';
 
 export type SyncStatus = 'off' | 'syncing' | 'synced' | 'offline' | 'error';
 
 /** Projects and clients saved to the signed-in account. */
 export interface CloudSync {
-  scheduleProjectUpload(id: string): void;
-  deleteCloudProject(id: string): Promise<void>;
-  uploadClient(c: ClientRecord): Promise<void>;
-  deleteCloudClient(id: string): Promise<void>;
+  scheduleProjectUpload(id: string, accountId?: string): void;
+  deleteCloudProject(id: string, accountId?: string): Promise<void>;
+  uploadClient(c: ClientRecord, accountId?: string): Promise<void>;
+  deleteCloudClient(id: string, accountId?: string, previousModified?: number): Promise<void>;
+  /** Account-owned Studio appearance; apps without a signed-in account can omit it. */
+  saveStudioTheme?(theme: StudioTheme, accountId?: string): Promise<void>;
   /** A hook: where the account's copies stand. */
-  useSyncStatus(): { status: SyncStatus; error: string | null };
+  useSyncStatus(): { status: SyncStatus; error: string | null; uid: string | null; initialComplete: boolean };
   /** Why the AI assistants can't edit right now (for example, signed out), or null. */
   assistantBlockedReason(): string | null;
 }

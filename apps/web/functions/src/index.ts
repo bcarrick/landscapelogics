@@ -4,7 +4,7 @@
 //
 //   summarizeNotes  Landscape Logics Field's AI note summary (Android and iOS). The prompt lives here.
 //   designGenerate  The web Studio's design assistant (plan and build requests, structured JSON).
-//   mapsKey         The Google Maps key for one capture (Street View, Static Maps, 3D tiles), kept only in memory.
+//   mapsKey         A purpose-restricted Google Maps key for capture or the browser property map, kept only in memory.
 //
 // Gemini runs on Vertex AI with this function's service account, so no Gemini key exists anywhere.
 import { initializeApp } from 'firebase-admin/app';
@@ -16,6 +16,7 @@ import { ENFORCE_APP_CHECK, requireMember } from './guard.js';
 import { takeQuota } from './rateLimit.js';
 import { SUMMARY_INSTRUCTIONS, SUMMARY_MAX_BYTES, SUMMARY_MODEL, THINKING_MODELS } from './model.js';
 import { validateDesignRequest } from './validate.js';
+import { parseMapsKeyPurpose } from './mapsKey.js';
 
 initializeApp();
 
@@ -26,8 +27,10 @@ setGlobalOptions({
 
 /** Vertex AI location for Gemini. 'global' serves the newest models; change it if a model isn't offered there. */
 const GEMINI_LOCATION = defineString('GEMINI_LOCATION', { default: 'global' });
-/** Google Maps Platform key, restricted to Street View Static API, Maps Static API and Map Tiles API. */
+/** Capture-only Maps Platform key: Street View Static, Maps Static and Map Tiles. */
 const MAPS_API_KEY = defineSecret('MAPS_API_KEY');
+/** Browser-only Maps Platform key: Maps JavaScript with the Studio hosting referrers configured in setup.sh. */
+const MAPS_BROWSER_API_KEY = defineSecret('MAPS_BROWSER_API_KEY');
 
 const guarded = { enforceAppCheck: ENFORCE_APP_CHECK, consumeAppCheckToken: true } as const;
 
@@ -120,18 +123,20 @@ export const designGenerate = onCall(
 );
 
 export const mapsKey = onCall(
-  { ...guarded, secrets: [MAPS_API_KEY], timeoutSeconds: 10, maxInstances: 3 },
+  { ...guarded, secrets: [MAPS_API_KEY, MAPS_BROWSER_API_KEY], timeoutSeconds: 10, maxInstances: 3 },
   async (req) => {
     const member = await requireMember(req, 'mapsKey');
+    const purpose = parseMapsKeyPurpose(req.data ?? {});
+    if (!purpose) throw new HttpsError('invalid-argument', 'Unknown Maps key purpose.');
     await takeQuota(member.uid, 'maps', [
       { name: 'per hour', windowSeconds: 3_600, max: 10 },
       { name: 'per day', windowSeconds: 86_400, max: 30 },
     ]);
     await takeQuota('all', 'maps', [{ name: 'team per day', windowSeconds: 86_400, max: 300 }]);
-    const key = MAPS_API_KEY.value();
+    const key = purpose === 'browser' ? MAPS_BROWSER_API_KEY.value() : MAPS_API_KEY.value();
     if (!key) throw new HttpsError('failed-precondition', 'The Google Maps key is not set up on the server yet.');
-    logger.info('mapsKey', { uid: member.uid });
-    // The apps keep this in memory for one capture and never save it.
+    logger.info('mapsKey', { uid: member.uid, purpose });
+    // The apps keep this in memory for one operation and never save it.
     return { key };
   },
 );

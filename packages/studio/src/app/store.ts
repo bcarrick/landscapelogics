@@ -2,7 +2,7 @@
 import { produce, setAutoFreeze, type Draft } from 'immer';
 import { upgradeSavedFeatures, type FeatureFlags } from './features';
 import { useSyncExternalStore, useRef } from 'react';
-import type { StudioTheme } from './themes';
+import { migrateStudioThemeConfig, type StudioTheme } from './themes';
 import type { AnyObject, Project, StageId, Units } from '../model/types';
 import { newProject } from '../model/defaults';
 import { SiteModel } from '../model/site';
@@ -75,7 +75,9 @@ export interface Config {
   designer: string;
   logo: string;
   theme: 'light' | 'dark';
-  webTheme?: StudioTheme;
+  webTheme: StudioTheme;
+  /** Last-write-wins timestamp for the account preference; also keeps legacy config migrations ordered. */
+  webThemeModified: number;
   /** Settings → Features: which feature groups are shown. Missing entries use the defaults in features.ts. */
   features?: FeatureFlags;
 }
@@ -163,12 +165,22 @@ function loadConfig(): Config {
     designer: '',
     logo: '',
     theme: 'dark',
+    webTheme: 'dark',
+    webThemeModified: 0,
   };
   try {
     const raw = localStorage.getItem(CONFIG_KEY);
     if (raw) {
-      const saved = { ...def, ...JSON.parse(raw) } as Config;
-      return { ...saved, features: upgradeSavedFeatures(saved.features) };
+      const parsed = JSON.parse(raw) as Partial<Config>;
+      const saved = { ...def, ...parsed };
+      const { webTheme, webThemeModified } = migrateStudioThemeConfig(parsed);
+      return {
+        ...saved,
+        theme: parsed.theme === 'light' ? 'light' : 'dark',
+        webTheme,
+        webThemeModified,
+        features: upgradeSavedFeatures(saved.features),
+      };
     }
   } catch {
     /* ignore */

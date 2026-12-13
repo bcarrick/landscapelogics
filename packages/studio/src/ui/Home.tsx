@@ -29,9 +29,10 @@ import {
   latestAutosave,
   parseProjectText,
   openAndKeep,
+  onProjectListChange,
   type ProjectMeta,
 } from '../app/persistence';
-import { listClients } from '../crm/clients';
+import { listClients, onClientListChange } from '../crm/clients';
 import type { ClientRecord } from '../crm/types';
 import { PipelineView } from '../crm/PipelineView';
 import { ClientDirectory } from '../crm/ClientDirectory';
@@ -194,11 +195,17 @@ export function Home() {
 
   useEffect(() => {
     refreshAll();
+    const unsubscribeProjects = onProjectListChange(refreshAll);
+    const unsubscribeClients = onClientListChange(refreshAll);
     if (isTauri()) {
       listQuickFoldersNative()
         .then(setQuickFolders)
         .catch(() => setQuickFolders([]));
     }
+    return () => {
+      unsubscribeProjects();
+      unsubscribeClients();
+    };
   }, []);
 
   const loadDir = async (path: string, pushHistory = false) => {

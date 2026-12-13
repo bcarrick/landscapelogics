@@ -20,16 +20,19 @@ export class SignInRequiredError extends Error {
   }
 }
 
-const getMapsKey = callable<Record<string, never>, { key: string }>('mapsKey');
+export type MapsKeyPurpose = 'capture' | 'browser';
+const getMapsKey = callable<{ purpose: MapsKeyPurpose }, { key: string }>('mapsKey');
 
 /**
- * The Google Maps key for one capture (Street View Static, Maps Static and Map Tiles API). Keep it in memory for
- * that capture only; never save it.
+ * The purpose-restricted Google Maps key for one capture or browser map. Capture callers intentionally keep the
+ * default behavior. Keys remain in memory only and are never saved.
  */
-export async function fetchMapsKey(): Promise<string> {
-  if (!auth.currentUser) throw new SignInRequiredError('Google Street View, Satellite and 3D views');
+export async function fetchMapsKey(purpose: MapsKeyPurpose = 'capture'): Promise<string> {
+  if (!auth.currentUser) throw new SignInRequiredError(purpose === 'browser'
+    ? 'the Google Maps property map'
+    : 'Google Street View, Satellite and 3D views');
   try {
-    const res = await getMapsKey({});
+    const res = await getMapsKey({ purpose });
     return res.data.key;
   } catch (e) {
     const message = (e as Error)?.message ?? String(e);

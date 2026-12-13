@@ -4,16 +4,24 @@ import { useEffect, useState } from 'react';
 import type { Edition } from '@landscapelogics/studio/app/editionTypes';
 import { useAuth, currentUser } from '@landscapelogics/studio/cloud/auth';
 import { startUserSession } from '@landscapelogics/studio/cloud/session';
+import { useFeature } from '@landscapelogics/studio/app/featureState';
 import { scheduleProjectUpload, deleteCloudProject, uploadClient, deleteCloudClient, useSyncStatus } from '@landscapelogics/studio/cloud/sync';
+import { automaticFieldVisitImportReady } from '@landscapelogics/studio/cloud/projectSync';
 import { useFieldVisits } from '@landscapelogics/studio/cloud/fieldVisits';
 import { SignIn, SignInBusy } from '@landscapelogics/studio/ui/SignIn';
 import { AccountChip } from '@landscapelogics/studio/ui/AccountChip';
 import { AccessDialog } from '@landscapelogics/studio/ui/AccessDialog';
 import { FieldSummariesList } from '@landscapelogics/studio/ui/FieldSummaries';
-import { FieldVisitsInbox, newVisitCount } from '@landscapelogics/studio/ui/FieldVisits';
+import { FieldVisitsInbox, newVisitCount, useAutomaticFieldVisitImports } from '@landscapelogics/studio/ui/FieldVisits';
 import { AiDesignDialog } from '@landscapelogics/studio/ai/AiDesignDialog';
 import { ShareButton } from '@landscapelogics/studio/share/ShareButton';
-import { AppearanceSettings, useStudioTheme } from './appearance';
+import { AppearanceSettings, useStudioTheme } from '@landscapelogics/studio/ui/AppearanceSettings';
+import { saveStudioPreference, stopStudioPreferences, useStudioPreferenceStatus } from '@landscapelogics/studio/cloud/studioPreferences';
+
+function AccountAppearanceSettings() {
+  const status = useStudioPreferenceStatus();
+  return <AppearanceSettings status={status} saveTheme={saveStudioPreference} />;
+}
 
 /** Sign in, then switch to the account's storage and merge with the cloud before showing the projects.
  *  A slow or offline connection doesn't block: after 12 s the app opens and sync carries on. */
@@ -23,8 +31,17 @@ function useAccountGate() {
   const userId = auth.status === 'signed-in' ? auth.user?.uid ?? null : null;
   const [readyFor, setReadyFor] = useState<string | null>(null);
   const [progress, setProgress] = useState('Opening your projects…');
+  const automaticVisits = useFieldVisits();
+  const fieldVisitsOn = useFeature('fieldVisits');
+  const sync = useSyncStatus();
+  useAutomaticFieldVisitImports(
+    automaticVisits.uid,
+    automaticVisits.state,
+    automaticFieldVisitImportReady(fieldVisitsOn, automaticVisits.uid, readyFor, sync),
+  );
   useEffect(() => {
     if (!userId || !auth.user) {
+      stopStudioPreferences();
       setReadyFor(null);
       return;
     }
@@ -56,11 +73,12 @@ export const edition: Edition = {
     deleteCloudProject,
     uploadClient,
     deleteCloudClient,
+    saveStudioTheme: saveStudioPreference,
     useSyncStatus,
     assistantBlockedReason: () => (currentUser() ? null : 'Landscape Logics is signed out. Ask the user to sign in, then try again.'),
   },
   AccountChip,
-  AppearanceSettings,
+  AppearanceSettings: AccountAppearanceSettings,
   fieldVisits: {
     useInbox(projects) {
       const visits = useFieldVisits();

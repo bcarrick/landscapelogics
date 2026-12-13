@@ -1,4 +1,4 @@
-// Media viewer: browse, download, share and delete project photos and videos.
+// Media viewer: browse, play, download, share and delete project media.
 import { useEffect, useMemo, useState } from 'react';
 import { X, Download, Trash2, Share2 } from 'lucide-react';
 import { listMedia, deleteMedia, downloadBlob, type MediaItem } from '../app/persistence';
@@ -23,15 +23,24 @@ export function MediaViewer(p: { onClose: () => void }) {
         </div>
         <div className="modal-body">
           {items.length === 0 ? (
-            <div className="empty">No photos or videos yet. Capture them in the Present stage.</div>
+            <div className="empty">No project media yet. Capture it in the Present stage or import a Field visit.</div>
           ) : (
             <div className="media-grid">
               {items.map((m) => (
                 <div key={m.id} className="media-card">
-                  {m.kind === 'photo' ? <img src={urls.get(m.id)} /> : <video src={urls.get(m.id)} controls />}
+                  {m.kind === 'photo' || m.kind === 'image' ? (
+                    <img src={urls.get(m.id)} alt={m.name} />
+                  ) : m.kind === 'audio' ? (
+                    <div className="media-audio">
+                      <audio src={urls.get(m.id)} controls preload="metadata" aria-label={m.name} />
+                    </div>
+                  ) : (
+                    <video src={urls.get(m.id)} controls preload="metadata" aria-label={m.name} />
+                  )}
                   <div className="meta">
                     <span className="grow" title={m.name}>
                       {m.width ? `${m.width}×${m.height} · ` : ''}
+                      {m.name.split('/').pop()} · {' '}
                       {new Date(m.created).toLocaleDateString()}
                     </span>
                     <IconButton label="Download" onClick={() => downloadBlob(m.blob, m.name)}>

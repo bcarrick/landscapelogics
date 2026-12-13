@@ -16,8 +16,18 @@ final class EditorHandle {
     var clearUnsavedChanges: () -> Void = {}
     var undoManager: UndoManager?
     weak var window: NSWindow? { didSet { if window != nil { hadWindow = true } } }
+    /// Hidden and unavailable to assistant or CRM operations when its account does not own the active session.
+    var accountAccessLocked = false
     /// Set once the editor has had a window: after that, no window means it was closed (not that it's still opening).
     private(set) var hadWindow = false
+
+    var fileURL: URL? {
+        (window?.windowController?.document as? NSDocument)?.fileURL?.standardizedFileURL
+    }
+
+    var accountUID: String? {
+        AccountProjectOwnership.accountUID(in: fileURL)
+    }
 }
 
 @MainActor
@@ -56,6 +66,7 @@ final class EditorRegistry {
     /// app all count (a minimized window isn't "visible" to AppKit, but it's still open).
     /// `ifUnknown` is the answer for a handle whose window isn't attached yet.
     private func isOpen(_ h: EditorHandle, ifUnknown: Bool) -> Bool {
+        guard !h.accountAccessLocked else { return false }
         guard let w = h.window else { return h.hadWindow ? false : ifUnknown }
         return w.isVisible || w.isMiniaturized || NSApp.isHidden
     }
@@ -63,10 +74,64 @@ final class EditorRegistry {
     func register(_ h: EditorHandle) {
         handles.removeAll { $0.handle == nil || $0.handle === h }
         handles.append(WeakHandle(handle: h))
+        refreshAccountAccess(h)
+        guard !h.accountAccessLocked else { return }
         active = h
     }
 
     var all: [EditorHandle] { handles.compactMap(\.handle).filter { isOpen($0, ifUnknown: true) } }
+
+    var openAccountUIDs: Set<String> {
+        Set(handles.compactMap(\.handle).compactMap(\.accountUID))
+    }
+
+    func refreshAccountAccess(_ h: EditorHandle) {
+        let wasLocked = h.accountAccessLocked
+        let allowed = AccountProjectOwnership.canDisplay(h.fileURL, forAccountUID: AccountStore.shared.identityUID)
+        h.accountAccessLocked = !allowed
+        guard !allowed else {
+            if wasLocked { h.window?.makeKeyAndOrderFront(nil) }
+            return
+        }
+        h.window?.orderOut(nil)
+        if active === h { active = nil }
+        if pinned === h { pinned = nil }
+    }
+
+    func refreshAllAccountAccess() {
+        for handle in handles.compactMap(\.handle) { refreshAccountAccess(handle) }
+    }
+
+    /// Runs the normal window close path for every editor owned by this account. A cancelled
+    /// Save/Close prompt leaves the remaining handles in place and blocks identity changes.
+    @discardableResult
+    func closeAccountOwnedEditors(for uid: String) -> AccountIdentityTransition {
+        let targets = handles.compactMap(\.handle).filter { $0.accountUID == uid }
+        var closeCancelled = false
+        for handle in targets {
+            guard let window = handle.window else {
+                closeCancelled = true
+                break
+            }
+            window.makeKeyAndOrderFront(nil)
+            window.performClose(nil)
+            let remainsOpen = handles.contains {
+                $0.handle === handle && $0.handle?.window === window
+            }
+            if remainsOpen {
+                closeCancelled = true
+                break
+            }
+        }
+        let remainingURLs = handles.compactMap(\.handle).compactMap {
+            $0.accountUID == uid ? $0.fileURL : nil
+        }
+        return AccountIdentityTransition.state(
+            forAccountUID: uid,
+            openDocumentURLs: remainingURLs,
+            closeCancelled: closeCancelled
+        )
+    }
 
     /// A window Claude opened with new_project. Claude keeps working there while it's open, even if
     /// another window (for example one macOS restored at launch) takes focus.

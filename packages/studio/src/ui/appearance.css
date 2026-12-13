@@ -267,6 +267,36 @@ html[data-studio-theme] :focus-visible {
   border-color: var(--accent-bright);
   color: var(--panel);
 }
+.appearance-save-state {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-2);
+  background: var(--panel);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.appearance-save-state svg {
+  flex: none;
+  margin-top: 1px;
+}
+.appearance-save-state.synced {
+  color: var(--success-text, var(--text-2));
+}
+.appearance-save-state.error {
+  color: var(--error-text, var(--danger));
+  border-color: color-mix(in srgb, currentColor 45%, var(--border));
+}
+.appearance-save-state.saving svg {
+  animation: appearance-spin 1s linear infinite;
+}
+@keyframes appearance-spin {
+  to { transform: rotate(360deg); }
+}
 @media (max-width: 520px) {
   .theme-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

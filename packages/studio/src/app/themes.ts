@@ -13,3 +13,19 @@ export type StudioTheme = typeof studioThemes[number]['id'];
 export function readStudioTheme(value: unknown): StudioTheme {
   return studioThemes.find((theme) => theme.id === value)?.id ?? 'dark';
 }
+
+/** Existing `theme: light|dark` configs migrate without losing a user's pre-six-theme choice. */
+export function migrateStudioThemeConfig(saved: {
+  theme?: unknown;
+  webTheme?: unknown;
+  webThemeModified?: unknown;
+}): { webTheme: StudioTheme; webThemeModified: number } {
+  return {
+    webTheme: readStudioTheme(saved.webTheme ?? saved.theme),
+    webThemeModified: typeof saved.webThemeModified === 'number'
+      && Number.isFinite(saved.webThemeModified)
+      && saved.webThemeModified >= 0
+      ? saved.webThemeModified
+      : 0,
+  };
+}

@@ -7,9 +7,18 @@ import SwiftUI
 extension PropertyCaptureModel {
     /// Loads the building outlines around the selected match and pre-selects the likely house.
     func loadBuildings() {
-        guard let m = selectedMatch else { buildings = []; picked = nil; return }
+        guard let m = selectedMatch else {
+            buildings = []
+            picked = nil
+            parcel = nil
+            loadingBuildings = false
+            loadingParcel = false
+            return
+        }
         loadingBuildings = true
+        loadingParcel = true
         userPicked = false
+        parcel = nil
         let typed = address
         Task {
             let found = (try? await USAStructures.near(lat: m.lat, lon: m.lon, radiusM: 110)) ?? []
@@ -20,6 +29,12 @@ extension PropertyCaptureModel {
                 ?? found.first { Self.contains($0, lat: m.lat, lon: m.lon) }
                 ?? found.min { PropertyCaptureEngine.distance($0.lat, $0.lon, m.lat, m.lon) < PropertyCaptureEngine.distance($1.lat, $1.lon, m.lat, m.lon) }
             loadingBuildings = false
+            let county = picked?.county ?? found.compactMap(\.county).first
+            let state = picked?.state ?? found.compactMap(\.state).first
+            let foundParcel = await Parcels.at(lat: m.lat, lon: m.lon, county: county, state: state)
+            guard selectedMatch?.id == m.id else { return }
+            parcel = foundParcel
+            loadingParcel = false
         }
     }
 
@@ -54,11 +69,16 @@ struct BuildingPickMap: View {
         VStack(alignment: .leading, spacing: 6) {
             MapReader { proxy in
                 Map(position: $position) {
+                    if let parcel = model.parcel {
+                        MapPolygon(coordinates: parcel.outline.map { CLLocationCoordinate2D(latitude: $0[0], longitude: $0[1]) })
+                            .foregroundStyle(GroundworkStyle.accent.opacity(0.14))
+                            .stroke(GroundworkStyle.accent, style: StrokeStyle(lineWidth: 2, dash: [5, 3]))
+                    }
                     ForEach(Array(model.buildings.enumerated()), id: \.offset) { _, b in
                         let on = b == model.picked
                         MapPolygon(coordinates: b.outline.map { CLLocationCoordinate2D(latitude: $0[0], longitude: $0[1]) })
-                            .foregroundStyle((on ? Color.orange : Color.white).opacity(on ? 0.45 : 0.12))
-                            .stroke(on ? Color.orange : Color.white.opacity(0.8), lineWidth: on ? 2.5 : 1)
+                            .foregroundStyle((on ? GroundworkStyle.accent : Color.white).opacity(on ? 0.4 : 0.12))
+                            .stroke(on ? GroundworkStyle.accent : Color.white.opacity(0.8), lineWidth: on ? 2.5 : 1)
                         if let a = b.address, let n = ParsedAddress(a).number {
                             Annotation("", coordinate: CLLocationCoordinate2D(latitude: b.lat, longitude: b.lon), anchor: .center) {
                                 Text(n).font(.caption2.weight(.bold)).foregroundStyle(.white)
@@ -69,7 +89,9 @@ struct BuildingPickMap: View {
                     }
                     if let m = model.selectedMatch {
                         Annotation("Address point", coordinate: CLLocationCoordinate2D(latitude: m.lat, longitude: m.lon)) {
-                            Circle().fill(.red).frame(width: 9, height: 9).overlay(Circle().stroke(.white, lineWidth: 1.5)).allowsHitTesting(false)
+                            Circle().fill(GroundworkStyle.accentFill).frame(width: 9, height: 9)
+                                .overlay(Circle().stroke(GroundworkStyle.onAccent, lineWidth: 1.5))
+                                .allowsHitTesting(false)
                         }
                     }
                 }
@@ -78,14 +100,34 @@ struct BuildingPickMap: View {
             }
             .frame(height: 260)
             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            if model.loadingParcel {
+                Label("Looking for the parcel outline…", systemImage: "map")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Text(model.pickNote).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .onAppear(perform: recenter)
         .onChange(of: model.selection) { recenter() }
+        .onChange(of: model.buildings) { recenter() }
+        .onChange(of: model.parcel) { recenter() }
     }
 
     private func recenter() {
         guard let m = model.selectedMatch else { return }
-        position = .camera(MapCamera(centerCoordinate: CLLocationCoordinate2D(latitude: m.lat, longitude: m.lon), distance: 260))
+        var points = model.buildings.flatMap { $0.outline }.map {
+            SiteMapCoordinate(latitude: $0[0], longitude: $0[1])
+        }
+        if let parcel = model.parcel {
+            points += parcel.outline.map { SiteMapCoordinate(latitude: $0[0], longitude: $0[1]) }
+        }
+        points.append(SiteMapCoordinate(latitude: m.lat, longitude: m.lon))
+        if let bounds = SiteMapCoordinates.bounds(for: points, padding: 0.15, minimumSpan: 0.0015) {
+            position = .region(MKCoordinateRegion(
+                center: CLLocationCoordinate2D(latitude: bounds.center.latitude, longitude: bounds.center.longitude),
+                span: MKCoordinateSpan(latitudeDelta: bounds.latitudeSpan, longitudeDelta: bounds.longitudeSpan)
+            ))
+        } else {
+            position = .camera(MapCamera(centerCoordinate: CLLocationCoordinate2D(latitude: m.lat, longitude: m.lon), distance: 260))
+        }
     }
 }

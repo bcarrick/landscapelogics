@@ -22,7 +22,12 @@ final class FieldData {
     final AtomicFile index;
     final JSONArray visits;
     String selected;
-    String appearance = "system";
+    String appearance = "dark";
+    // The anchor remains audit data only; it never authorizes a visit claim.
+    String lastVerifiedCloudUserId = "";
+    boolean legacyAppearanceMigrated;
+    boolean legacyVisitsOwnerMigrated;
+    long legacyVisitClaimMarker;
     String serverUrl = "";
     String teamKey = "";
 
@@ -42,27 +47,60 @@ final class FieldData {
         }
         visits = items(document, "visits");
         selected = document.optString("selected", "");
-        appearance = document.optString("appearance", "system");
-        if (!Arrays.asList("system", "light", "dark").contains(appearance)) appearance = "system";
+        appearance = FieldTheme.migrateLegacy(document.optString("appearance", "dark"));
+        lastVerifiedCloudUserId = document.optString("lastVerifiedCloudUserId", "");
+        legacyAppearanceMigrated = document.optBoolean("legacyAppearanceMigrated", false);
+        legacyVisitsOwnerMigrated = document.optBoolean("legacyVisitsOwnerMigrated", false);
+        legacyVisitClaimMarker = document.optLong("legacyVisitClaimMarker", 0);
         serverUrl = document.optString("serverUrl", "");
         teamKey = document.optString("teamKey", "");
+        boolean normalizedCloudState = false;
+        for (int index = 0; index < visits.length(); index++) {
+            JSONObject visit = visits.optJSONObject(index);
+            if (visit == null) continue;
+            FieldVisitPackagePolicy.CloudSyncState before =
+                    new FieldVisitPackagePolicy.CloudSyncState(
+                            visit.optInt("cloudSyncedRevision"),
+                            visit.optInt("cloudRemoteRevision"));
+            FieldVisitPackagePolicy.CloudSyncState after =
+                    FieldVisitPackagePolicy.normalizeLegacyAcknowledgement(
+                            visit.optInt("revision", 1), before);
+            if (after.equals(before)) continue;
+            set(visit, "cloudSyncedRevision", after.syncedRevision());
+            set(visit, "cloudRemoteRevision", after.remoteRevision());
+            normalizedCloudState = true;
+        }
+        if (normalizedCloudState) save();
         // Older builds saved a Google Maps key here. The 3D views now get one from Groundwork per capture, so
         // the next save drops it from the file.
     }
 
-    JSONObject current() {
+    JSONObject selectedVisit() {
         return selected == null || selected.isEmpty() ? null : find(visits, selected);
     }
 
+    JSONObject current(String currentUserId) {
+        JSONObject visit = selectedVisit();
+        return FieldVisitAccess.isVisible(visit, currentUserId) ? visit : null;
+    }
+
     synchronized void save() throws IOException {
+        save(visits, legacyVisitClaimMarker);
+    }
+
+    private void save(JSONArray documentVisits, long documentClaimMarker) throws IOException {
         FileOutputStream output = index.startWrite();
         try {
             JSONObject doc = obj(
                     "selected", selected == null ? "" : selected,
                     "appearance", appearance,
+                    "lastVerifiedCloudUserId", lastVerifiedCloudUserId == null ? "" : lastVerifiedCloudUserId,
+                    "legacyAppearanceMigrated", legacyAppearanceMigrated,
+                    "legacyVisitsOwnerMigrated", legacyVisitsOwnerMigrated,
+                    "legacyVisitClaimMarker", documentClaimMarker,
                     "serverUrl", serverUrl,
                     "teamKey", teamKey,
-                    "visits", visits
+                    "visits", documentVisits
             );
             output.write(doc.toString().getBytes(StandardCharsets.UTF_8));
             index.finishWrite(output);
@@ -72,9 +110,38 @@ final class FieldData {
         }
     }
 
+    synchronized int claimLegacyVisits(String owner) throws IOException {
+        if (owner == null || owner.isEmpty()) return 0;
+        JSONArray claimedVisits;
+        try {
+            claimedVisits = new JSONArray(visits.toString());
+        } catch (JSONException error) {
+            throw new IOException("Could not prepare the legacy visits for claiming.", error);
+        }
+        FieldVisitAccess.LegacyClaim claim =
+                FieldVisitAccess.claimLegacyVisits(claimedVisits, owner, legacyVisitClaimMarker);
+        if (claim.visitCount() == 0) return 0;
+
+        save(claimedVisits, claim.migrationMarker());
+        FieldVisitAccess.claimLegacyVisits(visits, owner, legacyVisitClaimMarker);
+        legacyVisitClaimMarker = claim.migrationMarker();
+        return claim.visitCount();
+    }
+
+    int claimableLegacyVisitCount() {
+        return FieldVisitAccess.claimableVisitCount(visits);
+    }
+
     synchronized void edit(JSONObject visit) throws IOException {
-        set(visit, "revision", visit.optInt("revision", 1) + 1);
+        set(visit, "revision", FieldVisitPackagePolicy.nextRevisionAfterEdit(
+                visit.optInt("revision", 1), visit.optInt("cloudRemoteRevision")));
         set(visit, "updated", System.currentTimeMillis());
+        save();
+    }
+
+    synchronized void addVisit(JSONObject visit, String currentUserId) throws IOException {
+        FieldVisitAccess.bindNewVisitOwner(visit, currentUserId);
+        visits.put(visit);
         save();
     }
 
@@ -88,7 +155,9 @@ final class FieldData {
 
     synchronized boolean queueCloudVisit(String id, String owner) throws IOException {
         JSONObject visit = find(visits, id);
-        if (visit == null || visit.optBoolean("practice")) return false;
+        if (visit == null || visit.optBoolean("practice")
+                || owner == null || owner.isEmpty()
+                || !FieldVisitAccess.isVisible(visit, owner)) return false;
         String existing = visit.optString("cloudSyncOwner", "");
         String projectOwner = visit.optString("cloudProjectOwner", "");
         if (!existing.isEmpty() && !owner.equals(existing)) return false;
@@ -98,13 +167,85 @@ final class FieldData {
         return true;
     }
 
-    synchronized void acknowledgeCloudVisit(String id, String owner, int revision) throws IOException {
+    synchronized boolean recordCloudUploadResult(
+            String id, String owner, FieldVisitUploadResult result) throws IOException {
         JSONObject visit = find(visits, id);
-        if (visit != null && owner.equals(visit.optString("cloudSyncOwner"))
-                && revision > visit.optInt("cloudSyncedRevision")) {
-            set(visit, "cloudSyncedRevision", revision);
-            save();
+        if (visit == null || !owner.equals(visit.optString("cloudSyncOwner"))) return false;
+        FieldVisitPackagePolicy.CloudSyncState state =
+                FieldVisitPackagePolicy.applyUploadResult(
+                        new FieldVisitPackagePolicy.CloudSyncState(
+                                visit.optInt("cloudSyncedRevision"),
+                                visit.optInt("cloudRemoteRevision")),
+                        result);
+        set(visit, "cloudSyncedRevision", state.syncedRevision());
+        set(visit, "cloudRemoteRevision", state.remoteRevision());
+        save();
+        return result instanceof FieldVisitUploadResult.StaleRemoteRevision;
+    }
+
+    synchronized List<String> cloudStalePackages(String id, String owner) {
+        JSONObject visit = find(visits, id);
+        List<String> packages = new ArrayList<>();
+        if (visit == null || !owner.equals(visit.optString("cloudSyncOwner"))) return packages;
+        JSONArray queued = visit.optJSONArray("cloudStalePackages");
+        if (queued == null) return packages;
+        for (int index = 0; index < queued.length(); index++) {
+            JSONObject item = queued.optJSONObject(index);
+            if (item != null
+                    && owner.equals(item.optString("ownerId"))
+                    && FieldVisitPackagePolicy.safePathId(item.optString("packageId"))) {
+                packages.add(item.optString("packageId"));
+            }
         }
+        return FieldVisitPackagePolicy.boundedQueue(List.of(), packages);
+    }
+
+    synchronized boolean hasCloudStalePackages(String id, String owner) {
+        return !cloudStalePackages(id, owner).isEmpty();
+    }
+
+    synchronized void queueCloudStalePackages(
+            String id, String owner, List<String> packageIds) throws IOException {
+        List<String> queued = FieldVisitPackagePolicy.boundedQueue(
+                cloudStalePackages(id, owner), packageIds);
+        replaceCloudStalePackages(id, owner, queued);
+    }
+
+    synchronized void replaceCloudStalePackages(
+            String id, String owner, List<String> packageIds) throws IOException {
+        JSONObject visit = find(visits, id);
+        if (visit == null
+                || !FieldVisitPackagePolicy.safeAccountId(owner)
+                || !owner.equals(visit.optString("cloudSyncOwner"))
+                || !FieldVisitAccess.isVisible(visit, owner)) return;
+
+        List<String> current = FieldVisitPackagePolicy.boundedQueue(List.of(), packageIds);
+        JSONArray queued = new JSONArray();
+        JSONArray previous = visit.optJSONArray("cloudStalePackages");
+        if (previous != null) {
+            for (int index = 0; index < previous.length(); index++) {
+                JSONObject item = previous.optJSONObject(index);
+                String previousOwner = item == null ? "" : item.optString("ownerId");
+                String previousPackage = item == null ? "" : item.optString("packageId");
+                if (!owner.equals(previousOwner)
+                        && FieldVisitPackagePolicy.safeAccountId(previousOwner)
+                        && FieldVisitPackagePolicy.safePathId(previousPackage)) {
+                    queued.put(item);
+                }
+            }
+        }
+        for (String packageId : current) {
+            queued.put(obj("ownerId", owner, "packageId", packageId));
+        }
+        while (queued.length() > FieldVisitPackagePolicy.MAX_STALE_PACKAGES) {
+            queued.remove(0);
+        }
+        if (queued.length() == 0) {
+            visit.remove("cloudStalePackages");
+        } else {
+            set(visit, "cloudStalePackages", queued);
+        }
+        save();
     }
 
     File visitDir(String visitId) throws IOException {
@@ -117,8 +258,7 @@ final class FieldData {
     }
 
     File media(String visit, String relative) throws IOException {
-        if (visit == null || !visit.matches("[a-f0-9-]{36}") || relative == null
-                || !relative.matches("(photos|memos|maps|3d-orbit)/[a-zA-Z0-9_.-]+$") || relative.contains("..")) {
+        if (visit == null || !visit.matches("[a-f0-9-]{36}") || !safeMediaRelative(relative)) {
             throw new IOException("Invalid visit file.");
         }
         File file = new File(new File(root, visit), relative);
@@ -127,6 +267,41 @@ final class FieldData {
             throw new IOException("Could not open the media folder.");
         }
         return file;
+    }
+
+    static boolean safeMediaRelative(String relative) {
+        if (relative == null || relative.isEmpty() || relative.length() > 512
+                || relative.startsWith("/") || relative.contains("\\") || relative.contains("//")) return false;
+        String[] parts = relative.split("/", -1);
+        if (parts.length < 2 || !Arrays.asList("photos", "memos", "maps", "3d-orbit").contains(parts[0])) {
+            return false;
+        }
+        for (String part : parts) {
+            if (part.isEmpty() || part.equals(".") || part.equals("..")
+                    || !part.matches("[A-Za-z0-9_.-]+")) return false;
+        }
+        return true;
+    }
+
+    synchronized String reconcileVerifiedAccount(String currentUserId) throws IOException {
+        String legacyTheme = null;
+        boolean changed = FieldVisitAccess.prepareLegacyVisits(visits) > 0;
+        if (!legacyVisitsOwnerMigrated) {
+            legacyVisitsOwnerMigrated = true;
+            changed = true;
+        }
+        if (currentUserId != null && !currentUserId.isEmpty() && !legacyAppearanceMigrated) {
+            legacyTheme = appearance;
+            legacyAppearanceMigrated = true;
+            changed = true;
+        }
+        if (currentUserId != null && !currentUserId.isEmpty()
+                && !Objects.equals(lastVerifiedCloudUserId, currentUserId)) {
+            lastVerifiedCloudUserId = currentUserId;
+            changed = true;
+        }
+        if (changed) save();
+        return legacyTheme;
     }
 
     JSONObject loadPack(String visitId) {
@@ -235,7 +410,7 @@ final class FieldData {
     static JSONObject visit(String title, JSONArray at, JSONObject parcel) {
         long now = System.currentTimeMillis();
         return obj("id", uuid(), "title", title, "target", at, "parcel", parcel,
-                "revision", 1, "created", now, "updated", now,
+                "revision", 1, "cloudRemoteRevision", 0, "created", now, "updated", now,
                 "zones", arr(), "photos", arr(), "notes", arr(), "tasks", arr());
     }
 

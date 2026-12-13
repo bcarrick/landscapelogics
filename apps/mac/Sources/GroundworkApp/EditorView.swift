@@ -120,6 +120,7 @@ struct EditorView: View {
         }
         .tint(GroundworkStyle.accent)
         .accentColor(GroundworkStyle.accent)
+        .background(GroundworkStyle.background)
         .navigationTitle(project.name)
         .sheet(isPresented: $showChatGPT) { ChatGPTConnectionSheet(editor: handle, projectName: project.name) }
         .sheet(isPresented: $showAIDesign) { AIDesignSheet(editor: handle) }
@@ -149,6 +150,7 @@ struct EditorView: View {
                 model.hasUnsavedChanges = false
                 handle.window?.isDocumentEdited = false
                 model.flashStatus("Saved")
+                EditorRegistry.shared.refreshAccountAccess(handle)
                 CRMStore.shared.refreshProjects()
             }
         }

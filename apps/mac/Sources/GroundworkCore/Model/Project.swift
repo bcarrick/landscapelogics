@@ -216,15 +216,19 @@ public struct FieldVisitOrigin: Codable, Equatable, Sendable {
     public var visitId: String
     public var revision: Int
     public var packageId: String
+    /// Stable photo ids retained by the deterministic Field package import.
+    public var photoIds: [String]?
     /// The CRM project the visit was linked to on the phone ("" if none).
     public var linkedProjectId: String
     /// Milliseconds since 1970.
     public var importedAt: Double
 
-    public init(visitId: String, revision: Int, packageId: String, linkedProjectId: String, importedAt: Double) {
+    public init(visitId: String, revision: Int, packageId: String, photoIds: [String]? = nil,
+                linkedProjectId: String, importedAt: Double) {
         self.visitId = visitId
         self.revision = revision
         self.packageId = packageId
+        self.photoIds = photoIds
         self.linkedProjectId = linkedProjectId
         self.importedAt = importedAt
     }
