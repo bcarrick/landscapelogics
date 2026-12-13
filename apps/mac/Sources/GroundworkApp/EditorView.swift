@@ -35,6 +35,17 @@ private struct EditorSidebarView: View {
     }
 }
 
+private struct EditorInspectorPane: View {
+    let project: Project
+    let model: EditorModel
+    let edit: (String, (inout Project) -> Void) -> Void
+
+    var body: some View {
+        InspectorView(project: project, model: model, edit: edit)
+            .inspectorColumnWidth(min: 260, ideal: 300, max: 400)
+    }
+}
+
 struct EditorView: View {
     @Binding var document: ProjectDocument
     @Environment(\.undoManager) private var undoManager
@@ -180,8 +191,7 @@ struct EditorView: View {
             }
         }
         .inspector(isPresented: $showInspector) {
-            InspectorView(project: project, model: model, edit: edit)
-                .inspectorColumnWidth(min: 260, ideal: 300, max: 400)
+            EditorInspectorPane(project: project, model: model, edit: edit)
         }
         .toolbar { editorToolbar }
         .tint(GroundworkStyle.accent)
