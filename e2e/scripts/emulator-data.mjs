@@ -13,13 +13,25 @@ const AUTH = `http://${HOST}:9099/emulator/v1/projects/${PROJECT_ID}/accounts`;
 const STORAGE = `http://${HOST}:9199/v0/b/${BUCKET}/o`;
 
 async function call(method, url, body) {
-  const res = await fetch(url, {
-    method,
-    headers: { ...ADMIN, ...(body ? { 'Content-Type': 'application/json' } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  if (!res.ok && res.status !== 404) throw new Error(`${method} ${url}: ${res.status} ${await res.text()}`);
-  return res.status === 204 || res.status === 404 ? null : res.json().catch(() => null);
+  // The Firestore emulator sometimes answers a whole-database DELETE with 499 CANCELLED while a client's
+  // listener is closing; the delete still goes through, so a short retry is enough.
+  for (let attempt = 1; ; attempt++) {
+    const res = await fetch(url, {
+      method,
+      headers: { ...ADMIN, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (res.ok || res.status === 404) {
+      return res.status === 204 || res.status === 404 ? null : res.json().catch(() => null);
+    }
+    const text = await res.text();
+    if (attempt < 4 && (res.status === 499 || res.status >= 500)) {
+      console.log(`${method} ${url}: ${res.status}, trying again`);
+      await new Promise((r) => setTimeout(r, 2000 * attempt));
+      continue;
+    }
+    throw new Error(`${method} ${url}: ${res.status} ${text}`);
+  }
 }
 
 async function seed() {
