@@ -49,13 +49,17 @@ struct AccountSignInView: View {
             Text("You’re signed in as \(Text(account.email ?? "").bold()). Landscape Logics is private: ask its owner to add this address, or sign in with an account that has access.")
                 .fixedSize(horizontal: false, vertical: true)
             Button("Use a Different Account") {
-                account.signOut()
-                Task { await account.signIn() }
+                Task {
+                    guard await account.signOut() else { return }
+                    await account.signIn()
+                }
             }
             .buttonStyle(.borderedProminent)
+            .disabled(account.isSigningOut)
             HStack {
                 Button("Check Again") { Task { await account.recheckAccess() } }
-                Button("Sign Out") { account.signOut() }
+                Button("Sign Out") { Task { await account.signOut() } }
+                    .disabled(account.isSigningOut)
             }
         case .signedOut, .signedIn:
             if account.waitingForBrowser {
@@ -98,7 +102,8 @@ struct AccountMenu: View {
                 if account.role == .admin {
                     Button("Manage Access…") { openWindow(id: ManageAccessView.windowID) }
                 }
-                Button("Sign Out") { account.signOut() }
+                Button("Sign Out") { Task { await account.signOut() } }
+                    .disabled(account.isSigningOut)
             } label: {
                 Label(email, systemImage: "person.crop.circle")
             }
@@ -126,7 +131,8 @@ private struct AccountMenuItems: View {
             if account.role == .admin {
                 Button("Manage Access…") { openWindow(id: ManageAccessView.windowID) }
             }
-            Button("Sign Out of \(account.email ?? "Landscape Logics")") { account.signOut() }
+            Button("Sign Out of \(account.email ?? "Landscape Logics")") { Task { await account.signOut() } }
+                .disabled(account.isSigningOut)
             // For an admin to register under App Check → Manage debug tokens (Cloud/AppCheck.swift). It's a secret.
             Button("Copy App Check Token for This Mac") {
                 guard let token = AppCheckDebugToken().value() else { return }
@@ -268,6 +274,7 @@ struct ManageAccessView: View {
         }
         .padding(20)
         .frame(width: 520)
+        .background(WindowReader { AccountViewWindowRegistry.register($0) })
         .task(id: account.role) { if account.role == .admin { await load() } }
     }
 

@@ -18,10 +18,24 @@ import {
   parseVisitDoc,
   resolveLink,
   sortVisits,
+  fieldVisitImportsNeeded,
   type FieldVisit,
 } from '../../src/cloud/fieldVisitModel';
-import { extractDesignText, importFieldVisit, type ImportDeps } from '../../src/app/fieldVisitImport';
+import {
+  awaitImportOwned,
+  createVisitPackageSpoolFactory,
+  MAX_DESIGN_BYTES,
+  extractDesignText,
+  extractVisitPackage,
+  fieldAssetMediaId,
+  fieldPhotoMediaId,
+  importFieldVisit,
+  inspectVisitPackage,
+  streamVisitPackageAssets,
+  type ImportDeps,
+} from '../../src/app/fieldVisitImport';
 import { isFieldDesign, parseProjectText } from '../../src/app/projectFile';
+import { saveNewProjectCompensated } from '../../src/app/newProjectPersistence';
 import { FieldVisitsView, newVisitCount } from '../../src/ui/FieldVisitsView';
 import type { FieldVisitsState } from '../../src/cloud/fieldVisits';
 
@@ -50,6 +64,24 @@ function fictionalZip(files: Record<string, string> = { 'Juniper Lane.gwnative':
   return zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)])));
 }
 
+function fullAssetZip() {
+  return fictionalZip({
+    'visit/metadata.json': JSON.stringify({
+      fieldVisit: {
+        photos: [{ id: 'photo-1', file: 'photos/photo-1.jpg', created: T0 }],
+        notes: [{ id: 'memo-1', file: 'memos/memo-1.m4a', created: T0 + 100 }],
+        views3d: [{ captured: T0 + 200, views: [{ file: '3d-orbit/orbit_landscape_0.jpg' }] }],
+      },
+    }),
+    'visit/job-pack.json': JSON.stringify({ savedAt: T0 + 300, tiles: [{ id: 'tile-1', file: 'maps/tile-1.png' }] }),
+    'visit/photos/photo-1.jpg': 'jpeg bytes',
+    'visit/memos/memo-1.m4a': 'memo bytes',
+    'visit/3d-orbit/orbit_landscape_0.jpg': 'orbit bytes',
+    'visit/maps/tile-1.png': 'map bytes',
+    'visit/design.gwnative': projectFileText(fictionalDesign()),
+  });
+}
+
 /**
  * A fictional design in the shape Landscape Logics Field writes into a visit package (seen on a real package, 2026-12-06):
  * no `format`, the name in info.name, the units in site.units, a GIS grid, one property line.
@@ -70,6 +102,7 @@ function fictionalFieldDesign() {
 /** In-memory stand-in for this account's saved projects, with the same contract as persistence.ts. */
 function memoryDeps(zip: Uint8Array, seed: Project[] = []) {
   const projects = new Map(seed.map((p) => [p.id, structuredClone(p)]));
+  const media = new Map<string, { id: string; projectId: string }>();
   const calls = { download: 0, save: 0, activity: 0 };
   const deps: ImportDeps = {
     getProject: async (id) => (projects.has(id) ? structuredClone(projects.get(id)!) : null),
@@ -88,9 +121,72 @@ function memoryDeps(zip: Uint8Array, seed: Project[] = []) {
       if (!p || p.crm?.activities?.some((a) => a.id === entry.id)) return;
       p.crm = { ...p.crm!, activities: [entry, ...(p.crm?.activities ?? [])] };
     },
+    attachMedia: async (projectId, asset) => {
+      const id = asset.mediaId ?? (asset.kind === 'photo'
+        ? fieldPhotoMediaId(projectId, asset.id)
+        : fieldAssetMediaId(projectId, asset.id));
+      media.set(id, { id, projectId });
+    },
+    listMedia: async (projectId) => [...media.values()].filter((item) => item.projectId === projectId),
+    updateMediaReference: async (projectId, reference) => {
+      const project = projects.get(projectId);
+      if (project?.fieldVisit) {
+        project.fieldVisit = { ...project.fieldVisit, ...reference };
+      }
+    },
     now: () => T0 + 60_000,
   };
-  return { deps, projects, calls };
+  return { deps, projects, media, calls };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  const promise = new Promise<T>((r) => { resolve = r; });
+  return { promise, resolve };
+}
+
+function fakeOpfs(fallbackBytes = 0) {
+  const files = new Map<string, Uint8Array<ArrayBuffer>[]>();
+  const removed = new Set<string>();
+  const writes: number[] = [];
+  let open = 0;
+  const root = {
+    async getFileHandle(name: string) {
+      files.set(name, []);
+      let closed = false;
+      return {
+        async createWritable() {
+          open++;
+          return {
+            async write(data: Uint8Array) {
+              assert.ok(!closed);
+              writes.push(data.byteLength);
+              files.get(name)!.push(new Uint8Array(data));
+            },
+            async close() { if (!closed) open--; closed = true; },
+            async abort() { if (!closed) open--; closed = true; },
+          };
+        },
+        async getFile() {
+          const data = files.get(name) ?? [];
+          const bytes = new Blob(data);
+          return new File([bytes], name, { type: 'application/octet-stream' });
+        },
+      };
+    },
+    async removeEntry(name: string) {
+      removed.add(name);
+      files.delete(name);
+    },
+  };
+  return {
+    root,
+    files,
+    writes,
+    removed,
+    get open() { return open; },
+    factory: createVisitPackageSpoolFactory({ opfs: async () => root, fallbackBytes }),
+  };
 }
 
 /** An existing CRM project with edits made in Landscape Logics that an import must not touch. */
@@ -186,6 +282,16 @@ describe('import ids', () => {
     assert.equal(importedProjectName({ title: 'Juniper', revision: 3 }), 'Juniper (rev 3)');
     assert.equal(importedProjectName({ title: '  ', revision: 1 }), 'Field visit');
   });
+  test('automatic candidates include saved revisions for hydration and exclude in-flight or deleted revisions', () => {
+    const items = [visit({ id: 'visit-a', revision: 1 }), visit({ id: 'visit-a', revision: 2 })];
+    const started = new Set([importedProjectId('visit-a', 2)]);
+    assert.deepEqual(fieldVisitImportsNeeded(items, started), [items[0]]);
+    assert.deepEqual(fieldVisitImportsNeeded(
+      [visit({ id: 'visit-deleted' })],
+      new Set(),
+      [importedProjectId('visit-deleted', 1)],
+    ), []);
+  });
 });
 
 describe('package ZIP', () => {
@@ -201,11 +307,154 @@ describe('package ZIP', () => {
   test('ignores macOS metadata entries', () => {
     assert.equal(extractDesignText(fictionalZip({ '__MACOSX/._a.gwnative': 'junk', '._b.gwnative': 'junk', 'a.gwnative': design })), design);
   });
+  test('extracts package photos with the manifest id and timestamp', () => {
+    const metadata = JSON.stringify({ fieldVisit: { photos: [{ id: 'photo-1', file: 'photos/photo-1.jpg', created: T0 }] } });
+    const extracted = extractVisitPackage(fictionalZip({
+      'visit/metadata.json': metadata,
+      'visit/photos/photo-1.jpg': 'jpeg bytes',
+      'visit/design.gwnative': design,
+    }));
+    assert.equal(extracted.photos.length, 1);
+    assert.equal(extracted.photos[0].id, 'photo-1');
+    assert.equal(extracted.photos[0].created, T0);
+    assert.equal(extracted.photos[0].name, 'photos/photo-1.jpg');
+    assert.equal(extracted.photos[0].blob.type, 'image/jpeg');
+  });
+  test('extracts every referenced package asset with the right MIME type', () => {
+    const metadata = JSON.stringify({
+      fieldVisit: {
+        updated: T0 + 700,
+        photos: [{ id: 'photo-1', file: 'photos/photo-1.webp', created: T0 }],
+        notes: [
+          { id: 'memo-1', file: 'memos/memo-1.m4a', created: T0 + 100 },
+          { id: 'memo-2', file: 'memos/memo-2.webm', created: T0 + 200 },
+        ],
+        views3d: [{ captured: T0 + 300, views: [{ file: '3d-orbit/orbit_landscape_0.jpg' }] }],
+      },
+    });
+    const jobPack = JSON.stringify({ savedAt: T0 + 400, tiles: [
+      { id: 'aerial-0', file: 'maps/aerial-0.png' },
+      { id: 'detail-0', file: 'maps/detail-0.jpg' },
+    ] });
+    const extracted = extractVisitPackage(fictionalZip({
+      'visit/metadata.json': metadata,
+      'visit/job-pack.json': jobPack,
+      'visit/photos/photo-1.webp': 'webp',
+      'visit/memos/memo-1.m4a': 'm4a',
+      'visit/memos/memo-2.webm': 'webm',
+      'visit/3d-orbit/orbit_landscape_0.jpg': '3d',
+      'visit/maps/aerial-0.png': 'png',
+      'visit/maps/detail-0.jpg': 'jpeg',
+      'visit/design.gwnative': design,
+    }));
+    assert.deepEqual(extracted.assets.map((asset) => [asset.id, asset.category, asset.blob.type]), [
+      ['photo-1', 'photo', 'image/webp'],
+      ['memo-memo-1', 'memo', 'audio/mp4'],
+      ['memo-memo-2', 'memo', 'audio/webm'],
+      ['3d-orbit_landscape_0', '3d-orbit', 'image/jpeg'],
+      ['map-aerial-0', 'map', 'image/png'],
+      ['map-detail-0', 'map', 'image/jpeg'],
+    ]);
+    assert.equal(extracted.memos.length, 2);
+    assert.equal(extracted.views3d.length, 1);
+    assert.equal(extracted.maps.length, 2);
+  });
+  test('rejects unsafe, mismatched, missing and unreferenced media paths', () => {
+    assert.throws(() => extractVisitPackage(fictionalZip({
+      '../visit/design.gwnative': design,
+    })), /unsafe archive path/);
+    assert.throws(() => extractVisitPackage(fictionalZip({
+      'visit/metadata.json': JSON.stringify({ fieldVisit: { photos: [{ id: 'photo-1', file: 'photos/other.jpg' }] } }),
+      'visit/photos/other.jpg': 'jpeg',
+      'visit/design.gwnative': design,
+    })), /doesn’t match its manifest/);
+    assert.throws(() => extractVisitPackage(fictionalZip({
+      'visit/metadata.json': JSON.stringify({ fieldVisit: { photos: [{ id: 'photo-1', file: 'photos/photo-1.jpg' }] } }),
+      'visit/design.gwnative': design,
+    })), /missing photo asset/);
+    assert.throws(() => extractVisitPackage(fictionalZip({
+      'visit/metadata.json': JSON.stringify({ fieldVisit: { photos: [] } }),
+      'visit/photos/unlisted.jpg': 'jpeg',
+      'visit/design.gwnative': design,
+    })), /unreferenced media asset/);
+    assert.throws(() => extractVisitPackage(fictionalZip({
+      'visit/metadata.json': JSON.stringify({ fieldVisit: { notes: [{ id: 'memo-1', file: '../memos/memo-1.m4a' }] } }),
+      'visit/design.gwnative': design,
+    })), /unsafe file path/);
+  });
   test('clear errors for packages it can’t use', () => {
     assert.throws(() => extractDesignText(fictionalZip({ 'notes.txt': 'x' })), /doesn’t contain a \.gwnative/);
     assert.throws(() => extractDesignText(fictionalZip({ 'a.gwnative': design, 'b.gwnative': design })), /contains 2 designs/);
     assert.throws(() => extractDesignText(strToU8('not a zip at all')), /isn’t a readable ZIP/);
     assert.throws(() => extractDesignText(fictionalZip({ 'a.gwnative': design }), 100), /too large/);
+    assert.throws(
+      () => extractVisitPackage(fictionalZip({ 'notes.txt': '12345678', 'a.gwnative': design }), MAX_DESIGN_BYTES, T0, 16),
+      /expands beyond the import limit/,
+    );
+  });
+  test('streams inspection and every asset through one file-backed OPFS entry at a time', async () => {
+    const zip = fullAssetZip();
+    let largestSlice = 0;
+    class TrackedBlob extends Blob {
+      slice(start = 0, end = this.size, type = '') {
+        largestSlice = Math.max(largestSlice, end - start);
+        return super.slice(start, end, type);
+      }
+    }
+    const opfs = fakeOpfs();
+    const inspection = await inspectVisitPackage(new TrackedBlob([zip]), {
+      spoolFactory: opfs.factory,
+      chunkBytes: 5,
+    });
+    assert.equal(inspection.photoIds.join(','), 'photo-1');
+    assert.deepEqual(inspection.assets.map(({ id, category }) => [id, category]), [
+      ['photo-1', 'photo'],
+      ['memo-memo-1', 'memo'],
+      ['3d-orbit_landscape_0', '3d-orbit'],
+      ['map-tile-1', 'map'],
+    ]);
+    const attachments: Array<[string, string]> = [];
+    const assetOpfs = fakeOpfs();
+    await streamVisitPackageAssets(new TrackedBlob([zip]), inspection, async (asset) => {
+      assert.equal(assetOpfs.open, 0, 'the previous OPFS entry is closed before the asset is persisted');
+      attachments.push([asset.id, await asset.blob.text()]);
+      assert.equal(assetOpfs.open, 0, 'persistence is immediate and the writer is already closed');
+    }, { spoolFactory: assetOpfs.factory, chunkBytes: 5 });
+    assert.deepEqual(attachments, [
+      ['photo-1', 'jpeg bytes'],
+      ['memo-memo-1', 'memo bytes'],
+      ['3d-orbit_landscape_0', 'orbit bytes'],
+      ['map-tile-1', 'map bytes'],
+    ]);
+    assert.equal(largestSlice, 5);
+    assert.ok(opfs.writes.every((size) => size <= 8 * 1024 * 1024), 'decompressed writes remain bounded by the pending queue');
+    assert.equal(opfs.removed.size > 0, true, 'inspection temporary files are removed');
+  });
+  test('awaiting ownership disposes a result when cancellation lands before assignment', async () => {
+    let selected = 'A';
+    let disposed = 0;
+    const downloaded = { data: new Blob([fictionalZip()]) };
+    const job = Promise.resolve().then(() => {
+      queueMicrotask(() => { selected = 'B'; });
+      return downloaded;
+    });
+
+    await assert.rejects(
+      awaitImportOwned(
+        { isActive: () => selected === 'A' },
+        job,
+        async () => { disposed++; },
+      ),
+      /account changed/,
+    );
+    assert.equal(disposed, 1);
+  });
+  test('the in-memory fallback fails at its stated limit instead of growing a large archive', async () => {
+    const factory = createVisitPackageSpoolFactory({ opfs: async () => undefined, fallbackBytes: 32 });
+    await assert.rejects(
+      inspectVisitPackage(fullAssetZip(), { spoolFactory: factory, chunkBytes: 4 }),
+      /only process .* without Origin Private File System/,
+    );
   });
 });
 
@@ -257,6 +506,206 @@ describe('Landscape Logics Field design files', () => {
 });
 
 describe('importing a fictional visit', () => {
+  test('account switch after download resolution disposes the OPFS package', async () => {
+    const zip = fictionalZip();
+    const opfs = fakeOpfs();
+    const controller = new AbortController();
+    let selected = 'A';
+    const base = memoryDeps(zip);
+    base.deps.accountId = 'A';
+    base.deps.signal = controller.signal;
+    base.deps.isActive = () => selected === 'A';
+    base.deps.download = async (_visit, signal) => {
+      assert.equal(signal, controller.signal);
+      const name = 'studio-test-visit.zip';
+      const handle = await opfs.root.getFileHandle(name);
+      const writable = await handle.createWritable();
+      await writable.write(zip);
+      await writable.close();
+      const data = await handle.getFile();
+      queueMicrotask(() => { selected = 'B'; });
+      return { data, dispose: () => opfs.root.removeEntry(name) };
+    };
+
+    await assert.rejects(importFieldVisit(visit(), base.deps), /account changed/);
+    assert.equal(opfs.open, 0);
+    assert.equal(opfs.files.size, 0);
+    assert.equal(opfs.removed.size, 1);
+    assert.equal(base.projects.size, 0);
+  });
+
+  test('an account switch during the download cannot write A’s body into B', async () => {
+    let selected = 'A';
+    const b = new Map<string, Project>();
+    const started = deferred<void>();
+    const release = deferred<void>();
+    const base = memoryDeps(fictionalZip());
+    const aSave = base.deps.saveNewProject;
+    base.deps.accountId = 'A';
+    base.deps.isActive = () => selected === 'A';
+    base.deps.download = async () => {
+      started.resolve();
+      await release.promise;
+      return fictionalZip();
+    };
+    base.deps.saveNewProject = async (p, signal) => {
+      if (selected !== 'A') b.set(p.id, p);
+      else await aSave(p, signal);
+    };
+
+    const job = importFieldVisit(visit(), base.deps);
+    await started.promise;
+    selected = 'B';
+    release.resolve();
+    await assert.rejects(job, /account changed/);
+    assert.equal(base.projects.size, 0);
+    assert.equal(b.size, 0);
+  });
+
+  test('an account switch while the index is paused rolls the captured A body back', async () => {
+    let selected = 'A';
+    const started = deferred<void>();
+    const release = deferred<void>();
+    const base = memoryDeps(fictionalZip());
+    const indexes = new Map<string, Project>();
+    base.deps.accountId = 'A';
+    base.deps.isActive = () => selected === 'A';
+    base.deps.saveNewProject = (p, signal) => saveNewProjectCompensated(p, {
+      insert: async (project) => {
+        base.projects.set(project.id, project);
+        return true;
+      },
+      writeIndex: async (project) => {
+        started.resolve();
+        await release.promise;
+        indexes.set(project.id, project);
+      },
+      rollback: async (project) => {
+        base.projects.delete(project.id);
+        indexes.delete(project.id);
+      },
+    }, () => selected === 'A' && !signal?.aborted);
+
+    const job = importFieldVisit(visit(), base.deps);
+    await started.promise;
+    selected = 'B';
+    release.resolve();
+    await assert.rejects(job);
+    assert.equal(base.projects.size, 0);
+    assert.equal(indexes.size, 0);
+  });
+
+  test('an account switch during photo insertion never exposes A media in B', async () => {
+    let selected = 'A';
+    const started = deferred<void>();
+    const release = deferred<void>();
+    const photoZip = fictionalZip({
+      'visit/metadata.json': JSON.stringify({ fieldVisit: { photos: [{ id: 'photo-1', file: 'photos/photo-1.jpg', created: T0 }] } }),
+      'visit/photos/photo-1.jpg': 'private A photo',
+      'visit/design.gwnative': projectFileText(fictionalDesign()),
+    });
+    const base = memoryDeps(photoZip);
+    const aMedia = new Map<string, string>();
+    const bMedia = new Map<string, string>();
+    base.deps.accountId = 'A';
+    base.deps.isActive = () => selected === 'A';
+    base.deps.attachMedia = async (projectId, photo) => {
+      started.resolve();
+      await release.promise;
+      // The storage handle for A remains A even after the global selection moves to B.
+      aMedia.set(fieldPhotoMediaId(projectId, photo.id), await photo.blob.text());
+    };
+
+    const job = importFieldVisit(visit(), base.deps);
+    await started.promise;
+    selected = 'B';
+    release.resolve();
+    await assert.rejects(job, /account changed/);
+    assert.equal(aMedia.get(`field-photo-${importedProjectId('visit-juniper', 1)}-photo-1`), 'private A photo');
+    assert.equal(bMedia.size, 0);
+    assert.equal(base.media.size, 0);
+  });
+  test('an account switch during a generic memo attachment keeps it bound to account A', async () => {
+    let selected = 'A';
+    const started = deferred<void>();
+    const release = deferred<void>();
+    const base = memoryDeps(fullAssetZip());
+    const baseAttach = base.deps.attachMedia!;
+    const aMedia = new Map<string, string>();
+    const bMedia = new Map<string, string>();
+    base.deps.accountId = 'A';
+    base.deps.isActive = () => selected === 'A';
+    base.deps.attachMedia = async (projectId, asset, name, signal) => {
+      if (asset.kind !== 'audio') return baseAttach(projectId, asset, name, signal);
+      started.resolve();
+      await release.promise;
+      aMedia.set(asset.mediaId!, await asset.blob.text());
+    };
+
+    const job = importFieldVisit(visit(), base.deps);
+    await started.promise;
+    selected = 'B';
+    release.resolve();
+    await assert.rejects(job, /account changed/);
+    assert.equal(
+      aMedia.get(fieldAssetMediaId(importedProjectId('visit-juniper', 1), 'memo-memo-1')),
+      'memo bytes',
+    );
+    assert.equal(bMedia.size, 0);
+  });
+
+  test('attaches every capture photo to the revision’s project media', async () => {
+    const metadata = JSON.stringify({ fieldVisit: { photos: [{ id: 'photo-1', file: 'photos/photo-1.jpg', created: T0 }] } });
+    const { deps } = memoryDeps(fictionalZip({
+      'visit/metadata.json': metadata,
+      'visit/photos/photo-1.jpg': 'jpeg bytes',
+      'visit/design.gwnative': projectFileText(fictionalDesign()),
+    }));
+    const attached: Array<{ projectId: string; id: string; name: string; text: string }> = [];
+    deps.attachMedia = async (projectId, photo, name) => attached.push({ projectId, id: photo.id, name, text: await photo.blob.text() });
+    const res = await importFieldVisit(visit(), deps);
+    assert.deepEqual(attached, [{
+      projectId: res.project.id,
+      id: 'photo-1',
+      name: 'photos/photo-1.jpg',
+      text: 'jpeg bytes',
+    }]);
+    assert.deepEqual(res.project.fieldVisit?.photoIds, ['photo-1']);
+  });
+  test('imports and hydrates photos, memos, 3D views and maps with stable ids', async () => {
+    const { deps, media, calls } = memoryDeps(fullAssetZip());
+    const attached: Array<{ id: string; name: string; kind: string; text: string }> = [];
+    const originalAttach = deps.attachMedia!;
+    deps.attachMedia = async (projectId, asset, name, signal) => {
+      attached.push({ id: asset.id, name, kind: asset.kind, text: await asset.blob.text() });
+      await originalAttach(projectId, asset, name, signal);
+    };
+    const first = await importFieldVisit(visit(), deps);
+    assert.deepEqual(first.project.fieldVisit?.photoIds, ['photo-1']);
+    assert.deepEqual(first.project.fieldVisit?.assetIds, [
+      'photo-1',
+      'memo-memo-1',
+      '3d-orbit_landscape_0',
+      'map-tile-1',
+    ]);
+    assert.deepEqual(attached.map(({ id, name, kind }) => [id, name, kind]), [
+      ['photo-1', 'photos/photo-1.jpg', 'photo'],
+      ['memo-memo-1', 'memos/memo-1.m4a', 'audio'],
+      ['3d-orbit_landscape_0', '3d-orbit/orbit_landscape_0.jpg', 'image'],
+      ['map-tile-1', 'maps/tile-1.png', 'image'],
+    ]);
+    assert.deepEqual([...media.keys()], [
+      fieldPhotoMediaId(first.project.id, 'photo-1'),
+      fieldAssetMediaId(first.project.id, 'memo-memo-1'),
+      fieldAssetMediaId(first.project.id, '3d-orbit_landscape_0'),
+      fieldAssetMediaId(first.project.id, 'map-tile-1'),
+    ]);
+
+    await importFieldVisit(visit(), deps);
+    assert.equal(calls.download, 1, 'a complete local media set is not downloaded again');
+    assert.equal(attached.length, 4);
+  });
+
   test('unlinked visit becomes a new project parsed with the .gwnative parser', async () => {
     const { deps, projects, calls } = memoryDeps(fictionalZip());
     const res = await importFieldVisit(visit(), deps);
@@ -267,7 +716,7 @@ describe('importing a fictional visit', () => {
     assert.equal(p.format, 'groundwork');
     assert.deepEqual(p.objects.map((o) => o.id), ['obj-patio', 'obj-birch']);
     assert.equal(p.info.client, 'Rowan & Ellis Fairweather');
-    assert.deepEqual(p.fieldVisit, { visitId: 'visit-juniper', revision: 1, packageId: 'pkg-1.zip', linkedProjectId: '', importedAt: T0 + 60_000 });
+    assert.deepEqual(p.fieldVisit, { visitId: 'visit-juniper', revision: 1, packageId: 'pkg-1.zip', photoIds: [], assetIds: [], linkedProjectId: '', importedAt: T0 + 60_000 });
     assert.ok(p.layers.length > 0 && p.env, 'migrated to the current project shape');
     assert.equal(p.crm?.activities?.length, 1);
     assert.equal(calls.activity, 0, 'no linked project to log on');
@@ -292,6 +741,64 @@ describe('importing a fictional visit', () => {
     const again = await importFieldVisit(visit(), deps);
     assert.equal(again.project.name, 'Juniper Lane – option A');
     assert.equal(again.project.objects.length, 3);
+  });
+
+  test('an existing cloud-synced import hydrates missing photos once without replacing local edits', async () => {
+    const metadata = JSON.stringify({ fieldVisit: { photos: [{ id: 'photo-1', file: 'photos/photo-1.jpg', created: T0 }] } });
+    const zip = fictionalZip({
+      'visit/metadata.json': metadata,
+      'visit/photos/photo-1.jpg': 'jpeg bytes',
+      'visit/design.gwnative': projectFileText(fictionalDesign()),
+    });
+    const id = importedProjectId('visit-juniper', 1);
+    const existing = fictionalDesign('Locally edited imported option');
+    existing.id = id;
+    existing.fieldVisit = {
+      visitId: 'visit-juniper',
+      revision: 1,
+      packageId: 'pkg-1.zip',
+      photoIds: ['photo-1'],
+      linkedProjectId: '',
+      importedAt: T0,
+    };
+    const { deps, projects, calls } = memoryDeps(zip, [existing]);
+    const first = await importFieldVisit(visit(), deps);
+    const second = await importFieldVisit(visit(), deps);
+    assert.equal(first.project.name, 'Locally edited imported option');
+    assert.equal(second.status, 'already-imported');
+    assert.equal(projects.get(id)?.name, 'Locally edited imported option');
+    assert.equal(calls.download, 1, 'the retained package is not downloaded after all photos exist');
+    assert.equal(calls.save, 0);
+  });
+  test('upgrades a legacy photo-only reference without replacing project edits', async () => {
+    const id = importedProjectId('visit-juniper', 1);
+    const existing = fictionalDesign('Locally edited before full media support');
+    existing.id = id;
+    existing.fieldVisit = {
+      visitId: 'visit-juniper',
+      revision: 1,
+      packageId: 'pkg-1.zip',
+      photoIds: ['photo-1'],
+      linkedProjectId: '',
+      importedAt: T0,
+    };
+    const { deps, projects, media, calls } = memoryDeps(fullAssetZip(), [existing]);
+    const photoId = fieldPhotoMediaId(id, 'photo-1');
+    media.set(photoId, { id: photoId, projectId: id });
+
+    const result = await importFieldVisit(visit(), deps);
+    assert.equal(result.project.name, 'Locally edited before full media support');
+    assert.equal(projects.get(id)?.name, 'Locally edited before full media support');
+    assert.deepEqual(projects.get(id)?.fieldVisit?.assetIds, [
+      'photo-1',
+      'memo-memo-1',
+      '3d-orbit_landscape_0',
+      'map-tile-1',
+    ]);
+    assert.equal(media.size, 4);
+    await importFieldVisit(visit(), deps);
+    assert.equal(calls.download, 1);
+    assert.equal(calls.save, 0);
   });
 
   test('a newer revision is a new project; the earlier import and its edits are kept', async () => {

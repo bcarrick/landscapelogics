@@ -23,15 +23,15 @@ internal sealed class CaptureWindow : Window
 {
     private readonly MainWindow _main;
     private readonly Func<HostBridge?> _bridge;
-    private readonly Grid _root = new() { RequestedTheme = ElementTheme.Dark };
+    private readonly Grid _root = new() { RequestedTheme = ElementTheme.Dark, Background = NativeThemes.Background };
 
     // Setup
     private readonly StackPanel _setup = new() { Spacing = 14 };
     private readonly AutoSuggestBox _address = new() { PlaceholderText = "Street address, city, state or ZIP (or lat, lon)", QueryIcon = new SymbolIcon(Symbol.Find) };
-    private readonly TextBlock _searchError = new() { Foreground = new SolidColorBrush(Color.FromArgb(255, 0xff, 0x6b, 0x6b)), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+    private readonly TextBlock _searchError = new() { Foreground = NativeThemes.Danger, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
     private readonly ProgressBar _searching = new() { IsIndeterminate = true, Visibility = Visibility.Collapsed };
     private readonly ListView _matches = new() { SelectionMode = ListViewSelectionMode.Single, MaxHeight = 150, Visibility = Visibility.Collapsed };
-    private readonly Grid _mapBox = new() { Width = 600, Height = 300, CornerRadius = new CornerRadius(8), Background = new SolidColorBrush(Color.FromArgb(255, 0x7a, 0x8a, 0x6a)), HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly Grid _mapBox = new() { Width = 600, Height = 300, CornerRadius = new CornerRadius(8), Background = NativeThemes.Surface2, HorizontalAlignment = HorizontalAlignment.Left };
     private readonly Canvas _map = new() { Width = 600, Height = 300 };
     private readonly ProgressRing _mapLoading = new() { IsActive = false, Width = 28, Height = 28 };
     private readonly TextBlock _mapNote = new() { TextWrapping = TextWrapping.Wrap, Opacity = 0.85 };
@@ -74,6 +74,7 @@ internal sealed class CaptureWindow : Window
     private string? _pendingKey;
     private CancellationTokenSource? _suggestDelay;
     private int _mapVersion;
+    private JsonObject? _lastMapModel;
 
     public bool Running => _running;
 
@@ -106,6 +107,7 @@ internal sealed class CaptureWindow : Window
         stack.Children.Add(_progress);
         _root.Children.Add(new ScrollViewer { Content = stack });
         Content = _root;
+        ApplyTheme(_main.CurrentTheme);
 
         AppWindow.Closing += OnClosing;
         _ = LoadDefaultsAsync();
@@ -381,6 +383,7 @@ internal sealed class CaptureWindow : Window
 
     private void DrawMap(JsonObject m)
     {
+        _lastMapModel = m;
         _map.Children.Clear();
         foreach (var t in (m["tiles"] as JsonArray)?.OfType<JsonObject>() ?? Enumerable.Empty<JsonObject>())
         {
@@ -396,7 +399,7 @@ internal sealed class CaptureWindow : Window
             _map.Children.Add(new Polygon
             {
                 Points = Points(lot),
-                Stroke = new SolidColorBrush(Color.FromArgb(0xf2, 0xff, 0xd4, 0x3b)),
+                Stroke = new SolidColorBrush(NativeThemes.Alpha(NativeThemes.AccentBrightColor, 0xf2)),
                 StrokeThickness = 2,
                 StrokeDashArray = new DoubleCollection { 3.5, 2.5 },
                 IsHitTestVisible = false,
@@ -410,8 +413,8 @@ internal sealed class CaptureWindow : Window
             _map.Children.Add(new Polygon
             {
                 Points = Points(pts),
-                Fill = new SolidColorBrush(on ? Color.FromArgb(0x73, 0xfd, 0x7e, 0x14) : Color.FromArgb(0x1f, 0xff, 0xff, 0xff)),
-                Stroke = new SolidColorBrush(on ? Color.FromArgb(255, 0xfd, 0x7e, 0x14) : Color.FromArgb(0xd9, 0xff, 0xff, 0xff)),
+                Fill = new SolidColorBrush(on ? NativeThemes.Alpha(NativeThemes.AccentColor, 0x73) : Color.FromArgb(0x1f, 0xff, 0xff, 0xff)),
+                Stroke = new SolidColorBrush(on ? NativeThemes.AccentColor : Color.FromArgb(0xd9, 0xff, 0xff, 0xff)),
                 StrokeThickness = on ? 2.5 : 1,
                 IsHitTestVisible = false,
             });
@@ -424,7 +427,7 @@ internal sealed class CaptureWindow : Window
             {
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(5, 0, 5, 1),
-                Background = new SolidColorBrush(Color.FromArgb(0x99, 0, 0, 0)),
+                Background = NativeThemes.Overlay,
                 Child = new TextBlock { Text = n, FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.Bold, Foreground = new SolidColorBrush(Colors.White) },
                 IsHitTestVisible = false,
             };
@@ -435,9 +438,9 @@ internal sealed class CaptureWindow : Window
         }
         var picked = B(m, "picked");
         if (m["addressPoint"] is JsonArray ap && ap.Count >= 2)
-            _map.Children.Add(Dot(ap, 4.5, picked ? Color.FromArgb(0x66, 0xff, 0xff, 0xff) : Color.FromArgb(255, 0xe0, 0x31, 0x31), Colors.White, 1.5));
+            _map.Children.Add(Dot(ap, 4.5, picked ? Color.FromArgb(0x66, 0xff, 0xff, 0xff) : NativeThemes.DangerColor, Colors.White, 1.5));
         if (m["pickPoint"] is JsonArray pp && pp.Count >= 2)
-            _map.Children.Add(Dot(pp, 6, Color.FromArgb(0x80, 0xe0, 0x31, 0x31), Color.FromArgb(255, 0xe0, 0x31, 0x31), 2));
+            _map.Children.Add(Dot(pp, 6, NativeThemes.Alpha(NativeThemes.DangerColor, 0x80), NativeThemes.DangerColor, 2));
         _map.Background = new SolidColorBrush(Colors.Transparent); // so empty areas take clicks
         _mapNote.Text = S(m, "note") ?? "";
         _mapCredit.Text = S(m, "credit") ?? "";
@@ -593,7 +596,7 @@ internal sealed class CaptureWindow : Window
         }
         if (S(ev, "previewDataUrl") is { } preview)
         {
-            var box = new Border { Width = 132, Height = 88, CornerRadius = new CornerRadius(4), Background = new SolidColorBrush(Color.FromArgb(0x22, 0x80, 0x80, 0x80)) };
+            var box = new Border { Width = 132, Height = 88, CornerRadius = new CornerRadius(Math.Min(6, NativeThemes.Current.CardRadius)), Background = NativeThemes.Surface3 };
             ToolTipService.SetToolTip(box, S(ev, "file") ?? "");
             _ = Images.SetFromDataUrlAsync(box, preview, 264);
             _thumbs.Items.Insert(0, box);
@@ -685,6 +688,7 @@ internal sealed class CaptureWindow : Window
 
     public void Present(string? address)
     {
+        ApplyTheme(_main.CurrentTheme);
         if (!string.IsNullOrWhiteSpace(address) && !_running && string.IsNullOrEmpty(_address.Text)) _address.Text = address;
         if (AppWindow.Presenter is OverlappedPresenter p && p.State == OverlappedPresenterState.Minimized) p.Restore();
         Activate();
@@ -719,6 +723,25 @@ internal sealed class CaptureWindow : Window
         _closing = true;
         if (_running) _ = Call("captureCancel");
         Close();
+    }
+
+    internal void ApplyTheme(NativeTheme theme)
+    {
+        _root.RequestedTheme = theme.RequestedTheme;
+        _mapBox.CornerRadius = new CornerRadius(theme.CardRadius);
+        var titleBar = AppWindow.TitleBar;
+        titleBar.BackgroundColor = theme.Bar;
+        titleBar.InactiveBackgroundColor = theme.Bar;
+        titleBar.ForegroundColor = theme.Foreground;
+        titleBar.InactiveForegroundColor = NativeThemes.Alpha(theme.Foreground, 0x88);
+        titleBar.ButtonBackgroundColor = Colors.Transparent;
+        titleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
+        titleBar.ButtonForegroundColor = theme.Foreground;
+        titleBar.ButtonHoverForegroundColor = theme.Foreground;
+        titleBar.ButtonHoverBackgroundColor = NativeThemes.Alpha(theme.Foreground, 0x18);
+        titleBar.ButtonPressedBackgroundColor = NativeThemes.Alpha(theme.Foreground, 0x30);
+        titleBar.ButtonInactiveForegroundColor = NativeThemes.Alpha(theme.Foreground, 0x88);
+        if (_lastMapModel != null) DrawMap(_lastMapModel);
     }
 
     // ------------------------------------------------------------------ helpers

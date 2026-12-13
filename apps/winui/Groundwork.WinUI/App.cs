@@ -31,6 +31,7 @@ public sealed class App : Application, IXamlMetadataProvider
     protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
     {
         Resources.MergedDictionaries.Add(new XamlControlsResources());
+        NativeThemes.Initialize(Resources);
         Services.FileAssociations.Ensure();
         _window = new MainWindow();
         _window.Activate();

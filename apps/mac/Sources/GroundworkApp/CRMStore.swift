@@ -6,12 +6,6 @@ import AppKit
 import Foundation
 import GroundworkCore
 
-struct CRMDatabase: Codable, Equatable, Sendable {
-    var clients: [ClientRecord] = []
-    var brand: CompanyBrandProfile = CompanyBrandProfile()
-    var watchedFolders: [String] = []
-}
-
 struct ProjectSummary: Identifiable, Equatable, Sendable {
     var id: String
     var projectID: String
@@ -64,6 +58,9 @@ final class CRMStore {
     private(set) var lastScanDate: Date?
 
     private var scanTask: Task<Void, Never>?
+    private var database = CRMDatabase()
+    private var activeAccountUID: String?
+    private var clientsHidden = false
 
     private static var storeURL: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
@@ -96,22 +93,62 @@ final class CRMStore {
     private func load() {
         guard let data = try? Data(contentsOf: Self.storeURL),
               let db = try? JSONDecoder().decode(CRMDatabase.self, from: data) else { return }
-        clients = db.clients.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-        brand = db.brand
-        watchedFolders = db.watchedFolders
+        database = db
+        let purged = database.purgeAccountProjectFolders()
+        clients = database.clients.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        brand = database.brand
+        watchedFolders = database.watchedFolders
+        if purged { save() }
     }
 
     func save() {
-        let db = CRMDatabase(clients: clients, brand: brand, watchedFolders: watchedFolders)
+        if !clientsHidden {
+            database.setClients(clients, forAccount: activeAccountUID)
+        }
+        database.brand = brand
+        database.watchedFolders = watchedFolders
         let url = Self.storeURL
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             let enc = JSONEncoder()
             enc.outputFormatting = [.prettyPrinted, .sortedKeys]
-            try enc.encode(db).write(to: url, options: .atomic)
+            try enc.encode(database).write(to: url, options: .atomic)
         } catch {
             NSLog("Landscape Logics CRM save failed: \(error)")
         }
+    }
+
+    /// Hides the prior account immediately. Account clients are loaded only after access has been verified.
+    func switchToLocalClients() {
+        if activeAccountUID != nil, !clientsHidden { save() }
+        activeAccountUID = nil
+        clientsHidden = false
+        clients = database.clients.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        projects = []
+        refreshProjects()
+    }
+
+    func switchToAccount(uid: String) {
+        guard FieldVisits.isSafeSegment(uid), AccountStore.shared.uid == uid else { return }
+        if activeAccountUID != nil, !clientsHidden { save() }
+        activeAccountUID = uid
+        clientsHidden = false
+        clients = database.activateAccount(uid).sorted {
+            $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+        }
+        projects = []
+        save()
+        refreshProjects()
+    }
+
+    /// Temporarily hides clients while an account identity is being verified.
+    func prepareForAccountVerification() {
+        if activeAccountUID != nil, !clientsHidden { save() }
+        activeAccountUID = nil
+        clientsHidden = true
+        clients = []
+        projects = []
+        refreshProjects()
     }
 
     // MARK: - Brand & Quotes
@@ -157,7 +194,8 @@ final class CRMStore {
     }
 
     /// A client downloaded from the account: kept as it is (its own modified time), without syncing it back.
-    func putClientFromCloud(_ record: ClientRecord) {
+    func putClientFromCloud(_ record: ClientRecord, accountUID: String) {
+        guard activeAccountUID == accountUID else { return }
         if let idx = clients.firstIndex(where: { $0.id == record.id }) {
             clients[idx] = record
         } else {
@@ -168,7 +206,8 @@ final class CRMStore {
     }
 
     /// A client deleted in the account.
-    func removeClientFromCloud(id: String) {
+    func removeClientFromCloud(id: String, accountUID: String) {
+        guard activeAccountUID == accountUID else { return }
         clients.removeAll { $0.id == id }
         save()
     }
@@ -205,6 +244,7 @@ final class CRMStore {
 
     func addWatchedFolder(_ url: URL) {
         let path = url.path
+        guard !CRMDatabase.isAccountProjectsFolder(path) else { return }
         guard !watchedFolders.contains(path) else { return }
         watchedFolders.append(path)
         save()
@@ -220,9 +260,15 @@ final class CRMStore {
     func refreshProjects() {
         scanTask?.cancel()
         isScanning = true
-        let folders = watchedFolders
-        let openHandles: [(Project, URL?)] = EditorRegistry.shared.all.map { h in
+        let accountFolder = activeAccountUID.flatMap { uid -> String? in
+            guard AccountStore.shared.uid == uid, let folder = AccountStore.shared.projectsFolder else { return nil }
+            return folder.path
+        }
+        let folders = database.projectScanFolders(accountProjectsFolder: accountFolder)
+        let openHandles: [(Project, URL?)] = EditorRegistry.shared.all.compactMap { h in
             let fileURL = (h.window?.windowController?.document as? NSDocument)?.fileURL
+            let accountUID = AccountProjectOwnership.accountUID(in: fileURL)
+            if accountUID != nil, accountUID != activeAccountUID { return nil }
             return (h.project(), fileURL)
         }
         scanTask = Task { [weak self] in

@@ -9,10 +9,15 @@ final class FakeFirestore: CloudHTTP, @unchecked Sendable {
     private(set) var docs: [String: [String: Any]] = [:]
     var commits = 0
     let prefix = "projects/\(CloudConfig.projectID)/databases/(default)/documents/"
+    private var addAfterNextCommit: [String: [String: Any]] = [:]
 
     /// Stores a document directly (typed fields), as another app would have written it.
     func put(_ path: String, _ fields: [String: Any]) async throws {
         lock.withLock { docs[prefix + path] = fields }
+    }
+
+    func addAfterNextCommit(_ path: String, fields: [String: Any]) {
+        lock.withLock { addAfterNextCommit[prefix + path] = fields }
     }
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
@@ -29,6 +34,8 @@ final class FakeFirestore: CloudHTTP, @unchecked Sendable {
                 if let u = write["update"] as? [String: Any], let name = u["name"] as? String { docs[name] = u["fields"] as? [String: Any] ?? [:] }
                 if let name = write["delete"] as? String { docs[name] = nil }
             }
+            for (name, fields) in addAfterNextCommit { docs[name] = fields }
+            addAfterNextCommit.removeAll()
             return (200, [:])
         }
         let path = String(request.url!.path.split(separator: "/documents/", maxSplits: 1).last ?? "")
@@ -78,6 +85,31 @@ final class FakeFirestore: CloudHTTP, @unchecked Sendable {
         #expect(r.meta["thumb"] as? String == thumb)
     }
 
+    @Test func fractionalModifiedValuesRoundTripAsDoubles() async throws {
+        let fs = FakeFirestore()
+        try await CloudProjects.upload(uid: uid, projectID: "p1", json: Data("{}".utf8),
+                                       meta: ["id": "p1", "modified": 1000.25],
+                                       modified: 1000.25, idToken: "t", http: fs,
+                                       now: Date(timeIntervalSince1970: 1))
+        let stored = try #require(fs.docs[fs.prefix + "users/u1/projects/p1"])
+        #expect((stored["modified"] as? [String: Any])?["doubleValue"] as? Double == 1000.25)
+        let record = try #require(try await CloudProjects.listProjects(uid: uid, idToken: "t", http: fs).first)
+        #expect(record.modified == 1000.25 && record.meta["modified"] as? Double == 1000.25)
+    }
+
+    @Test func uploadCleanupKeepsItsVersionAndAnyNewerChunks() async throws {
+        let fs = FakeFirestore()
+        try await fs.put("users/u1/projects/p1/chunks/4000_0", ["d": ["stringValue": "old"]])
+        try await fs.put("users/u1/projects/p1/chunks/6000_0", ["d": ["stringValue": "future"]])
+        try await CloudProjects.upload(uid: uid, projectID: "p1", json: Data("{}".utf8),
+                                       meta: ["id": "p1"], modified: 1, idToken: "t", http: fs,
+                                       now: Date(timeIntervalSince1970: 5))
+        let chunkNames = fs.docs.keys.filter { $0.contains("/chunks/") }
+        #expect(chunkNames.contains(fs.prefix + "users/u1/projects/p1/chunks/5000_0"))
+        #expect(chunkNames.contains(fs.prefix + "users/u1/projects/p1/chunks/6000_0"))
+        #expect(!chunkNames.contains(fs.prefix + "users/u1/projects/p1/chunks/4000_0"))
+    }
+
     @Test func bigProjectsAreSplitWithoutBreakingCharacters() async throws {
         let text = String(repeating: "é🌳a", count: 200_000)    // 2 + 4 + 1 bytes each: 1.4 MB
         let parts = CloudProjects.chunks(text)
@@ -95,11 +127,45 @@ final class FakeFirestore: CloudHTTP, @unchecked Sendable {
 
     @Test func deleteLeavesATombstoneAndNoChunks() async throws {
         let fs = FakeFirestore()
-        try await CloudProjects.upload(uid: uid, projectID: "p1", json: Data("{}".utf8), meta: ["id": "p1"], modified: 1, idToken: "t", http: fs)
+        try await CloudProjects.upload(uid: uid, projectID: "p1", json: Data("{}".utf8), meta: ["id": "p1"],
+                                       modified: 1, idToken: "t", http: fs, now: Date(timeIntervalSince1970: 8))
         try await CloudProjects.delete(uid: uid, projectID: "p1", idToken: "t", http: fs, now: Date(timeIntervalSince1970: 9))
         let r = try #require(try await CloudProjects.listProjects(uid: uid, idToken: "t", http: fs).first)
         #expect(r.deleted && r.modified == 9000 && r.chunks == 0)
         #expect(!fs.docs.keys.contains { $0.contains("/chunks/") })
+    }
+
+    @Test func deleteCleanupKeepsChunksAtOrNewerThanTheTombstone() async throws {
+        let fs = FakeFirestore()
+        try await fs.put("users/u1/projects/p1/chunks/8000_0", ["d": ["stringValue": "old"]])
+        try await fs.put("users/u1/projects/p1/chunks/9000_0", ["d": ["stringValue": "same"]])
+        try await fs.put("users/u1/projects/p1/chunks/10000_0", ["d": ["stringValue": "newer"]])
+        try await CloudProjects.delete(uid: uid, projectID: "p1", idToken: "t", http: fs,
+                                       now: Date(timeIntervalSince1970: 9))
+        #expect(!fs.docs.keys.contains(fs.prefix + "users/u1/projects/p1/chunks/8000_0"))
+        #expect(fs.docs.keys.contains(fs.prefix + "users/u1/projects/p1/chunks/9000_0"))
+        #expect(fs.docs.keys.contains(fs.prefix + "users/u1/projects/p1/chunks/10000_0"))
+    }
+
+    @Test func deleteDoesNotCleanChunksAfterANewerActiveUploadWins() async throws {
+        let fs = FakeFirestore()
+        try await CloudProjects.upload(uid: uid, projectID: "p1", json: Data("{}".utf8), meta: ["id": "p1"],
+                                       modified: 1, idToken: "t", http: fs, now: Date(timeIntervalSince1970: 8))
+        fs.addAfterNextCommit("users/u1/projects/p1", fields: [
+            "meta": ["mapValue": ["fields": [:]]],
+            "modified": ["doubleValue": 10_000.25],
+            "version": ["doubleValue": 10_000.0],
+            "chunks": ["integerValue": "1"],
+            "deleted": ["booleanValue": false],
+        ])
+        fs.addAfterNextCommit("users/u1/projects/p1/chunks/10000_0",
+                              fields: ["d": ["stringValue": "new"]])
+        try await CloudProjects.delete(uid: uid, projectID: "p1", idToken: "t", http: fs,
+                                       now: Date(timeIntervalSince1970: 9))
+        let record = try #require(try await CloudProjects.listProjects(uid: uid, idToken: "t", http: fs).first)
+        #expect(!record.deleted && record.modified == 10_000.25 && record.version == 10_000)
+        #expect(fs.docs.keys.contains(fs.prefix + "users/u1/projects/p1/chunks/8000_0"))
+        #expect(fs.docs.keys.contains(fs.prefix + "users/u1/projects/p1/chunks/10000_0"))
     }
 
     @Test func clientsRoundTrip() async throws {
@@ -117,6 +183,77 @@ final class FakeFirestore: CloudHTTP, @unchecked Sendable {
     @Test func projectsDeletedHereAreNotDownloadedAgainBeforeTheTombstoneIsSent() {
         let actions = SyncPlan.plan(local: ["kept": 1], cloud: ["kept": (2, false), "deletedHere": (5, false)], pendingDeletes: ["deletedHere"])
         #expect(actions == [.download("kept")])
+    }
+
+    @Test func clientsDeletedHereAreExcludedUntilTheirTombstoneIsSent() {
+        let actions = SyncPlan.plan(local: [:], cloud: ["activeElsewhere": (2, false), "deletedHere": (5, false)],
+                                    pendingDeletes: ["deletedHere"])
+        #expect(actions == [.download("activeElsewhere")])
+    }
+
+    @Test func projectActionsRecheckChangedFilesAtApplyTime() {
+        let cloud = (modified: 10.0, deleted: false)
+        #expect(SyncPlan.plan(local: ["download": 5], cloud: ["download": cloud]) == [.download("download")])
+        #expect(SyncPlan.action(id: "download", localModified: 15, cloud: cloud) == .upload("download"))
+        #expect(SyncPlan.action(id: "download", localModified: nil, cloud: cloud) == .download("download"))
+
+        #expect(SyncPlan.plan(local: ["upload": 5], cloud: ["upload": (3, false)]) == [.upload("upload")])
+        #expect(SyncPlan.action(id: "upload", localModified: nil, cloud: (3, false)) == .download("upload"))
+
+        let deleted = (modified: 10.0, deleted: true)
+        #expect(SyncPlan.plan(local: ["remove": 5], cloud: ["remove": deleted]) == [.removeLocal("remove")])
+        #expect(SyncPlan.action(id: "remove", localModified: 12, cloud: deleted) == .upload("remove"))
+        #expect(SyncPlan.action(id: "remove", localModified: 10, cloud: deleted) == .removeLocal("remove"))
+    }
+
+    @Test func openProjectsDoNotApplyAPlannedDownloadOrDelete() {
+        #expect(SyncPlan.action(id: "download", localModified: 5, cloud: (10, false),
+                                isOpen: true) == nil)
+        #expect(SyncPlan.action(id: "missing", localModified: nil, cloud: (10, false),
+                                isOpen: true) == nil)
+        #expect(SyncPlan.action(id: "tombstone", localModified: 5, cloud: (10, true),
+                                isOpen: true) == nil)
+        #expect(SyncPlan.action(id: "newer", localModified: 15, cloud: (10, true),
+                                isOpen: true) == .upload("newer"))
+    }
+
+    @Test func clientActionsRecheckCurrentModifiedTimeAtApplyTime() {
+        #expect(SyncPlan.plan(local: ["losing": 5], cloud: ["losing": (10, false)]) == [.download("losing")])
+        #expect(SyncPlan.action(id: "losing", localModified: 15, cloud: (10, false)) == .upload("losing"))
+
+        #expect(SyncPlan.plan(local: ["winning": 15], cloud: ["winning": (10, false)]) == [.upload("winning")])
+        #expect(SyncPlan.action(id: "winning", localModified: 5, cloud: (10, false)) == .download("winning"))
+
+        #expect(SyncPlan.plan(local: ["removed": 5], cloud: ["removed": (10, true)]) == [.removeLocal("removed")])
+        #expect(SyncPlan.action(id: "removed", localModified: 15, cloud: (10, true)) == .upload("removed"))
+        #expect(SyncPlan.action(id: "removed", localModified: 5, cloud: (10, true),
+                                pendingDelete: true) == nil)
+    }
+
+    @Test func pendingClientDeletesPersistRetryAndStayAccountScoped() async throws {
+        enum SendFailure: Error { case offline }
+        let suite = "AccountPendingDeletesTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        AccountPendingDeletes.add("client-shared", uid: "account-a", kind: .client, defaults: defaults)
+        AccountPendingDeletes.add("client-shared", uid: "account-b", kind: .client, defaults: defaults)
+        var shouldFail = true
+        await #expect(throws: SendFailure.self) {
+            try await AccountPendingDeletes.flush(uid: "account-a", kind: .client, defaults: defaults) { _ in
+                if shouldFail { throw SendFailure.offline }
+            }
+        }
+        #expect(AccountPendingDeletes.ids(uid: "account-a", kind: .client, defaults: defaults) == ["client-shared"])
+
+        shouldFail = false
+        var sent: [String] = []
+        try await AccountPendingDeletes.flush(uid: "account-a", kind: .client, defaults: defaults) {
+            sent.append($0)
+        }
+        #expect(sent == ["client-shared"])
+        #expect(AccountPendingDeletes.ids(uid: "account-a", kind: .client, defaults: defaults).isEmpty)
+        #expect(AccountPendingDeletes.ids(uid: "account-b", kind: .client, defaults: defaults) == ["client-shared"])
     }
 
     @Test func mergeFollowsTheWebAppsRules() {

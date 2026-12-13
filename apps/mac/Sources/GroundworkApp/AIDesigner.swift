@@ -51,7 +51,7 @@ enum AIDesigner {
         return (lines.reduce(0) { $0 + $1.total }, lines)
     }
 
-    private static func prices(_ editor: EditorHandle) -> String { AIRules.priceList(editor.project().prices ?? [:]) }
+    private static func prices(_ editor: EditorHandle) -> String { AIRules.priceList(editor.project().prices) }
 
     // MARK: - 1. Proposal planning
 

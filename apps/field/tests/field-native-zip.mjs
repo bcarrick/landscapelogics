@@ -69,6 +69,7 @@ try {
     assert.equal(merged1.cameras.length, merged2.cameras.length, `${path}: repeat merge keeps camera count stable`);
     assert.equal(merged1.crm?.fieldChecklist?.length, merged2.crm?.fieldChecklist?.length, `${path}: repeat merge keeps checklist count stable`);
 
+    await imported.dispose();
     console.log(`✓ Verified ${path}: decodeVisit, 3D zone/camera/terrain placement, Blender context, and idempotent mergeVisit all passed.`);
   }
 } finally {

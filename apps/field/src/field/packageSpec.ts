@@ -1,13 +1,12 @@
 // The Landscape Logics Field visit package (version 1), as a checker. docs/field-visit-package.md is the written spec;
 // this checks a ZIP against it and lists every problem, so a package from any writer (this web app, Field for iOS,
-// Field for Android) can be tested the same way. It's stricter than the readers: they skip what they don't need,
-// but every writer has to produce exactly this.
+// Field for Android) can be tested and opened with the same constraints.
 import { unzipSync, strFromU8 } from 'fflate';
-import { kinds, tags } from './model';
+import { boundsContain, kinds, tags, validBounds } from './model';
 
 export const PACKAGE_VERSION = 1;
 /** Largest package the phones upload and Studio opens. */
-export const MAX_PACKAGE_BYTES = 120 * 1024 * 1024;
+export const MAX_PACKAGE_BYTES = 200 * 1024 * 1024;
 /** Largest total of the files inside it. */
 export const MAX_EXPANDED_BYTES = 2 * MAX_PACKAGE_BYTES;
 
@@ -16,7 +15,8 @@ const PHOTO = /^photos\/([0-9a-f-]{36})\.(jpg|png|webp)$/;
 const MEMO = /^memos\/([0-9a-f-]{36})\.(m4a|webm)$/;
 /** Google (orbit_*) and Apple (flyover_*) 3D views of the property, listed in fieldVisit.views3d. */
 const VIEW3D = /^3d-orbit\/(?:orbit|flyover)_[a-z0-9_-]+\.jpg$/;
-const ROOT_FILES = ['metadata.json', 'zones.geojson', 'context.md', 'elevation.json'];
+const MAP_TILE = /^maps\/[a-z0-9][a-z0-9._-]{0,127}\.(jpg|png|webp)$/;
+const ROOT_FILES = ['metadata.json', 'zones.geojson', 'context.md', 'job-pack.json', 'elevation.json'];
 
 type Json = Record<string, any>;
 const isObj = (v: unknown): v is Json => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -24,21 +24,58 @@ const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFin
 const isPosition = (p: unknown) => Array.isArray(p) && p.length === 2 && isNum(p[0]) && isNum(p[1]) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90;
 const optional = (v: unknown, ok: (v: unknown) => boolean) => v === undefined || v === null || ok(v);
 
+function archivePaths(zip: Uint8Array): string[] {
+  const bytes = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+  let end = -1;
+  for (let i = zip.byteLength - 22; i >= Math.max(0, zip.byteLength - 65_557); i--) {
+    if (bytes.getUint32(i, true) === 0x06054b50) { end = i; break; }
+  }
+  if (end < 0 || bytes.getUint16(end + 4, true) || bytes.getUint16(end + 6, true)) return [];
+  const count = bytes.getUint16(end + 10, true);
+  let offset = bytes.getUint32(end + 16, true);
+  const paths: string[] = [];
+  for (let i = 0; i < count && offset + 46 <= zip.byteLength; i++) {
+    if (bytes.getUint32(offset, true) !== 0x02014b50) break;
+    const length = bytes.getUint16(offset + 28, true);
+    const extra = bytes.getUint16(offset + 30, true);
+    const comment = bytes.getUint16(offset + 32, true);
+    if (offset + 46 + length > zip.byteLength) break;
+    paths.push(strFromU8(zip.subarray(offset + 46, offset + 46 + length)));
+    offset += 46 + length + extra + comment;
+  }
+  return paths;
+}
+
 /** Every way `zip` differs from a version 1 visit package; an empty list means it conforms. */
 export function checkVisitPackage(zip: Uint8Array): string[] {
   const problems: string[] = [];
   const problem = (msg: string) => problems.push(msg);
-  if (zip.byteLength > MAX_PACKAGE_BYTES) problem(`The package is ${zip.byteLength} bytes; the limit is ${MAX_PACKAGE_BYTES}.`);
+  if (zip.byteLength > MAX_PACKAGE_BYTES) return [`The package is ${zip.byteLength} bytes; the limit is ${MAX_PACKAGE_BYTES}.`];
+
+  const archiveNames = archivePaths(zip);
+  const seenPaths = new Set<string>();
+  for (const name of archiveNames) {
+    if (seenPaths.has(name)) problem(`Duplicate path "${name}".`);
+    seenPaths.add(name);
+  }
 
   let entries: Record<string, Uint8Array>;
+  let expanded = 0;
   try {
-    entries = unzipSync(zip);
+    entries = unzipSync(zip, {
+      filter: (file) => {
+        expanded += file.originalSize;
+        return expanded <= MAX_EXPANDED_BYTES;
+      },
+    });
   } catch {
     return [...problems, 'Not a readable ZIP file.'];
   }
+  if (expanded > MAX_EXPANDED_BYTES) {
+    problem(`The files inside add up to ${expanded} bytes; the limit is ${MAX_EXPANDED_BYTES}.`);
+    return problems;
+  }
   const names = Object.keys(entries).filter((n) => !n.endsWith('/'));
-  const expanded = names.reduce((sum, n) => sum + entries[n].byteLength, 0);
-  if (expanded > MAX_EXPANDED_BYTES) problem(`The files inside add up to ${expanded} bytes; the limit is ${MAX_EXPANDED_BYTES}.`);
 
   // Layout: one top folder "<name>.groundwork/" holding everything.
   const roots = new Set(names.map((n) => n.split('/')[0]));
@@ -51,7 +88,7 @@ export function checkVisitPackage(zip: Uint8Array): string[] {
   const files = new Map(names.map((n) => [n.slice(root.length + 1), entries[n]]));
   const designs = [...files.keys()].filter((f) => !f.includes('/') && f.endsWith('.gwnative'));
   for (const f of files.keys()) {
-    if (!ROOT_FILES.includes(f) && !designs.includes(f) && !PHOTO.test(f) && !MEMO.test(f) && !VIEW3D.test(f)) problem(`Unexpected file "${f}".`);
+    if (!ROOT_FILES.includes(f) && !designs.includes(f) && !PHOTO.test(f) && !MEMO.test(f) && !VIEW3D.test(f) && !MAP_TILE.test(f)) problem(`Unexpected file "${f}".`);
   }
   for (const f of ['metadata.json', 'zones.geojson', 'context.md']) if (!files.has(f)) problem(`Missing ${f}.`);
   if (designs.length !== 1) problem(`Expected one .gwnative design; found ${designs.length}.`);
@@ -90,17 +127,49 @@ export function checkVisitPackage(zip: Uint8Array): string[] {
   for (const f of files.keys()) if ((PHOTO.test(f) || MEMO.test(f) || VIEW3D.test(f)) && !referenced.has(f)) problem(`${f} isn't referenced by any photo, note or 3D view.`);
 
   const elevation = json('elevation.json');
-  if (elevation !== undefined) {
-    const e = elevation as Json;
-    const okBounds = Array.isArray(e?.bounds) && e.bounds.length === 4 && e.bounds.every(isNum) && e.bounds[0] < e.bounds[2] && e.bounds[1] < e.bounds[3];
-    const okSize = Number.isInteger(e?.size) && e.size >= 2 && e.size <= 361;
-    if (!okBounds || !okSize || !Array.isArray(e.values) || e.values.length !== e.size ** 2 || !e.values.every(isNum)) {
-      problem('elevation.json needs bounds [west, south, east, north], size 2–361 and size² finite values.');
-    }
-  }
+  if (elevation !== undefined && !validTerrain(elevation)) problem('elevation.json needs bounds [west, south, east, north], size 2–361 and size² finite values.');
+
+  const jobPack = json('job-pack.json');
+  if (jobPack !== undefined) checkJobPack(jobPack, files, referenced, problem);
+  for (const f of files.keys()) if (MAP_TILE.test(f) && !referenced.has(f)) problem(`${f} isn't referenced by job-pack.json.`);
 
   if (designs.length === 1) checkDesign(json(designs[0]), designs[0], problem);
   return problems;
+}
+
+function validTerrain(value: unknown): value is Json {
+  if (!isObj(value) || !validBounds(value.bounds)) return false;
+  const size = value.size;
+  return Number.isInteger(size) && size >= 2 && size <= 361 &&
+    Array.isArray(value.values) && value.values.length === size ** 2 && value.values.every(isNum);
+}
+
+function checkJobPack(value: unknown, files: Map<string, Uint8Array>, referenced: Set<string>, problem: (m: string) => void) {
+  if (!isObj(value)) return problem('job-pack.json must be an object.');
+  if (!validBounds(value.bounds)) problem('job-pack.json needs bounds [west, south, east, north].');
+  if (typeof value.imagery !== 'string') problem('job-pack.json imagery must be a string.');
+  if (value.buildings !== null && !Array.isArray(value.buildings)) problem('job-pack.json buildings must be a list or null.');
+  if (value.terrain !== null && !validTerrain(value.terrain)) problem('job-pack.json terrain must be null or a valid terrain patch.');
+  if (!optional(value.savedAt, isNum)) problem('job-pack.json savedAt must be a number.');
+  if (!Array.isArray(value.tiles)) return problem('job-pack.json tiles must be a list.');
+  const mapFiles = new Set<string>();
+  const tileIds = new Set<string>();
+  value.tiles.forEach((tile: unknown, i: number) => {
+    const at = `job-pack.json tiles[${i}]`;
+    if (!isObj(tile)) return problem(`${at} must be an object.`);
+    if (typeof tile.id !== 'string' || !tile.id) problem(`${at} needs an id.`);
+    else if (tileIds.has(tile.id)) problem(`${at} repeats id "${tile.id}".`);
+    else tileIds.add(tile.id);
+    if (!validBounds(tile.bounds)) problem(`${at} needs bounds [west, south, east, north].`);
+    else if (validBounds(value.bounds) && !boundsContain(value.bounds, tile.bounds)) problem(`${at} bounds must be inside the job pack bounds.`);
+    if (typeof tile.file !== 'string' || !MAP_TILE.test(tile.file)) problem(`${at} file must be a safe maps/... PNG, JPEG or WebP name.`);
+    else {
+      if (mapFiles.has(tile.file)) problem(`${at} repeats map file "${tile.file}".`);
+      mapFiles.add(tile.file);
+      referenced.add(tile.file);
+      if (!files.has(tile.file)) problem(`${at} file ${tile.file} is missing from the package.`);
+    }
+  });
 }
 
 function checkZone(f: unknown, at: string, ids: Set<string>, problem: (m: string) => void) {

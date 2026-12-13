@@ -47,6 +47,8 @@ import { parseSurveyPoints } from '../gis/survey';
 import { xlsxSurveyText } from '../gis/xlsx';
 import { fmtTime } from './Editor';
 import type { Surroundings } from '../model/types';
+import { projectPropertyOutline } from '../gis/propertyMap';
+import { PropertyMap } from './PropertyMap';
 
 type InspectorTab = 'site' | 'env' | 'analysis' | 'details';
 const TAB_KEY = 'groundwork.inspectorTab.v1';
@@ -263,6 +265,7 @@ function SiteTab() {
   const p = useStore((s) => s.project);
   const bg = p.background;
   const t = p.terrain;
+  const outline = useMemo(() => projectPropertyOutline(p), [p]);
   const up = (fn: (d: typeof p) => void) => store.update(fn as any);
 
   return (
@@ -284,6 +287,10 @@ function SiteTab() {
             options={[{ value: '', label: 'Not set' }, ...Array.from({ length: 13 }, (_, i) => ({ value: String(i + 1), label: `Zone ${i + 1}` }))]}
           />
         </Row>
+        <div className="property-map-block">
+          <div className="property-map-heading">Property satellite</div>
+          <PropertyMap lat={p.site.lat} lon={p.site.lon} outline={outline} />
+        </div>
         <More id="site-lot" label="Units & plan style">
         <Row label="Units">
           <Select

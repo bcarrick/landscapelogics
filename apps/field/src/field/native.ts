@@ -17,10 +17,20 @@ export async function openExternal(url: string) {
   } else location.assign(url);
 }
 
-export async function shareZip(blob: Blob, name: string) {
-  const [{ Directory, Filesystem }, { Share }] = await Promise.all([import('@capacitor/filesystem'), import('@capacitor/share')]);
+interface ShareZipDependencies {
+  writeFile(path: string, data: string, recursive: boolean): Promise<void>;
+  appendFile(path: string, data: string): Promise<void>;
+  getUri(path: string): Promise<string>;
+  share(name: string, uri: string): Promise<void>;
+  removeDirectory(path: string): Promise<void>;
+  base64?(chunk: Blob): Promise<string>;
+  bytesPerWrite?: number;
+}
+
+export async function shareZipWithDependencies(blob: Blob, name: string, dependencies: ShareZipDependencies) {
   const path = `field-${crypto.randomUUID()}/${name}`;
-  const bytesPerWrite = 384 * 1024;
+  const directory = path.split('/')[0];
+  const bytesPerWrite = dependencies.bytesPerWrite ?? 384 * 1024;
   const base64 = (chunk: Blob) => new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('Unable to share this ZIP.'));
@@ -28,16 +38,27 @@ export async function shareZip(blob: Blob, name: string) {
     reader.readAsDataURL(chunk);
   });
   try {
-    await Filesystem.writeFile({ path, directory: Directory.Cache, data: await base64(blob.slice(0, bytesPerWrite)), recursive: true });
+    const encode = dependencies.base64 ?? base64;
+    await dependencies.writeFile(path, await encode(blob.slice(0, bytesPerWrite)), true);
     for (let start = bytesPerWrite; start < blob.size; start += bytesPerWrite) {
-      await Filesystem.appendFile({ directory: Directory.Cache, path, data: await base64(blob.slice(start, start + bytesPerWrite)) });
+      await dependencies.appendFile(path, await encode(blob.slice(start, start + bytesPerWrite)));
     }
-    const { uri } = await Filesystem.getUri({ directory: Directory.Cache, path });
-    await Share.share({ title: name, files: [uri], dialogTitle: 'Export Landscape Logics visit' });
-  } catch (error) {
-    await Filesystem.rmdir({ directory: Directory.Cache, path: path.split('/')[0], recursive: true }).catch(() => {});
-    throw error;
+    await dependencies.share(name, await dependencies.getUri(path));
+  } finally {
+    await dependencies.removeDirectory(directory).catch(() => {});
   }
+}
+
+export async function shareZip(blob: Blob, name: string) {
+  const [{ Directory, Filesystem }, { Share }] = await Promise.all([import('@capacitor/filesystem'), import('@capacitor/share')]);
+  const directory = Directory.Cache;
+  await shareZipWithDependencies(blob, name, {
+    writeFile: (path, data, recursive) => Filesystem.writeFile({ path, directory, data, recursive }).then(() => undefined),
+    appendFile: (path, data) => Filesystem.appendFile({ path, directory, data }).then(() => undefined),
+    getUri: (path) => Filesystem.getUri({ path, directory }).then(({ uri }) => uri),
+    share: (title, uri) => Share.share({ title, files: [uri], dialogTitle: 'Export Landscape Logics visit' }).then(() => undefined),
+    removeDirectory: (path) => Filesystem.rmdir({ directory, path, recursive: true }).then(() => undefined),
+  });
 }
 
 export async function takeNativePhoto() {

@@ -1,13 +1,13 @@
 # Landscape Logics for Windows Roadmap
 
-Landscape Logics for Windows wraps the full React + TypeScript + Three.js Landscape Logics engine in a native **Tauri v2** Windows desktop shell with automated one-click NSIS/MSI installer builds.
+`apps/windows` is the legacy Tauri v2 shell for the shared React + TypeScript + Three.js Studio engine. The supported Windows app and installer are now the native WinUI build in `apps/winui`; Tauri has no release workflow.
 
 ## Status
 
 ### Phase 1: Full App + One-Click Windows Installer (Done)
 - [x] Tauri v2 Rust shell with Windows NSIS (`currentUser`, silent WebView2 bootstrapper) & MSI bundles
 - [x] Landscape Logics app icons (`32x32.png`, `128x128.png`, `128x128@2x.png`, multi-size `icon.ico`)
-- [x] GitHub Actions cloud build workflow (`.github/workflows/release-windows.yml`)
+- [x] Historical Tauri cloud builds completed; release automation moved to `.github/workflows/release-winui.yml`
 - [x] Full React + TypeScript + Three.js Landscape Logics engine integrated (`src/`)
 - [x] Native Windows Open/Save dialogs wired for `.groundwork.json`, `.gwnative`, PDF, PNG/JPG, DXF, CSV, GLB, USDZ, and MP4 exports
 

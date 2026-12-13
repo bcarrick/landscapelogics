@@ -41,6 +41,9 @@ final class PropertyCaptureModel: ObservableObject {
     @Published var buildings: [BuildingRecord] = []
     @Published var picked: BuildingRecord?
     @Published var loadingBuildings = false
+    /// A tax parcel found for the selected address, when the county publishes one.
+    @Published var parcel: ParcelRecord?
+    @Published var loadingParcel = false
     /// The user clicked a building (rather than the capture finding it from the address).
     @Published var userPicked = false
     private var task: Task<Void, Never>?

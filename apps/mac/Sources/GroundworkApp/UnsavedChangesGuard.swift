@@ -12,6 +12,15 @@ extension Notification.Name {
 
 @MainActor
 final class GroundworkAppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        StudioAppearanceStore.shared.applySystemAppearance()
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        StudioAppearanceStore.shared.applySystemAppearance()
+        Task { await AccountSync.shared.refreshAfterApplicationActivation() }
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let dirty = EditorRegistry.shared.all.filter { $0.hasUnsavedChanges() }
         guard !dirty.isEmpty else { return .terminateNow }
@@ -124,6 +133,25 @@ enum WindowCloseGuard {
         window.delegate = proxy
         NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { _ in
             MainActor.assumeIsolated { _ = proxies.removeValue(forKey: key) }
+        }
+    }
+}
+
+/// Account windows that show CRM or Field data but do not have document-close semantics.
+@MainActor
+enum AccountViewWindowRegistry {
+    private static let windows = NSHashTable<NSWindow>.weakObjects()
+
+    static func register(_ window: NSWindow) {
+        windows.add(window)
+    }
+
+    /// These windows can be dismissed without prompting; their stores are cleared in the same transition.
+    static func closeForIdentityTransition() {
+        let open = windows.allObjects
+        for window in open {
+            window.performClose(nil)
+            if window.isVisible { window.orderOut(nil) }
         }
     }
 }

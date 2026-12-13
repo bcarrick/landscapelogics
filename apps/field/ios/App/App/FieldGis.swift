@@ -6,16 +6,9 @@ enum FieldGis {
     static let nysAddressURL = "https://nysgeohub.ny.gov/arcgis/rest/services/Geocoder/NYS_Geocoder/GeocodeServer"
     static let usaStructuresURL = "https://services2.arcgis.com/FiaPA4ga0iQKduv3/arcgis/rest/services/USA_Structures_View/FeatureServer/0"
     static let usgs3depURL = "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage"
-    static let esriTileTemplate = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/%d/%d/%d"
     static let nysCredit = "NYS ITS Geospatial Services · 2023 orthoimagery"
     private static let parcelFields = "OBJECTID,COUNTYSBL,PRINTKEY,PARCELADDRESS,PARCELADDRESSNUMBER,ACRES,YEARBUILT,NUMBEROFSTORIES"
     private static let usaFields = "PROP_ADDR,PROP_CITY,PROP_ST,PROP_ZIP,SQMETERS,HEIGHT,OCC_CLS,PRIM_OCC,COUNTY,STATE"
-
-    struct EsriTile: Identifiable {
-        let id: String
-        let bounds: Bounds
-        let url: URL
-    }
 
     struct AddressSuggestion: Identifiable {
         let label: String
@@ -440,38 +433,6 @@ enum FieldGis {
             let meanLon = outline.reduce(0.0) { $0 + $1[1] } / Double(outline.count)
             return BuildingRecord(lat: meanLat, lon: meanLon, outline: outline, source: "OpenStreetMap")
         }
-    }
-
-    static func esriTiles(bounds: Bounds) -> [EsriTile] {
-        guard bounds.count == 4 else { return [] }
-        let z = 19
-        let n = pow(2.0, Double(z))
-        func latTile(_ lat: Double) -> Double {
-            let rad = lat * .pi / 180.0
-            return (1.0 - asinh(tan(rad)) / .pi) / 2.0 * n
-        }
-        func tileLat(_ y: Int) -> Double {
-            atan(sinh(.pi * (1.0 - 2.0 * Double(y) / n))) * 180.0 / .pi
-        }
-        let left = Int(floor((bounds[0] + 180.0) / 360.0 * n))
-        let right = Int(floor((bounds[2] + 180.0) / 360.0 * n))
-        let top = Int(floor(latTile(bounds[3])))
-        let bottom = Int(floor(latTile(bounds[1])))
-        let cols = right - left + 1, rows = bottom - top + 1
-        guard cols > 0, rows > 0, cols * rows <= 48 else { return [] }
-        var list: [EsriTile] = []
-        for r in 0..<rows {
-            for c in 0..<cols {
-                let x = left + c, y = top + r
-                let tw = Double(x) / n * 360.0 - 180.0
-                let te = Double(x + 1) / n * 360.0 - 180.0
-                let tn = tileLat(y), ts = tileLat(y + 1)
-                if let url = URL(string: String(format: esriTileTemplate, z, y, x)) {
-                    list.append(EsriTile(id: "esri-\(x)-\(y)", bounds: [tw, ts, te, tn], url: url))
-                }
-            }
-        }
-        return list
     }
 
     private static func httpData(_ url: URL, timeout: TimeInterval) async throws -> Data {

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
-const limit = 120 * 1024 * 1024;
+const limit = 200 * 1024 * 1024;
 const idPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const entryPattern = /^(\d+)\.zip$/;
 
@@ -91,7 +91,7 @@ export function fieldInbox({ directory, key }) {
       } else if (request.method === 'PUT') {
         const length = Number(request.headers['content-length']);
         if (request.headers['content-type'] !== 'application/zip' || !Number.isInteger(length) || length <= 4 || length > limit) {
-          json(response, 413, { error: 'Send a Landscape Logics ZIP under 120 MB.' });
+          json(response, 413, { error: 'Send a Landscape Logics ZIP no larger than 200 MB.' });
           return true;
         }
         const folder = join(directory, id);

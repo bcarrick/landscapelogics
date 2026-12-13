@@ -54,12 +54,15 @@ struct CRMHubView: View {
     }
 
     var body: some View {
-        // Like the web app's Home: the projects and clients belong to the signed-in Landscape Logics account.
-        if account.isSignedIn {
-            hub
-        } else {
-            AccountSignInView()
+        Group {
+            // Like the web app's Home: the projects and clients belong to the signed-in Landscape Logics account.
+            if account.isSignedIn {
+                hub
+            } else {
+                AccountSignInView()
+            }
         }
+        .background(WindowReader { AccountViewWindowRegistry.register($0) })
     }
 
     private var hub: some View {
@@ -82,13 +85,13 @@ struct CRMHubView: View {
             }
         }
         .frame(minWidth: 960, minHeight: 620)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(GroundworkStyle.background)
         .onAppear { store.refreshProjects() }
         // Syncing runs in the background while signed in (AccountSync.startBackground); opening this window also
         // brings everything up to date at once.
         .task {
             await AccountSync.shared.syncNow()
-            await fieldVisits.refresh()
+            await fieldVisits.refreshAndAutoImport()
         }
         .sheet(isPresented: $showBrandSheet) { BrandProfileSheet(store: store) }
         .confirmationDialog(
@@ -146,8 +149,8 @@ struct CRMHubView: View {
                 }
                 .padding(.horizontal, 9)
                 .padding(.vertical, 5)
-                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 7))
-                .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(Color(nsColor: .separatorColor)) }
+                .background(GroundworkStyle.raisedSurface, in: RoundedRectangle(cornerRadius: 7))
+                .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(GroundworkStyle.border) }
             }
 
             Button { store.refreshProjects() } label: {
@@ -167,7 +170,7 @@ struct CRMHubView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .background(.bar)
+        .background(GroundworkStyle.bar)
     }
 
     private var kpiStrip: some View {
@@ -225,8 +228,8 @@ struct CRMHubView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 9)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
-            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Color(nsColor: .separatorColor)) }
+            .background(GroundworkStyle.surface, in: RoundedRectangle(cornerRadius: 10))
+            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(GroundworkStyle.border) }
         }
         .buttonStyle(.plain)
     }
@@ -284,7 +287,7 @@ struct CRMHubView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-        .background(Color(nsColor: .controlBackgroundColor).opacity(0.6))
+        .background(GroundworkStyle.raisedSurface.opacity(0.8))
     }
 
     private func isOverdue(_ st: FollowUpStatus) -> Bool {
@@ -343,11 +346,11 @@ struct CRMHubView: View {
                     .padding(10)
                     .frame(width: 248)
                     .frame(maxHeight: .infinity)
-                    .background(dropStage == stage ? GroundworkStyle.accent.opacity(0.12) : Color(nsColor: .controlBackgroundColor).opacity(0.45),
+                    .background(dropStage == stage ? GroundworkStyle.accent.opacity(0.12) : GroundworkStyle.surface.opacity(0.78),
                                 in: RoundedRectangle(cornerRadius: 12))
                     .overlay {
                         RoundedRectangle(cornerRadius: 12)
-                            .strokeBorder(dropStage == stage ? GroundworkStyle.accent : Color(nsColor: .separatorColor), lineWidth: dropStage == stage ? 2 : 1)
+                            .strokeBorder(dropStage == stage ? GroundworkStyle.accent : GroundworkStyle.border, lineWidth: dropStage == stage ? 2 : 1)
                     }
                     .dropDestination(for: String.self) { ids, _ in
                         dropStage = nil
@@ -406,9 +409,9 @@ struct CRMHubView: View {
                 .font(.caption.weight(active ? .semibold : .medium))
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
-                .background(active ? GroundworkStyle.accent : Color(nsColor: .controlBackgroundColor), in: Capsule())
-                .foregroundStyle(active ? Color.white : Color.primary)
-                .overlay { Capsule().strokeBorder(Color(nsColor: .separatorColor).opacity(active ? 0 : 1)) }
+                .background(active ? GroundworkStyle.accentFill : GroundworkStyle.raisedSurface, in: Capsule())
+                .foregroundStyle(active ? GroundworkStyle.onAccent : Color.primary)
+                .overlay { Capsule().strokeBorder(GroundworkStyle.border.opacity(active ? 0 : 1)) }
         }
         .buttonStyle(.plain)
     }
@@ -536,8 +539,8 @@ struct CRMHubView: View {
             }
         }
         .padding(11)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
-        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Color(nsColor: .separatorColor)) }
+        .background(GroundworkStyle.surface, in: RoundedRectangle(cornerRadius: 10))
+        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(GroundworkStyle.border) }
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { store.openProject(s) }
     }
@@ -641,7 +644,7 @@ struct BrandProfileSheet: View {
                 .buttonStyle(.borderedProminent)
             }
             .padding(16)
-            .background(.bar)
+            .background(GroundworkStyle.bar)
         }
         .frame(width: 560, height: 600)
     }

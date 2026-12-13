@@ -9,8 +9,8 @@ It replaces the Tauri build in `apps/windows` once it has been tried on Windows.
 | Part | How |
 | --- | --- |
 | Home | `HomePage.cs`: a `NavigationView` with your projects as cards (thumbnail, client, address, status, estimate, date) with search and sort, and Open, Rename, Duplicate, Save a copy and Delete on right-click, plus New design, Capture property and Open file. Its Folders section browses Property Captures, Documents, Desktop and Downloads with capture previews and picture thumbnails. The client pipeline and Field visits are still Studio's own Home (**Clients and field visits** at the bottom of the pane; File → All projects comes back) |
-| Window | WinUI 3 `Window` with Mica, the title bar extended into the app, remembered size and maximized state |
-| Menus | WinUI `MenuBar` in the title bar: File, Edit, View, Design, Tools, Help (`Menus.cs`). Items turn on, off and get ticked from Studio's state; feature-gated items hide when the feature is off in Settings → Features |
+| Window | WinUI 3 `Window` with Mica, the title bar extended into the app, remembered size and maximized state. Studio's six Appearance themes drive the native window, Home, menus, cards, inspector and capture window |
+| Menus | WinUI `MenuBar` in the title bar: File, Edit, View, Design, Tools, Help (`Menus.cs`). View → Appearance is a six-choice radio menu synced with Studio's saved `webTheme` preference. Items turn on, off and get ticked from Studio's state; feature-gated items hide when the feature is off in Settings → Features |
 | Dialogs | Windows App SDK Open, Save and folder pickers; `ContentDialog` for About and "not responding" |
 | Files | `.gwnative` opens Landscape Logics (per-user registry, no admin), File → Open recent, one running copy (a second double-click hands the file to the open window) |
 | Errors | `InfoBar` for a missing WebView2, a crashed design view (with Reload), missing files |

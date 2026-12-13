@@ -93,6 +93,7 @@ enum FieldFunctionsError: Error {
 
 struct FieldNoteSummarySheet: View {
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var store: FieldStore
     let input: FieldNoteSummary.Input
     let visitID: String
 
@@ -106,6 +107,7 @@ struct FieldNoteSummarySheet: View {
     @State private var isGenerating = false
     @State private var showCrm = false
     @State private var crm: FieldCrm.Context?
+    private var palette: FieldPalette { FieldPalette(theme: store.appearance) }
 
     private var prompt: String {
         var sources: [String] = []
@@ -124,7 +126,7 @@ struct FieldNoteSummarySheet: View {
                             if let pendingSave {
                                 Text(pendingSave).textSelection(.enabled)
                             } else {
-                                Text("Review and edit the AI draft before saving.").foregroundStyle(.secondary)
+                                Text("Review and edit the AI draft before saving.").foregroundStyle(palette.muted)
                                 TextEditor(text: $reviewedText)
                                     .frame(minHeight: 180)
                                     .accessibilityLabel("Reviewed summary")
@@ -139,10 +141,10 @@ struct FieldNoteSummarySheet: View {
                                 .disabled(reviewedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                                           || reviewedText.utf8.count > FieldNoteSummary.maxInputSize)
                             }
-                            if !saveStatus.isEmpty { Text(saveStatus).foregroundStyle(.secondary) }
+                            if !saveStatus.isEmpty { Text(saveStatus).foregroundStyle(palette.muted) }
                             Button("Copy summary") { UIPasteboard.general.string = pendingSave ?? reviewedText }
                         } else {
-                            Text("AI draft. Review against the original notes.").foregroundStyle(.secondary)
+                            Text("AI draft. Review against the original notes.").foregroundStyle(palette.muted)
                             Text(summary).textSelection(.enabled)
                             Button("Copy summary") { UIPasteboard.general.string = summary }
                         }
@@ -152,7 +154,7 @@ struct FieldNoteSummarySheet: View {
                         if let crm {
                             Text(crm.projectName).font(.headline)
                             if crm.text.isEmpty {
-                                Text("This project has no client wish list or open change requests.").foregroundStyle(.secondary)
+                                Text("This project has no client wish list or open change requests.").foregroundStyle(palette.muted)
                             } else {
                                 Text(crm.text).textSelection(.enabled)
                             }
@@ -167,18 +169,19 @@ struct FieldNoteSummarySheet: View {
                                  ? "Send the saved note text and transcripts in this scope to Google Gemini."
                                  : "Send this CRM text and any saved notes and transcripts in this scope to Google Gemini.")
                             if !FieldNoteSummary.isSignedIn {
-                                Text(FieldNoteSummary.signInMessage).foregroundStyle(.secondary)
+                                Text(FieldNoteSummary.signInMessage).foregroundStyle(palette.muted)
                             }
                             Button(status.isEmpty ? "Send to Gemini" : "Try again") { isGenerating = true }
                                 .buttonStyle(.borderedProminent)
                                 .disabled(!FieldNoteSummary.isSignedIn)
                         }
-                        if !status.isEmpty { Text(status).foregroundStyle(.secondary) }
+                        if !status.isEmpty { Text(status).foregroundStyle(palette.muted) }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding()
             }
+            .background(palette.bg)
             .navigationTitle("AI note summary")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -187,6 +190,9 @@ struct FieldNoteSummarySheet: View {
                 }
             }
         }
+        .foregroundStyle(palette.ink)
+        .preferredColorScheme(palette.colorScheme)
+        .tint(palette.accentDot)
         .interactiveDismissDisabled(isSaving)
         .sheet(isPresented: $showCrm) {
             FieldCrmPicker { crm = $0; status = "" }

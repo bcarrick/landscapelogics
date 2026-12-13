@@ -53,13 +53,13 @@ public sealed class MainWindow : Window
         if (File.Exists(icon)) AppWindow.SetIcon(icon);
         RestoreWindowSize();
 
-        _root = new Grid { RequestedTheme = ElementTheme.Dark };
+        _root = new Grid { RequestedTheme = ElementTheme.Dark, Background = NativeThemes.Background };
         _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(48) });
         _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
         // Title bar: app icon, menus, then the draggable title; the caption buttons sit over the right-hand column.
-        _titleBar = new Grid { Height = 48 };
+        _titleBar = new Grid { Height = 48, Background = NativeThemes.Bar };
         _titleBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _titleBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _titleBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -107,7 +107,7 @@ public sealed class MainWindow : Window
         _editorArea = new Grid();
         _editorArea.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         _editorArea.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        _webView = new WebView2 { DefaultBackgroundColor = Color.FromArgb(255, 0x14, 0x17, 0x15) };
+        _webView = new WebView2 { DefaultBackgroundColor = NativeThemes.Current.Background };
         _editorArea.Children.Add(_webView);
         Inspector = new InspectorPane(() => _bridge);
         Grid.SetColumn(Inspector, 1);
@@ -120,7 +120,7 @@ public sealed class MainWindow : Window
         _root.Children.Add(_home);
 
         _loadingText = new TextBlock { Text = "Starting Landscape Logics…", HorizontalAlignment = HorizontalAlignment.Center, Opacity = 0.8 };
-        _loading = new Grid { Background = new SolidColorBrush(Color.FromArgb(255, 0x14, 0x17, 0x15)) };
+        _loading = new Grid { Background = NativeThemes.Background };
         var loadingStack = new StackPanel { Spacing = 14, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         loadingStack.Children.Add(new ProgressRing { IsActive = true, Width = 36, Height = 36 });
         loadingStack.Children.Add(_loadingText);
@@ -129,7 +129,7 @@ public sealed class MainWindow : Window
         _root.Children.Add(_loading);
 
         Content = _root;
-        ApplyTheme("dark");
+        ApplyTheme("dark", "dark");
 
         AppWindow.Closing += OnClosing;
         Closed += (_, _) => Capture?.Shutdown();
@@ -298,8 +298,9 @@ public sealed class MainWindow : Window
     {
         _lastState = state;
         _menus.Apply(state);
-        var theme = state["theme"]?.GetValue<string>();
-        if (theme != null) ApplyTheme(theme);
+        var webTheme = state["webTheme"]?.GetValue<string>();
+        var legacyTheme = state["theme"]?.GetValue<string>();
+        if (webTheme != null || legacyTheme != null) ApplyTheme(webTheme, legacyTheme);
 
         // The native Home shows while Studio is on its Home screen, unless the sign-in screen, a Studio dialog,
         // Property Capture or the walkthrough needs the page, or the person picked Studio's own Home.
@@ -551,25 +552,29 @@ public sealed class MainWindow : Window
     // ------------------------------------------------------------------ look
 
     private string _theme = "";
+    internal NativeTheme CurrentTheme => NativeThemes.Current;
 
-    private void ApplyTheme(string theme)
+    private void ApplyTheme(string? webTheme, string? legacyTheme)
     {
-        if (theme == _theme) return;
-        _theme = theme;
-        var dark = theme != "light";
-        _root.RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
+        var id = NativeThemes.Resolve(webTheme, legacyTheme);
+        if (id == _theme) return;
+        _theme = id;
+        var theme = NativeThemes.Apply(id);
+        _root.RequestedTheme = theme.RequestedTheme;
+        _titleText.Foreground = NativeThemes.Foreground;
+        _editorArea.Background = NativeThemes.Background;
         var tb = AppWindow.TitleBar;
-        var fg = dark ? Colors.White : Colors.Black;
+        var fg = theme.Foreground;
         tb.ButtonBackgroundColor = Colors.Transparent;
         tb.ButtonInactiveBackgroundColor = Colors.Transparent;
         tb.ButtonForegroundColor = fg;
         tb.ButtonHoverForegroundColor = fg;
-        tb.ButtonHoverBackgroundColor = dark ? Color.FromArgb(0x22, 0xff, 0xff, 0xff) : Color.FromArgb(0x18, 0, 0, 0);
-        tb.ButtonPressedBackgroundColor = dark ? Color.FromArgb(0x33, 0xff, 0xff, 0xff) : Color.FromArgb(0x28, 0, 0, 0);
-        tb.ButtonInactiveForegroundColor = dark ? Color.FromArgb(0x88, 0xff, 0xff, 0xff) : Color.FromArgb(0x88, 0, 0, 0);
-        var bg = dark ? Color.FromArgb(255, 0x14, 0x17, 0x15) : Color.FromArgb(255, 0xf4, 0xf6, 0xf3);
-        _webView.DefaultBackgroundColor = bg;
-        _loading.Background = new SolidColorBrush(bg);
+        tb.ButtonHoverBackgroundColor = NativeThemes.Alpha(fg, 0x18);
+        tb.ButtonPressedBackgroundColor = NativeThemes.Alpha(fg, 0x30);
+        tb.ButtonInactiveForegroundColor = NativeThemes.Alpha(fg, 0x88);
+        _webView.DefaultBackgroundColor = theme.Background;
+        _home.ApplyTheme(theme);
+        Capture?.ApplyTheme(theme);
     }
 
     private void UpdateCaptionInset()

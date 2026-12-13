@@ -390,7 +390,7 @@ export function VisitWorkspace({ visit, pack, fix, gpsStatus, online, syncLabel,
           <button className="field-btn primary" disabled={!online || visit.practice || Boolean(busy) || Boolean(pack?.savedAt)} onClick={download}><Download size={18} /> {pack?.savedAt ? 'Pack downloaded' : pack ? 'Retry job pack' : 'Download job pack'}</button></div>
       </section>
       <section className="field-card field-detail">
-        <div><h2>Handoff</h2><p>Open the ZIP in Landscape Logics Studio or use the included design file in the desktop app.</p></div>
+        <div><h2>Handoff</h2><p>The full capture includes photos, notes, design, 3D views and every downloaded job-pack map, up to 200 MB. Open it in Landscape Logics Studio or use the included design file in the desktop app.</p></div>
         <div className="field-actions field-handoff"><button className="field-btn secondary" disabled={Boolean(busy)} onClick={exportZip}><FileDown size={17} /> Export visit ZIP</button>
           <button className="field-btn primary" disabled={recording || micPending} onClick={close}><Check size={18} /> Finish visit</button></div>
       </section>

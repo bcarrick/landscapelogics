@@ -32,6 +32,51 @@ public struct FieldVisitRecord: Equatable, Sendable, Identifiable {
     }
 }
 
+public struct ExtractedFieldVisitPackage: Equatable, Sendable {
+    public let design: Data
+    public let photoIds: [String]
+
+    public init(design: Data, photoIds: [String]) {
+        self.design = design
+        self.photoIds = photoIds
+    }
+}
+
+public struct ExtractedFieldVisitPhoto: Equatable, Sendable {
+    public let id: String
+    /// The validated path stored in the package manifest.
+    public let path: String
+    public let data: Data
+
+    public init(id: String, path: String, data: Data) {
+        self.id = id
+        self.path = path
+        self.data = data
+    }
+}
+
+public struct FieldVisitInboxSnapshot: Equatable, Sendable {
+    public let ownerUID: String
+    public let visits: [FieldVisitRecord]
+
+    public init(ownerUID: String, visits: [FieldVisitRecord]) {
+        self.ownerUID = ownerUID
+        self.visits = visits
+    }
+
+    public func isCurrent(accountUID: String?, activeOwnerUID: String?) -> Bool {
+        accountUID == ownerUID && activeOwnerUID == ownerUID
+    }
+}
+
+public enum FieldVisitOwnership {
+    /// Binding to another account is a hard reset. Only a repeated bind to the same owner can retain its visits.
+    public static func visits(afterBinding ownerUID: String?, previousOwnerUID: String?,
+                              visits: [FieldVisitRecord]) -> [FieldVisitRecord] {
+        ownerUID == previousOwnerUID ? visits : []
+    }
+}
+
 public enum FieldVisitError: LocalizedError, Equatable {
     case message(String)
     public var errorDescription: String? {
@@ -44,6 +89,7 @@ public enum FieldVisits {
     public static let schemaVersion = 1
     /// Largest package this app downloads (the web app's limit; Storage rules allow the same).
     public static let maxPackageBytes = 200 * 1024 * 1024
+    public static let maxPhotoBytes = 50 * 1024 * 1024
 
     /// A single Storage/Firestore path segment: no slashes, not "." or "..".
     public static func isSafeSegment(_ s: String) -> Bool {
@@ -136,8 +182,9 @@ public enum FieldVisits {
         return data
     }
 
-    /// The .gwnative design inside a visit package: the one nearest the top of the ZIP.
-    public static func designData(fromPackage zip: Data, maxBytes: Int = 256 * 1024 * 1024) throws -> Data {
+    /// The .gwnative design and the path-safe Field photo ids in a visit package.
+    public static func extractPackage(fromPackage zip: Data,
+                                      maxDesignBytes: Int = 256 * 1024 * 1024) throws -> ExtractedFieldVisitPackage {
         let reader: ZipReader
         do {
             reader = try ZipReader(zip)
@@ -145,23 +192,216 @@ public enum FieldVisits {
             throw FieldVisitError.message("The visit package isn’t a readable ZIP file.")
         }
         let designs = reader.entries.filter { entry in
-            let name = entry.name.replacingOccurrences(of: "\\", with: "/")
+            guard let name = safeArchivePath(entry.name) else { return false }
             let base = name.split(separator: "/").last.map(String.init) ?? ""
             return !name.hasSuffix("/") && !name.hasPrefix("__MACOSX/") && !base.hasPrefix("._") && base.lowercased().hasSuffix(".gwnative")
         }
         guard !designs.isEmpty else { throw FieldVisitError.message("The visit package doesn’t contain a .gwnative design.") }
-        let depth = { (e: ZipReader.Entry) in e.name.replacingOccurrences(of: "\\", with: "/").split(separator: "/", omittingEmptySubsequences: false).count }
+        let depth = { (e: ZipReader.Entry) in safeArchivePath(e.name)!.split(separator: "/", omittingEmptySubsequences: false).count }
         let shallowest = designs.map(depth).min()!
         let top = designs.filter { depth($0) == shallowest }
         guard top.count == 1 else { throw FieldVisitError.message("The visit package contains \(top.count) designs; expected one.") }
-        guard top[0].size <= maxBytes else {
+        guard top[0].size <= maxDesignBytes else {
             throw FieldVisitError.message("The design in this package is too large to open (\(top[0].size / 1_048_576) MB).")
         }
+        let designName = safeArchivePath(top[0].name)!
+        let root = designName.lastIndex(of: "/").map { String(designName[...$0]) } ?? ""
+        let design: Data
         do {
-            return try reader.contents(of: top[0], maxBytes: maxBytes)
+            design = try reader.contents(of: top[0], maxBytes: maxDesignBytes)
         } catch {
             throw FieldVisitError.message("The visit package isn’t a readable ZIP file.")
         }
+        let metadata = reader.entries.first {
+            safeArchivePath($0.name) == "\(root)metadata.json"
+        }
+        var photoIds: [String] = []
+        if let metadata {
+            do {
+                let data = try reader.contents(of: metadata, maxBytes: 4 * 1024 * 1024)
+                if let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let visit = json["fieldVisit"] as? [String: Any],
+                   let photos = visit["photos"] as? [Any] {
+                    photoIds = pathSafePhotoIDs(photos.compactMap {
+                        guard let photo = $0 as? [String: Any] else { return nil }
+                        return photo["id"] as? String
+                    })
+                }
+            } catch {
+                // The optional photo manifest must not prevent importing the design itself.
+            }
+        }
+        return ExtractedFieldVisitPackage(design: design, photoIds: photoIds)
+    }
+
+    /// The .gwnative design inside a visit package: the one nearest the top of the ZIP.
+    public static func designData(fromPackage zip: Data, maxBytes: Int = 256 * 1024 * 1024) throws -> Data {
+        try extractPackage(fromPackage: zip, maxDesignBytes: maxBytes).design
+    }
+
+    private static func pathSafePhotoIDs(_ ids: [String]) -> [String] {
+        var seen = Set<String>()
+        return ids.filter { isSafeSegment($0) && seen.insert($0).inserted }
+    }
+
+    /// Reads one photo named by the package's manifest. Archive paths are never written directly to disk.
+    public static func extractPhoto(id: String, fromPackage zip: Data,
+                                    maxBytes: Int = maxPhotoBytes) throws -> ExtractedFieldVisitPhoto {
+        guard isSafeSegment(id) else {
+            throw FieldVisitError.message("Invalid Field photo id.")
+        }
+        let reader: ZipReader
+        do {
+            reader = try ZipReader(zip)
+        } catch {
+            throw FieldVisitError.message("The Field visit package isn’t a readable ZIP file.")
+        }
+        let designPath = try designPath(in: reader)
+        let root = designPath.lastIndex(of: "/").map { String(designPath[...$0]) } ?? ""
+        let metadataEntries = reader.entries.filter { safeArchivePath($0.name) == "\(root)metadata.json" }
+        guard metadataEntries.count == 1 else {
+            throw FieldVisitError.message("The Field visit package’s photo manifest is missing or ambiguous.")
+        }
+        let photos: [Any]
+        do {
+            let manifest = try reader.contents(of: metadataEntries[0], maxBytes: 4 * 1024 * 1024)
+            guard let json = try JSONSerialization.jsonObject(with: manifest) as? [String: Any],
+                  let visit = json["fieldVisit"] as? [String: Any],
+                  let listed = visit["photos"] as? [Any] else {
+                throw FieldVisitError.message("The Field visit package’s photo manifest is invalid.")
+            }
+            photos = listed
+        } catch let error as FieldVisitError {
+            throw error
+        } catch {
+            throw FieldVisitError.message("The Field visit package’s photo manifest is invalid.")
+        }
+        let matches = photos.compactMap { item -> [String: Any]? in
+            guard let photo = item as? [String: Any], photo["id"] as? String == id else { return nil }
+            return photo
+        }
+        guard matches.count == 1, let path = matches[0]["file"] as? String,
+              let relativePath = safeArchivePath(path), !relativePath.hasSuffix("/") else {
+            throw FieldVisitError.message("The Field photo “\(id)” is missing or has an unsafe path.")
+        }
+        let packagePath = root + relativePath
+        let entries = reader.entries.filter { safeArchivePath($0.name) == packagePath }
+        guard entries.count == 1 else {
+            throw FieldVisitError.message("The Field photo “\(id)” is missing or ambiguous in the package.")
+        }
+        guard entries[0].size <= maxBytes else {
+            throw FieldVisitError.message("The Field photo “\(id)” is too large to open.")
+        }
+        do {
+            return ExtractedFieldVisitPhoto(id: id, path: relativePath,
+                                            data: try reader.contents(of: entries[0], maxBytes: maxBytes))
+        } catch {
+            throw FieldVisitError.message("The Field photo “\(id)” couldn’t be read from the package.")
+        }
+    }
+
+    /// Resolves the stable photo portion of a Field camera id. Older projects do not need a persisted photo-id list.
+    public static func photoID(fromCameraID cameraID: String, visitID: String) -> String? {
+        guard isSafeSegment(visitID) else { return nil }
+        let prefix = "field-\(visitID)-"
+        guard cameraID.hasPrefix(prefix) else { return nil }
+        let photoID = String(cameraID.dropFirst(prefix.count))
+        return isSafeSegment(photoID) ? photoID : nil
+    }
+
+    public static func photoID(fromCameraID cameraID: String, origin: FieldVisitOrigin) -> String? {
+        photoID(fromCameraID: cameraID, visitID: origin.visitId)
+    }
+
+    /// A package cache URL reconstructed from the imported project's persisted origin, not an inbox record.
+    public static func packageCacheURL(uid: String, projectID: String, origin: FieldVisitOrigin,
+                                       in cacheRoot: URL? = nil) throws -> URL {
+        guard isSafeSegment(uid), isSafeSegment(origin.visitId), isSafeSegment(origin.packageId),
+              isSafeSegment(projectID), origin.revision >= 1,
+              projectID == importedProjectID(visitID: origin.visitId, revision: origin.revision) else {
+            throw FieldVisitError.message("Invalid Field visit package path.")
+        }
+        guard let root = cacheRoot ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else {
+            throw FieldVisitError.message("The Field visit package cache isn’t available.")
+        }
+        return root.appendingPathComponent("Landscape Logics for Mac/Field Visits/\(uid)", isDirectory: true)
+            .appendingPathComponent(projectID, isDirectory: true)
+            .appendingPathComponent(origin.packageId)
+    }
+
+    public static func packageCacheURL(uid: String, project: Project, in cacheRoot: URL? = nil) throws -> URL {
+        guard let origin = project.fieldVisit else {
+            throw FieldVisitError.message("This design wasn’t imported from a Field visit.")
+        }
+        return try packageCacheURL(uid: uid, projectID: project.id, origin: origin, in: cacheRoot)
+    }
+
+    /// A package cache URL used while importing or hydrating a visit from the current inbox.
+    public static func packageCacheURL(uid: String, visit: FieldVisitRecord, in cacheRoot: URL? = nil) throws -> URL {
+        guard isSafeSegment(uid), isSafeSegment(visit.id), isSafeSegment(visit.packageId), visit.revision >= 1 else {
+            throw FieldVisitError.message("Invalid field visit package path.")
+        }
+        let origin = FieldVisitOrigin(visitId: visit.id, revision: visit.revision, packageId: visit.packageId,
+                                      linkedProjectId: visit.projectId, importedAt: 0)
+        return try packageCacheURL(uid: uid, projectID: importedProjectID(visitID: visit.id, revision: visit.revision),
+                                   origin: origin, in: cacheRoot)
+    }
+
+    /// Keeps the original package on this Mac for future access to the Field photos. No media is uploaded here.
+    @discardableResult
+    public static func cachePackage(_ data: Data, uid: String, visit: FieldVisitRecord,
+                                    in cacheRoot: URL? = nil) throws -> URL {
+        guard data.count <= maxPackageBytes else {
+            throw FieldVisitError.message("The Field visit package is too large to cache.")
+        }
+        let url = try packageCacheURL(uid: uid, visit: visit, in: cacheRoot)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: url, options: .atomic)
+        return url
+    }
+
+    public static func cachedPackage(uid: String, visit: FieldVisitRecord, in cacheRoot: URL? = nil) -> Data? {
+        guard let url = try? packageCacheURL(uid: uid, visit: visit, in: cacheRoot) else { return nil }
+        return cachedPackage(at: url)
+    }
+
+    public static func cachedPackage(uid: String, project: Project, in cacheRoot: URL? = nil) -> Data? {
+        guard let url = try? packageCacheURL(uid: uid, project: project, in: cacheRoot) else { return nil }
+        return cachedPackage(at: url)
+    }
+
+    /// Materializes a manifest photo beside its cached package, under a path controlled by this app.
+    @discardableResult
+    public static func materializePhoto(id: String, fromCachedPackage packageURL: URL,
+                                        maxBytes: Int = maxPhotoBytes) throws -> URL {
+        guard packageURL.isFileURL else {
+            throw FieldVisitError.message("The Field visit package cache path is invalid.")
+        }
+        guard let zip = cachedPackage(at: packageURL) else {
+            throw FieldVisitError.message("The Field visit package hasn’t been cached on this Mac.")
+        }
+        let photo = try extractPhoto(id: id, fromPackage: zip, maxBytes: maxBytes)
+        let ext = URL(fileURLWithPath: photo.path).pathExtension
+        guard !ext.isEmpty, ext.count <= 16,
+              ext.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else {
+            throw FieldVisitError.message("The Field photo “\(id)” has an unsafe filename.")
+        }
+        let folder = packageURL.deletingLastPathComponent().appendingPathComponent("Materialized Photos", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent("\(id).\(ext)")
+        if let existing = try? Data(contentsOf: url, options: .mappedIfSafe), existing == photo.data {
+            return url
+        }
+        try photo.data.write(to: url, options: .atomic)
+        return url
+    }
+
+    @discardableResult
+    public static func materializeCachedPhoto(id: String, uid: String, project: Project,
+                                              in cacheRoot: URL? = nil,
+                                              maxBytes: Int = maxPhotoBytes) throws -> URL {
+        let packageURL = try packageCacheURL(uid: uid, project: project, in: cacheRoot)
+        return try materializePhoto(id: id, fromCachedPackage: packageURL, maxBytes: maxBytes)
     }
 
     // MARK: - Importing (the same ids and names as the web app)
@@ -178,6 +418,16 @@ public enum FieldVisits {
     public static func importedProjectID(visitID: String, revision: Int) -> String {
         let safe = String(visitID.filter { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-") }.prefix(40))
         return "prj_fv_\(safe)_\(hash36(visitID))_r\(revision)"
+    }
+
+    /// Revisions that have no active local or cloud account project. Tombstones remain missing, but are deliberately
+    /// not importable: a later copy of the visit must not resurrect a project the person deleted.
+    public static func pendingImports(_ visits: [FieldVisitRecord], accountProjectIDs: Set<String>,
+                                      deletedProjectIDs: Set<String>) -> [FieldVisitRecord] {
+        visits.filter {
+            let id = importedProjectID(visitID: $0.id, revision: $0.revision)
+            return !accountProjectIDs.contains(id) && !deletedProjectIDs.contains(id)
+        }
     }
 
     /// The imported design's name: the visit's title, with the revision once there's more than one.
@@ -198,7 +448,8 @@ public enum FieldVisits {
     }
 
     /// The project for a visit, from its design (pure: no storage).
-    public static func project(from visit: FieldVisitRecord, design: Data, linked: Project?, now: Date) throws -> Project {
+    public static func project(from visit: FieldVisitRecord, design: Data, linked: Project?, now: Date,
+                               photoIds: [String] = []) throws -> Project {
         var p: Project
         do {
             p = try Project.decode(design)
@@ -211,7 +462,9 @@ public enum FieldVisits {
         p.name = importedProjectName(title: visit.title, revision: visit.revision)
         p.created = ms
         p.modified = ms
-        p.fieldVisit = FieldVisitOrigin(visitId: visit.id, revision: visit.revision, packageId: visit.packageId, linkedProjectId: visit.projectId, importedAt: ms)
+        p.fieldVisit = FieldVisitOrigin(visitId: visit.id, revision: visit.revision, packageId: visit.packageId,
+                                        photoIds: pathSafePhotoIDs(photoIds), linkedProjectId: visit.projectId,
+                                        importedAt: ms)
 
         var crm = p.crm ?? ProjectCRM()
         // A new design gets its own quote number and history, even if the phone embedded the linked project's.
@@ -244,5 +497,43 @@ public enum FieldVisits {
         let title = visit.title.isEmpty ? "Untitled" : visit.title
         return ActivityEntry(id: linkedActivityID(visitID: visit.id, revision: visit.revision), timestamp: (now.timeIntervalSince1970 * 1000).rounded(),
                              kind: .visit, text: "Field visit “\(title)” (revision \(visit.revision)) imported as “\(importedName)”")
+    }
+
+    private static func cachedPackage(at url: URL) -> Data? {
+        guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+              values.isRegularFile == true,
+              let size = values.fileSize, size <= maxPackageBytes,
+              let data = try? Data(contentsOf: url, options: .mappedIfSafe),
+              data.count <= maxPackageBytes else { return nil }
+        return data
+    }
+
+    private static func safeArchivePath(_ path: String) -> String? {
+        guard !path.isEmpty, path.utf8.count <= 4096, !path.hasPrefix("/"), !path.contains("\\"),
+              path.rangeOfCharacter(from: .controlCharacters) == nil else { return nil }
+        let components = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        guard components.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." && !$0.contains(":") }) else { return nil }
+        return path
+    }
+
+    private static func designPath(in reader: ZipReader) throws -> String {
+        let designs = reader.entries.compactMap { entry -> (ZipReader.Entry, String)? in
+            guard let path = safeArchivePath(entry.name),
+                  let base = path.split(separator: "/").last.map(String.init),
+                  !path.hasPrefix("__MACOSX/"), !base.hasPrefix("._"), base.lowercased().hasSuffix(".gwnative") else {
+                return nil
+            }
+            return (entry, path)
+        }
+        guard !designs.isEmpty else {
+            throw FieldVisitError.message("The visit package doesn’t contain a .gwnative design.")
+        }
+        let depth = { (item: (ZipReader.Entry, String)) in item.1.split(separator: "/").count }
+        let shallowest = designs.map(depth).min()!
+        let top = designs.filter { depth($0) == shallowest }
+        guard top.count == 1 else {
+            throw FieldVisitError.message("The visit package contains \(top.count) designs; expected one.")
+        }
+        return top[0].1
     }
 }

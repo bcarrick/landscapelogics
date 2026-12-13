@@ -19,7 +19,7 @@ Open http://localhost:5178 (the same port as the web app, so run one at a time).
 
 Landscape Logics Field is the mobile companion to Landscape Logics Studio. It includes a browser-installable web app and native iOS (SwiftUI) and Android (Android Views) apps, whose screens don't use a WebView. Both native apps use platform location, compass/tilt motion, camera, audio, offline English speech transcription, and system share sheets to export and sync the Landscape Logics visit ZIP.
 
-The visit ZIP and its cloud record are specified in [docs/field-visit-package.md](docs/field-visit-package.md). `npm run test:package` checks the sample packages from iOS and the web app against it; add `-- <visit.zip>` to check any other package, such as one exported from an Android phone.
+The full-capture ZIP and its cloud record are specified in [docs/field-visit-package.md](docs/field-visit-package.md). `npm run test:package` checks the sample packages from iOS and the web app against it; add `-- <visit.zip>` to check any other package, such as one exported from an Android phone. A full capture includes the downloaded offline job pack (`job-pack.json`) and all referenced raster maps, and can be up to 200 MB.
 
 ### Run and test locally
 
@@ -32,7 +32,9 @@ npm run build
 npm start
 ```
 
-Open `http://127.0.0.1:5180/field/` on the development Mac. The practice visit uses fictional map geometry and works without a connected server. Use **Field settings → Appearance** to switch between the system theme, Light, and Dark. For a real property, approve location or search by address, open the matching parcel, and download its job pack under **Job pack**. The browser app downloads its English model separately there. The native apps bundle the model.
+Open `http://127.0.0.1:5180/field/` on the development Mac. The practice visit uses fictional map geometry and works without a connected server. Use **Field settings → Appearance** to choose any of the six Studio themes. The choice is stored locally on the device and never blocks capture; when the browser already has a signed-in Studio account, the shared account preference also follows that Google account across Studio devices. For a real property, approve location or search by address, open the matching parcel, and download its job pack under **Job pack**. The browser app downloads its English model separately there. The native apps bundle the model.
+
+Field visits and downloaded job packs are isolated in IndexedDB by the verified Google account UID. While signed out, new records go into an explicit unowned space. Signing in or switching accounts immediately clears the visible list and loads only that account's records. Legacy visits from older Field builds remain available only in the signed-out space: **Field settings → Google account** reports how many can be claimed and requires a confirmation before copying them to the signed-in account. The claim never runs automatically, and practice visits remain unowned. The locally saved appearance choice is separate from visit ownership.
 
 iPhone users install the browser version from Safari’s **Share → Add to Home Screen**. Android users install it from Chrome’s **Install app** menu. Serve it over trusted HTTPS for installation and on-device capture outside localhost. The offline pack uses the public 2023 NYS orthoimagery service for Monroe County, approximately 12-inch resolution, and USGS 3DEP bare-earth elevation. Esri imagery is an online layer. GPS accuracy is shown in the field app. Record tape measurements for dimensions that need higher precision.
 
@@ -57,32 +59,33 @@ Run one Node server with `GW_FIELD_KEY` set to a random secret of at least 24 ch
 
 On the native app, enter the same HTTPS origin and team key under **Field settings**. In Studio, open **Field Visits → Sync inbox** and enter the key. Visits queue locally and retry when connectivity returns while Field is active or when the app next opens. A practice visit is excluded from automatic sync. Using **Export visit ZIP** also works without a team server.
 
-The Studio inbox accepts the synced visit or a saved ZIP. Choose an existing georeferenced project or create a new design. A repeat import of the same visit refreshes its objects, camera views, field checklist, and project photos. The desktop Landscape Logics app can open the included `.gwnative` design. The ZIP also contains `metadata.json`, `context.md`, `zones.geojson`, and any field photos, audio memos, or elevation grid. The context summarizes the visit notes, checklist, zones and photos for people and AI tools. The Studio proposal editor can include the imported checklist in the client PDF.
+The Studio inbox accepts the synced visit or a saved ZIP. Choose an existing georeferenced project or create a new design. A repeat import of the same visit refreshes its objects, camera views, field checklist, and project photos. The desktop Landscape Logics app can open the included `.gwnative` design. The ZIP also contains `metadata.json`, `context.md`, `zones.geojson`, any field photos, audio memos and 3D views, and the downloaded `job-pack.json`, raster maps and elevation grid. The context summarizes the visit notes, checklist, zones and photos for people and AI tools. The Studio proposal editor can include the imported checklist in the client PDF. Packages are limited to 200 MB; their expanded contents are limited to 400 MB.
 
 ### Build the native test versions
 
 - **iOS (SwiftUI)** — Open `ios/App/App.xcodeproj` in Xcode, choose the `App` scheme and an iPhone simulator, then Run. For your own iPhone, connect and trust the device, enable Developer Mode under **Settings → Privacy & Security → Developer Mode**, and choose your Apple Account’s team under **Signing & Capabilities**. Xcode supports free personal-device testing. For TestFlight and store distribution, use a team enrolled in the Apple Developer Program. The development bundle ID is `app.groundwork.field`. Confirm the publisher and final bundle ID before creating a store record.
-- **Android (Native Views)** — Run `npm run field:assets` once from the project root so `public/field/speech/en-us.model` is present, then open `android/` in Android Studio with Java 21 and Android SDK 36. Run on an emulator or on a USB-debugging device. For the command line, run `./gradlew :app:assembleDebug` from `android/`. To prepare a Play upload, create an upload keystore in Android Studio and generate a signed Android App Bundle. The Gradle alternative is to set `GW_ANDROID_STORE_FILE`, `GW_ANDROID_STORE_PASSWORD`, `GW_ANDROID_KEY_ALIAS`, and `GW_ANDROID_KEY_PASSWORD` outside the repo and run `./gradlew :app:bundleRelease`. Keep the upload key backed up and never commit it. Confirm the application ID `app.groundwork.field` before the first Play upload.
+- **Android (Native Views)** — Run `npm run field:assets` once from the project root so `public/field/speech/en-us.model` is present, then open `android/` in Android Studio with Java 21 and Android SDK 36. Run on an emulator or on a USB-debugging device. For the command line, `./gradlew :app:assembleDebug` from `android/` builds without a Maps key and uses the local offline fallback. To enable Google satellite imagery locally, optionally export `GW_ANDROID_MAPS_API_KEY` before the Gradle command; see [the Android key setup](android/README.md) for the build-time injection and required package/SHA-1 restrictions. The release workflow always requires that key secret and fails instead of publishing the fallback. To prepare a Play upload, create an upload keystore in Android Studio and generate a signed Android App Bundle. The Gradle alternative is to set `GW_ANDROID_STORE_FILE`, `GW_ANDROID_STORE_PASSWORD`, `GW_ANDROID_KEY_ALIAS`, and `GW_ANDROID_KEY_PASSWORD` outside the repo and run `./gradlew :app:bundleRelease`. Keep the upload key and Maps key backed up and never commit either. Confirm the application ID `app.groundwork.field` before the first Play upload.
 
 ## Releases
 
-Pushing a `field-vMAJOR.MINOR.PATCH` tag runs [the Field release workflow](../../.github/workflows/release-field.yml). The workflow stops unless the tag version exactly matches Android's `versionName` and every iOS `MARKETING_VERSION`. It runs the web/native checks, syncs Capacitor for Android and iOS, signs each platform whose secrets are set, and publishes one [GitHub Release](https://github.com/bcarrick/groundwork/releases) (releases before the move, tagged `v*`, are in the archived groundwork-mobile-app repo) containing:
+Pushing a `field-vMAJOR.MINOR.PATCH` tag runs [the Field release workflow](../../.github/workflows/release-field.yml). The workflow stops unless the tag version exactly matches Android's `versionName` and every iOS `MARKETING_VERSION`, and tagged releases stop before building if any Android upload signing secret or `GW_ANDROID_MAPS_API_KEY` is absent. It runs the web/native checks, syncs Capacitor for Android and iOS, signs Android with the upload key, signs iOS when its secrets are set, and publishes one [GitHub Release](https://github.com/bcarrick/groundwork/releases) (releases before the move, tagged `v*`, are in the archived groundwork-mobile-app repo) containing:
 
 - `LandscapeLogics-Field-<version>.aab` for Google Play upload
 - `LandscapeLogics-Field-<version>.apk`, signed and directly installable
 - `LandscapeLogics-Field-<version>.ipa`, signed for the supplied provisioning profile (only when the Apple secrets are set)
 
-Signing is optional. Without the Android secrets, the release has a debug-signed `LandscapeLogics-Field-<version>-debug.apk` that installs on any Android device but can't go to Google Play. Without the Apple secrets, which need a paid Apple Developer Program membership, the release has an unsigned `LandscapeLogics-Field-<version>-unsigned.ipa`. An iPhone won't install it as is: re-sign it with a free Apple ID (for example with a sideloading tool), or install from Xcode with a free Apple ID; either way the app runs for 7 days before it needs reinstalling.
+Android upload signing is required for tagged releases, so a release always has `LandscapeLogics-Field-<version>.apk` and `.aab`, not a debug-signed fallback. A manual workflow run without upload signing secrets intentionally produces `LandscapeLogics-Field-<version>-debug.apk`; it requires the stable Firebase-registered debug keystore and will fail before Gradle runs if that secret or the Maps key is absent. Without the Apple secrets, which need a paid Apple Developer Program membership, the manual or tagged build keeps the existing unsigned `LandscapeLogics-Field-<version>-unsigned.ipa`. An iPhone won't install it as is: re-sign it with a free Apple ID (for example with a sideloading tool), or install from Xcode with a free Apple ID; either way the app runs for 7 days before it needs reinstalling.
 
-For store-ready builds, configure these encrypted repository or environment secrets in **Settings → Secrets and variables → Actions** before tagging:
+For workflow builds, configure `GW_ANDROID_MAPS_API_KEY` as an encrypted repository secret in **Settings → Secrets and variables → Actions**. Tagged releases require all four Android upload signing secrets. Manual debug runs instead require `GW_ANDROID_DEBUG_KEYSTORE_BASE64`:
 
 | Secret | Value |
 |---|---|
+| `GW_ANDROID_MAPS_API_KEY` | Required for every Android release artifact, signed or debug. Google Maps SDK for Android key restricted to package `app.groundwork.field` and both the release and debug SHA-1 fingerprints; include the Play app-signing SHA-1 too for Play-installed builds. |
 | `GW_ANDROID_KEYSTORE_BASE64` | Base64-encoded Android upload keystore |
 | `GW_ANDROID_STORE_PASSWORD` | Keystore store password |
 | `GW_ANDROID_KEY_ALIAS` | Upload key alias |
 | `GW_ANDROID_KEY_PASSWORD` | Upload key password |
-| `GW_ANDROID_DEBUG_KEYSTORE_BASE64` | Optional. Base64-encoded debug keystore (`~/.android/debug.keystore`) whose SHA-1 is registered in Firebase, so the debug-signed APK can use Google sign-in. Without it each run signs with a new key. |
+| `GW_ANDROID_DEBUG_KEYSTORE_BASE64` | Required for manual builds that intentionally omit upload signing. Base64-encoded debug keystore (`~/.android/debug.keystore`) whose SHA-1 is registered in Firebase, so the debug-signed APK can use Google sign-in. A missing key stops the workflow before the build. |
 | `GW_IOS_DISTRIBUTION_P12_BASE64` | Base64-encoded Apple Distribution `.p12` |
 | `GW_IOS_DISTRIBUTION_P12_PASSWORD` | Password for that `.p12` |
 | `GW_IOS_PROVISIONING_PROFILE_BASE64` | Base64-encoded App Store or ad-hoc profile for `app.groundwork.field` |
@@ -93,7 +96,7 @@ The iOS certificate and profile must belong to team `G7Z6VGL633`, and the profil
 base64 < path/to/signing-file | tr -d '\n'
 ```
 
-The workflow decodes signing files only into the runner's temporary directory and removes them without uploading them. Never commit a keystore, `.p12`, provisioning profile, password, or the decoded profile plist.
+The workflow passes the Maps key to Gradle at build time for manifest injection, decodes signing files only into the runner's temporary directory, and removes signing files without uploading them. Never commit a keystore, `.p12`, provisioning profile, password, decoded profile plist, or Google Maps key.
 
 To publish, first update and commit the native versions and build numbers as needed, then create and push an exact semantic version tag:
 

@@ -4,11 +4,11 @@ This is the format Landscape Logics Field uses to hand a site visit to Landscape
 
 | | Code |
 |---|---|
-| Writers | One shared writer, `src/field/files.ts` (`visitPackageText`), makes every text file. The Field web app zips it with its blobs (`exportVisit`). Field for iOS (`ios/App/App/FieldExport.swift`, `FieldPackageWriter`) and Android (`android/.../FieldPackageWriter.java`) run it in the bundled engine page (`google3d.html`, `window.gwFieldPackage`) and add the media files it lists (`exportVisitZip`). |
+| Writers | One shared writer, `src/field/files.ts` (`visitPackageText`), makes every text file. The Field web app zips it with its blobs (`exportVisit`). Field for iOS (`ios/App/App/FieldExport.swift`, `FieldPackageWriter`) and Android (`android/.../FieldPackageWriter.java`) run it in the bundled engine page (`google3d.html`, `window.gwFieldPackage`) and add every media file it lists, including downloaded job-pack maps (`exportVisitZip`). |
 | Firestore record writers | Field for iOS: `ios/App/App/FieldCrm.swift` (`uploadVisit`) · Field for Android: `android/.../FieldCrm.java` (`uploadVisit`) |
 | Readers | Field: `apps/field/src/field/files.ts` (`decodeVisit`) · Landscape Logics web app: `packages/studio/src/app/fieldVisitImport.ts`, `packages/studio/src/cloud/fieldVisitModel.ts` and `apps/web/firestore.rules` / `storage.rules` · Landscape Logics for Mac, design only: `apps/mac/Sources/GroundworkCore/Model/FieldDesign.swift` · Self-hosted inbox: `server/field-inbox.mjs` (stores packages without opening them) |
 | Checker | `src/field/packageSpec.ts` (`checkVisitPackage`) lists every way a ZIP differs from this spec |
-| Sample packages | `tests/fixtures/field-visit/ios-practice.zip` (written by Field for iOS) and `web-practice.zip` (written by the Field web app), both for the fictional practice property |
+| Sample packages | `tests/fixtures/field-visit/ios-practice.zip` (written by Field for iOS) and `web-practice.zip` (written by the Field web app), both for the fictional practice property. They now include the downloaded pack and map; the tests separately verify that omitting a pack remains valid. |
 | Tests | `npm run test:package` here (also `npm run test:package -- <visit.zip>` to check any package, such as one exported from Field for Android) · `packages/studio/tests/unit/fieldVisitPackage.test.ts` · `FieldDesignTests.swift` in `apps/mac` |
 
 Coordinates on the map are WGS84 `[longitude, latitude]`. Times are milliseconds since 1970 (UTC). Ids are lowercase UUIDs unless noted.
@@ -23,14 +23,16 @@ Everything is inside one folder named `<title>.groundwork/`, where `<title>` is 
 | `zones.geojson` | yes | The zones the crew drew or walked (below) |
 | `context.md` | yes | A readable summary for people and AI tools (notes, checklist, photos, 3D views, and how to build the property in Landscape Logics through its MCP tools). Free text; readers don't parse it |
 | `<title>.gwnative` | yes, exactly one | The visit as a Landscape Logics design (below) |
+| `job-pack.json` | with a downloaded job pack | The full offline pack metadata: `bounds`, `imagery`, `buildings`, `terrain`, optional `savedAt`, and a `tiles` list. Each tile contains `id`, `file`, and `bounds` |
+| `maps/<name>.jpg` | for each downloaded map tile | The referenced raster map; `.png` and `.webp` are also allowed. Names must be safe lowercase `maps/<name>.<extension>` paths |
 | `elevation.json` | no | The terrain grid from the job pack (below) |
 | `photos/<id>.jpg` | for each photo | `.jpg`, `.png` or `.webp`, named after the photo's id |
 | `memos/<id>.m4a` | for each note with audio | `.m4a` or `.webm`, named after the note's id |
 | `3d-orbit/orbit_*.jpg`, `3d-orbit/flyover_*.jpg` | for each 3D view | Google Photorealistic 3D Tiles (`orbit_`) and Apple Maps 3D Flyover (`flyover_`) views of the property, listed in `fieldVisit.views3d` |
 
-Every photo, memo and 3D view file must be referenced by a photo, note or 3D view in `fieldVisit`, and every reference must have its file.
+Every photo, memo and 3D view file must be referenced by a photo, note or 3D view in `fieldVisit`, every map must be referenced by `job-pack.json`, and every reference must have its file. Paths must be unique. No other files are allowed.
 
-Limits: the ZIP is at most 120 MB (the phones refuse to upload more and Field's Studio refuses to open more; the web app and `apps/web/storage.rules` allow up to 200 MB), and the files inside add up to at most 240 MB.
+Limits: the ZIP is at most 200 MB, matching the account Storage cap and the phone/upload/open limit, and the files inside add up to at most 400 MB. The Field web writer feeds fflate's streaming `Zip` with bounded media slices, tracks compressed output and expanded input while writing, and assembles the emitted chunks into the download Blob; it does not hold every uncompressed media array and a full ZIP array at the same time. A visit without a job pack is still a valid package.
 
 ## metadata.json
 
@@ -97,6 +99,25 @@ Both have `version: 1` and an `objects` list where every object has an `id` and 
 ## elevation.json
 
 The job pack's terrain: `{ bounds: [west, south, east, north], size, values }`, with `size` from 2 to 361 and `size × size` heights in meters above sea level, south row first. Readers ignore a grid that doesn't fit these rules.
+
+## job-pack.json
+
+When a visit has a downloaded offline job pack, `job-pack.json` preserves its complete metadata:
+
+```json
+{
+  "bounds": [-77.65, 43.12, -77.63, 43.14],
+  "imagery": "Imagery source and attribution",
+  "buildings": [],
+  "terrain": { "bounds": [-77.65, 43.12, -77.63, 43.14], "size": 2, "values": [100, 100, 100, 100] },
+  "savedAt": 1700000000000,
+  "tiles": [
+    { "id": "nys-0", "file": "maps/nys-0.png", "bounds": [-77.65, 43.12, -77.63, 43.14] }
+  ]
+}
+```
+
+Pack and tile bounds are geographic `[west, south, east, north]`, have finite coordinates, and every tile must be inside the pack bounds. Map names contain no traversal, absolute path, backslash, URL encoding or duplicate file reference. The referenced file is included under `maps/`; downloaded tiles are stored, not placeholder URLs.
 
 ## Cloud sync
 

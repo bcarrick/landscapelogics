@@ -1,4 +1,4 @@
-import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
+import { strToU8, Unzip, UnzipInflate, Zip, ZipDeflate, ZipPassThrough } from 'fflate';
 import { ensureCCWPath } from '@landscapelogics/studio/geom/path';
 import { captureFolderName, designFileName, projectFromReport, settleCaptureProject } from '@landscapelogics/studio/gis/captureDesign';
 import { computeFootprintStats, renderContextMarkdown, type CapturedImage, type PropertyReport } from '@landscapelogics/studio/gis/propertyCapture';
@@ -10,24 +10,32 @@ import type { Project, SavedCamera } from '@landscapelogics/studio/model/types';
 import { projectFileText } from '@landscapelogics/studio/app/interop';
 import { encodeF32 } from '@landscapelogics/studio/terrain/terrain';
 import { buildingsOnSite } from './gis';
-import { closedRing, dimensions, distance, kinds, openRing, projectPoint, terrainAt, validPosition, type FieldNote, type FieldPhoto, type JobPack, type Position, type TerrainPatch, type Visit, type Zone } from './model';
+import { boundsContain, closedRing, dimensions, distance, kinds, openRing, projectPoint, terrainAt, validBounds, validPosition, type Bounds, type FieldNote, type FieldPhoto, type JobPack, type Position, type TerrainPatch, type Visit, type Zone } from './model';
+import { MAX_EXPANDED_BYTES, MAX_PACKAGE_BYTES } from './packageSpec';
 
-export const archiveLimit = 120 * 1024 * 1024;
+export const archiveLimit = MAX_PACKAGE_BYTES;
 const mediaType = (name: string) => name.endsWith('.jpg') ? 'image/jpeg' : name.endsWith('.png') ? 'image/png' :
   name.endsWith('.webp') ? 'image/webp' : name.endsWith('.m4a') ? 'audio/mp4' : 'audio/webm';
 const imageExt = (blob: Blob) => blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg';
+const mapImageExt = (blob: Blob) => {
+  const type = blob.type.split(';')[0].toLowerCase();
+  return type === 'image/png' ? 'png' : type === 'image/webp' ? 'webp' :
+    type === 'image/jpeg' || type === 'image/jpg' ? 'jpg' : '';
+};
+const mapTilePath = /^maps\/[a-z0-9][a-z0-9._-]{0,127}\.(?:jpg|png|webp)$/;
 
 /** One 3D view the phones captured (Google Photorealistic 3D or Apple Flyover), stored in 3d-orbit/. */
 export interface View3D {
   file: string; ring: string; description: string; headingDeg: number; lookDownDeg: number; fovDeg?: number;
-  distanceM: number; camera: number[]; key: boolean; attribution?: string;
+  distanceM: number; camera: number[]; key: boolean; attribution?: string; blob?: Blob;
 }
 export interface Views3DSet { source: string; captured: number; views: View3D[]; sources: string[]; notes: string[] }
 /** A visit as any writer holds it: this web app keeps media as blobs, the phone apps as files under the visit. */
 export type PackagePhoto = Omit<FieldPhoto, 'blob'> & { blob?: Blob; file?: string };
 export type PackageNote = Omit<FieldNote, 'audio'> & { audio?: Blob | { type: string }; file?: string };
 export type PackageVisit = Omit<Visit, 'photos' | 'notes'> & { photos: PackagePhoto[]; notes: PackageNote[]; views3d?: Views3DSet[] };
-export type PackagePack = Omit<JobPack, 'tiles'> & { tiles: unknown[] };
+export interface PackageTile { id: string; bounds: Bounds; file?: string; blob?: Blob }
+export type PackagePack = Omit<JobPack, 'tiles'> & { tiles: PackageTile[] };
 const ringOrder = ['landscape', 'yard', 'yard-low', 'house'];
 const photoFile = (photo: PackagePhoto) => photo.file ?? `photos/${photo.id}.${imageExt(photo.blob!)}`;
 const noteFile = (note: PackageNote) => note.file ?? (note.audio ? `memos/${note.id}${note.audio.type.includes('mp4') ? '.m4a' : '.webm'}` : undefined);
@@ -35,7 +43,55 @@ const noteFile = (note: PackageNote) => note.file ?? (note.audio ? `memos/${note
 const views3D = (visit: PackageVisit) => (visit.views3d ?? []).flatMap((set) => set.views.map((view) => ({ set, view })))
   .sort((a, b) => ((ringOrder.indexOf(a.view.ring) + 10) % 10) - ((ringOrder.indexOf(b.view.ring) + 10) % 10) || a.set.source.localeCompare(b.set.source));
 
-const fileBlob = (bytes: Uint8Array, mime: string) => new Blob([Uint8Array.from(bytes)], { type: mime });
+export function validatePackageSize(bytes: number, subject = 'This visit') {
+  if (bytes > archiveLimit) throw new Error(`${subject} exceeds the 200 MB full-capture limit.`);
+}
+
+function validTerrain(terrain: TerrainPatch | null | undefined) {
+  return terrain === null || terrain === undefined || (validBounds(terrain.bounds) && Number.isInteger(terrain.size) &&
+    terrain.size >= 2 && terrain.size <= 361 && Array.isArray(terrain.values) &&
+    terrain.values.length === terrain.size ** 2 && terrain.values.every(Number.isFinite));
+}
+
+function jobPackAssets(pack: PackagePack) {
+  if (!validBounds(pack.bounds)) throw new Error('The job pack has invalid bounds.');
+  if (typeof pack.imagery !== 'string' || (pack.buildings !== null && !Array.isArray(pack.buildings))) {
+    throw new Error('The job pack metadata is incomplete.');
+  }
+  if (!validTerrain(pack.terrain)) throw new Error('The job pack has invalid terrain metadata.');
+  if (pack.savedAt !== undefined && !Number.isFinite(pack.savedAt)) throw new Error('The job pack has an invalid saved time.');
+  if (!Array.isArray(pack.tiles)) throw new Error('The job pack has no valid tile list.');
+  const files = new Set<string>();
+  const ids = new Set<string>();
+  const tiles = pack.tiles.map((tile, index) => {
+    if (!tile || typeof tile.id !== 'string' || !tile.id || ids.has(tile.id)) throw new Error('The job pack contains an invalid or duplicate tile id.');
+    ids.add(tile.id);
+    if (!validBounds(tile.bounds) || !boundsContain(pack.bounds, tile.bounds)) throw new Error(`The job pack tile ${index + 1} has invalid bounds.`);
+    const extension = tile.blob ? mapImageExt(tile.blob) : '';
+    const file = tile.file ?? (extension ? `maps/${tile.id}.${extension}` : '');
+    if (!mapTilePath.test(file)) throw new Error(`The job pack tile "${tile.id}" has an unsafe maps file name.`);
+    if (files.has(file)) throw new Error(`The job pack references "${file}" more than once.`);
+    if (!tile.file && !tile.blob) throw new Error(`The job pack tile "${tile.id}" has no downloaded file.`);
+    files.add(file);
+    return { id: tile.id, file, bounds: tile.bounds, blob: tile.blob };
+  });
+  return {
+    json: JSON.stringify({
+      bounds: pack.bounds, imagery: pack.imagery, buildings: pack.buildings,
+      terrain: pack.terrain, savedAt: pack.savedAt, tiles: tiles.map(({ blob: _blob, ...tile }) => tile),
+    }),
+    tiles,
+  };
+}
+
+function uniqueMedia(paths: string[]) {
+  const seen = new Set<string>();
+  for (const path of paths) {
+    if (seen.has(path)) throw new Error(`The visit package contains "${path}" more than once.`);
+    seen.add(path);
+  }
+  return paths;
+}
 
 export function visitReport(visit: PackageVisit, pack?: PackagePack) {
   const buildings = buildingsOnSite(visit as Visit, pack as JobPack);
@@ -227,6 +283,7 @@ export function visitPackageText(visit: PackageVisit, pack?: PackagePack) {
   const { report, origin } = visitReport(visit, pack);
   const summary = fieldSummary(visit, report);
   const project = designForVisit(visit, pack, report, origin, summary);
+  const jobPack = pack ? jobPackAssets(pack) : undefined;
   const zones = { type: 'FeatureCollection', features: visit.zones.map((zone) => featureFor(zone, origin)) };
   const fieldVisit = {
     version: 1, id: visit.id, revision: visit.revision, updated: visit.updated, created: visit.created,
@@ -234,7 +291,10 @@ export function visitPackageText(visit: PackageVisit, pack?: PackagePack) {
     photos: visit.photos.map(({ blob: _blob, ...photo }, i) => ({ ...photo, file: report.images[i].file })),
     notes: visit.notes.map(({ audio: _audio, ...note }, i) => ({ ...note, file: noteFile(visit.notes[i]) })),
     tasks: visit.tasks,
-    views3d: visit.views3d?.length ? visit.views3d : undefined,
+    views3d: visit.views3d?.length ? visit.views3d.map((set) => ({
+      ...set,
+      views: set.views.map(({ blob: _blob, ...view }) => view),
+    })) : undefined,
   };
   const files: Record<string, string> = {
     'metadata.json': JSON.stringify({ ...report, fieldVisit }, null, 2),
@@ -244,47 +304,460 @@ export function visitPackageText(visit: PackageVisit, pack?: PackagePack) {
     [report.designFile!]: projectFileText(project),
   };
   if (pack?.terrain) files['elevation.json'] = JSON.stringify(pack.terrain);
-  const media = [...fieldVisit.photos.map((p) => p.file), ...views3D(visit).map(({ view }) => view.file),
-    ...fieldVisit.notes.flatMap((n) => n.file ? [n.file] : [])];
+  if (jobPack) files['job-pack.json'] = jobPack.json;
+  const media = uniqueMedia([...fieldVisit.photos.map((p) => p.file), ...views3D(visit).map(({ view }) => view.file),
+    ...fieldVisit.notes.flatMap((n) => n.file ? [n.file] : []), ...(jobPack?.tiles.map((tile) => tile.file) ?? [])]);
   return { folder: captureFolderName(visit.title) + '.groundwork', files, media };
 }
 
-export async function exportVisit(visit: Visit, pack?: JobPack) {
+export interface ZipArchiveEntry { name: string; data: Blob | Uint8Array; compress?: boolean }
+interface ZipArchiveOptions {
+  chunkBytes?: number;
+  packageBytes?: number;
+  expandedBytes?: number;
+  spoolFactory?: ArchiveSpoolFactory;
+}
+
+const ZIP_CHUNK_BYTES = 256 * 1024;
+const UNZIP_CHUNK_BYTES = 8 * 1024;
+const ZIP_PENDING_BYTES = 8 * 1024 * 1024;
+export const MEMORY_ARCHIVE_FALLBACK_BYTES = 16 * 1024 * 1024;
+
+interface OpfsWritable {
+  write(data: Uint8Array): Promise<void>;
+  close(): Promise<void>;
+  abort?(): Promise<void>;
+}
+interface OpfsFile {
+  createWritable(): Promise<OpfsWritable>;
+  getFile(): Promise<File>;
+}
+export interface OpfsDirectory {
+  getFileHandle(name: string, options: { create: boolean }): Promise<OpfsFile>;
+  removeEntry(name: string): Promise<void>;
+}
+export interface ArchiveSpool {
+  write(data: Uint8Array): Promise<void>;
+  close(): Promise<Blob>;
+  dispose(): Promise<void>;
+  abort(): Promise<void>;
+}
+export interface ArchiveSpoolFactory {
+  create(name: string, mime?: string): Promise<ArchiveSpool>;
+}
+const archiveDisposals = new WeakMap<Blob, () => Promise<void>>();
+
+/** Release a temporary OPFS/fallback export after the native share or browser download has finished using it. */
+export async function disposeArchiveBlob(blob: Blob) {
+  await archiveDisposals.get(blob)?.();
+}
+
+export async function spoolArchiveResponse(
+  response: Response,
+  name: string,
+  options: {
+    expectedBytes?: number;
+    maxBytes?: number;
+    chunkBytes?: number;
+    spoolFactory?: ArchiveSpoolFactory;
+  } = {},
+) {
+  const maxBytes = options.maxBytes ?? MAX_PACKAGE_BYTES;
+  const expectedBytes = options.expectedBytes ?? 0;
+  if (expectedBytes > maxBytes) throw new Error(`This visit exceeds the ${Math.round(maxBytes / 1048576)} MB full-capture limit.`);
+  const length = Number(response.headers.get('content-length'));
+  if (Number.isFinite(length) && length > maxBytes) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new Error(`This visit exceeds the ${Math.round(maxBytes / 1048576)} MB full-capture limit.`);
+  }
+  if (!response.body) throw new Error('This browser cannot stream a large visit download. Try a current browser with OPFS and Fetch streaming support.');
+  const output = await (options.spoolFactory ?? createArchiveSpoolFactory()).create(
+    name,
+    response.headers.get('content-type')?.split(';')[0] || 'application/zip',
+  );
+  const reader = response.body.getReader();
+  const chunkBytes = Math.max(1, options.chunkBytes ?? ZIP_CHUNK_BYTES);
+  let received = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      received += value.byteLength;
+      if (received > maxBytes) throw new Error(`This visit exceeds the ${Math.round(maxBytes / 1048576)} MB full-capture limit.`);
+      for (let offset = 0; offset < value.byteLength; offset += chunkBytes) {
+        await output.write(value.subarray(offset, Math.min(value.byteLength, offset + chunkBytes)));
+      }
+    }
+    if (expectedBytes > 0 && received !== expectedBytes) {
+      throw new Error('The visit package does not match this revision. Try refreshing the inbox.');
+    }
+    const blob = await output.close();
+    archiveDisposals.set(blob, () => output.dispose());
+    return blob;
+  } catch (error) {
+    await reader.cancel(error).catch(() => undefined);
+    await output.abort();
+    throw error;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+type OpfsProvider = () => Promise<OpfsDirectory | undefined>;
+
+/**
+ * Use OPFS for archive-sized files. Browsers without it get one deliberately small, shared
+ * in-memory budget, so an old WebView fails predictably instead of attempting a 200 MB allocation.
+ */
+export function createArchiveSpoolFactory(options: {
+  opfs?: OpfsProvider;
+  fallbackBytes?: number;
+} = {}): ArchiveSpoolFactory {
+  const fallbackBytes = options.fallbackBytes ?? MEMORY_ARCHIVE_FALLBACK_BYTES;
+  const provider: OpfsProvider = options.opfs ?? (async () => {
+    const getDirectory = (navigator as typeof navigator & {
+      storage?: { getDirectory?: () => Promise<OpfsDirectory> };
+    }).storage?.getDirectory;
+    return getDirectory ? getDirectory.call(navigator.storage) : undefined;
+  });
+  let directory: Promise<OpfsDirectory | undefined> | undefined;
+  let fallbackUsed = 0;
+  return {
+    async create(requestedName, mime = 'application/octet-stream') {
+      directory ??= provider().catch(() => undefined);
+      const root = await directory;
+      if (root) {
+        const name = `field-${crypto.randomUUID()}-${requestedName.replaceAll(/[^A-Za-z0-9._-]/g, '_')}`;
+        const handle = await root.getFileHandle(name, { create: true });
+        const writable = await handle.createWritable();
+        let finished = false;
+        let removed = false;
+        const dispose = async () => {
+          if (removed) return;
+          removed = true;
+          await root.removeEntry(name).catch(() => undefined);
+        };
+        return {
+          write: async (data) => { await writable.write(new Uint8Array(data)); },
+          close: async () => {
+            if (!finished) {
+              finished = true;
+              await writable.close();
+            }
+            return handle.getFile();
+          },
+          dispose,
+          abort: async () => {
+            if (!finished) {
+              finished = true;
+              await writable.abort?.().catch(() => undefined);
+            }
+            await dispose();
+          },
+        };
+      }
+      const chunks: Uint8Array<ArrayBuffer>[] = [];
+      let bytes = 0;
+      let released = false;
+      const release = () => {
+        if (released) return;
+        released = true;
+        fallbackUsed -= bytes;
+        bytes = 0;
+        chunks.length = 0;
+      };
+      return {
+        write: async (data) => {
+          if (fallbackUsed + data.byteLength > fallbackBytes) {
+            throw new Error(`This browser can only process ${Math.round(fallbackBytes / 1048576)} MB without Origin Private File System (OPFS) support.`);
+          }
+          const copy = new Uint8Array(data);
+          chunks.push(copy);
+          bytes += copy.byteLength;
+          fallbackUsed += copy.byteLength;
+        },
+        close: async () => new Blob(chunks, { type: mime }),
+        dispose: async () => release(),
+        abort: async () => release(),
+      };
+    },
+  };
+}
+
+/**
+ * Build a ZIP from one source at a time. Media is sliced into bounded reads, fed to fflate's
+ * streaming writer, and emitted as Blob chunks; the complete uncompressed archive is never
+ * materialized alongside the compressed result.
+ */
+export async function streamZipArchive(folder: string, entries: ZipArchiveEntry[], options: ZipArchiveOptions = {}) {
+  const chunkBytes = Math.max(1, options.chunkBytes ?? ZIP_CHUNK_BYTES);
+  const packageBytes = options.packageBytes ?? MAX_PACKAGE_BYTES;
+  const expandedBytes = options.expandedBytes ?? MAX_EXPANDED_BYTES;
+  const spoolFactory = options.spoolFactory ?? createArchiveSpoolFactory();
+  const output = await spoolFactory.create(`${folder}.zip`, 'application/zip');
+  let outputBytes = 0;
+  let inputBytes = 0;
+  let pendingBytes = 0;
+  let writes = Promise.resolve();
+  let failure: unknown;
+  const zip = new Zip((error, data) => {
+    if (error) { failure ??= error; return; }
+    if (data && !failure) {
+      outputBytes += data.length;
+      pendingBytes += data.byteLength;
+      if (outputBytes > packageBytes) {
+        failure = new Error('This visit exceeds the 200 MB full-capture limit.');
+      } else if (pendingBytes > ZIP_PENDING_BYTES) {
+        failure = new Error('The ZIP writer exceeded its bounded output queue.');
+      } else {
+        const copy = new Uint8Array(data);
+        writes = writes.then(async () => {
+          await output.write(copy);
+          pendingBytes -= copy.byteLength;
+        }).catch((error) => {
+          failure ??= error;
+        });
+      }
+    }
+  });
+  const drain = async () => {
+    await writes;
+    if (failure) throw failure;
+  };
+  const write = async (bytes: Uint8Array, final: boolean, stream: ZipPassThrough | ZipDeflate) => {
+    inputBytes += bytes.length;
+    if (inputBytes > expandedBytes) throw new Error('This visit expands beyond the 400 MB full-capture limit.');
+    stream.push(bytes, final);
+    await drain();
+  };
+  try {
+    for (const entry of entries) {
+      const source = entry.data;
+      const name = `${folder}/${entry.name}`;
+      const stream = entry.compress === false || source instanceof Blob
+        ? new ZipPassThrough(name)
+        : new ZipDeflate(name, { level: 3 });
+      zip.add(stream);
+      if (source instanceof Blob) {
+        if (source.size === 0) await write(new Uint8Array(), true, stream);
+        for (let offset = 0; offset < source.size; offset += chunkBytes) {
+          const end = Math.min(source.size, offset + chunkBytes);
+          const bytes = new Uint8Array(await source.slice(offset, end).arrayBuffer());
+          await write(bytes, end === source.size, stream);
+        }
+      } else if (source.length === 0) {
+        await write(new Uint8Array(), true, stream);
+      } else {
+        for (let offset = 0; offset < source.length; offset += chunkBytes) {
+          const end = Math.min(source.length, offset + chunkBytes);
+          await write(source.subarray(offset, end), end === source.length, stream);
+        }
+      }
+    }
+    zip.end();
+    await drain();
+    const blob = await output.close();
+    validatePackageSize(blob.size);
+    archiveDisposals.set(blob, () => output.dispose());
+    return blob;
+  } catch (error) {
+    zip.terminate();
+    await output.abort();
+    throw error;
+  }
+}
+
+export async function exportVisit(visit: Visit & { views3d?: Views3DSet[] }, pack?: JobPack) {
   const { folder, files: text } = visitPackageText(visit, pack);
-  const files: Zippable = {};
-  for (const [name, body] of Object.entries(text)) files[name] = strToU8(body);
   const media = [
     ...visit.photos.map((photo) => ({ file: photoFile(photo), blob: photo.blob })),
     ...visit.notes.flatMap((note) => note.audio ? [{ file: noteFile(note)!, blob: note.audio }] : []),
+    ...views3D(visit).map(({ view }) => {
+      if (!view.blob) throw new Error(`The 3D view "${view.file}" is not available for export.`);
+      return { file: view.file, blob: view.blob };
+    }),
+    ...(pack ? jobPackAssets(pack).tiles.map((tile) => {
+      if (!tile.blob) throw new Error(`The job pack tile "${tile.id}" is not available for export.`);
+      return { file: tile.file, blob: tile.blob };
+    }) : []),
   ];
-  if (media.reduce((size, m) => size + m.blob.size, 0) >= archiveLimit) throw new Error('This visit exceeds the 120 MB handoff limit.');
-  for (const asset of media) files[asset.file] = [new Uint8Array(await asset.blob.arrayBuffer()), { level: 0 }];
-  const bytes = zipSync({ [folder]: files }, { level: 3 });
-  if (bytes.byteLength > archiveLimit) throw new Error('This visit exceeds the 120 MB handoff limit.');
-  return fileBlob(bytes, 'application/zip');
+  return streamZipArchive(folder, [
+    ...Object.entries(text).map(([name, body]) => ({ name, data: strToU8(body), compress: true })),
+    ...media.map(({ file, blob }) => ({ name: file, data: blob, compress: false })),
+  ]);
 }
 
-export interface ImportedVisit { visit: Visit; report: PropertyReport; context: string; terrain?: TerrainPatch }
-export async function decodeVisit(blob: Blob): Promise<ImportedVisit> {
-  if (blob.size > archiveLimit) throw new Error('This Landscape Logics ZIP exceeds the 120 MB handoff limit.');
-  let expandedSize = 0;
-  const all = unzipSync(new Uint8Array(await blob.arrayBuffer()), {
-    filter: (file) => {
-      if (!/^[^/]+\.groundwork\/(?:metadata\.json|context\.md|zones\.geojson|elevation\.json|[^/]+\.gwnative|(?:photos|memos)\/[a-z0-9-]+\.(?:jpg|png|webp|m4a|webm))$/i.test(file.name)) return false;
-      expandedSize += file.originalSize;
-      if (expandedSize > archiveLimit * 2) throw new Error('This ZIP expands beyond the import limit.');
-      return true;
-    },
+export interface ImportedFieldAsset {
+  id: string;
+  category: 'photo' | 'memo' | '3d-orbit' | 'map';
+  kind: 'photo' | 'audio' | 'image';
+  name: string;
+  blob: Blob;
+  created: number;
+}
+export interface ImportedVisit {
+  visit: Visit;
+  report: PropertyReport;
+  context: string;
+  terrain?: TerrainPatch;
+  assets: ImportedFieldAsset[];
+  /** Release every file-backed archive asset after callers have copied or finished using it. */
+  dispose(): Promise<void>;
+}
+
+type SpoolRecord = { blob: Blob; dispose(): Promise<void> };
+
+async function streamFieldArchive(blob: Blob, options: {
+  chunkBytes?: number;
+  spoolFactory?: ArchiveSpoolFactory;
+} = {}): Promise<Map<string, SpoolRecord>> {
+  validatePackageSize(blob.size, 'This Landscape Logics ZIP');
+  const chunkBytes = Math.max(1, options.chunkBytes ?? UNZIP_CHUNK_BYTES);
+  const spoolFactory = options.spoolFactory ?? createArchiveSpoolFactory();
+  const entries = new Map<string, SpoolRecord>();
+  const allSpools = new Set<ArchiveSpool>();
+  const seen = new Set<string>();
+  let expanded = 0;
+  let actualExpanded = 0;
+  let queued = 0;
+  let failure: unknown;
+  let writes = Promise.resolve();
+  const unzip = new Unzip((file) => {
+    if (failure) return;
+    const directory = file.name.endsWith('/');
+    const name = safeFieldArchivePath(file.name);
+    if (!name) {
+      failure = new Error(`The visit package contains an unsafe archive path "${file.name}".`);
+      return;
+    }
+    if (seen.has(name)) {
+      failure = new Error(`The visit package contains a duplicate archive path "${name}".`);
+      return;
+    }
+    seen.add(name);
+    if (directory) return;
+    if (file.originalSize !== undefined) {
+      expanded += file.originalSize;
+      if (expanded > MAX_EXPANDED_BYTES) failure = new Error('This ZIP expands beyond the 400 MB import limit.');
+    }
+    if (failure || file.compression !== 0 && file.compression !== 8) {
+      failure ??= new Error(`The visit package uses unsupported ZIP compression for "${name}".`);
+      return;
+    }
+    let spool: ArchiveSpool | undefined;
+    const ready = spoolFactory.create(name, mediaType(name));
+    allSpools.add(awaitableSpool(ready, allSpools));
+    file.ondata = (error, data, final) => {
+      if (error) { failure ??= error; return; }
+      if ((data?.byteLength ?? 0) + queued > ZIP_PENDING_BYTES) {
+        failure ??= new Error('The ZIP reader exceeded its bounded output queue.');
+      }
+      const copy = !failure && data?.length ? new Uint8Array(data) : undefined;
+      if (copy) {
+        actualExpanded += copy.byteLength;
+        if (actualExpanded > MAX_EXPANDED_BYTES) failure ??= new Error('This ZIP expands beyond the 400 MB import limit.');
+      }
+      if (copy) {
+        queued += copy.byteLength;
+        if (queued > ZIP_PENDING_BYTES) failure ??= new Error('The ZIP reader exceeded its bounded output queue.');
+      }
+      writes = writes.then(async () => {
+        if (failure) throw failure;
+        spool ??= await ready;
+        if (copy) await spool.write(copy);
+        if (copy) queued -= copy.byteLength;
+        if (final && spool) {
+          const output = await spool.close();
+          entries.set(name, { blob: output, dispose: () => spool!.dispose() });
+        }
+      }).catch((error) => {
+        failure ??= error;
+      });
+    };
+    file.start();
   });
-  const index = Object.keys(all).filter((name) => name.endsWith('/metadata.json'));
+  unzip.register(UnzipInflate);
+  const fail = async () => {
+    await writes.catch(() => undefined);
+    if (failure) throw failure;
+  };
+  try {
+    for (let offset = 0; offset < blob.size; offset += chunkBytes) {
+      if (failure) throw failure;
+      const end = Math.min(blob.size, offset + chunkBytes);
+      const bytes = new Uint8Array(await blob.slice(offset, end).arrayBuffer());
+      unzip.push(bytes, end === blob.size);
+      await writes;
+      if (failure) throw failure;
+    }
+    await fail();
+    return entries;
+  } catch (error) {
+    await Promise.all([...allSpools].map((spool) => spool.abort().catch(() => undefined)));
+    throw error instanceof Error && (
+      error.message.startsWith('The ZIP')
+      || error.message.startsWith('The visit package')
+      || error.message.startsWith('This browser can only process')
+    )
+      ? error
+      : new Error('The visit package isn’t a readable ZIP file.');
+  }
+}
+
+function awaitableSpool(ready: Promise<ArchiveSpool>, all: Set<ArchiveSpool>): ArchiveSpool {
+  return {
+    write: async (data) => (await ready).write(data),
+    close: async () => (await ready).close(),
+    dispose: async () => (await ready).dispose(),
+    abort: async () => {
+      const spool = await ready.catch(() => undefined);
+      if (spool) {
+        await spool.abort();
+        all.delete(spool);
+      }
+    },
+  };
+}
+
+function safeFieldArchivePath(raw: string): string | null {
+  const name = raw.endsWith('/') ? raw.slice(0, -1) : raw;
+  if (!name || /[\x00-\x1f\x7f]/.test(name) || name.includes('\\') || name.startsWith('/') || /^[A-Za-z]:/.test(name)) return null;
+  const segments = name.split('/');
+  if (segments.some((segment) => !segment || segment === '.' || segment === '..' || /%2e|%2f|%5c/i.test(segment))) return null;
+  return segments.join('/');
+}
+
+export async function decodeVisit(blob: Blob, options: {
+  chunkBytes?: number;
+  spoolFactory?: ArchiveSpoolFactory;
+} = {}): Promise<ImportedVisit> {
+  validatePackageSize(blob.size, 'This Landscape Logics ZIP');
+  const all = await streamFieldArchive(blob, options);
+  let retained = false;
+  try {
+  const names = [...all.keys()];
+  const retainedAssets = new Set<string>();
+  const index = names.filter((name) => name.endsWith('/metadata.json'));
   if (index.length !== 1) throw new Error('Choose a Landscape Logics Field visit ZIP.');
   const root = index[0].slice(0, -'metadata.json'.length);
-  const json = (key: string) => all[root + key] ? JSON.parse(strFromU8(all[root + key])) : undefined;
-  const report = json('metadata.json') as PropertyReport & { fieldVisit?: Record<string, unknown> };
+  const read = async (key: string, needed = true) => {
+    const name = root + key;
+    const record = all.get(name);
+    if (!record) {
+      if (needed) throw new Error(`The visit ZIP is missing ${key}.`);
+      return undefined;
+    }
+    return record.blob.text();
+  };
+  const json = async (key: string, needed = true) => {
+    const text = await read(key, needed);
+    return text === undefined ? undefined : JSON.parse(text);
+  };
+  const report = await json('metadata.json') as PropertyReport & { fieldVisit?: Record<string, unknown> };
   const meta = report.fieldVisit as (Omit<Visit, 'zones' | 'photos' | 'notes'> & { version: number; photos: (Omit<FieldPhoto, 'blob'> & { file: string })[]; notes: (Omit<Visit['notes'][number], 'audio'> & { file?: string })[] }) | undefined;
   if (!meta || meta.version !== 1 || typeof meta.id !== 'string' || !/^[a-f0-9-]{36}$/i.test(meta.id) || !validPosition(meta.target) || !Array.isArray(meta.photos) || !Array.isArray(meta.notes) || !Array.isArray(meta.tasks) ||
     !validPosition([report.lon, report.lat]) || typeof meta.title !== 'string') throw new Error('The ZIP is missing valid field visit metadata.');
-  const geometry = json('zones.geojson')?.features as ReturnType<typeof featureFor>[] | undefined;
+  const geometry = (await json('zones.geojson'))?.features as ReturnType<typeof featureFor>[] | undefined;
   if (!Array.isArray(geometry)) throw new Error('The visit ZIP is missing zones.geojson.');
   const zones: Zone[] = geometry.map((feature) => {
     const kind = feature.properties?.kind;
@@ -297,20 +770,59 @@ export async function decodeVisit(blob: Blob): Promise<ImportedVisit> {
     return { id: feature.id, points, ...feature.properties };
   });
   const media = (file: string) => {
-    if (!all[root + file]) throw new Error('A photo or audio memo is missing from the ZIP.');
-    return fileBlob(all[root + file], mediaType(file));
+    const name = root + file;
+    const record = all.get(name);
+    if (!record) throw new Error('A photo or audio memo is missing from the ZIP.');
+    retainedAssets.add(name);
+    return record.blob.slice(0, record.blob.size, mediaType(file));
   };
   const visit: Visit = { ...meta, zones,
     photos: meta.photos.map(({ file, ...photo }) => ({ ...photo, blob: media(file) })),
     notes: meta.notes.map(({ file, ...note }) => ({ ...note, audio: file ? media(file) : undefined })),
   };
-  const context = all[root + 'context.md'] ? strFromU8(all[root + 'context.md']) : '';
-  const terrain = json('elevation.json') as TerrainPatch | undefined;
+  const assets: ImportedFieldAsset[] = [];
+  for (const photo of visit.photos) {
+    const original = meta.photos.find((item) => item.id === photo.id)!;
+    assets.push({ id: photo.id, category: 'photo', kind: 'photo', name: original.file, blob: photo.blob, created: photo.created });
+  }
+  for (const [index, note] of visit.notes.entries()) {
+    const file = meta.notes[index].file;
+    if (note.audio && file) assets.push({ id: `memo-${note.id}`, category: 'memo', kind: 'audio', name: file, blob: note.audio, created: note.created });
+  }
+  const sets = (meta as unknown as Pick<PackageVisit, 'views3d'>).views3d ?? [];
+  for (const set of sets) for (const view of set.views) {
+    const record = media(view.file);
+    const match = /(?:orbit|flyover)_([a-z0-9_-]+)\.jpg$/i.exec(view.file);
+    if (!match) throw new Error(`The visit ZIP contains an invalid 3D view path "${view.file}".`);
+    assets.push({ id: `3d-${match[0].slice(0, -4)}`, category: '3d-orbit', kind: 'image', name: view.file, blob: record, created: set.captured });
+  }
+  const pack = await json('job-pack.json', false) as PackagePack | undefined;
+  for (const tile of pack?.tiles ?? []) {
+    if (!tile.file) continue;
+    const record = media(tile.file);
+    assets.push({ id: `map-${tile.id}`, category: 'map', kind: 'image', name: tile.file, blob: record, created: pack?.savedAt ?? meta.updated });
+  }
+  const context = await read('context.md', false) ?? '';
+  const terrain = await json('elevation.json', false) as TerrainPatch | undefined;
   const usableTerrain = terrain && Array.isArray(terrain.bounds) && terrain.bounds.length === 4 &&
     terrain.bounds.every(Number.isFinite) && terrain.bounds[0] < terrain.bounds[2] && terrain.bounds[1] < terrain.bounds[3] &&
     Number.isInteger(terrain.size) && terrain.size > 1 && terrain.size <= 361 &&
     Array.isArray(terrain.values) && terrain.values.length === terrain.size ** 2 && terrain.values.every(Number.isFinite);
-  return { visit, report, context, terrain: usableTerrain ? terrain : undefined };
+  const retainedRecords = [...all]
+    .filter(([name]) => retainedAssets.has(name))
+    .map(([, record]) => record);
+  await Promise.all([...all]
+    .filter(([name]) => !retainedAssets.has(name))
+    .map(([, record]) => record.dispose()));
+  let disposed: Promise<void> | undefined;
+  const dispose = () => disposed ??= Promise.all(
+    retainedRecords.map((record) => record.dispose()),
+  ).then(() => undefined);
+  retained = true;
+  return { visit, report, context, terrain: usableTerrain ? terrain : undefined, assets, dispose };
+  } finally {
+    if (!retained) await Promise.all([...all.values()].map((record) => record.dispose()));
+  }
 }
 
 export function mergeVisit(project: Project, data: ImportedVisit) {

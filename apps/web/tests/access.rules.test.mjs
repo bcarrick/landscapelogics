@@ -26,6 +26,25 @@ beforeEach(async () => {
 
 const as = (u, verified = true) => env.authenticatedContext(u.uid, { email: u.email, email_verified: verified }).firestore();
 const signedOut = () => env.unauthenticatedContext().firestore();
+const clientRecord = (id, modified = 1, extra = {}) => ({
+  id,
+  name: 'Test Client',
+  phone: '',
+  email: '',
+  address: '',
+  leadSource: '',
+  budgetRange: '',
+  notes: '',
+  created: 1,
+  modified,
+  ...extra,
+});
+const cloudClient = (id, modified = 1, extra = {}) => ({
+  rec: clientRecord(id, modified),
+  modified,
+  deleted: false,
+  ...extra,
+});
 
 test('access list: people read their own entry; only admins (and the owner) list or edit it', async () => {
   await assertSucceeds(getDoc(doc(as(MEMBER), 'access', MEMBER.email)));
@@ -71,14 +90,26 @@ test('per-user data: owner, admin and member read and write only their own tree'
     const db = as(u);
     await assertSucceeds(setDoc(doc(db, 'users', u.uid), { n: 1 }));
     await assertSucceeds(getDoc(doc(db, 'users', u.uid)));
-    await assertSucceeds(setDoc(doc(db, 'users', u.uid, 'clients', 'c1'), { n: 1 }));
-    await assertSucceeds(setDoc(doc(db, 'users', u.uid, 'projects', 'p1'), { n: 1 }));
-    await assertSucceeds(setDoc(doc(db, 'users', u.uid, 'projects', 'p1', 'chunks', 'k1'), { n: 1 }));
+    await assertSucceeds(setDoc(doc(db, 'users', u.uid, 'clients', 'c1'), cloudClient('c1')));
+    const modified = 1;
+    await assertSucceeds(setDoc(doc(db, 'users', u.uid, 'projects', 'p1'), {
+      meta: { id: 'p1', name: 'Test', modified, objects: 0 },
+      modified,
+      version: 1,
+      chunks: 1,
+      deleted: false,
+    }));
+    await assertSucceeds(setDoc(doc(db, 'users', u.uid, 'projects', 'p1', 'chunks', '1_0'), { d: '{}' }));
     await assertSucceeds(getDocs(collection(db, 'users', u.uid, 'clients')));
-    await assertSucceeds(deleteDoc(doc(db, 'users', u.uid, 'clients', 'c1')));
+    await assertSucceeds(setDoc(doc(db, 'users', u.uid, 'clients', 'c1'), {
+      rec: null,
+      modified: 2,
+      deleted: true,
+    }));
+    await assertFails(deleteDoc(doc(db, 'users', u.uid, 'clients', 'c1')));
     // someone else's tree
     await assertFails(getDoc(doc(db, 'users', 'someone-else')));
-    await assertFails(setDoc(doc(db, 'users', 'someone-else', 'clients', 'c1'), { n: 1 }));
+    await assertFails(setDoc(doc(db, 'users', 'someone-else', 'clients', 'c1'), cloudClient('c1')));
   }
 });
 
@@ -87,16 +118,95 @@ test('per-user data: strangers, unverified and signed-out accounts get nothing, 
     await assertFails(getDoc(doc(db, 'users', MEMBER.uid)));
     await assertFails(getDoc(doc(db, 'users', STRANGER.uid)));
     await assertFails(setDoc(doc(db, 'users', STRANGER.uid), { n: 1 }));
-    await assertFails(setDoc(doc(db, 'users', STRANGER.uid, 'clients', 'c1'), { n: 1 }));
+    await assertFails(setDoc(doc(db, 'users', STRANGER.uid, 'clients', 'c1'), cloudClient('c1')));
     await assertFails(setDoc(doc(db, 'users', MEMBER.uid, 'projects', 'p1'), { n: 1 }));
   }
 });
 
+test('Studio preferences are strict, owner-only and last-write-wins with no delete', async () => {
+  const db = as(MEMBER);
+  const ref = doc(db, 'users', MEMBER.uid, 'preferences', 'studio');
+  const preference = (studioTheme = 'dark', modified = 100) => ({
+    schemaVersion: 1,
+    studioTheme,
+    modified,
+  });
+  await assertSucceeds(setDoc(ref, preference('blueprint', 100.125)));
+  await assertSucceeds(getDoc(ref));
+  await assertFails(setDoc(ref, preference('dusk', 100)));
+  await assertFails(setDoc(ref, preference('dusk', 100.125)));
+  await assertSucceeds(setDoc(ref, preference('signal', 100.5)));
+  await assertFails(deleteDoc(ref));
+
+  const invalid = [
+    { ...preference('dark', 200), studioTheme: 'unknown' },
+    { ...preference('dark', 200), schemaVersion: 2 },
+    { ...preference('dark', -1) },
+    { ...preference('dark', 200), extra: true },
+    { schemaVersion: 1, studioTheme: 'dark' },
+  ];
+  for (const data of invalid) {
+    await assertFails(setDoc(ref, data));
+  }
+  await assertFails(setDoc(doc(as(ADMIN), 'users', MEMBER.uid, 'preferences', 'studio'), preference('terracotta', 200)));
+  await assertFails(getDoc(doc(as(ADMIN), 'users', MEMBER.uid, 'preferences', 'studio')));
+  await assertFails(setDoc(doc(as(STRANGER), 'users', STRANGER.uid, 'preferences', 'studio'), preference()));
+  await assertFails(setDoc(doc(signedOut(), 'users', MEMBER.uid, 'preferences', 'studio'), preference()));
+});
+
 test('an upper-case sign-in email still matches its lower-case access entry', async () => {
   const db = env.authenticatedContext('member1', { email: 'Member@Example.com', email_verified: true }).firestore();
-  await assertSucceeds(setDoc(doc(db, 'users', 'member1', 'clients', 'c1'), { n: 1 }));
+  await assertSucceeds(setDoc(doc(db, 'users', 'member1', 'clients', 'c1'), cloudClient('c1')));
   const owner = env.authenticatedContext('owner', { email: 'ArmstrongPropertyCareCo@gmail.com', email_verified: true }).firestore();
-  await assertSucceeds(setDoc(doc(owner, 'users', 'owner', 'clients', 'c1'), { n: 1 }));
+  await assertSucceeds(setDoc(doc(owner, 'users', 'owner', 'clients', 'c1'), cloudClient('c1')));
+});
+
+test('client records accept cross-app fractional timestamps but only strictly newer updates', async () => {
+  const db = as(MEMBER);
+  const ref = doc(db, 'users', MEMBER.uid, 'clients', 'c1');
+  await assertSucceeds(setDoc(ref, cloudClient('c1', 100.125, {
+    rec: clientRecord('c1', 100.125, { captureFolder: 'Juniper Lane.groundwork' }),
+  })));
+  await assertFails(setDoc(ref, cloudClient('c1', 99.5)));
+  await assertFails(setDoc(ref, cloudClient('c1', 100.125)));
+  await assertFails(setDoc(ref, { rec: null, modified: 99.75, deleted: true }));
+  await assertFails(setDoc(ref, { rec: null, modified: 100.125, deleted: true }));
+
+  await assertSucceeds(setDoc(ref, { rec: null, modified: 200.25, deleted: true }));
+  await assertFails(setDoc(ref, cloudClient('c1', 199.75)));
+  await assertFails(setDoc(ref, cloudClient('c1', 200.25)));
+  await assertFails(deleteDoc(ref));
+
+  // A strictly newer local save may win LWW and replace a tombstone.
+  await assertSucceeds(setDoc(ref, cloudClient('c1', 200.5)));
+});
+
+test('client records reject invalid schemas and cross-user reads or writes', async () => {
+  const db = as(MEMBER);
+  const valid = cloudClient('valid', 10);
+  const missingRecord = clientRecord('record-missing', 10);
+  delete missingRecord.phone;
+  const invalid = [
+    { id: 'outer-extra', data: { ...valid, extra: true } },
+    { id: 'missing-outer', data: { rec: valid.rec, modified: 10 } },
+    { id: 'record-id', data: cloudClient('record-id', 10, { rec: clientRecord('other', 10) }) },
+    { id: 'record-time', data: cloudClient('record-time', 10, { rec: clientRecord('record-time', 9) }) },
+    { id: 'record-extra', data: cloudClient('record-extra', 10, { rec: clientRecord('record-extra', 10, { schemaVersion: 1 }) }) },
+    { id: 'record-missing', data: cloudClient('record-missing', 10, { rec: missingRecord }) },
+    { id: 'active-null', data: { rec: null, modified: 10, deleted: false } },
+    { id: 'tombstone-record', data: { ...cloudClient('tombstone-record', 10), deleted: true } },
+    { id: 'negative-time', data: cloudClient('negative-time', -1) },
+    { id: 'bad$id', data: cloudClient('bad$id', 10) },
+  ];
+  for (const { id, data } of invalid) {
+    await assertFails(setDoc(doc(db, 'users', MEMBER.uid, 'clients', id), data));
+  }
+
+  const otherDb = as(ADMIN);
+  await assertSucceeds(setDoc(doc(db, 'users', MEMBER.uid, 'clients', 'private'), cloudClient('private')));
+  await assertFails(getDoc(doc(otherDb, 'users', MEMBER.uid, 'clients', 'private')));
+  await assertFails(getDocs(collection(otherDb, 'users', MEMBER.uid, 'clients')));
+  await assertFails(setDoc(doc(otherDb, 'users', MEMBER.uid, 'clients', 'other'), cloudClient('other')));
 });
 
 test('deny by default: unknown collections are closed to everyone, including the owner', async () => {

@@ -26,25 +26,26 @@ for (const [name, engine] of [['Chromium', chromium], ['WebKit', webkit]]) {
     const page = await context.newPage();
     await page.goto(origin + '/field/');
     await page.getByRole('heading', { name: 'Field visits', exact: true }).waitFor();
-    await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+    await page.waitForFunction(() => document.documentElement.dataset.studioTheme === 'dark');
     if (shots && name === 'Chromium') {
       await mkdir(shots, { recursive: true });
       await page.screenshot({ path: join(shots, 'dark-home.png'), fullPage: true });
     }
     await page.getByRole('button', { name: 'Field settings' }).click();
     const appearance = page.getByRole('group', { name: 'Appearance' });
-    await appearance.getByRole('button', { name: 'Light', exact: true }).click();
-    await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
+    assert.deepEqual(await appearance.getByRole('radio').evaluateAll((items) => items.map((item) => item.value)), ['dark', 'light', 'blueprint', 'terracotta', 'dusk', 'signal']);
+    await appearance.getByRole('radio', { name: /Daylight/ }).check();
+    await page.waitForFunction(() => document.documentElement.dataset.studioTheme === 'light');
     await page.reload();
-    await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
+    await page.waitForFunction(() => document.documentElement.dataset.studioTheme === 'light');
     await page.getByRole('button', { name: 'Field settings' }).click();
-    await appearance.getByRole('button', { name: 'Dark', exact: true }).click();
+    await appearance.getByRole('radio', { name: /Dusk/ }).check();
+    await page.waitForFunction(() => document.documentElement.dataset.studioTheme === 'dusk');
     await page.emulateMedia({ colorScheme: 'light' });
-    await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
-    await appearance.getByRole('button', { name: 'System', exact: true }).click();
-    await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.studioTheme), 'dusk', 'system appearance must not replace the explicit Studio theme');
     await page.emulateMedia({ colorScheme: 'dark' });
-    await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+    await appearance.getByRole('radio', { name: /Landscape Logics/ }).check();
+    await page.waitForFunction(() => document.documentElement.dataset.studioTheme === 'dark');
 
     await page.getByRole('button', { name: 'Back', exact: true }).click();
     await page.getByRole('button', { name: /Open a practice visit/ }).click();
@@ -63,6 +64,6 @@ for (const [name, engine] of [['Chromium', chromium], ['WebKit', webkit]]) {
     for (const [surface, [ink, bg]] of Object.entries(colors)) {
       assert(contrast(ink, bg) >= 7, `${surface} contrast is below 7:1`);
     }
-    console.log(`${name}: dark system setting, saved override, live system changes and 7:1 text contrast passed.`);
+    console.log(`${name}: six Studio themes, saved choice, system-independent selection and 7:1 dark contrast passed.`);
   } finally { await browser.close(); }
 }

@@ -62,6 +62,7 @@ internal sealed class HomePage : Grid
             IsPaneToggleButtonVisible = false,
             OpenPaneLength = 232,
             Content = _content,
+            Background = NativeThemes.Background,
         };
         BuildNav();
         _nav.ItemInvoked += OnNavInvoked;
@@ -70,6 +71,7 @@ internal sealed class HomePage : Grid
         BuildProjectsView();
         BuildFolderView();
         _content.Padding = new Thickness(32, 20, 32, 0);
+        _content.Background = NativeThemes.Background;
         _content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         _content.Children.Add(_notice);
@@ -78,6 +80,23 @@ internal sealed class HomePage : Grid
         Grid.SetRow(_folderView, 1);
         _content.Children.Add(_folderView);
         ShowProjects();
+    }
+
+    public void ApplyTheme(NativeTheme theme)
+    {
+        RequestedTheme = theme.RequestedTheme;
+        UpdateCardCorners(_projectGrid.Items);
+        UpdateCardCorners(_folderGrid.Items);
+    }
+
+    private static void UpdateCardCorners(ItemCollection items)
+    {
+        foreach (var item in items.OfType<Border>())
+        {
+            item.CornerRadius = NativeThemes.CardCorners();
+            if (item.Child is Grid { Children.Count: > 0 } layout && layout.Children[0] is Border image)
+                image.CornerRadius = new CornerRadius(NativeThemes.Current.CardRadius, NativeThemes.Current.CardRadius, 0, 0);
+        }
     }
 
     // ------------------------------------------------------------------ navigation
@@ -246,19 +265,28 @@ internal sealed class HomePage : Grid
     {
         var id = Str(p, "id") ?? "";
         var name = Str(p, "name") ?? "Untitled";
-        var card = new Grid { Width = 248, Tag = id };
-        card.RowDefinitions.Add(new RowDefinition { Height = new GridLength(140) });
-        card.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var layout = new Grid { Width = 248 };
+        layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(140) });
+        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var card = new Border
+        {
+            Width = 250,
+            Tag = id,
+            CornerRadius = NativeThemes.CardCorners(),
+            Background = NativeThemes.Surface,
+            BorderBrush = NativeThemes.Border,
+            BorderThickness = new Thickness(1),
+        };
 
         var thumbBox = new Border
         {
-            CornerRadius = new CornerRadius(6, 6, 0, 0),
-            Background = new SolidColorBrush(Color.FromArgb(255, 0x24, 0x33, 0x2b)),
+            CornerRadius = new CornerRadius(NativeThemes.Current.CardRadius, NativeThemes.Current.CardRadius, 0, 0),
+            Background = NativeThemes.Surface2,
             Child = new FontIcon { Glyph = "", FontSize = 30, Opacity = 0.5 },
         };
         var thumb = Str(p, "thumb");
         if (thumb != null) _ = Images.SetFromDataUrlAsync(thumbBox, thumb, 496);
-        card.Children.Add(thumbBox);
+        layout.Children.Add(thumbBox);
 
         var text = new StackPanel { Padding = new Thickness(12, 10, 12, 12), Spacing = 2 };
         text.Children.Add(new TextBlock { Text = name, Style = Res("BodyStrongTextBlockStyle"), TextTrimming = TextTrimming.CharacterEllipsis });
@@ -268,13 +296,20 @@ internal sealed class HomePage : Grid
         var status = Str(p, "status");
         if (status != null)
         {
-            var color = ParseColor(Str(p, "statusColor")) ?? Color.FromArgb(255, 0x8c, 0xe9, 0x9a);
+            var customColor = ParseColor(Str(p, "statusColor"));
             meta.Children.Add(new Border
             {
                 CornerRadius = new CornerRadius(10),
                 Padding = new Thickness(8, 1, 8, 2),
-                Background = new SolidColorBrush(Color.FromArgb(0x30, color.R, color.G, color.B)),
-                Child = new TextBlock { Text = status, Style = Res("CaptionTextBlockStyle"), Foreground = new SolidColorBrush(color) },
+                Background = customColor is { } color
+                    ? new SolidColorBrush(Color.FromArgb(0x30, color.R, color.G, color.B))
+                    : NativeThemes.SuccessSoft,
+                Child = new TextBlock
+                {
+                    Text = status,
+                    Style = Res("CaptionTextBlockStyle"),
+                    Foreground = customColor is { } foreground ? new SolidColorBrush(foreground) : NativeThemes.Success,
+                },
             });
         }
         var total = Num(p, "estimateTotal");
@@ -282,7 +317,7 @@ internal sealed class HomePage : Grid
         meta.Children.Add(new TextBlock { Text = FormatDate(Num(p, "modified")), Style = Res("CaptionTextBlockStyle"), Opacity = 0.6, VerticalAlignment = VerticalAlignment.Center });
         text.Children.Add(meta);
         Grid.SetRow(text, 1);
-        card.Children.Add(text);
+        layout.Children.Add(text);
 
         var menu = new MenuFlyout();
         menu.Items.Add(MenuItem("Open", "", () => _ = OpenProjectAsync(id)));
@@ -293,6 +328,7 @@ internal sealed class HomePage : Grid
         menu.Items.Add(MenuItem("Delete…", "", () => _ = DeleteAsync(id, name)));
         card.ContextFlyout = menu;
         ToolTipService.SetToolTip(card, name);
+        card.Child = layout;
         return card;
     }
 
@@ -424,25 +460,34 @@ internal sealed class HomePage : Grid
 
     private FrameworkElement EntryCard(DirEntryInfo e)
     {
-        var card = new Grid { Width = 200, Tag = e };
-        card.RowDefinitions.Add(new RowDefinition { Height = new GridLength(116) });
-        card.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var layout = new Grid { Width = 200 };
+        layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(116) });
+        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var card = new Border
+        {
+            Width = 202,
+            Tag = e,
+            CornerRadius = NativeThemes.CardCorners(),
+            Background = NativeThemes.Surface,
+            BorderBrush = NativeThemes.Border,
+            BorderThickness = new Thickness(1),
+        };
         var glyph = e.IsProject ? "" : e.IsCapture ? "" : e.IsDir ? "" : "";
         var box = new Border
         {
-            CornerRadius = new CornerRadius(6, 6, 0, 0),
-            Background = new SolidColorBrush(e.IsProject ? Color.FromArgb(255, 0x24, 0x33, 0x2b) : Color.FromArgb(0x22, 0x80, 0x80, 0x80)),
+            CornerRadius = new CornerRadius(NativeThemes.Current.CardRadius, NativeThemes.Current.CardRadius, 0, 0),
+            Background = e.IsProject ? NativeThemes.Surface2 : NativeThemes.Surface3,
             Child = new FontIcon { Glyph = glyph, FontSize = 30, Opacity = 0.6 },
         };
         var image = e.IsImage ? e.Path : e.Preview;
         if (image != null) _ = Images.SetFromFileAsync(box, image, 400);
-        card.Children.Add(box);
+        layout.Children.Add(box);
         var text = new StackPanel { Padding = new Thickness(10, 8, 10, 10), Spacing = 2 };
         text.Children.Add(new TextBlock { Text = e.Name, Style = Res("BodyStrongTextBlockStyle"), TextTrimming = TextTrimming.CharacterEllipsis });
         var kind = e.IsProject ? "Landscape Logics design" : e.IsCapture ? "Property capture" : e.IsDir ? "Folder" : "Picture";
         text.Children.Add(new TextBlock { Text = $"{kind} · {FormatDate(e.ModifiedMs)}", Style = Res("CaptionTextBlockStyle"), Opacity = 0.65, TextTrimming = TextTrimming.CharacterEllipsis });
         Grid.SetRow(text, 1);
-        card.Children.Add(text);
+        layout.Children.Add(text);
 
         var menu = new MenuFlyout();
         menu.Items.Add(MenuItem(e.IsProject ? "Open in Landscape Logics" : "Open", "", () => OpenEntry(e)));
@@ -454,6 +499,7 @@ internal sealed class HomePage : Grid
         menu.Items.Add(MenuItem("Show in File Explorer", "", () => Shell.OpenInExplorer(e.Path)));
         card.ContextFlyout = menu;
         ToolTipService.SetToolTip(card, e.Path);
+        card.Child = layout;
         return card;
     }
 

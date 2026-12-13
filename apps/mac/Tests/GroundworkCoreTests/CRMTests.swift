@@ -15,6 +15,56 @@ import Testing
         #expect(p.info.clientEmail == "")
     }
 
+    @Test func legacyClientsMigrateToFirstAccountAndLaterAccountsStayPartitioned() throws {
+        let legacy = ClientRecord(id: "legacy", name: "Legacy Client", modified: 1)
+        let record = try JSONSerialization.jsonObject(with: JSONEncoder().encode(legacy))
+        let oldData = try JSONSerialization.data(withJSONObject: ["clients": [record]])
+        var database = try JSONDecoder().decode(CRMDatabase.self, from: oldData)
+
+        #expect(database.activateAccount("account-a") == [legacy])
+        #expect(database.clients(forAccount: nil).isEmpty)
+
+        let a = ClientRecord(id: "a", name: "Account A", modified: 2)
+        database.setClients([a], forAccount: "account-a")
+        #expect(database.activateAccount("account-b").isEmpty)
+        let b = ClientRecord(id: "b", name: "Account B", modified: 3)
+        database.setClients([b], forAccount: "account-b")
+        let local = ClientRecord(id: "local", name: "Local Client", modified: 4)
+        database.setClients([local], forAccount: nil)
+
+        #expect(database.clients(forAccount: "account-a") == [a])
+        #expect(database.clients(forAccount: "account-b") == [b])
+        #expect(database.clients(forAccount: nil) == [local])
+    }
+
+    @Test func accountProjectFoldersArePurgedAndAddedOnlyToEachTransientScan() {
+        let accountA = "/Users/test/Library/Application Support/Landscape Logics for Mac/Account/A/Projects"
+        let accountB = "/Users/test/Library/Application Support/Landscape Logics for Mac/Account/B/Projects"
+        var database = CRMDatabase(watchedFolders: ["/Users/test/Company Projects", accountA, accountB])
+
+        let purged = database.purgeAccountProjectFolders()
+        #expect(purged)
+        #expect(database.watchedFolders == ["/Users/test/Company Projects"])
+        let scanned = database.projectScanFolders(accountProjectsFolder: accountB)
+        #expect(scanned == ["/Users/test/Company Projects", accountB])
+        #expect(database.watchedFolders == ["/Users/test/Company Projects"])
+        #expect(!CRMDatabase.isAccountProjectsFolder("/Users/test/Company Projects"))
+    }
+
+    @Test func staleAccountSessionLeaseIsInvalidAfterRebinding() {
+        var leases = AccountSessionLeases()
+        let first = leases.bind(uid: "account-a")
+        let renewed = leases.bind(uid: "account-a")
+        let second = leases.bind(uid: "account-b")
+
+        #expect(!leases.isCurrent(first))
+        #expect(!leases.isCurrent(renewed))
+        #expect(leases.isCurrent(second))
+        leases.invalidate()
+        #expect(!leases.isCurrent(second))
+        #expect(leases.current == nil)
+    }
+
     @Test func crmRoundTripEncodingPreservesAllFields() throws {
         var p = try sample()
         p.info.client = "Sarah & Mark Smith"

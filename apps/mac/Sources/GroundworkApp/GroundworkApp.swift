@@ -18,6 +18,7 @@ struct GroundworkApp: App {
     var body: some Scene {
         DocumentGroup(newDocument: ProjectDocument()) { file in
             EditorView(document: file.$document)
+                .groundworkThemed()
         }
         .defaultSize(width: 1440, height: 900)
         .commands {
@@ -41,27 +42,32 @@ struct GroundworkApp: App {
 
         Window("Projects & CRM Pipeline", id: CRMHubView.windowID) {
             CRMHubView()
+                .groundworkThemed()
         }
         .defaultSize(width: 1180, height: 740)
 
         Window("Keyboard Shortcuts", id: KeyboardShortcutsView.windowID) {
             KeyboardShortcutsView()
+                .groundworkThemed()
         }
         .windowResizability(.contentSize)
 
         Window("Manage Access", id: ManageAccessView.windowID) {
             ManageAccessView()
+                .groundworkThemed()
         }
         .defaultSize(width: 520, height: 520)
         .windowResizability(.contentSize)
 
         Window("Capture Property", id: PropertyCaptureView.windowID) {
             PropertyCaptureView()
+                .groundworkThemed()
         }
         .defaultSize(width: 760, height: 780)
 
         Settings {
             GroundworkSettingsView()
+                .groundworkThemed()
         }
     }
 }

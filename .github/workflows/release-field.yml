@@ -86,28 +86,62 @@ jobs:
           console.log(`Native versions match ${version}.`);
           NODE
 
-      # Signing is optional: without the Android secrets the release has a debug-signed APK (installable, not for
-      # Google Play), and without the Apple secrets (a paid Apple Developer Program membership) an unsigned IPA.
-      - name: Check which signing secrets are set
+      # Tagged releases require Android upload signing so the published APK can authenticate with Google. Manual
+      # runs may use a stable debug signing key, while iOS keeps its existing optional-signing behavior.
+      - name: Check which release secrets are set
         id: signing
         env:
+          GW_ANDROID_MAPS_API_KEY: ${{ secrets.GW_ANDROID_MAPS_API_KEY }}
           GW_ANDROID_KEYSTORE_BASE64: ${{ secrets.GW_ANDROID_KEYSTORE_BASE64 }}
           GW_ANDROID_STORE_PASSWORD: ${{ secrets.GW_ANDROID_STORE_PASSWORD }}
           GW_ANDROID_KEY_ALIAS: ${{ secrets.GW_ANDROID_KEY_ALIAS }}
           GW_ANDROID_KEY_PASSWORD: ${{ secrets.GW_ANDROID_KEY_PASSWORD }}
+          GW_ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.GW_ANDROID_DEBUG_KEYSTORE_BASE64 }}
           GW_IOS_DISTRIBUTION_P12_BASE64: ${{ secrets.GW_IOS_DISTRIBUTION_P12_BASE64 }}
           GW_IOS_DISTRIBUTION_P12_PASSWORD: ${{ secrets.GW_IOS_DISTRIBUTION_P12_PASSWORD }}
           GW_IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.GW_IOS_PROVISIONING_PROFILE_BASE64 }}
         run: |
-          android=true
+          if [[ -z "${GW_ANDROID_MAPS_API_KEY:-}" ]]; then
+            echo "::error::Required repository secret GW_ANDROID_MAPS_API_KEY is not configured. Set a Maps SDK for Android key restricted to package app.groundwork.field and the release and debug SHA-1 fingerprints."
+            exit 1
+          fi
+
+          android_signing_count=0
+          missing_android_signing=()
           for name in GW_ANDROID_KEYSTORE_BASE64 GW_ANDROID_STORE_PASSWORD GW_ANDROID_KEY_ALIAS GW_ANDROID_KEY_PASSWORD; do
-            [[ -n "${!name}" ]] || android=false
+            if [[ -n "${!name-}" ]]; then
+              android_signing_count=$((android_signing_count + 1))
+            else
+              missing_android_signing+=("$name")
+            fi
           done
+
+          if [[ "${GITHUB_REF:-}" == refs/tags/field-v* ]]; then
+            if (( android_signing_count != 4 )); then
+              printf "::error::Tagged Field releases require every Android upload signing secret; missing: %s\n" \
+                "${missing_android_signing[*]}"
+              exit 1
+            fi
+            android=true
+          elif (( android_signing_count == 4 )); then
+            android=true
+          elif (( android_signing_count == 0 )); then
+            if [[ -z "${GW_ANDROID_DEBUG_KEYSTORE_BASE64:-}" ]]; then
+              echo "::error::Manual Field builds without Android upload signing require GW_ANDROID_DEBUG_KEYSTORE_BASE64 so the APK uses the stable Firebase-registered debug key."
+              exit 1
+            fi
+            android=false
+          else
+            printf "::error::Android upload signing is only partially configured; missing: %s. For a manual debug build, leave all upload signing secrets unset and configure GW_ANDROID_DEBUG_KEYSTORE_BASE64.\n" \
+              "${missing_android_signing[*]}"
+            exit 1
+          fi
+
           ios=true
           for name in GW_IOS_DISTRIBUTION_P12_BASE64 GW_IOS_DISTRIBUTION_P12_PASSWORD GW_IOS_PROVISIONING_PROFILE_BASE64; do
             [[ -n "${!name}" ]] || ios=false
           done
-          [[ "$android" = true ]] || echo "::warning::Android signing secrets are not set; the release gets a debug-signed APK."
+          [[ "$android" = true ]] || echo "::notice::Android upload signing secrets are intentionally unset; this manual run will build with the configured stable debug key."
           [[ "$ios" = true ]] || echo "::warning::Apple signing secrets are not set; the release gets an unsigned IPA."
           {
             echo "android_signed=$android"
@@ -205,12 +239,17 @@ jobs:
       - name: Build signed Android release
         if: needs.validate.outputs.android_signed == 'true'
         env:
+          GW_ANDROID_MAPS_API_KEY: ${{ secrets.GW_ANDROID_MAPS_API_KEY }}
           GW_ANDROID_STORE_PASSWORD: ${{ secrets.GW_ANDROID_STORE_PASSWORD }}
           GW_ANDROID_KEY_ALIAS: ${{ secrets.GW_ANDROID_KEY_ALIAS }}
           GW_ANDROID_KEY_PASSWORD: ${{ secrets.GW_ANDROID_KEY_PASSWORD }}
         working-directory: apps/field/android
         run: |
           set -euo pipefail
+          if [[ -z "${GW_ANDROID_MAPS_API_KEY:-}" ]]; then
+            echo "::error::Required repository secret GW_ANDROID_MAPS_API_KEY is not configured; refusing to build the signed Android release."
+            exit 1
+          fi
           ./gradlew --no-daemon :app:bundleRelease :app:assembleRelease
           test -s app/build/outputs/bundle/release/app-release.aab
           test -s app/build/outputs/apk/release/app-release.apk
@@ -232,22 +271,27 @@ jobs:
         if: needs.validate.outputs.android_signed != 'true'
         working-directory: apps/field/android
         env:
-          # Optional. Without it the runner makes a new debug key on every run, so the APK's SHA-1 never
-          # matches the one registered in Firebase and Google sign-in fails before it checks the account.
+          GW_ANDROID_MAPS_API_KEY: ${{ secrets.GW_ANDROID_MAPS_API_KEY }}
+          # Required for manual debug builds. A generated runner key has an unregistered SHA-1, so Google
+          # sign-in fails even before it checks the account.
           GW_ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.GW_ANDROID_DEBUG_KEYSTORE_BASE64 }}
         run: |
           set -euo pipefail
-          export ANDROID_USER_HOME="${ANDROID_USER_HOME:-$HOME/.android}"
-          if [[ -n "${GW_ANDROID_DEBUG_KEYSTORE_BASE64:-}" ]]; then
-            # The Android Gradle plugin signs debug builds with this file and the standard debug passwords.
-            android_home_dir="${ANDROID_USER_HOME:-$HOME/.android}"
-            mkdir -p "$android_home_dir"
-            printf '%s' "$GW_ANDROID_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$android_home_dir/debug.keystore"
-            keytool -list -v -keystore "$android_home_dir/debug.keystore" -alias androiddebugkey \
-              -storepass android | grep -E 'SHA1|SHA256'
-          else
-            echo "::warning::GW_ANDROID_DEBUG_KEYSTORE_BASE64 is not set; this debug APK has a one-off signing key, so Google sign-in will fail unless its SHA-1 (below) is added in Firebase."
+          if [[ -z "${GW_ANDROID_MAPS_API_KEY:-}" ]]; then
+            echo "::error::Required repository secret GW_ANDROID_MAPS_API_KEY is not configured; refusing to build the debug Android artifact."
+            exit 1
           fi
+          if [[ -z "${GW_ANDROID_DEBUG_KEYSTORE_BASE64:-}" ]]; then
+            echo "::error::Required repository secret GW_ANDROID_DEBUG_KEYSTORE_BASE64 is not configured; refusing to build an APK with a one-off debug key."
+            exit 1
+          fi
+          export ANDROID_USER_HOME="${ANDROID_USER_HOME:-$HOME/.android}"
+          # The Android Gradle plugin signs debug builds with this file and the standard debug passwords.
+          android_home_dir="${ANDROID_USER_HOME:-$HOME/.android}"
+          mkdir -p "$android_home_dir"
+          printf '%s' "$GW_ANDROID_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$android_home_dir/debug.keystore"
+          keytool -list -v -keystore "$android_home_dir/debug.keystore" -alias androiddebugkey \
+            -storepass android | grep -E 'SHA1|SHA256'
           ./gradlew --no-daemon :app:assembleDebug
           test -s app/build/outputs/apk/debug/app-debug.apk
           mkdir -p "$GITHUB_WORKSPACE/release-android"
@@ -523,7 +567,8 @@ jobs:
         run: |
           set -euo pipefail
           mapfile -t assets < <(find release-assets -maxdepth 1 -type f -print | sort)
-          # One APK and one IPA (signed or unsigned); an AAB only when Android is release-signed.
+          # Tagged Android builds are release-signed; manual builds may instead provide a stable-key debug APK.
+          # Every build provides one APK and one IPA (signed or unsigned), with an AAB for release-signed Android.
           for extension in apk aab ipa; do
             matches="$(find release-assets -maxdepth 1 -type f -name "*.$extension" | wc -l | tr -d ' ')"
             if [[ "$matches" -gt 1 || ( "$extension" != aab && "$matches" -ne 1 ) ]]; then

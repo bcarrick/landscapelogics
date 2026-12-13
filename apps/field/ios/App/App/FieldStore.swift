@@ -30,11 +30,57 @@ struct DraftFeature {
 
 private struct PersistedIndex: Codable {
     var selected: String?
-    var appearance: AppearanceMode
+    var appearance: AppearanceMode?
     var serverUrl: String
     var teamKey: String
     // Older builds saved a Google Maps key here as "googleKey". Decoding skips it now, so the next save drops it.
     var visits: [Visit]
+
+    init(selected: String?, appearance: AppearanceMode?, serverUrl: String, teamKey: String, visits: [Visit]) {
+        self.selected = selected
+        self.appearance = appearance
+        self.serverUrl = serverUrl
+        self.teamKey = teamKey
+        self.visits = visits
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        selected = try container.decodeIfPresent(String.self, forKey: .selected)
+        appearance = try container.decodeIfPresent(AppearanceMode.self, forKey: .appearance)
+        serverUrl = try container.decodeIfPresent(String.self, forKey: .serverUrl) ?? ""
+        teamKey = try container.decodeIfPresent(String.self, forKey: .teamKey) ?? ""
+        visits = try container.decodeIfPresent([Visit].self, forKey: .visits) ?? []
+    }
+}
+
+private struct PersistedAccountState: Codable {
+    var schemaVersion: Int = 2
+    var lastVerifiedCloudUserID: String?
+    var ownerlessVisitMigrationVersion: Int
+    var legacyThemeMigrationUID: String?
+    var legacyTheme: FieldThemePreference
+    var themes: [String: FieldThemePreference]
+
+    init() {
+        ownerlessVisitMigrationVersion = 0
+        legacyTheme = FieldThemePreference(studioTheme: .dark, modified: 0, needsCloudSync: false)
+        themes = [:]
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        schemaVersion = try container.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
+        lastVerifiedCloudUserID = try container.decodeIfPresent(String.self, forKey: .lastVerifiedCloudUserID)
+        ownerlessVisitMigrationVersion = max(
+            0,
+            try container.decodeIfPresent(Int.self, forKey: .ownerlessVisitMigrationVersion) ?? 0
+        )
+        legacyThemeMigrationUID = try container.decodeIfPresent(String.self, forKey: .legacyThemeMigrationUID)
+        legacyTheme = try container.decodeIfPresent(FieldThemePreference.self, forKey: .legacyTheme)
+            ?? FieldThemePreference(studioTheme: .dark, modified: 0, needsCloudSync: false)
+        themes = try container.decodeIfPresent([String: FieldThemePreference].self, forKey: .themes) ?? [:]
+    }
 }
 
 @MainActor
@@ -47,9 +93,8 @@ final class FieldStore: ObservableObject {
     @Published var selectedZoneId: String?
     @Published var draft: DraftFeature?
     @Published var walkPerimeter = false
-    @Published var useEsriLayer = false
 
-    @Published var appearance: AppearanceMode = .system
+    @Published var appearance: AppearanceMode = .dark
     @Published var serverUrl: String = ""
     @Published var teamKey: String = ""
     /// The 3D views capture in progress: its source, status, latest view and the Google page running it.
@@ -66,6 +111,11 @@ final class FieldStore: ObservableObject {
     @Published private(set) var addressStatus = ""
     private var addressTask: Task<Void, Never>?
     @Published var inboxEntries: [InboxEntry] = []
+    @Published private(set) var cloudProjects: [StudioProjectSummary] = []
+    @Published var studioProjectPreview: StudioProjectPreview?
+    @Published private(set) var cloudProjectsLoading = false
+    @Published private(set) var studioProjectRefreshing = false
+    @Published private(set) var cloudProjectsStatus = ""
 
     @Published var bannerText: String = ""
     @Published var bannerWarning: Bool = false
@@ -84,31 +134,87 @@ final class FieldStore: ObservableObject {
     private var activeMemoZoneId: String?
     private var cloudSyncRunning = false
     private var cloudSyncRequested = false
+    private var observingCloudAccount = false
+    private var lastVerifiedCloudUserID: String?
+    private var ownerlessVisitMigrationVersion = 0
+    private var legacyThemeMigrationUID: String?
+    private var legacyTheme = FieldThemePreference(studioTheme: .dark, modified: 0, needsCloudSync: false)
+    private var accountThemes: [String: FieldThemePreference] = [:]
+    private var stopStudioThemeObservation: (() -> Void)?
+    private var observedCloudUserID: String?
     @Published var cloudAccount: String?
+
+    private var currentVerifiedCloudUserID: String? { FieldCrm.cloudUserID }
+    private var themeAccountUserID: String? { FieldCrm.cloudUserID ?? lastVerifiedCloudUserID }
+
+    var visibleVisits: [Visit] {
+        let verifiedUserID = currentVerifiedCloudUserID
+        return visits.filter {
+            FieldVisitAccessPolicy.isVisible($0, verifiedUserID: verifiedUserID)
+        }
+    }
+
+    var localLegacyVisits: [Visit] {
+        let verifiedUserID = currentVerifiedCloudUserID
+        return visits.filter {
+            FieldVisitAccessPolicy.isLocallyLegacyVisible($0, verifiedUserID: verifiedUserID)
+        }
+    }
+
+    var legacyClaimableVisitCount: Int {
+        visits.lazy.filter(FieldOwnerlessVisitMigrationPolicy.isClaimable).count
+    }
+
+    private var openableVisits: [Visit] { visibleVisits + localLegacyVisits }
 
     var activeVisit: Visit? {
         guard let activeId else { return nil }
-        return visits.first(where: { $0.id == activeId })
+        return openableVisits.first(where: { $0.id == activeId })
     }
 
     var pendingSyncCount: Int {
-        let account = FieldCrm.cloudUserID
+        let account = currentVerifiedCloudUserID
         let hasTeamServer = !teamKey.isEmpty && !serverUrl.isEmpty
-        return visits.filter { visit in
+        return visibleVisits.filter { visit in
             guard visit.practice != true else { return false }
             if let owner = visit.cloudSyncOwner {
-                return owner == account && (visit.cloudSyncedRevision ?? 0) < visit.revision
+                let hasStalePackages = visit.cloudStalePackages?.contains {
+                    $0.ownerID == owner
+                } == true
+                return owner == account && (
+                    FieldSyncPolicy.needsCloudUpload(
+                        localRevision: visit.revision,
+                        syncedRevision: visit.cloudSyncedRevision ?? 0,
+                        remoteRevision: visit.cloudRemoteRevision ?? 0
+                    ) || hasStalePackages
+                )
+            }
+            guard FieldVisitAccessPolicy.canAutoSync(visit, verifiedUserID: account) else {
+                return false
             }
             return hasTeamServer && (visit.syncedRevision ?? 0) < visit.revision
         }.count
     }
 
     init() {
+        #if DEBUG
+        AppearanceMode.assertStudioThemeCases()
+        FieldCrm.assertStudioThemeCases()
+        FieldSyncPolicy.assertPackageCleanupCases()
+        FieldSyncPolicy.assertRevisionConflictCases()
+        FieldVisitAccessPolicy.assertAccessCases()
+        FieldOwnerlessVisitMigrationPolicy.assertMigrationCases()
+        FieldThemePreferencePolicy.assertPreferenceCases()
+        FieldOfflineMapProjection.assertProjectionCases()
+        FieldExport.assertArchiveCases()
+        #endif
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
         rootDir = base.appendingPathComponent("native-field", isDirectory: true)
         try? FileManager.default.createDirectory(at: rootDir, withIntermediateDirectories: true)
+        loadAccountState()
         loadIndex()
+        applyTheme(for: themeAccountUserID)
 
         location.$fix
             .receive(on: RunLoop.main)
@@ -121,7 +227,10 @@ final class FieldStore: ObservableObject {
         network.$isOnline
             .receive(on: RunLoop.main)
             .sink { [weak self] online in
-                if online { self?.triggerAutoSync() }
+                if online {
+                    self?.triggerAutoSync()
+                    self?.refreshCloudProjects()
+                }
             }
             .store(in: &cancellables)
 
@@ -133,25 +242,67 @@ final class FieldStore: ObservableObject {
     }
 
     private var indexURL: URL { rootDir.appendingPathComponent("visits.json") }
+    private var accountStateURL: URL { rootDir.appendingPathComponent("account-state.json") }
+
+    private func loadAccountState() {
+        guard let data = try? Data(contentsOf: accountStateURL),
+              let state = try? JSONDecoder().decode(PersistedAccountState.self, from: data) else { return }
+        lastVerifiedCloudUserID = validAccountID(state.lastVerifiedCloudUserID)
+        ownerlessVisitMigrationVersion = state.ownerlessVisitMigrationVersion
+        legacyThemeMigrationUID = validAccountID(state.legacyThemeMigrationUID)
+        legacyTheme = state.legacyTheme
+        accountThemes = state.themes.filter { validAccountID($0.key) != nil }
+    }
 
     private func loadIndex() {
         guard let data = try? Data(contentsOf: indexURL),
               let doc = try? JSONDecoder().decode(PersistedIndex.self, from: data) else { return }
-        visits = doc.visits
-        appearance = doc.appearance
+        let migration = FieldOwnerlessVisitMigrationPolicy.migrate(
+            doc.visits,
+            completedVersion: ownerlessVisitMigrationVersion
+        )
+        var syncStateChanged = false
+        visits = migration.0.map { visit in
+            let state = FieldSyncPolicy.normalizeLegacyAcknowledgement(
+                localRevision: visit.revision,
+                syncedRevision: visit.cloudSyncedRevision ?? 0,
+                remoteRevision: visit.cloudRemoteRevision ?? 0
+            )
+            guard state.changed else { return visit }
+            syncStateChanged = true
+            var normalized = visit
+            normalized.cloudSyncedRevision = state.syncedRevision
+            normalized.cloudRemoteRevision = state.remoteRevision
+            return normalized
+        }
+        if migration.2 {
+            ownerlessVisitMigrationVersion = migration.1
+        }
+        if let oldAppearance = doc.appearance, accountThemes.isEmpty, legacyTheme.modified == 0 {
+            legacyTheme = FieldThemePreference(
+                studioTheme: oldAppearance,
+                modified: 0,
+                needsCloudSync: legacyTheme.needsCloudSync
+            )
+        }
+        applyTheme(for: themeAccountUserID)
         serverUrl = doc.serverUrl
         teamKey = doc.teamKey
-        if let sel = doc.selected, visits.contains(where: { $0.id == sel }) {
+        if let sel = doc.selected, openableVisits.contains(where: { $0.id == sel }) {
             activeId = sel
             activePack = loadPack(visitId: sel)
             page = .workspace
+        }
+        if migration.2 || syncStateChanged {
+            saveIndex()
+            saveAccountState()
         }
     }
 
     func saveIndex() {
         let doc = PersistedIndex(
             selected: activeId,
-            appearance: appearance,
+            appearance: lastVerifiedCloudUserID == nil ? legacyTheme.studioTheme : nil,
             serverUrl: serverUrl,
             teamKey: teamKey,
             visits: visits
@@ -161,13 +312,93 @@ final class FieldStore: ObservableObject {
         }
     }
 
+    private func updateCloudStalePackages(
+        visitID: String,
+        owner: String,
+        packages: [FieldCloudStalePackage]
+    ) {
+        guard let index = visits.firstIndex(where: {
+            $0.id == visitID && $0.cloudSyncOwner == owner
+        }) else { return }
+        visits[index].cloudStalePackages = packages.isEmpty ? nil : packages
+        saveIndex()
+    }
+
+    private func recordCloudUploadResult(
+        visitID: String,
+        owner: String,
+        result: FieldVisitUploadResult
+    ) -> Bool {
+        guard let index = visits.firstIndex(where: {
+            $0.id == visitID && $0.cloudSyncOwner == owner
+        }) else { return false }
+        let state = FieldSyncPolicy.apply(
+            result,
+            syncedRevision: visits[index].cloudSyncedRevision ?? 0,
+            remoteRevision: visits[index].cloudRemoteRevision ?? 0
+        )
+        visits[index].cloudSyncedRevision = state.syncedRevision
+        visits[index].cloudRemoteRevision = state.remoteRevision
+        saveIndex()
+        if case .staleRemoteRevision = result {
+            return true
+        }
+        return false
+    }
+
+    private func saveAccountState() {
+        var state = PersistedAccountState()
+        state.lastVerifiedCloudUserID = lastVerifiedCloudUserID
+        state.ownerlessVisitMigrationVersion = ownerlessVisitMigrationVersion
+        state.legacyThemeMigrationUID = legacyThemeMigrationUID
+        state.legacyTheme = legacyTheme
+        state.themes = accountThemes
+        guard let data = try? JSONEncoder().encode(state) else { return }
+        try? data.write(to: accountStateURL, options: .atomic)
+    }
+
+    private func validAccountID(_ raw: String?) -> String? {
+        guard let raw, !raw.isEmpty, raw.count <= 256,
+              raw.range(of: #"^[A-Za-z0-9_-]+$"#, options: .regularExpression) != nil else { return nil }
+        return raw
+    }
+
+    func setAppearance(_ theme: AppearanceMode) {
+        let themeOwner = themeAccountUserID
+        let previous = themeOwner.flatMap { accountThemes[$0]?.modified } ?? legacyTheme.modified
+        let modified = FieldThemePreferencePolicy.nextModified(after: previous)
+        appearance = theme
+        let preference = FieldThemePreference(studioTheme: theme, modified: modified, needsCloudSync: true)
+        if let owner = themeOwner {
+            accountThemes[owner] = preference
+        } else {
+            legacyTheme = preference
+        }
+        saveAccountState()
+        saveIndex()
+        if let owner = FieldCrm.cloudUserID, owner == themeOwner {
+            writeStudioTheme(preference, userID: owner)
+        }
+    }
+
+    private func applyTheme(for userID: String?) {
+        if let userID, let preference = accountThemes[userID] {
+            appearance = preference.studioTheme
+        } else {
+            appearance = legacyTheme.studioTheme
+        }
+    }
+
     func mediaURL(visitId: String, relative: String) throws -> URL {
         guard visitId.range(of: #"^[a-fA-F0-9-]{36}$"#, options: .regularExpression) != nil,
-              relative.range(of: #"^(photos|memos|maps|3d-orbit)/[a-zA-Z0-9_.-]+$"#, options: .regularExpression) != nil,
-              !relative.contains("..") else {
+              FieldArchivePath.isSafeMediaPath(relative) else {
             throw NSError(domain: "FieldStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid visit media path."])
         }
-        let url = rootDir.appendingPathComponent(visitId, isDirectory: true).appendingPathComponent(relative)
+        let visitDir = rootDir.appendingPathComponent(visitId, isDirectory: true).standardizedFileURL
+        let url = visitDir.appendingPathComponent(relative).standardizedFileURL
+        guard url.path.hasPrefix(visitDir.path + "/") else {
+            throw NSError(domain: "FieldStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid visit media path."])
+        }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         return url
     }
@@ -187,9 +418,14 @@ final class FieldStore: ObservableObject {
     }
 
     func updateActiveVisit(_ mutate: (inout Visit) -> Void) {
-        guard let activeId, let idx = visits.firstIndex(where: { $0.id == activeId }) else { return }
+        guard activeVisit != nil,
+              let activeId,
+              let idx = visits.firstIndex(where: { $0.id == activeId }) else { return }
         mutate(&visits[idx])
-        visits[idx].revision += 1
+        visits[idx].revision = FieldSyncPolicy.nextRevisionAfterEdit(
+            current: visits[idx].revision,
+            remoteRevision: visits[idx].cloudRemoteRevision ?? 0
+        )
         visits[idx].updated = Date().timeIntervalSince1970 * 1000.0
         saveIndex()
         if visits[idx].cloudSyncOwner != nil { triggerCloudSync() }
@@ -202,8 +438,22 @@ final class FieldStore: ObservableObject {
 
     func syncLabel(for visit: Visit) -> String {
         if visit.practice ?? false { return "Training only" }
+        if visit.ownerlessLegacy == true { return "Local legacy · not synced" }
+        if visit.explicitlyUnowned == true { return "Saved on this device" }
         if visit.cloudSyncOwner != nil {
-            return (visit.cloudSyncedRevision ?? 0) >= visit.revision ? "Synced to Studio" : "Queued for cloud sync"
+            let localRevision = visit.revision
+            let syncedRevision = visit.cloudSyncedRevision ?? 0
+            let remoteRevision = visit.cloudRemoteRevision ?? 0
+            if FieldSyncPolicy.hasCloudRevisionConflict(
+                localRevision: localRevision, remoteRevision: remoteRevision
+            ) {
+                return "Updated elsewhere; local changes need sync"
+            }
+            return FieldSyncPolicy.needsCloudUpload(
+                localRevision: localRevision,
+                syncedRevision: syncedRevision,
+                remoteRevision: remoteRevision
+            ) ? "Queued for cloud sync" : "Synced to Studio"
         }
         if teamKey.isEmpty || serverUrl.isEmpty { return "Saved on device" }
         if (visit.syncedRevision ?? 0) >= visit.revision { return "Synced" }
@@ -213,18 +463,32 @@ final class FieldStore: ObservableObject {
     func go(_ next: FieldPage) {
         if page == .setup && next != .setup { resetAddressLookup() }
         if next == .setup { candidates = [] }
-        page = next
         if next == .visits {
-            activeId = nil
+            page = .visits
+            clearActiveVisit()
             saveIndex()
+        } else if next == .workspace, activeVisit == nil {
+            page = .visits
+            clearActiveVisit()
+            saveIndex()
+            return
+        } else {
+            page = next
         }
         bannerText = ""
     }
 
     func openVisit(_ visit: Visit) {
+        guard let visible = openableVisits.first(where: { $0.id == visit.id }) else {
+            clearActiveVisit()
+            page = .visits
+            setBanner("This visit belongs to a different Landscape Logics account.", warning: true)
+            saveIndex()
+            return
+        }
         if page == .setup { resetAddressLookup() }
-        activeId = visit.id
-        activePack = loadPack(visitId: visit.id)
+        activeId = visible.id
+        activePack = loadPack(visitId: visible.id)
         selectedZoneId = nil
         draft = nil
         walkPerimeter = false
@@ -235,7 +499,7 @@ final class FieldStore: ObservableObject {
     }
 
     func openPracticeVisit() {
-        if let existing = visits.first(where: { $0.practice ?? false }) {
+        if let existing = visibleVisits.first(where: { $0.practice ?? false }) {
             openVisit(existing)
             return
         }
@@ -243,6 +507,26 @@ final class FieldStore: ObservableObject {
         visits.append(visit)
         savePack(visitId: visit.id, pack: pack)
         openVisit(visit)
+    }
+
+    private func clearActiveVisit() {
+        activeId = nil
+        activePack = nil
+        selectedZoneId = nil
+        draft = nil
+        walkPerimeter = false
+        activeMemoId = nil
+        activeMemoZoneId = nil
+    }
+
+    func observeCloudAccount() {
+        guard !observingCloudAccount else { return }
+        observingCloudAccount = true
+        FieldCrm.observeCloudAccountChanges { [weak self] in
+            self?.refreshCloudAccount()
+            self?.refreshCloudProjects()
+            self?.triggerCloudSync()
+        }
     }
 
     // MARK: - Location & Auto-Lookup / GPS Trace
@@ -262,7 +546,7 @@ final class FieldStore: ObservableObject {
             return
         }
         if page == .visits && !autoLookupDone && fix.accuracy <= 30.0 {
-            if let existing = visits.first(where: { !($0.practice ?? false) && $0.parcel != nil && FieldGeo.inParcel($0.parcel!, fix.point) }) {
+            if let existing = visibleVisits.first(where: { !($0.practice ?? false) && $0.parcel != nil && FieldGeo.inParcel($0.parcel!, fix.point) }) {
                 autoLookupDone = true
                 openVisit(existing)
                 return
@@ -393,12 +677,15 @@ final class FieldStore: ObservableObject {
 
     func startVisit(from candidate: ParcelCandidate) {
         let now = Date().timeIntervalSince1970 * 1000.0
+        let cloudOwner = currentVerifiedCloudUserID
         let visit = Visit(
             id: UUID().uuidString.lowercased(),
             created: now,
             updated: now,
             revision: 1,
             syncedRevision: nil,
+            cloudSyncOwner: cloudOwner,
+            explicitlyUnowned: cloudOwner == nil ? true : nil,
             title: candidate.label,
             target: candidate.point,
             parcel: candidate.parcel,
@@ -409,7 +696,9 @@ final class FieldStore: ObservableObject {
             practice: nil
         )
         visits.append(visit)
+        saveIndex()
         openVisit(visit)
+        if cloudOwner != nil { triggerCloudSync() }
     }
 
     // MARK: - Map & Zones
@@ -686,6 +975,10 @@ final class FieldStore: ObservableObject {
                     mediaURL: { rel in try self.mediaURL(visitId: visit.id, relative: rel) },
                     outURL: outURL
                 )
+                guard activeId == visit.id, activeVisit?.id == visit.id else {
+                    try? FileManager.default.removeItem(at: outURL)
+                    return
+                }
                 shareURL = zipURL
                 setBanner("Visit export created.")
             } catch {
@@ -862,7 +1155,15 @@ final class FieldStore: ObservableObject {
         guard network.isOnline, !teamKey.isEmpty, !serverUrl.isEmpty else { return }
         let server = serverUrl, key = teamKey
         Task {
-            for visit in visits where !(visit.practice ?? false) && (visit.syncedRevision ?? 0) < visit.revision {
+            for visit in visibleVisits where !(visit.practice ?? false) && (visit.syncedRevision ?? 0) < visit.revision {
+                guard FieldVisitAccessPolicy.isVisible(
+                    visit,
+                    verifiedUserID: currentVerifiedCloudUserID
+                ),
+                    FieldVisitAccessPolicy.canAutoSync(
+                        visit,
+                        verifiedUserID: currentVerifiedCloudUserID
+                    ) else { continue }
                 let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("sync-\(visit.id)-\(visit.revision).zip")
                 defer { try? FileManager.default.removeItem(at: tmp) }
                 do {
@@ -872,6 +1173,12 @@ final class FieldStore: ObservableObject {
                         mediaURL: { rel in try self.mediaURL(visitId: visit.id, relative: rel) },
                         outURL: tmp
                     )
+                    guard FieldVisitAccessPolicy.isVisible(
+                        visit,
+                        verifiedUserID: currentVerifiedCloudUserID
+                    ) else {
+                        continue
+                    }
                     let ack = try await FieldExport.uploadVisitZip(server: server, key: key, visitId: visit.id, revision: visit.revision, zipURL: tmp)
                     if ack >= visit.revision, let idx = visits.firstIndex(where: { $0.id == visit.id }) {
                         visits[idx].syncedRevision = ack
@@ -884,8 +1191,112 @@ final class FieldStore: ObservableObject {
 
     func refreshCloudAccount() {
         let owner = FieldCrm.cloudUserID
+        let previousVerifiedOwner = lastVerifiedCloudUserID
+        let accountChanged = observedCloudUserID != owner
+        var accountStateChanged = false
+
+        if let owner {
+            if legacyThemeMigrationUID == nil {
+                let migrationOwner = previousVerifiedOwner ?? owner
+                legacyThemeMigrationUID = migrationOwner
+                if accountThemes[migrationOwner] == nil {
+                    accountThemes[migrationOwner] = legacyTheme
+                }
+                accountStateChanged = true
+            }
+            if lastVerifiedCloudUserID != owner {
+                lastVerifiedCloudUserID = owner
+                accountStateChanged = true
+            }
+        }
+        if accountStateChanged { saveAccountState() }
+
         cloudAccount = owner == nil ? nil : FieldCrm.account
         inboxEntries.removeAll { $0.ownerID != nil && $0.ownerID != owner }
+        if accountChanged {
+            stopStudioThemeObservation?()
+            stopStudioThemeObservation = nil
+            observedCloudUserID = owner
+            shareURL = nil
+            applyTheme(for: themeAccountUserID)
+            saveIndex()
+        }
+        if let activeId,
+           activeVisit?.id != activeId {
+            clearActiveVisit()
+            page = .visits
+            saveIndex()
+        }
+        if let preview = studioProjectPreview, preview.summary.ownerID != owner {
+            studioProjectPreview = nil
+        }
+        if owner == nil {
+            cloudProjects = []
+            studioProjectPreview = nil
+        } else {
+            cloudProjects = loadCachedProjectSummaries(owner: owner!)
+            if stopStudioThemeObservation == nil {
+                startStudioThemeObservation(userID: owner!)
+            }
+        }
+    }
+
+    private func startStudioThemeObservation(userID: String) {
+        stopStudioThemeObservation = FieldCrm.observeStudioTheme(userID: userID) { [weak self] snapshot in
+            self?.handleStudioThemeSnapshot(snapshot, userID: userID)
+        }
+        if accountThemes[userID] == nil {
+            accountThemes[userID] = FieldThemePreference(
+                studioTheme: .dark,
+                modified: 0,
+                needsCloudSync: true
+            )
+            saveAccountState()
+            applyTheme(for: userID)
+        }
+    }
+
+    private func handleStudioThemeSnapshot(_ snapshot: FieldCrm.StudioThemeSnapshot, userID: String) {
+        guard FieldCrm.cloudUserID == userID else { return }
+        let local = accountThemes[userID] ?? FieldThemePreference(
+            studioTheme: .dark,
+            modified: 0,
+            needsCloudSync: true
+        )
+        if let remote = snapshot.preference {
+            if remote.modified > local.modified {
+                accountThemes[userID] = remote
+                appearance = remote.studioTheme
+                saveAccountState()
+            } else if remote.modified >= local.modified && remote.studioTheme == local.studioTheme,
+                      local.needsCloudSync {
+                accountThemes[userID] = FieldThemePreference(
+                    studioTheme: remote.studioTheme,
+                    modified: remote.modified,
+                    needsCloudSync: false
+                )
+                saveAccountState()
+            } else if snapshot.authoritative && FieldThemePreferencePolicy.needsWrite(local: local, remote: remote) {
+                writeStudioTheme(local, userID: userID)
+            }
+        } else if snapshot.authoritative, !snapshot.exists {
+            writeStudioTheme(local, userID: userID)
+        }
+    }
+
+    private func writeStudioTheme(_ preference: FieldThemePreference, userID: String) {
+        var pending = preference
+        pending.needsCloudSync = true
+        accountThemes[userID] = pending
+        saveAccountState()
+        Task {
+            do {
+                try await FieldCrm.saveStudioTheme(pending, userID: userID)
+            } catch {
+                guard FieldCrm.cloudUserID == userID else { return }
+                setBanner("Theme will sync when you’re back online.", warning: true)
+            }
+        }
     }
 
     func signInForCloud() {
@@ -894,19 +1305,179 @@ final class FieldStore: ObservableObject {
                 try await FieldCrm.signIn()
                 refreshCloudAccount()
                 triggerCloudSync()
+                refreshCloudProjects()
             } catch { setBanner(error.localizedDescription, warning: true) }
         }
     }
 
+    func claimLegacyVisits() {
+        guard let owner = FieldCrm.cloudUserID else {
+            setBanner("Sign in before claiming legacy visits.", warning: true)
+            return
+        }
+        let claim = FieldOwnerlessVisitMigrationPolicy.claim(visits, owner: owner)
+        guard claim.1 > 0 else { return }
+        visits = claim.0
+        ownerlessVisitMigrationVersion = max(
+            ownerlessVisitMigrationVersion,
+            FieldOwnerlessVisitMigrationPolicy.currentVersion
+        )
+        saveIndex()
+        saveAccountState()
+        setBanner("Claimed \(claim.1) legacy visit\(claim.1 == 1 ? "" : "s") for \(FieldCrm.account ?? owner).")
+        triggerCloudSync()
+    }
+
+    func refreshCloudProjects() {
+        refreshCloudAccount()
+        guard let owner = FieldCrm.cloudUserID else {
+            cloudProjectsStatus = ""
+            return
+        }
+        guard network.isOnline else {
+            cloudProjectsStatus = cloudProjects.isEmpty
+                ? "Studio projects are unavailable offline until downloaded once."
+                : "Showing Studio projects cached on this device."
+            return
+        }
+        guard !cloudProjectsLoading else { return }
+        cloudProjectsLoading = true
+        cloudProjectsStatus = "Checking Studio…"
+        Task {
+            defer { cloudProjectsLoading = false }
+            do {
+                let projects = try await FieldCrm.projects()
+                guard FieldCrm.cloudUserID == owner else { return }
+                cloudProjects = projects
+                cacheProjectSummaries(projects, owner: owner)
+                cloudProjectsStatus = projects.isEmpty ? "No synced Studio projects." : ""
+            } catch {
+                guard FieldCrm.cloudUserID == owner else { return }
+                cloudProjectsStatus = cloudProjects.isEmpty
+                    ? "Couldn’t load Studio projects. Check the connection and account."
+                    : "Showing Studio projects cached on this device."
+            }
+        }
+    }
+
+    func openCloudProject(_ summary: StudioProjectSummary) {
+        guard summary.ownerID == FieldCrm.cloudUserID else {
+            setBanner("This project belongs to a different Landscape Logics account.", warning: true)
+            return
+        }
+        if studioProjectPreview?.id != summary.id
+            || studioProjectPreview?.summary.ownerID != summary.ownerID {
+            studioProjectPreview = nil
+        }
+        if let cached = loadCachedProject(summary),
+           let preview = StudioProjectDesign.preview(summary: cached.summary, json: cached.json) {
+            studioProjectPreview = preview
+        }
+        let cachedWasShown = studioProjectPreview?.id == summary.id
+            && studioProjectPreview?.summary.ownerID == summary.ownerID
+        guard network.isOnline else {
+            if studioProjectPreview == nil {
+                setBanner("This design has not been downloaded yet. Open it once while connected.", warning: true)
+            }
+            return
+        }
+        studioProjectRefreshing = true
+        Task {
+            defer { studioProjectRefreshing = false }
+            do {
+                let payload = try await FieldCrm.openProject(summary)
+                guard FieldCrm.cloudUserID == payload.summary.ownerID else { return }
+                cacheProject(payload)
+                if let preview = StudioProjectDesign.preview(summary: payload.summary, json: payload.json) {
+                    if !cachedWasShown
+                        || (studioProjectPreview?.id == summary.id
+                            && studioProjectPreview?.summary.ownerID == summary.ownerID) {
+                        studioProjectPreview = preview
+                    }
+                } else {
+                    throw FieldCrm.LoadError.changed
+                }
+                if let index = cloudProjects.firstIndex(where: { $0.id == payload.summary.id }) {
+                    cloudProjects[index] = payload.summary
+                } else {
+                    cloudProjects.append(payload.summary)
+                    cloudProjects.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+                }
+                cacheProjectSummaries(cloudProjects, owner: payload.summary.ownerID)
+                setBanner("Studio design loaded in read-only mode.")
+            } catch {
+                if studioProjectPreview == nil {
+                    setBanner("Couldn’t open the Studio design. \(error.localizedDescription)", warning: true)
+                } else {
+                    setBanner("Using the Studio design cached on this device.", warning: true)
+                }
+            }
+        }
+    }
+
+    private func cloudProjectCacheDir(owner: String) -> URL? {
+        guard !owner.isEmpty, owner.count <= 256,
+              owner.range(of: #"^[A-Za-z0-9_-]+$"#, options: .regularExpression) != nil else { return nil }
+        return rootDir.appendingPathComponent("studio-projects", isDirectory: true)
+            .appendingPathComponent(owner, isDirectory: true)
+    }
+
+    private func projectCacheURL(_ project: StudioProjectSummary) -> URL? {
+        guard project.id.range(of: #"^[A-Za-z0-9_-]+$"#, options: .regularExpression) != nil,
+              let dir = cloudProjectCacheDir(owner: project.ownerID) else { return nil }
+        return dir.appendingPathComponent("\(project.id).json")
+    }
+
+    private func loadCachedProjectSummaries(owner: String) -> [StudioProjectSummary] {
+        guard let dir = cloudProjectCacheDir(owner: owner),
+              let data = try? Data(contentsOf: dir.appendingPathComponent("projects.json")) else { return [] }
+        return (try? JSONDecoder().decode([StudioProjectSummary].self, from: data).filter {
+            $0.ownerID == owner
+        }) ?? []
+    }
+
+    private func cacheProjectSummaries(_ projects: [StudioProjectSummary], owner: String) {
+        guard let dir = cloudProjectCacheDir(owner: owner),
+              let data = try? JSONEncoder().encode(projects.filter { $0.ownerID == owner }) else { return }
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try? data.write(to: dir.appendingPathComponent("projects.json"), options: .atomic)
+    }
+
+    private func loadCachedProject(_ project: StudioProjectSummary) -> FieldCrm.ProjectPayload? {
+        guard project.ownerID == FieldCrm.cloudUserID,
+              let url = projectCacheURL(project),
+              let data = try? Data(contentsOf: url),
+              let metadata = try? Data(contentsOf: url.appendingPathExtension("meta")),
+              let summary = try? JSONDecoder().decode(StudioProjectSummary.self, from: metadata),
+              summary.id == project.id, summary.ownerID == project.ownerID else { return nil }
+        return FieldCrm.ProjectPayload(summary: summary, json: data)
+    }
+
+    private func cacheProject(_ payload: FieldCrm.ProjectPayload) {
+        guard payload.summary.ownerID == FieldCrm.cloudUserID,
+              let url = projectCacheURL(payload.summary) else { return }
+        try? FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(), withIntermediateDirectories: true
+        )
+        try? payload.json.write(to: url, options: .atomic)
+        if let metadata = try? JSONEncoder().encode(payload.summary) {
+            try? metadata.write(to: url.appendingPathExtension("meta"), options: .atomic)
+        }
+    }
+
     func linkCloudProject(_ project: FieldCrm.Context, visitID: String) {
-        guard activeId == visitID,
+        guard let owner = FieldCrm.cloudUserID,
+              project.ownerID == owner,
+              activeId == visitID,
               let visit = activeVisit,
-              visit.cloudSyncOwner == nil || visit.cloudSyncOwner == project.ownerID else { return }
+              FieldVisitAccessPolicy.canQueue(visit, verifiedUserID: owner) else { return }
         updateActiveVisit {
+            $0.cloudSyncOwner = owner
             $0.cloudProjectOwner = project.ownerID
             $0.projectId = project.projectID
             $0.projectName = project.projectName
         }
+        setBanner("Visit linked and queued for cloud sync.")
     }
 
     func queueCloudVisit(_ visitID: String) {
@@ -914,23 +1485,36 @@ final class FieldStore: ObservableObject {
             signInForCloud()
             return
         }
-        guard let idx = visits.firstIndex(where: { $0.id == visitID }), visits[idx].practice != true else { return }
-        guard (visits[idx].cloudSyncOwner == nil || visits[idx].cloudSyncOwner == owner),
-              (visits[idx].cloudProjectOwner == nil || visits[idx].cloudProjectOwner == owner) else {
+        guard let idx = visits.firstIndex(where: { $0.id == visitID }), visits[idx].practice != true,
+              FieldVisitAccessPolicy.canQueue(visits[idx], verifiedUserID: owner),
+              FieldVisitAccessPolicy.isVisible(visits[idx], verifiedUserID: owner) else {
             setBanner("This visit belongs to a different Landscape Logics account.", warning: true)
             return
         }
         visits[idx].cloudSyncOwner = owner
+        if visits[idx].projectId != nil {
+            visits[idx].cloudProjectOwner = owner
+        }
+        if visits[idx].cloudRemoteRevision == nil {
+            visits[idx].cloudRemoteRevision = 0
+        }
         saveIndex()
         setBanner("Visit queued for cloud sync.")
         triggerCloudSync()
     }
 
     func finishVisit(_ visit: Visit) {
-        go(.visits)
+        guard activeId == visit.id, activeVisit != nil else {
+            clearActiveVisit()
+            page = .visits
+            saveIndex()
+            return
+        }
         if visit.practice != true, FieldCrm.cloudUserID != nil {
             queueCloudVisit(visit.id)
+            go(.visits)
         } else {
+            go(.visits)
             triggerAutoSync()
             setBanner("Visit saved to My visits.")
         }
@@ -953,10 +1537,43 @@ final class FieldStore: ObservableObject {
                 }
             }
             let queued = visits.filter {
-                $0.practice != true && $0.cloudSyncOwner == owner && ($0.cloudSyncedRevision ?? 0) < $0.revision
+                $0.practice != true
+                    && FieldVisitAccessPolicy.isVisible($0, verifiedUserID: owner)
+                    && $0.cloudSyncOwner == owner
+                    && (
+                        FieldSyncPolicy.needsCloudUpload(
+                            localRevision: $0.revision,
+                            syncedRevision: $0.cloudSyncedRevision ?? 0,
+                            remoteRevision: $0.cloudRemoteRevision ?? 0
+                        )
+                        || $0.cloudStalePackages?.contains(where: { $0.ownerID == owner }) == true
+                    )
             }
-            for visit in queued {
+            var didSync = false
+            var hasConflict = false
+            var failureMessage: String?
+            for queuedVisit in queued {
                 guard FieldCrm.cloudUserID == owner, network.isOnline else { break }
+                var visit = queuedVisit
+                if let packages = visit.cloudStalePackages,
+                   packages.contains(where: { $0.ownerID == owner }),
+                   let remaining = await FieldCrm.retryStalePackages(
+                       visitID: visit.id, owner: owner, packages: packages
+                   ) {
+                    visit.cloudStalePackages = remaining.isEmpty ? nil : remaining
+                    updateCloudStalePackages(visitID: visit.id, owner: owner, packages: remaining)
+                }
+                if FieldSyncPolicy.hasCloudRevisionConflict(
+                    localRevision: visit.revision,
+                    remoteRevision: visit.cloudRemoteRevision ?? 0
+                ) {
+                    hasConflict = true
+                }
+                guard FieldSyncPolicy.canUploadCloudRevision(
+                    localRevision: visit.revision,
+                    syncedRevision: visit.cloudSyncedRevision ?? 0,
+                    remoteRevision: visit.cloudRemoteRevision ?? 0
+                ) else { continue }
                 let zip = FileManager.default.temporaryDirectory.appendingPathComponent("cloud-\(UUID()).zip")
                 defer { try? FileManager.default.removeItem(at: zip) }
                 do {
@@ -964,15 +1581,30 @@ final class FieldStore: ObservableObject {
                         visit: visit, pack: loadPack(visitId: visit.id),
                         mediaURL: { try self.mediaURL(visitId: visit.id, relative: $0) }, outURL: zip
                     )
-                    let revision = try await FieldCrm.uploadVisit(visit, zip: zip, owner: owner)
-                    if let idx = visits.firstIndex(where: { $0.id == visit.id && $0.cloudSyncOwner == owner }) {
-                        visits[idx].cloudSyncedRevision = max(visits[idx].cloudSyncedRevision ?? 0, revision)
-                        saveIndex()
-                        setBanner("Visit synced to Studio.")
+                    let result = try await FieldCrm.uploadVisit(
+                        visit, zip: zip, owner: owner
+                    ) { packages in
+                        self.updateCloudStalePackages(
+                            visitID: visit.id, owner: owner, packages: packages
+                        )
+                    }
+                    if recordCloudUploadResult(
+                        visitID: visit.id, owner: owner, result: result
+                    ) {
+                        hasConflict = true
+                    } else {
+                        didSync = true
                     }
                 } catch {
-                    setBanner("Cloud sync: " + error.localizedDescription, warning: true)
+                    failureMessage = error.localizedDescription
                 }
+            }
+            if let failureMessage {
+                setBanner("Cloud sync: " + failureMessage, warning: true)
+            } else if hasConflict {
+                setBanner("Updated elsewhere; local changes need sync.", warning: true)
+            } else if didSync {
+                setBanner("Visit synced to Studio.")
             }
         }
     }

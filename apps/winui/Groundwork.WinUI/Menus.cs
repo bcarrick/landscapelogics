@@ -70,6 +70,9 @@ internal sealed class Menus
     public MenuBar Build()
     {
         var bar = new MenuBar();
+        bar.Resources["MenuFlyoutPresenterBackground"] = NativeThemes.Surface;
+        bar.Resources["MenuFlyoutPresenterBorderBrush"] = NativeThemes.Border;
+        bar.Resources["MenuFlyoutSeparatorThemeBrush"] = NativeThemes.Border;
 
         var file = Menu("File");
         Add(file, Item("file.new", "New design…", "", "Ctrl+N"));
@@ -131,7 +134,14 @@ internal sealed class Menus
         Add(view, Item("view.present", "Client walkthrough (full screen)", ""));
         Add(view, Item("view.media", "Media viewer", ""));
         view.Items.Add(new MenuFlyoutSeparator());
-        Add(view, Toggle("view.theme", "Dark theme"));
+        var appearance = new MenuFlyoutSubItem { Text = "Appearance", Icon = new FontIcon { Glyph = "" } };
+        Add(appearance, Radio("view.theme.dark", "Landscape Logics", "appearance"));
+        Add(appearance, Radio("view.theme.light", "Daylight", "appearance"));
+        Add(appearance, Radio("view.theme.blueprint", "Blueprint", "appearance"));
+        Add(appearance, Radio("view.theme.terracotta", "Terracotta", "appearance"));
+        Add(appearance, Radio("view.theme.dusk", "Dusk", "appearance"));
+        Add(appearance, Radio("view.theme.signal", "Signal", "appearance"));
+        view.Items.Add(appearance);
         bar.Items.Add(view);
 
         var design = Menu("Design");
@@ -221,7 +231,13 @@ internal sealed class Menus
         SetChecked("view.walk", S("walk") == "walk");
         SetChecked("view.fly", S("walk") == "fly");
         SetChecked("view.fastEdit", B("fastEdit"));
-        SetChecked("view.theme", S("theme") != "light");
+        var theme = NativeThemes.Resolve(S("webTheme"), S("theme"));
+        SetChecked("view.theme.dark", theme == "dark");
+        SetChecked("view.theme.light", theme == "light");
+        SetChecked("view.theme.blueprint", theme == "blueprint");
+        SetChecked("view.theme.terracotta", theme == "terracotta");
+        SetChecked("view.theme.dusk", theme == "dusk");
+        SetChecked("view.theme.signal", theme == "signal");
         var drawer = B("rightPanel") ? S("drawer") : null;
         SetChecked("drawer.presentation", drawer == "presentation");
         SetChecked("drawer.construction", drawer == "construction");
