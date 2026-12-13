@@ -9,6 +9,14 @@ appId: app.groundwork.field
           direction: DOWN
           timeout: 20000
       - tapOn: "Sign in with Google"
+      # That opens the "Landscape Logics CRM" sign-in dialog, which has its own Sign in with Google button.
+      - extendedWaitUntil:
+          visible: "Landscape Logics CRM"
+          timeout: 15000
+      - tapOn: "Sign in with Google"
+      - extendedWaitUntil:
+          notVisible: "Landscape Logics CRM"
+          timeout: 30000
 - runFlow:
     when:
       platform: iOS
