@@ -4,7 +4,7 @@ Read README.md first for the layout. This file holds the rules that keep the app
 
 ## Every change reaches every app
 
-Landscape Logics ships as five apps: web (`apps/web`), Windows (`apps/winui`, native shell with Studio in WebView2), the older Tauri Windows build (`apps/windows`), Field (`apps/field`) and Mac (`apps/mac`). Code in `packages/studio` reaches web, Windows and Field's Studio by itself. It does **not** reach:
+Landscape Logics ships as four apps: web (`apps/web`), Windows (`apps/winui`, native shell with Studio in WebView2), Field (`apps/field`) and Mac (`apps/mac`). Code in `packages/studio` reaches web, Windows and Field's Studio by itself. It does **not** reach:
 
 - **Mac** (`apps/mac`): a separate Swift and SwiftUI rewrite. Only what the export scripts write (catalogs, `web-interop.js`) and the capture text reach it. It keeps its own copy of the feature toggle list.
 - **WinUI's native parts** (`apps/winui/Groundwork.WinUI`): menus, Home, the inspector pane and the capture window are C#.

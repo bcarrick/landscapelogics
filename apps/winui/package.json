@@ -7,7 +7,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "tsc --noEmit -p .",
+    "mcp:schemas": "node scripts/mcp/sync-tool-schemas.mjs",
+    "lidar:sync": "node scripts/lidar/sync-lidar-script.mjs"
   },
   "dependencies": {
     "@landscapelogics/studio": "*"

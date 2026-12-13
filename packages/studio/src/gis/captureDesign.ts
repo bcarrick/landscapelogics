@@ -20,7 +20,7 @@ export const DESIGN_EXTENSION = 'gwnative';
 export const CAPTURE_FOLDER_SUFFIX = '.groundwork';
 
 /** Folder-safe name for an address (Landscape Logics for Mac's PropertyCapture.folderName, plus the characters
- *  Windows does not allow in file names). Must match sanitize_folder_name in src-tauri/src/lib.rs. */
+ *  Windows does not allow in file names). Must match the folder-name code in apps/winui/Groundwork.WinUI/Services/CaptureFolders.cs. */
 export function captureFolderName(address: string): string {
   let s = address.replace(/[<>:"/\\|?*\r\n]/g, '-');
   // eslint-disable-next-line no-control-regex

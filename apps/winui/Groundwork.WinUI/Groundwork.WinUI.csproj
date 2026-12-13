@@ -17,7 +17,7 @@
     <Company>Landscape Logics</Company>
     <Description>Landscape Logics 3D landscape design for Windows</Description>
     <Version>0.3.0</Version>
-    <ApplicationIcon>..\..\windows\src-tauri\icons\icon.ico</ApplicationIcon>
+    <ApplicationIcon>..\icons\icon.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Platforms>x64;ARM64</Platforms>
     <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
@@ -42,19 +42,19 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Shared with the Tauri build: the app and document icons, and the USGS LiDAR script Landscape Logics for Mac runs
-         (edited in apps/mac; `npm run lidar:sync -w @landscapelogics/windows` copies it to apps/windows). -->
-    <Content Include="..\..\windows\src-tauri\icons\icon.ico" Link="Assets\icon.ico" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="..\..\windows\src-tauri\icons\document.ico" Link="document.ico" CopyToOutputDirectory="PreserveNewest" />
-    <EmbeddedResource Include="..\..\windows\src-tauri\resources\lidar_analyze.py" Link="Resources\lidar_analyze.py" LogicalName="lidar_analyze.py" />
+    <!-- The app and document icons (apps/winui/icons), and the USGS LiDAR script Landscape Logics for Mac runs
+         (edited in apps/mac; `npm run lidar:sync -w @landscapelogics/winui` copies it to apps/winui/resources). -->
+    <Content Include="..\icons\icon.ico" Link="Assets\icon.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\icons\document.ico" Link="document.ico" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="..\resources\lidar_analyze.py" Link="Resources\lidar_analyze.py" LogicalName="lidar_analyze.py" />
   </ItemGroup>
 
   <!-- The Studio page (npm run build -w @landscapelogics/winui → ..\dist) is served from Web\ next to LandscapeLogics.exe. -->
   <ItemGroup Condition="Exists('..\dist\index.html')">
     <Content Include="..\dist\**\*" Link="Web\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
-  <!-- The MCP connector for ChatGPT, Claude and Codex (apps/windows/src-tauri/mcp, built with cargo by build.ps1). -->
-  <ItemGroup Condition="Exists('..\..\windows\src-tauri\mcp\target\release\landscapelogics-mcp.exe')">
-    <Content Include="..\..\windows\src-tauri\mcp\target\release\landscapelogics-mcp.exe" Link="landscapelogics-mcp.exe" CopyToOutputDirectory="PreserveNewest" />
+  <!-- The MCP connector for ChatGPT, Claude and Codex (apps/winui/mcp-helper, built with cargo by build.ps1). -->
+  <ItemGroup Condition="Exists('..\mcp-helper\target\release\landscapelogics-mcp.exe')">
+    <Content Include="..\mcp-helper\target\release\landscapelogics-mcp.exe" Link="landscapelogics-mcp.exe" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

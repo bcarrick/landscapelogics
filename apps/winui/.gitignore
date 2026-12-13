@@ -3,3 +3,4 @@ obj/
 *.user
 .vs/
 installer/Output/
+mcp-helper/target/

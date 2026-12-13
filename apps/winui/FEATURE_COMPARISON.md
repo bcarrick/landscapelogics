@@ -1,6 +1,6 @@
 # Landscape Logics for Windows — Feature Comparison & Parity Tracker
 
-Tracks feature parity between **Landscape Logics for Windows** (`Tauri v2 + React + TypeScript + Three.js`), **Landscape Logics for Mac** (macOS), and **Realtime Landscaping Architect** (Idea Spectrum).
+Tracks feature parity between **Landscape Logics for Windows** (`WinUI 3 + Studio in WebView2`), **Landscape Logics for Mac** (macOS), and **Realtime Landscaping Architect** (Idea Spectrum).
 
 ## Supported Now in Landscape Logics for Windows
 

@@ -1,4 +1,4 @@
-// Landscape Logics for Windows' platform layer: the same functions as the Tauri build's apps/windows/platform.ts, done by
+// Landscape Logics for Windows' platform layer: the same functions as the old Tauri build's platform.ts, done by
 // the native WinUI 3 app (Groundwork.WinUI/HostBridge.cs) through WebView2 messages. Under `npm run dev` in a plain
 // browser they fall back to what the browser can do, like the Tauri build's.
 import { blobToBase64, inWindowsApp, invokeHost, onHostEvent } from './host';

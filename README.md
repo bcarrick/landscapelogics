@@ -10,7 +10,6 @@ This repository is an npm workspaces monorepo. The design app, called Studio, is
 |---|---|---|---|---|
 | Landscape Logics (web) | `apps/web` | Studio + Vite, Firebase (Auth, Firestore, Storage, Hosting, Cloud Functions) | Any desktop browser with WebGL2 | Deployed by hand to Firebase Hosting |
 | Landscape Logics for Windows | `apps/winui` | Native WinUI 3 app (C#, Windows App SDK) with Studio in WebView2 for the design surface | Windows 10 and 11 | `winui-v*` tags; every `main` push leaves the installer as an Actions artifact |
-| Legacy Windows shell (Tauri, not released) | `apps/windows` | Shared Studio sources + Tauri v2 (Rust) | Local development only | No release workflow; the supported Windows build is WinUI |
 | Landscape Logics Field | `apps/field` | Native SwiftUI (iOS) and Android Views apps in Capacitor projects, a browser version, and Field's copy of Studio | iPhone, Android, and the browser as an installable web app | `field-v*` tags |
 | Landscape Logics for Mac | `apps/mac` | Swift, SwiftUI and RealityKit (its own Swift package) | macOS 15 or later | `mac-v*` tags, plus a `mac-build-*` release for every `main` push that changes `apps/mac` |
 
@@ -20,8 +19,7 @@ Every app opens and saves the same project files (`.gwnative`, and the older `.g
 
 - `packages/studio`: the shared Studio app (`src/`), its unit tests and the native interop entry. It imports two modules by name that each shell provides: `@landscapelogics/edition` (implements `src/app/editionTypes.ts`: sign-in, cloud sync, Field inbox, AI designer) and `@landscapelogics/platform` (file dialogs, disk access, native HTTP, LiDAR). Each app maps both names in its `vite.config.ts` and `tsconfig.json`.
 - `apps/web`: the web app. `edition.tsx` and `platform.ts` (browser implementations), `main.ts` (which also routes homeowner links), and the Firebase config, rules and rules tests. Run Firebase commands from this folder.
-- `apps/winui`: Landscape Logics for Windows, a native WinUI 3 app (`Groundwork.WinUI/`, C#) whose design surface is Studio in WebView2 (`platform.ts`, `host.ts`, `hostMenu.ts`). See [apps/winui/README.md](apps/winui/README.md).
-- `apps/windows`: the Tauri build, which `apps/winui` replaces. `edition.tsx` (also used by `apps/winui`), `platform.ts` (Tauri), `src-tauri/` and the Windows-only scripts. See [apps/windows/README.md](apps/windows/README.md).
+- `apps/winui`: Landscape Logics for Windows, a native WinUI 3 app (`Groundwork.WinUI/`, C#) whose design surface is Studio in WebView2 (`platform.ts`, `host.ts`, `hostMenu.ts`), plus the Windows edition (`windowsEdition.tsx`), the `landscapelogics-mcp` helper (`mcp-helper/`) and the Windows-only scripts. See [apps/winui/README.md](apps/winui/README.md).
 - `apps/field`: the Landscape Logics Field site-visit app (`src/field`, `field.html`, the Capacitor `ios/` and `android/` projects and its Node `server/`) and Field's copy of Studio (the `field` edition, with the web platform layer). See [apps/field/README.md](apps/field/README.md).
 - `apps/mac`: Landscape Logics for Mac. It loads catalogs, the interop bundle and the LiDAR script generated from the shared code. See [apps/mac/README.md](apps/mac/README.md).
 - `mcp/`: the Landscape Logics MCP server, which lets Claude, ChatGPT or Gemini design in the live app. See [mcp/README.md](mcp/README.md).
@@ -44,8 +42,6 @@ npm install
 
 **Windows (WinUI).** On Windows 10 or 11 with Node.js 22 and the .NET 8 SDK: `cd apps\winui`, then `.\build.ps1 -Run`, or `.\build.ps1 -Installer` for the installer. Details in [apps/winui/README.md](apps/winui/README.md).
 
-**Legacy Windows (Tauri).** `apps/windows` remains as local-only compatibility code and a source of shared Windows edition/MCP resources; it is no longer released. Use the WinUI app above for supported Windows builds. Details in [apps/windows/README.md](apps/windows/README.md).
-
 **Field.** `cd apps/field`, then `npm run field:assets` once, `npm run build` and `npm start` for the Field app at http://127.0.0.1:5180/field/. The iOS and Android projects open in Xcode and Android Studio. Details in [apps/field/README.md](apps/field/README.md).
 
 **Mac.** On a Mac with Xcode 26 (the app uses the macOS 26 SDK): `cd apps/mac`, `scripts/build-app.sh`, then `open "build/Landscape Logics.app"`. Run its tests with `xcrun --sdk macosx swift test`. Details in [apps/mac/README.md](apps/mac/README.md).
@@ -57,7 +53,7 @@ npm install
 - `npm run typecheck`: type-checks the shared code against every app's own edition and platform layer.
 - `npm test`: Studio's unit tests (`packages/studio/tests/unit`).
 - `npm run test:rules`: Firestore and Storage rules in the Firebase emulators (needs Java).
-- The **Checks** workflow runs these on pull requests and `main`, builds the web app and the Windows frontend, and fails when the Mac catalogs, interop bundle, `lidar_analyze.py` or the connector tool lists drift from the shared code. Regenerate them with `npm run catalogs:native`, `npm run interop:native`, `npm run lidar:sync -w @landscapelogics/windows` and `npm run mcp:schemas -w @landscapelogics/windows`; the Mac connector's tool list is updated by hand, and `node apps/mac/scripts/check-tool-schemas.mjs` shows what differs. It also fails when the feature toggles drift between apps (`npm run features:check`, see [Feature toggles](#feature-toggles)).
+- The **Checks** workflow runs these on pull requests and `main`, builds the web app, the WinUI Studio page and Field, and fails when the Mac catalogs, interop bundle, `lidar_analyze.py` or the connector tool lists drift from the shared code. Regenerate them with `npm run catalogs:native`, `npm run interop:native`, `npm run lidar:sync -w @landscapelogics/winui` and `npm run mcp:schemas -w @landscapelogics/winui`; the Mac connector's tool list is updated by hand, and `node apps/mac/scripts/check-tool-schemas.mjs` shows what differs. It also fails when the feature toggles drift between apps (`npm run features:check`, see [Feature toggles](#feature-toggles)).
 - **Checks · Mac** runs the Swift tests on a `macos-26` runner for pull requests that change `apps/mac`.
 
 ## Releases and builds

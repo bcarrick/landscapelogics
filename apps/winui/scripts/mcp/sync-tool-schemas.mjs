@@ -1,14 +1,14 @@
 #!/usr/bin/env node
-// Regenerates src-tauri/mcp/src/tool_schemas.json, the tool list the bundled landscapelogics-mcp.exe connector
+// Regenerates apps/winui/mcp-helper/src/tool_schemas.json, the tool list the bundled landscapelogics-mcp.exe connector
 // advertises, from the web connector (groundwork/mcp/server.mjs). Landscape Logics for Windows runs the same
 // src/agent/agentTools.ts as the web app, so the web connector's schemas describe what Windows can do; only
 // the wording below differs. Every change is an exact text replacement, so this fails if the web wording
 // moves and the replacement would silently miss.
 //
-//   node scripts/mcp/sync-tool-schemas.mjs           write tool_schemas.json
-//   node scripts/mcp/sync-tool-schemas.mjs --check   exit 1 if it is out of date
+//   npm run mcp:schemas -w @landscapelogics/winui              write tool_schemas.json
+//   npm run mcp:schemas -w @landscapelogics/winui -- --check   exit 1 if it is out of date
 //
-// The web connector is the monorepo's own mcp/ folder (two folders up), which needs `npm install`.
+// The web connector is the monorepo's own mcp/ folder (two folders up from apps/winui), which needs `npm install`.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -18,7 +18,7 @@ const args = process.argv.slice(2);
 const check = args.includes('--check');
 const webRepo = resolve(args.find((a) => !a.startsWith('--')) ?? join(root, '..', '..'));
 const lister = join(webRepo, 'mcp', 'list-tools.mjs');
-const out = join(root, 'src-tauri', 'mcp', 'src', 'tool_schemas.json');
+const out = join(root, 'mcp-helper', 'src', 'tool_schemas.json');
 if (!existsSync(lister)) fail(`Can't find the web connector's tool list at ${lister}. Pass the landscapelogics repo path.`);
 
 // Changes from the web wording. ['instructions', 'tool' or 'tool.property' (its description), web text, Windows text]
@@ -55,7 +55,7 @@ const text = JSON.stringify(schemas, null, 2) + '\n';
 
 if (check) {
   const current = existsSync(out) ? readFileSync(out, 'utf8') : '';
-  if (current !== text) fail('tool_schemas.json is out of date. Run: node scripts/mcp/sync-tool-schemas.mjs');
+  if (current !== text) fail('tool_schemas.json is out of date. Run: npm run mcp:schemas -w @landscapelogics/winui');
   console.log(`tool_schemas.json is up to date (${schemas.tools.length} tools).`);
 } else {
   writeFileSync(out, text);

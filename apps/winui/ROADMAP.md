@@ -1,6 +1,6 @@
 # Landscape Logics for Windows Roadmap
 
-`apps/windows` is the legacy Tauri v2 shell for the shared React + TypeScript + Three.js Studio engine. The supported Windows app and installer are now the native WinUI build in `apps/winui`; Tauri has no release workflow.
+This roadmap tracks Landscape Logics for Windows. The Windows app and installer are the native WinUI build in `apps/winui`; the earlier Tauri v2 shell was removed from this repository, and the Tauri items below are history.
 
 ## Status
 

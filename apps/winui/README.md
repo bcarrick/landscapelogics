@@ -2,7 +2,9 @@
 
 A native Windows app built on WinUI 3 (Windows App SDK 1.8, C#, .NET 8). The window, Mica title bar, menu bar, dialogs and everything that touches Windows are native. The 3D design surface is the shared Studio (`packages/studio`) in Microsoft Edge WebView2, so designs, tools and features stay the same as on the web and Mac.
 
-It replaces the Tauri build in `apps/windows` once it has been tried on Windows. Until then both build.
+It is the only Windows app. The earlier Tauri build was removed from this repository; the WinUI app keeps its WebView2 profile migration (below).
+
+Other files in this folder: `windowsEdition.tsx` (Studio's Windows edition, wrapped by `edition.tsx`), `mcp-helper/` (the Rust source of `landscapelogics-mcp.exe`), `resources/lidar_analyze.py` and `icons/` (embedded in the app and installer), `scripts/` (connector tool list and LiDAR script sync, and `mac-compat/check_mac_compat.py`), and the [roadmap](ROADMAP.md) and [feature comparison](FEATURE_COMPARISON.md).
 
 ## What's native
 
@@ -20,9 +22,9 @@ It replaces the Tauri build in `apps/windows` once it has been tried on Windows.
 
 ## How the page and the app talk
 
-`HostBridge.cs` and `host.ts` pass JSON over WebView2's `postMessage`. `platform.ts` implements Studio's platform layer (`@landscapelogics/platform`) with the same commands as the Tauri build (`apps/windows/src-tauri/src/lib.rs`). `hostMenu.ts` runs menu commands in Studio and sends the menu state back. `homeBridge.ts` answers the native Home's calls (`HostBridge.CallPageAsync`): the project list and the actions on a project, through Studio's own storage code, since projects live in the page's storage and sync to the account. `captureBridge.ts` answers the capture window's calls and streams its progress (`capture-event`, `capture-done`); anything in Studio that opens Property Capture opens the native window instead. `inspectorBridge.ts` renders Studio's inspector (`ui/Panel.tsx`) off screen with `inspectorKit.tsx`, which `vite.config.ts` puts in place of Studio's UI kit: outside that off-screen copy it draws Studio's normal controls, inside it each control becomes a small description (kind, label, value, choices) whose change handler the native pane calls (`inspectorSet`). The page stays loaded behind the native Home and comes forward for sign-in and Studio's dialogs.
+`HostBridge.cs` and `host.ts` pass JSON over WebView2's `postMessage`. `platform.ts` implements Studio's platform layer (`@landscapelogics/platform`) with the same commands as the old Tauri build's Rust side. `hostMenu.ts` runs menu commands in Studio and sends the menu state back. `homeBridge.ts` answers the native Home's calls (`HostBridge.CallPageAsync`): the project list and the actions on a project, through Studio's own storage code, since projects live in the page's storage and sync to the account. `captureBridge.ts` answers the capture window's calls and streams its progress (`capture-event`, `capture-done`); anything in Studio that opens Property Capture opens the native window instead. `inspectorBridge.ts` renders Studio's inspector (`ui/Panel.tsx`) off screen with `inspectorKit.tsx`, which `vite.config.ts` puts in place of Studio's UI kit: outside that off-screen copy it draws Studio's normal controls, inside it each control becomes a small description (kind, label, value, choices) whose change handler the native pane calls (`inspectorSet`). The page stays loaded behind the native Home and comes forward for sign-in and Studio's dialogs.
 
-The page is served from `Web\` next to `LandscapeLogics.exe` as `http://tauri.localhost`, the address the Tauri build used. On first start Landscape Logics copies the Tauri build's WebView2 profile (`%LOCALAPPDATA%\com.groundwork.windows\EBWebView`) into its own (`%LOCALAPPDATA%\Landscape Logics\WebView2`), so projects, settings and keys kept on the PC carry over. The MCP connector (`landscapelogics-mcp.exe`) already accepts that address.
+The page is served from `Web\` next to `LandscapeLogics.exe` as `http://tauri.localhost`, the address the old Tauri build used. On first start Landscape Logics copies the old Tauri build's WebView2 profile (`%LOCALAPPDATA%\com.groundwork.windows\EBWebView`) into its own (`%LOCALAPPDATA%\Landscape Logics\WebView2`), so projects, settings and keys kept on the PC carry over. The MCP connector (`landscapelogics-mcp.exe`) already accepts that address.
 
 ## Build on Windows
 

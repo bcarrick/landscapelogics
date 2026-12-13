@@ -9,7 +9,7 @@ namespace Groundwork;
 /// The page's calls into the app, over WebView2 messages. The page (apps/winui/host.ts) sends
 /// { type: 'invoke', id, cmd, args } and gets { type: 'result', id, ok, value | error } back; it also sends
 /// 'ready' and 'menu-state', and the app sends it { type: 'event', name, payload }.
-/// The commands match the Tauri build's (apps/windows/src-tauri/src/lib.rs), so Studio works the same in both.
+/// The commands match the old Tauri build's, so Studio works the same as it did there.
 /// </summary>
 internal sealed class HostBridge
 {

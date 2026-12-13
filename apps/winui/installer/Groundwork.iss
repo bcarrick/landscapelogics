@@ -30,7 +30,7 @@ ArchitecturesAllowed={#Arch == "arm64" ? "arm64" : "x64compatible"}
 ArchitecturesInstallIn64BitMode={#Arch == "arm64" ? "arm64" : "x64compatible"}
 OutputDir=Output
 OutputBaseFilename=LandscapeLogics-Setup-{#AppVersion}-{#Arch}
-SetupIconFile=..\..\windows\src-tauri\icons\icon.ico
+SetupIconFile=..\icons\icon.ico
 UninstallDisplayIcon={app}\LandscapeLogics.exe
 Compression=lzma2/max
 SolidCompression=yes

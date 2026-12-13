@@ -17,4 +17,4 @@ Inter Display Bold converted to outlines, so it needs no font.
 
 `make_logo.py` regenerates the SVGs (needs `fonttools` and `cairosvg`). The Mac app icon is drawn in code by
 `apps/mac/scripts/make-icon.swift` to the same geometry; the PNG and ICO icons in `apps/field` and
-`apps/windows/src-tauri/icons` were rendered from these SVGs.
+`apps/winui/icons` were rendered from these SVGs.

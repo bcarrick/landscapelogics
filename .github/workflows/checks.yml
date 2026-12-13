@@ -49,9 +49,6 @@ jobs:
       - name: Build the web app
         run: npm run build
 
-      - name: Build the Windows app's frontend
-        run: npm run build -w @landscapelogics/windows
-
       - name: Build the WinUI app's Studio page
         run: npm run build -w @landscapelogics/winui
 
@@ -81,14 +78,14 @@ jobs:
           node tests/field-inbox.mjs
 
       - name: Windows connector tool list matches mcp/
-        run: npm run mcp:schemas -w @landscapelogics/windows -- --check
+        run: npm run mcp:schemas -w @landscapelogics/winui -- --check
 
       # Landscape Logics for Mac loads these from the shared code; they must be regenerated when it changes.
       - name: Mac catalogs, interop bundle and LiDAR script are in sync
         run: |
           npm run catalogs:native -- --check
           npm run interop:native -- --check
-          npm run lidar:sync -w @landscapelogics/windows -- --check
+          npm run lidar:sync -w @landscapelogics/winui -- --check
 
       - name: Mac connector tool list matches mcp/
         run: node apps/mac/scripts/check-tool-schemas.mjs

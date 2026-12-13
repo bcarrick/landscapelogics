@@ -6,9 +6,6 @@ on:
       - main
     paths:
       - 'apps/winui/**'
-      - 'apps/windows/edition.tsx'
-      - 'apps/windows/src-tauri/mcp/**'
-      - 'apps/windows/src-tauri/resources/**'
       - 'packages/studio/**'
       - 'package-lock.json'
       - '.github/workflows/release-winui.yml'
@@ -49,7 +46,7 @@ jobs:
 
       - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          workspaces: './apps/windows/src-tauri/mcp -> target'
+          workspaces: './apps/winui/mcp-helper -> target'
 
       - name: Install dependencies
         run: npm ci

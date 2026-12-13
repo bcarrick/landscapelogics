@@ -1,5 +1,5 @@
 // A one-time HTTP listener on a free loopback port for Google's sign-in redirect (OAuth for installed apps, RFC 8252).
-// Landscape Logics for Windows does the same in src-tauri/src/oauth.rs.
+// Landscape Logics for Windows does the same in apps/winui/Groundwork.WinUI/Services/OAuthLoopback.cs.
 
 import Foundation
 import Network

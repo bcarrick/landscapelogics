@@ -1,6 +1,6 @@
 // Google sign-in where Firebase's popup can't be used: Landscape Logics for Windows, whose embedded browser Google refuses to
 // sign in from. Google's page opens in the default browser and redirects to a one-time loopback listener in the app
-// (src-tauri/src/oauth.rs, through @landscapelogics/platform). The code is exchanged with PKCE through the app's own HTTP client,
+// (apps/winui/Groundwork.WinUI/Services/OAuthLoopback.cs, through @landscapelogics/platform). The code is exchanged with PKCE through the app's own HTTP client,
 // and the resulting Google ID token signs in to Firebase, so the rest of the app sees the same user as on the web.
 import { GoogleAuthProvider, signInWithCredential } from 'firebase/auth';
 import { auth, DESKTOP_OAUTH_CLIENT_ID, DESKTOP_OAUTH_CLIENT_SECRET } from './firebase';

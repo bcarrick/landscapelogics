@@ -48,7 +48,7 @@ if (-not $SkipWeb) {
 if (-not $SkipConnector) {
   if (Get-Command cargo -ErrorAction SilentlyContinue) {
     Write-Host '== landscapelogics-mcp.exe (ChatGPT, Claude and Codex connector)' -ForegroundColor Cyan
-    cargo build --release --manifest-path (Join-Path $repo 'apps\windows\src-tauri\mcp\Cargo.toml')
+    cargo build --release --manifest-path (Join-Path $here 'mcp-helper\Cargo.toml')
     if ($LASTEXITCODE) { throw 'landscapelogics-mcp did not build' }
   } else {
     Write-Warning 'Rust is not installed, so landscapelogics-mcp.exe is left out (Assistants → Connect will not work). Install it with: winget install Rustlang.Rustup'
