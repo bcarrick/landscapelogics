@@ -30,7 +30,26 @@ struct EditorView: View {
     private var features = FeatureFlagsStorage()
     @State private var shownFeatures = StudioFeatureFlags.stored()
 
+    init(document: Binding<ProjectDocument>) {
+        _document = document
+    }
+
     var project: Project { document.project }
+
+    private var workspaceLayoutPicker: some View {
+        Picker("Workspace layout", selection: $model.viewMode) {
+            ForEach(ViewMode.allCases) { mode in
+                let label = mode.accessibilityTitle
+                Text(mode.rawValue)
+                    .accessibilityLabel(label)
+                    .tag(mode)
+            }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .frame(width: 174)
+        .help("Switch between the site plan, split view, and 3D preview")
+    }
 
     var body: some View {
         NavigationSplitView {
@@ -58,17 +77,7 @@ struct EditorView: View {
         }
         .toolbar {
             ToolbarItem(placement: .principal) {
-                Picker("Workspace layout", selection: $model.viewMode) {
-                    ForEach(ViewMode.allCases) { mode in
-                        Text(mode.rawValue)
-                            .accessibilityLabel(mode.accessibilityTitle)
-                            .tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(width: 174)
-                .help("Switch between the site plan, split view, and 3D preview")
+                workspaceLayoutPicker
             }
             ToolbarItem(placement: .navigation) {
                 if features.isOn(.estimates) {
