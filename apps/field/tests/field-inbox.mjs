@@ -12,6 +12,7 @@ const key = 'field-inbox-regression-key';
 const id = '71d026aa-7d63-44ef-86b3-27b5418a779b';
 const route = '/api/field-visits';
 const auth = { Authorization: `Bearer ${key}` };
+const zipTime = new Date('2026-01-01T00:00:00Z');
 const inbox = fieldInbox({ directory: dir, key });
 const server = createServer(async (req, res) => {
   if (!await inbox(req, res, req.url)) res.writeHead(404).end();
@@ -32,7 +33,7 @@ try {
   }
   const denied = await fetch(url, { method: 'OPTIONS', headers: { Origin: 'https://example.com' } });
   assert.equal(denied.headers.get('Access-Control-Allow-Origin'), null);
-  const zip = (revision) => zipSync({ 'metadata.json': strToU8(JSON.stringify({ revision })) });
+  const zip = (revision) => zipSync({ 'metadata.json': strToU8(JSON.stringify({ revision })) }, { mtime: zipTime });
   const put = (revision, body = zip(revision)) => fetch(`${url}/${id}/${revision}`, {
     method: 'PUT', headers: { ...auth, 'Content-Type': 'application/zip' }, body,
   });
