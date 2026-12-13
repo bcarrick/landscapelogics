@@ -27,8 +27,14 @@ final class FieldTestMode {
     static synchronized void configure(Intent intent) {
         if (host != null || intent == null) return;
         String requested = intent.getStringExtra("GWE2EEmulatorHost");
-        if (requested == null || requested.trim().isEmpty()) return;
-        if (FirebaseApp.getApps(FieldApplication.instance()).isEmpty()) return;
+        if (requested == null || requested.trim().isEmpty()) {
+            Log.i(TAG, "No emulator host in the launch intent; using the real Firebase project");
+            return;
+        }
+        if (FirebaseApp.getApps(FieldApplication.instance()).isEmpty()) {
+            Log.w(TAG, "Firebase isn't set up in this build, so the emulators can't be used");
+            return;
+        }
         String requestedEmail = intent.getStringExtra("GWE2EEmail");
         if (requestedEmail != null && !requestedEmail.trim().isEmpty()) email = requestedEmail.trim();
         host = requested.trim();

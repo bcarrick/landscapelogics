@@ -98,6 +98,7 @@ jobs:
           api-level: 34
           target: google_apis
           arch: x86_64
+          profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated
           script: e2e/scripts/run-android-flow.sh
@@ -204,12 +205,23 @@ jobs:
         run: npx playwright test studio/seed.spec.ts
 
       - name: Run every Field feature on the iOS simulator
+        env:
+          MAESTRO_CLI_NO_ANALYTICS: '1'
         run: |
           mkdir -p e2e/artifacts/maestro
           maestro --device "$SIM_UDID" test e2e/maestro/field-to-studio.yaml \
             --env EMULATOR_HOST=127.0.0.1 --env E2E_EMAIL="$E2E_EMAIL" --env PROJECT="$PROJECT" \
             --test-output-dir e2e/artifacts/maestro --debug-output e2e/artifacts/maestro/debug \
-            --format junit --output e2e/artifacts/maestro/report.xml
+            --format junit --output e2e/artifacts/maestro/report.xml || {
+            status=$?
+            echo "::group::Text on the iPhone screen when the flow stopped"
+            maestro --device "$SIM_UDID" hierarchy 2>/dev/null | grep -oE '"(text|accessibilityText|hintText)" *: *"[^"]+"' | sort -u | head -150
+            echo "::endgroup::"
+            echo "::group::Field's log lines"
+            xcrun simctl spawn "$SIM_UDID" log show --last 5m --style compact --predicate 'process == "App"' 2>/dev/null | grep -iE 'firebase|firestore|auth|error|field' | tail -150
+            echo "::endgroup::"
+            exit $status
+          }
 
       - name: Studio shows the visit and imports it
         working-directory: e2e
