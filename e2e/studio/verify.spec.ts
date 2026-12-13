@@ -6,7 +6,9 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { unzipSync, strFromU8 } from 'fflate';
 import { collectionGroup, download, waitFor, type Doc } from './emulator';
-import { NOTE, PROJECT, TAPE_FT, openStudioSignedIn } from './shared';
+import { NOTE, PROJECT, TAPE_FT, dumpPageOnFailure, openStudioSignedIn } from './shared';
+
+dumpPageOnFailure();
 
 const platform = process.env.FIELD_PLATFORM ?? 'android';
 let visit: Doc;

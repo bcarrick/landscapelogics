@@ -108,6 +108,14 @@ jobs:
           FIELD_PLATFORM: android
         run: npx playwright test studio/verify.spec.ts
 
+      - name: Show logs from a failed run
+        if: failure()
+        run: |
+          for f in e2e/artifacts/emulators.log e2e/artifacts/studio-dev.log; do
+            echo "::group::$f"; tail -120 "$f" 2>/dev/null; echo "::endgroup::"
+          done
+          find e2e/artifacts/maestro -name 'maestro.log' -exec sh -c 'echo "::group::$1"; tail -150 "$1"; echo "::endgroup::"' _ {} \; 2>/dev/null || true
+
       - name: Delete the run's test data
         if: always()
         run: node e2e/scripts/emulator-data.mjs cleanup
@@ -156,7 +164,11 @@ jobs:
           mkdir -p "$sync_tools"
           printf '#!/bin/sh\nfor a in "$@"; do [ "$a" = clean ] && exit 0; done\nexec "$REAL_XCODEBUILD" "$@"\n' > "$sync_tools/xcodebuild"
           chmod +x "$sync_tools/xcodebuild"
-          REAL_XCODEBUILD="$real_xcodebuild" PATH="$sync_tools:$PATH" npx cap sync ios
+          # CocoaPods' CDN sometimes misses a new spec on a fresh runner; refresh the spec repo and try once more.
+          REAL_XCODEBUILD="$real_xcodebuild" PATH="$sync_tools:$PATH" npx cap sync ios || {
+            (cd ios/App && pod install --repo-update)
+            REAL_XCODEBUILD="$real_xcodebuild" PATH="$sync_tools:$PATH" npx cap sync ios
+          }
 
       - name: Build the Field debug app for the simulator
         working-directory: apps/field
@@ -204,6 +216,14 @@ jobs:
         env:
           FIELD_PLATFORM: ios
         run: npx playwright test studio/verify.spec.ts
+
+      - name: Show logs from a failed run
+        if: failure()
+        run: |
+          for f in e2e/artifacts/emulators.log e2e/artifacts/studio-dev.log; do
+            echo "::group::$f"; tail -120 "$f" 2>/dev/null; echo "::endgroup::"
+          done
+          find e2e/artifacts/maestro -name 'maestro.log' -exec sh -c 'echo "::group::$1"; tail -150 "$1"; echo "::endgroup::"' _ {} \; 2>/dev/null || true
 
       - name: Delete the run's test data
         if: always()

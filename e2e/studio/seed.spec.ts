@@ -1,7 +1,9 @@
 // Step 1 of the run, before Field: sign in to Studio and create the CRM project that the Field visit links to.
 import { test, expect } from '@playwright/test';
 import { collectionGroup, waitFor } from './emulator';
-import { PROJECT, openStudioSignedIn } from './shared';
+import { PROJECT, dumpPageOnFailure, openStudioSignedIn } from './shared';
+
+dumpPageOnFailure();
 
 test('Studio creates the TEST project that Field will link to', async ({ page }) => {
   await openStudioSignedIn(page);
