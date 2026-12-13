@@ -10,7 +10,7 @@ This repository is an npm workspaces monorepo. The design app, called Studio, is
 |---|---|---|---|---|
 | Landscape Logics (web) | `apps/web` | Studio + Vite, Firebase (Auth, Firestore, Storage, Hosting, Cloud Functions) | Any desktop browser with WebGL2 | Deployed by hand to Firebase Hosting |
 | Landscape Logics for Windows | `apps/winui` | Native WinUI 3 app (C#, Windows App SDK) with Studio in WebView2 for the design surface | Windows 10 and 11 | `winui-v*` tags; every `main` push leaves the installer as an Actions artifact |
-| Landscape Logics for Windows (Tauri, being replaced) | `apps/windows` | Studio + Tauri v2 (Rust) | Windows 10 and 11 | `windows-v*` tags; every `main` push leaves installers as Actions artifacts |
+| Legacy Windows shell (Tauri, not released) | `apps/windows` | Shared Studio sources + Tauri v2 (Rust) | Local development only | No release workflow; the supported Windows build is WinUI |
 | Landscape Logics Field | `apps/field` | Native SwiftUI (iOS) and Android Views apps in Capacitor projects, a browser version, and Field's copy of Studio | iPhone, Android, and the browser as an installable web app | `field-v*` tags |
 | Landscape Logics for Mac | `apps/mac` | Swift, SwiftUI and RealityKit (its own Swift package) | macOS 15 or later | `mac-v*` tags, plus a `mac-build-*` release for every `main` push that changes `apps/mac` |
 
@@ -26,7 +26,7 @@ Every app opens and saves the same project files (`.gwnative`, and the older `.g
 - `apps/mac`: Landscape Logics for Mac. It loads catalogs, the interop bundle and the LiDAR script generated from the shared code. See [apps/mac/README.md](apps/mac/README.md).
 - `mcp/`: the Landscape Logics MCP server, which lets Claude, ChatGPT or Gemini design in the live app. See [mcp/README.md](mcp/README.md).
 - `scripts/`: exports from the shared code into `apps/mac` (`npm run catalogs:native`, `npm run interop:native`), and the feature toggle check (`npm run features:check`).
-- `.github/workflows/`: `checks.yml`, `checks-mac.yml`, `release-winui.yml`, `release-windows.yml`, `release-field.yml` and `release-mac.yml`.
+- `.github/workflows/`: `checks.yml`, `checks-mac.yml`, `release-winui.yml`, `release-field.yml` and `release-mac.yml`.
 
 In the rest of this README, paths that start with `src/` are in `packages/studio`.
 
@@ -44,7 +44,7 @@ npm install
 
 **Windows (WinUI).** On Windows 10 or 11 with Node.js 22 and the .NET 8 SDK: `cd apps\winui`, then `.\build.ps1 -Run`, or `.\build.ps1 -Installer` for the installer. Details in [apps/winui/README.md](apps/winui/README.md).
 
-**Windows (Tauri).** On Windows with Rust and the Visual Studio C++ build tools: `cd apps/windows`, then `npm run tauri dev`, or `npm run tauri build` for the installers. Details in [apps/windows/README.md](apps/windows/README.md).
+**Legacy Windows (Tauri).** `apps/windows` remains as local-only compatibility code and a source of shared Windows edition/MCP resources; it is no longer released. Use the WinUI app above for supported Windows builds. Details in [apps/windows/README.md](apps/windows/README.md).
 
 **Field.** `cd apps/field`, then `npm run field:assets` once, `npm run build` and `npm start` for the Field app at http://127.0.0.1:5180/field/. The iOS and Android projects open in Xcode and Android Studio. Details in [apps/field/README.md](apps/field/README.md).
 
@@ -65,7 +65,6 @@ npm install
 | App | How to release | What you get |
 |---|---|---|
 | Windows (WinUI) | Push a `winui-v*` tag. Every `main` push that changes `apps/winui` or `packages/studio` also builds. | `LandscapeLogics-Setup-<version>-x64.exe` (per-user, no admin) and a portable zip: on the GitHub Release for a tag, or under the run's artifacts. Unsigned, so SmartScreen asks once (**More info → Run anyway**). |
-| Windows (Tauri) | Push a `windows-v*` tag. Every `main` push that changes `apps/windows` or `packages/studio` also builds. | NSIS `.exe` and `.msi` installers: on the GitHub Release for a tag, or under the run's artifacts. They are unsigned, so SmartScreen asks once (**More info → Run anyway**). |
 | Field | Push a `field-vMAJOR.MINOR.PATCH` tag matching Android's `versionName` and iOS's `MARKETING_VERSION`. Running the workflow by hand builds from a branch without a release. | A signed Android `.apk` and `.aab` (tagged builds require all Android signing secrets), and an unsigned iOS `.ipa`. |
 | Mac | Push a `mac-v*` tag matching `CFBundleShortVersionString`. Every `main` push that changes `apps/mac` publishes an Apple silicon `mac-build-<run>-<commit>` release. For a `mac-test-*` prerelease of a branch, run **Actions → Release · Mac → Run workflow** on it. | `LandscapeLogics-Mac-<version>.dmg`, signed ad hoc and not notarized. |
 

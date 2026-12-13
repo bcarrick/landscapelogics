@@ -1,21 +1,14 @@
-# Landscape Logics for Windows
+# Landscape Logics legacy Windows shell
 
-Windows desktop edition of Landscape Logics, the 3D landscape and outdoor living design app, packaged with **Tauri v2 (Rust)**, **React**, **TypeScript**, and **Three.js**.
+Legacy Tauri v2 shell for the Landscape Logics Studio code. The supported Windows application is the native WinUI build in `apps/winui`; this folder remains for local compatibility work and shared Windows edition/MCP resources and is not released.
 
 It lives in the landscapelogics monorepo as `apps/windows`: a Tauri shell around the shared Studio code in `packages/studio`. Only `edition.tsx` (the Windows edition), `platform.ts` (Tauri dialogs, disk access, Rust HTTP, LiDAR jobs), `src-tauri/` and the scripts here are specific to Windows. Paths below that start with `src/` are in `packages/studio`.
 
 It opens and saves `.groundwork.json` (format `"groundwork"`, version `1`) project files compatible with **Landscape Logics for Mac** (macOS).
 
-## One-Click Windows Installer (No Dev Tools Needed)
+## Release status
 
-You do **not** need Node.js, Rust, or Visual Studio installed on a Windows PC to install and run Landscape Logics.
-
-Every push to `main` that changes `apps/windows` or `packages/studio` (or a tag `windows-v*`) runs [`.github/workflows/release-windows.yml`](../../.github/workflows/release-windows.yml) on GitHub's Windows build runner and produces ready-to-run installers:
-
-- **NSIS Setup (`Landscape Logics_0.1.0_x64-setup.exe`)** — recommended one-click installer (installs for the current user with no admin prompt, and silently installs WebView2 if missing)
-- **MSI (`Landscape Logics_0.1.0_x64_en-US.msi`)** — standard Windows Installer package
-
-Download the latest build from **Actions → Release · Windows → Artifacts** (or **Releases** for tagged versions `windows-v*`; releases before the move are tagged `v*` in the archived groundwork-windows repo), double-click the `.exe`, and run Landscape Logics. *(Unsigned builds show a one-time Windows SmartScreen "More info → Run anyway" prompt.)*
+The Tauri shell has no GitHub Actions release workflow and does not publish `windows-v*` tags or installers. Install Landscape Logics for Windows from the supported [WinUI release](../winui/README.md) instead.
 
 ## What's Included
 
@@ -51,7 +44,7 @@ cd apps/windows
 npm run tauri dev
 ```
 
-To build the Windows installers locally:
+To build a local legacy Tauri bundle:
 
 ```powershell
 npm run tauri build
