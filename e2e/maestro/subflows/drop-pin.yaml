@@ -1,9 +1,9 @@
 # Drops a pin inside the map and saves it.
 appId: app.groundwork.field
 ---
-- runFlow: { file: scroll-to.yaml, env: { TARGET: "Drop pin", SWIPE_FROM: "94%", SWIPE_TO: "55%" } }
+- runFlow: { file: scroll-down-to.yaml, env: { TARGET: "Drop pin" } }
 - tapOn: "Drop pin"
-- runFlow: { file: scroll-to.yaml, env: { TARGET: "Site map canvas", SWIPE_FROM: "30%", SWIPE_TO: "85%" } }
+- runFlow: { file: scroll-up-to.yaml, env: { TARGET: "Site map canvas" } }
 - tapOn: { text: "Site map canvas", point: "50%,80%" }
-- runFlow: { file: scroll-to.yaml, env: { TARGET: "Save feature", SWIPE_FROM: "94%", SWIPE_TO: "55%" } }
+- runFlow: { file: scroll-down-to.yaml, env: { TARGET: "Save feature" } }
 - tapOn: "Save feature"

@@ -7,13 +7,13 @@ appId: app.groundwork.field
 - tapOn: { text: "Site map canvas", point: "70%,62%" }
 - tapOn: { text: "Site map canvas", point: "30%,62%" }
 - takeScreenshot: 04-zone-draft
-- runFlow: { file: scroll-to.yaml, env: { TARGET: "Save feature", SWIPE_FROM: "94%", SWIPE_TO: "55%" } }
+- runFlow: { file: scroll-down-to.yaml, env: { TARGET: "Save feature" } }
 - tapOn: "Save feature"
 # The new zone is selected: record a tape measurement for it.
-- runFlow: { file: scroll-to.yaml, env: { TARGET: "Tape length \\(ft\\)", SWIPE_FROM: "94%", SWIPE_TO: "55%" } }
+- runFlow: { file: scroll-down-to.yaml, env: { TARGET: "Tape length \\(ft\\)" } }
 - tapOn: "Tape length \\(ft\\)"
 - inputText: ${TAPE_FT}
 - hideKeyboard
-- runFlow: { file: scroll-to.yaml, env: { TARGET: "Save tape measurements", SWIPE_FROM: "94%", SWIPE_TO: "55%" } }
+- runFlow: { file: scroll-down-to.yaml, env: { TARGET: "Save tape measurements" } }
 - tapOn: "Save tape measurements"
 - takeScreenshot: 04b-tape
