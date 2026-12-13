@@ -172,15 +172,7 @@ struct EditorView: View {
             model.tool = .select
             model.overlapStack = []
         }
-        .onReceive(NotificationCenter.default.publisher(for: .groundworkDidSaveDocument)) { note in
-            if let savedId = note.object as? String, savedId == project.id {
-                model.hasUnsavedChanges = false
-                handle.window?.isDocumentEdited = false
-                model.flashStatus("Saved")
-                EditorRegistry.shared.refreshAccountAccess(handle)
-                CRMStore.shared.refreshProjects()
-            }
-        }
+        .onReceive(NotificationCenter.default.publisher(for: .groundworkDidSaveDocument), perform: handleSavedDocument)
         .task {
             if DebugSnapshots.directory != nil, ProcessInfo.processInfo.environment["GROUNDWORK_DEBUG_CONSTRUCTION"] == "1" {
                 try? await Task.sleep(for: .seconds(1))
@@ -204,6 +196,15 @@ struct EditorView: View {
         })
         .onAppear(perform: connectHandle)
         .onChange(of: undoManager) { connectHandle() }
+    }
+
+    private func handleSavedDocument(_ note: Notification) {
+        guard let savedId = note.object as? String, savedId == project.id else { return }
+        model.hasUnsavedChanges = false
+        handle.window?.isDocumentEdited = false
+        model.flashStatus("Saved")
+        EditorRegistry.shared.refreshAccountAccess(handle)
+        CRMStore.shared.refreshProjects()
     }
 
     /// Exposes this project to the assistant bridge when authorized.
