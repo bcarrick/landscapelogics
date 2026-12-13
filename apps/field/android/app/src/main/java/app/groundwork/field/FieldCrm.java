@@ -32,6 +32,7 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.FirebaseNetworkException;
+import com.google.firebase.auth.AuthCredential;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException;
 import com.google.firebase.auth.FirebaseAuthInvalidUserException;
@@ -43,6 +44,7 @@ import com.google.firebase.firestore.FieldValue;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.FirebaseFirestoreException;
 import com.google.firebase.firestore.FirebaseFirestoreSettings;
+import com.google.firebase.firestore.MemoryCacheSettings;
 import com.google.firebase.firestore.PersistentCacheSettings;
 import com.google.firebase.firestore.Source;
 import com.google.firebase.storage.FirebaseStorage;
@@ -127,10 +129,25 @@ final class FieldCrm {
 
         private static FirebaseFirestore open() {
             FirebaseFirestore database = FirebaseFirestore.getInstance();
+            if (emulatorHost != null) {
+                database.useEmulator(emulatorHost, emulatorPort);
+                database.setFirestoreSettings(new FirebaseFirestoreSettings.Builder(database.getFirestoreSettings())
+                        .setLocalCacheSettings(MemoryCacheSettings.newBuilder().build()).build());
+                return database;
+            }
             database.setFirestoreSettings(new FirebaseFirestoreSettings.Builder(database.getFirestoreSettings())
                     .setLocalCacheSettings(PersistentCacheSettings.newBuilder().build()).build());
             return database;
         }
+    }
+
+    private static String emulatorHost;
+    private static int emulatorPort;
+
+    /** End-to-end tests only (FieldTestMode, debug builds): set before Firestore is first used. */
+    static void firestoreEmulator(String host, int port) {
+        emulatorHost = host;
+        emulatorPort = port;
     }
 
     private static int googleClientIdResource(Context context) {
@@ -138,7 +155,8 @@ final class FieldCrm {
     }
 
     static boolean isAvailable(Context context) {
-        return FieldNoteSummary.isAvailable(context) && googleClientIdResource(context) != 0;
+        return FieldNoteSummary.isAvailable(context)
+                && (FieldTestMode.active() || googleClientIdResource(context) != 0);
     }
 
     private static DocumentReference userDocument() throws CrmException {
@@ -733,6 +751,10 @@ final class FieldCrm {
             loading = true;
             status = "";
             render();
+            if (FieldTestMode.active()) {
+                finishSignIn(FieldTestMode.credential());
+                return;
+            }
             String clientId = activity.getString(googleClientIdResource(activity));
             var option = new GetSignInWithGoogleOption.Builder(clientId).build();
             var request = new GetCredentialRequest.Builder().addCredentialOption(option).build();
@@ -746,24 +768,28 @@ final class FieldCrm {
                     }
                     try {
                         String token = GoogleIdTokenCredential.createFrom(credential.getData()).getIdToken();
-                        FirebaseAuth.getInstance().signInWithCredential(GoogleAuthProvider.getCredential(token, null))
-                                .addOnCompleteListener(main, task -> {
-                                    if (!dialog.isShowing()) return;
-                                    if (task.isSuccessful()) {
-                                        if (afterSignIn == null) loadProjects();
-                                        else {
-                                            dismiss();
-                                            afterSignIn.run();
-                                        }
-                                    }
-                                    else signInFailed(task.getException());
-                                });
+                        finishSignIn(GoogleAuthProvider.getCredential(token, null));
                     } catch (RuntimeException error) {
                         signInFailed(error);
                     }
                 }
                 @Override public void onError(@NonNull GetCredentialException error) { signInFailed(error); }
             });
+        }
+
+        private void finishSignIn(AuthCredential credential) {
+            FirebaseAuth.getInstance().signInWithCredential(credential)
+                    .addOnCompleteListener(main, task -> {
+                        if (!dialog.isShowing()) return;
+                        if (task.isSuccessful()) {
+                            if (afterSignIn == null) loadProjects();
+                            else {
+                                dismiss();
+                                afterSignIn.run();
+                            }
+                        }
+                        else signInFailed(task.getException());
+                    });
         }
 
         private void signInFailed(Exception error) {

@@ -1,8 +1,8 @@
 // Sign-in state for the whole app: who is signed in, and whether they're allowed in.
 import { useSyncExternalStore } from 'react';
-import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut as fbSignOut, type User } from 'firebase/auth';
+import { GoogleAuthProvider, onAuthStateChanged, signInWithCredential, signInWithPopup, signInWithRedirect, signOut as fbSignOut, type User } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
-import { auth, db, OWNER_EMAIL } from './firebase';
+import { auth, db, EMULATOR_HOST, OWNER_EMAIL } from './firebase';
 import { isTauri } from '@landscapelogics/platform';
 import { cancelDesktopSignIn, signInWithGoogleDesktop } from './desktopSignIn';
 
@@ -93,6 +93,17 @@ export async function signInWithGoogle(): Promise<void> {
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
   setState({ error: null });
+  if (EMULATOR_HOST) {
+    // End-to-end tests (dev server with VITE_FIREBASE_EMULATORS only): the Auth emulator takes an unsigned token.
+    const email = (import.meta.env.VITE_E2E_EMAIL as string | undefined) || 'field-e2e@example.com';
+    const token = JSON.stringify({ sub: `e2e-${email.toLowerCase()}`, email, email_verified: true, name: 'Field E2E' });
+    try {
+      await signInWithCredential(auth, GoogleAuthProvider.credential(token));
+    } catch (e) {
+      setState({ error: friendlyError((e as { code?: string }).code ?? '', e) });
+    }
+    return;
+  }
   try {
     await signInWithPopup(auth, provider);
   } catch (e) {

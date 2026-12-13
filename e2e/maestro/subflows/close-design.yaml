@@ -1,0 +1,20 @@
+appId: app.groundwork.field
+---
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - extendedWaitUntil:
+          visible: ".*Studio remains the editor.*"
+          timeout: 60000
+      - takeScreenshot: 02b-design
+      - tapOn: "Close"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible: ".*READ ONLY.*"
+          timeout: 60000
+      - takeScreenshot: 02b-design
+      - tapOn: "Done"

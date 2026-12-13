@@ -1,0 +1,14 @@
+appId: app.groundwork.field
+---
+- tapOn: "Drop pin"
+- scrollUntilVisible:
+    element: "Site map"
+    direction: UP
+    timeout: 20000
+- tapOn:
+    point: "50%,46%"
+- scrollUntilVisible:
+    element: "Save feature"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "Save feature"

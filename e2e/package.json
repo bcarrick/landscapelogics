@@ -1,0 +1,17 @@
+{
+  "name": "@landscapelogics/e2e",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "End-to-end tests: Field (iOS, Android) to Studio (web) against the Firebase emulators. See README.md.",
+  "scripts": {
+    "emulators": "cd ../apps/web && firebase emulators:start --project landscape-logics --config firebase.e2e.json",
+    "seed": "node scripts/emulator-data.mjs seed",
+    "cleanup": "node scripts/emulator-data.mjs cleanup",
+    "studio:seed": "playwright test studio/seed.spec.ts",
+    "studio:verify": "playwright test studio/verify.spec.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.57.0"
+  }
+}

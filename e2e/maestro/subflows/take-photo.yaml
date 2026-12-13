@@ -1,0 +1,14 @@
+appId: app.groundwork.field
+---
+- tapOn: "Photos.*"
+- tapOn: "\\+ Add photo"
+- extendedWaitUntil:
+    visible: "Take photo"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn: "Take photo"
+- extendedWaitUntil:
+    visible: "Photos \\(1\\)"
+    timeout: 60000
+- takeScreenshot: 06b-photo

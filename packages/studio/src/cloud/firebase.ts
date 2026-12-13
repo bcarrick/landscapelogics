@@ -5,9 +5,9 @@
 // (access/{email}), which admins edit from the app's Manage access screen; firestore.rules enforces it.
 import { initializeApp } from 'firebase/app';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
-import { getAuth } from 'firebase/auth';
+import { connectAuthEmulator, getAuth } from 'firebase/auth';
 import { connectFirestoreEmulator, initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from 'firebase/firestore';
-import { getStorage } from 'firebase/storage';
+import { connectStorageEmulator, getStorage } from 'firebase/storage';
 import { desktopAppCheckToken } from './appCheckToken';
 
 const firebaseConfig = {
@@ -51,8 +51,13 @@ const desktopToken = desktopAppCheckToken();
 if (desktopToken) (self as any).FIREBASE_APPCHECK_DEBUG_TOKEN = desktopToken;
 else if (isLocal) (self as any).FIREBASE_APPCHECK_DEBUG_TOKEN = true;
 // Local testing only: `VITE_FIRESTORE_EMULATOR=127.0.0.1:8080 npm run dev` talks to the Firestore emulator instead
-// (no App Check there).
-const emulator = import.meta.env.DEV ? (import.meta.env.VITE_FIRESTORE_EMULATOR as string | undefined) : undefined;
+// (no App Check there). `VITE_FIREBASE_EMULATORS=127.0.0.1 npm run dev` uses the Auth, Firestore and Storage emulators
+// on their default ports, and sign-in becomes an emulator-only test account (end-to-end tests, e2e/README.md). Both
+// exist only in the dev server: production builds drop them.
+export const EMULATOR_HOST = import.meta.env.DEV ? ((import.meta.env.VITE_FIREBASE_EMULATORS as string | undefined) || undefined) : undefined;
+const emulator = import.meta.env.DEV
+  ? (EMULATOR_HOST ? `${EMULATOR_HOST}:8080` : (import.meta.env.VITE_FIRESTORE_EMULATOR as string | undefined))
+  : undefined;
 if ((APP_CHECK_SITE_KEY || isLocal || desktopToken) && !emulator) {
   initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(APP_CHECK_SITE_KEY || 'debug'), isTokenAutoRefreshEnabled: true });
 }
@@ -69,3 +74,7 @@ if (emulator) {
 }
 // Files too big for Firestore (Landscape Logics Field visit packages). Rules: storage.rules.
 export const storage = getStorage(app);
+if (EMULATOR_HOST) {
+  connectAuthEmulator(auth, `http://${EMULATOR_HOST}:9099`, { disableWarnings: true });
+  connectStorageEmulator(storage, EMULATOR_HOST, 9199);
+}

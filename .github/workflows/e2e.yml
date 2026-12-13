@@ -1,0 +1,218 @@
+name: End-to-end · Field to Studio
+
+# Field (Android emulator and iOS simulator) to Studio (web) against the Firebase emulators with the real security
+# rules. Debug builds of Field and Studio's dev server sign in with an emulator-only test account; no secrets and
+# no real Firebase data are used, and each job deletes what it created. See e2e/README.md.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'apps/field/**'
+      - 'packages/studio/src/cloud/**'
+      - 'packages/studio/src/ui/FieldVisits*'
+      - 'packages/studio/src/field/**'
+      - 'apps/web/firestore.rules'
+      - 'apps/web/storage.rules'
+      - 'e2e/**'
+      - '.github/workflows/e2e.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/field/**'
+      - 'packages/studio/src/cloud/**'
+      - 'packages/studio/src/ui/FieldVisits*'
+      - 'packages/studio/src/field/**'
+      - 'apps/web/firestore.rules'
+      - 'apps/web/storage.rules'
+      - 'e2e/**'
+      - '.github/workflows/e2e.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  E2E_EMAIL: field-e2e@example.com
+  PROJECT: E2E Garden TEST
+
+jobs:
+  android:
+    name: Field for Android to Studio
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Enable KVM for the Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm ci --prefix e2e
+          npx --prefix e2e playwright install --with-deps chromium
+
+      - name: Build Field's native web assets
+        working-directory: apps/field
+        run: |
+          npm run field:assets
+          npm run build:native
+          npx cap sync android
+
+      - name: Build the Field debug APK
+        working-directory: apps/field/android
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0' > /dev/null
+          ./gradlew --no-daemon :app:assembleDebug
+
+      - name: Install Maestro
+        run: e2e/scripts/install-maestro.sh
+
+      - name: Start the Firebase emulators and Studio
+        run: e2e/scripts/start-backend.sh
+
+      - name: Studio creates the TEST project
+        working-directory: e2e
+        run: npx playwright test studio/seed.spec.ts
+
+      - name: Run every Field feature on the Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated
+          script: e2e/scripts/run-android-flow.sh
+
+      - name: Studio shows the visit and imports it
+        working-directory: e2e
+        env:
+          FIELD_PLATFORM: android
+        run: npx playwright test studio/verify.spec.ts
+
+      - name: Delete the run's test data
+        if: always()
+        run: node e2e/scripts/emulator-data.mjs cleanup
+
+      - name: Upload screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-android
+          path: e2e/artifacts/
+          retention-days: 14
+
+  ios:
+    name: Field for iOS to Studio
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm ci --prefix e2e
+          npx --prefix e2e playwright install chromium
+
+      - name: Build Field's native web assets and sync iOS
+        working-directory: apps/field
+        run: |
+          set -euo pipefail
+          npm run field:assets
+          npm run build:native
+          cp dist-native/google3d.html ios/App/App/Google3D/google3d.html
+          # Capacitor's post-sync clean can race Xcode's package checkouts; skip it as the release workflow does.
+          sync_tools="$RUNNER_TEMP/capacitor-sync-tools"
+          real_xcodebuild="$(command -v xcodebuild)"
+          mkdir -p "$sync_tools"
+          printf '#!/bin/sh\nfor a in "$@"; do [ "$a" = clean ] && exit 0; done\nexec "$REAL_XCODEBUILD" "$@"\n' > "$sync_tools/xcodebuild"
+          chmod +x "$sync_tools/xcodebuild"
+          REAL_XCODEBUILD="$real_xcodebuild" PATH="$sync_tools:$PATH" npx cap sync ios
+
+      - name: Build the Field debug app for the simulator
+        working-directory: apps/field
+        run: |
+          set -euo pipefail
+          # This CI copy only: let the debug build reach the emulators on localhost over plain HTTP.
+          plutil -replace NSAppTransportSecurity -json '{"NSAllowsLocalNetworking":true}' ios/App/App/Info.plist
+          xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/field-ios" CODE_SIGNING_ALLOWED=NO build | tail -30
+
+      - name: Boot a simulator and install Field
+        run: |
+          set -euo pipefail
+          udid=$(xcrun simctl list devices available -j | node -e '
+            const d = JSON.parse(require("fs").readFileSync(0)).devices;
+            const all = Object.entries(d).filter(([rt]) => rt.includes("iOS")).flatMap(([, list]) => list);
+            const pick = all.find((x) => /^iPhone \d+$/.test(x.name)) ?? all.find((x) => x.name.startsWith("iPhone"));
+            process.stdout.write(pick.udid);')
+          echo "SIM_UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl install "$udid" "$RUNNER_TEMP/field-ios/Build/Products/Debug-iphonesimulator/App.app"
+
+      - name: Install Maestro
+        run: e2e/scripts/install-maestro.sh
+
+      - name: Start the Firebase emulators and Studio
+        run: e2e/scripts/start-backend.sh
+
+      - name: Studio creates the TEST project
+        working-directory: e2e
+        run: npx playwright test studio/seed.spec.ts
+
+      - name: Run every Field feature on the iOS simulator
+        run: |
+          mkdir -p e2e/artifacts/maestro
+          maestro --device "$SIM_UDID" test e2e/maestro/field-to-studio.yaml \
+            --env EMULATOR_HOST=127.0.0.1 --env E2E_EMAIL="$E2E_EMAIL" --env PROJECT="$PROJECT" \
+            --test-output-dir e2e/artifacts/maestro --debug-output e2e/artifacts/maestro/debug \
+            --format junit --output e2e/artifacts/maestro/report.xml
+
+      - name: Studio shows the visit and imports it
+        working-directory: e2e
+        env:
+          FIELD_PLATFORM: ios
+        run: npx playwright test studio/verify.spec.ts
+
+      - name: Delete the run's test data
+        if: always()
+        run: node e2e/scripts/emulator-data.mjs cleanup
+
+      - name: Upload screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-ios
+          path: e2e/artifacts/
+          retention-days: 14

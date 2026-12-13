@@ -154,6 +154,8 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // End-to-end tests only: debug builds launched with GWE2EEmulatorHost use the Firebase emulators.
+        FieldTestMode.configure(getIntent());
         SplashScreen.installSplashScreen(this);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);

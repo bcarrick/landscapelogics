@@ -7,6 +7,37 @@ import GoogleSignIn
 import SwiftUI
 import UIKit
 
+/// Automated end-to-end tests only (.github/workflows/e2e.yml, e2e/README.md). A Debug build launched with
+/// `-GWE2EEmulatorHost <host>` talks to the local Firebase emulators instead of landscape-logics and signs in with an
+/// account that exists only in the Auth emulator. Release builds compile none of this, so they can't be switched.
+enum FieldTestMode {
+    #if DEBUG
+    static let host: String? = {
+        let value = UserDefaults.standard.string(forKey: "GWE2EEmulatorHost")?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return value.isEmpty ? nil : value
+    }()
+    static var email: String {
+        let value = UserDefaults.standard.string(forKey: "GWE2EEmail")?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return value.isEmpty ? "field-e2e@example.com" : value
+    }
+    #else
+    static let host: String? = nil
+    static let email = ""
+    #endif
+    static var isActive: Bool { host != nil }
+
+    /// The Auth emulator accepts an unsigned JSON token as a Google ID token; the real Auth service never does.
+    static func credential() -> AuthCredential {
+        let claims: [String: Any] = [
+            "sub": "e2e-" + email.lowercased(), "email": email, "email_verified": true, "name": "Field E2E",
+        ]
+        let data = (try? JSONSerialization.data(withJSONObject: claims)) ?? Data()
+        return GoogleAuthProvider.credential(withIDToken: String(decoding: data, as: UTF8.self), accessToken: "")
+    }
+}
+
 @MainActor
 enum FieldCrm {
     typealias Project = StudioProjectSummary
@@ -61,6 +92,11 @@ enum FieldCrm {
         let database = Firestore.firestore()
         let settings = database.settings
         settings.cacheSettings = PersistentCacheSettings()
+        if let host = FieldTestMode.host {
+            settings.host = "\(host):8080"
+            settings.isSSLEnabled = false
+            settings.cacheSettings = MemoryCacheSettings()
+        }
         database.settings = settings
         return database
     }()
@@ -74,7 +110,7 @@ enum FieldCrm {
         return id
     }
 
-    static var isAvailable: Bool { clientID != nil }
+    static var isAvailable: Bool { FieldTestMode.isActive || clientID != nil }
     static var account: String? { Auth.auth().currentUser?.email }
     static func handleURL(_ url: URL) { _ = GIDSignIn.sharedInstance.handle(url) }
     static func observeCloudAccountChanges(_ handler: @escaping @MainActor () -> Void) {
@@ -120,6 +156,10 @@ enum FieldCrm {
     }
 
     static func signIn() async throws {
+        if FieldTestMode.isActive {
+            _ = try await Auth.auth().signIn(with: FieldTestMode.credential())
+            return
+        }
         guard let clientID,
               let window = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
                 .flatMap(\.windows).first(where: \.isKeyWindow),

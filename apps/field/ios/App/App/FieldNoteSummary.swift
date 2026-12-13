@@ -2,6 +2,7 @@ import FirebaseAppCheck
 import FirebaseAuth
 import FirebaseCore
 import FirebaseFunctions
+import FirebaseStorage
 import SwiftUI
 import UIKit
 
@@ -36,6 +37,13 @@ enum FieldNoteSummary {
         AppCheck.setAppCheckProviderFactory(AppAttestProviderFactory())
         #endif
         FirebaseApp.configure(options: options)
+        #if DEBUG
+        if let host = FieldTestMode.host {
+            Auth.auth().useEmulator(withHost: host, port: 9099)
+            Storage.storage().useEmulator(withHost: host, port: 9199)
+            Functions.functions(region: "us-central1").useEmulator(withHost: host, port: 5001)
+        }
+        #endif
     }
 
     static func generate(_ text: String) async throws -> String? {

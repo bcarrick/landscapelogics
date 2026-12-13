@@ -1,0 +1,36 @@
+# Taps on the map canvas, which sits under the visit header and tabs at the top of the Site map tab.
+appId: app.groundwork.field
+---
+- tapOn: "Draw zone"
+- tapOn:
+    point: "35%,40%"
+- tapOn:
+    point: "65%,40%"
+- tapOn:
+    point: "65%,52%"
+- tapOn:
+    point: "35%,52%"
+- takeScreenshot: 04-zone-draft
+- scrollUntilVisible:
+    element: "Save feature"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "Save feature"
+# The new zone is selected: record a tape measurement for it.
+- scrollUntilVisible:
+    element: "Tape length \\(ft\\)"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "Tape length \\(ft\\)"
+- inputText: ${TAPE_FT}
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Save tape measurements"
+    direction: DOWN
+    timeout: 10000
+- tapOn: "Save tape measurements"
+- takeScreenshot: 04b-tape
+- scrollUntilVisible:
+    element: "Drop pin"
+    direction: UP
+    timeout: 20000
