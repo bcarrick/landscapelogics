@@ -165,7 +165,7 @@ export function computeSmartData(project: Project, site: SiteModel, only?: AnyOb
     const fences: DataRow[] = [];
     for (const o of objs) {
       if (o.type !== 'wall') continue;
-      const len = pathLength(o.points, o.closed) - o.gates.reduce((s, g) => s + g.width, 0);
+      const len = Math.max(0, pathLength(o.points, o.closed) - o.gates.reduce((s, g) => s + g.width, 0));
       if (o.kind === 'fence' || o.kind === 'railing') {
         fences.push({ key: o.id, label: nm(o) + ` (${o.fence.style})`, ids: [o.id], values: { height: L(o.height), length: L(len), posts: C(Math.ceil(len / o.fence.postSpacing) + 1 + o.gates.length), gates: C(o.gates.filter((g) => g.style !== 'opening').length) } });
       } else if (o.kind === 'hedge') {
@@ -441,13 +441,16 @@ export function computeEstimate(project: Project, site: SiteModel): EstimateLine
         break;
       }
       case 'wall': {
-        const len = pathLength(o.points, o.closed);
+        // Gate openings aren't built as fence or wall (the Data drawer leaves them out too); gates are priced each.
+        const len = Math.max(0, pathLength(o.points, o.closed) - o.gates.reduce((s, g) => s + g.width, 0));
+        const gates = o.gates.filter((g) => g.style !== 'opening').length;
         if (o.kind === 'fence' || o.kind === 'railing') {
           add('fence:lf', len / FT);
-          add('fence:gate', o.gates.filter((g) => g.style !== 'opening').length);
+          add('fence:gate', gates);
         } else if (o.kind !== 'hedge') {
           add('wall:face', (len * o.height) / SQFT);
           if (o.cap.enabled) add('wall:cap', len / FT);
+          add('fence:gate', gates);
         }
         break;
       }

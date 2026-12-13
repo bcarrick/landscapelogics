@@ -85,6 +85,9 @@ public final class SiteModel: @unchecked Sendable {
             let c = Polygon.centroid(PathMath.tessellate(o.points, closed: o.closed))
             return terrain.baseAt(c.x, c.y) + o.baseElevation
         }
+        // A backfilled retaining wall raises the ground on its high side up to its own line, so the final
+        // surface there is the backfill, not the footing. Stand the wall on the existing grade instead.
+        if o.kind == .retaining && o.retain.backfill { return terrain.baseAt(x, y) + o.baseElevation }
         return terrain.heightAt(x, y) + o.baseElevation
     }
 
@@ -160,7 +163,14 @@ public final class SiteModel: @unchecked Sendable {
             case .wall(let w):
                 let pts = PathMath.tessellate(w.points, closed: w.closed)
                 let minB = pts.map { field.baseAt($0.x, $0.y) }.min() ?? 0
-                let top = w.follow == "level" ? (w.elevationMode == .absolute ? w.baseElevation : refOf(w.points)) + w.height : minB + w.height
+                let base: Double
+                if w.follow != "level" { base = minB + w.baseElevation }
+                else if w.elevationMode == .absolute { base = w.baseElevation }
+                else {
+                    let c = Polygon.centroid(pts)
+                    base = field.baseAt(c.x, c.y) + w.baseElevation
+                }
+                let top = base + w.height
                 fills.append(Backfill(pts: pts, top: top - 0.05, leftSide: w.retain.side == "left", distance: w.retain.distance))
             case .house(let h):
                 let pr = PreparedShape(points: h.points)

@@ -460,13 +460,16 @@ public enum SmartData {
                 if d.railing.enabled { add("deck:railing", PathMath.length(d.points, closed: true) / FT) }
                 for _ in d.stairs { add("stairs:step", max(1, ceil(d.height / 0.19))) }
             case .wall(let w):
-                let len = PathMath.length(w.points, closed: w.closed)
+                // Gate openings aren't built as fence or wall, so take their widths off the run.
+                let len = max(0, PathMath.length(w.points, closed: w.closed) - w.gates.reduce(0) { $0 + $1.width })
+                let gates = Double(w.gates.filter { $0.style != "opening" }.count)
                 if w.kind == .fence || w.kind == .railing {
                     add("fence:lf", len / FT)
-                    add("fence:gate", Double(w.gates.filter { $0.style != "opening" }.count))
+                    add("fence:gate", gates)
                 } else if w.kind != .hedge {
                     add("wall:face", len * w.height / sqft)
                     if w.cap.enabled { add("wall:cap", len / FT) }
+                    add("fence:gate", gates)
                 }
             case .planter(let p):
                 add("planter:wall", PathMath.length(p.points, closed: true) * abs(p.height) / sqft)

@@ -33,7 +33,7 @@ import { startDrawing } from '../app/tools';
 import { Section, More, Row, Button, Toggle, Select, Slider, LengthInput, NumberInput, TextInput, Segmented, MaterialField, cx } from './kit';
 import { Properties } from './Properties';
 import { TYPE_LABELS } from '../model/defaults';
-import { IN, fmtLen, fmtArea } from '../lib/units';
+import { IN, fmtLen, fmtArea, fmtVolume } from '../lib/units';
 import { computeSiteCompliance } from '../analysis/siteMetrics';
 import { computeSunMap, computeDrainage } from '../analysis/siteAnalysis';
 import { DEFAULT_SETBACKS } from '../crm/types';
@@ -492,13 +492,12 @@ function SiteTab() {
 function CutFill() {
   useStore((s) => s.project);
   const cf = store.site().terrain.cutFill();
-  const yd = 0.764555;
   return (
     <div className="info-grid">
       <span className="info-k">Cut</span>
-      <span className="info-v">{(cf.cut / yd).toFixed(1)} cu yd</span>
+      <span className="info-v">{fmtVolume(cf.cut)}</span>
       <span className="info-k">Fill</span>
-      <span className="info-v">{(cf.fill / yd).toFixed(1)} cu yd</span>
+      <span className="info-v">{fmtVolume(cf.fill)}</span>
     </div>
   );
 }

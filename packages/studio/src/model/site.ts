@@ -138,6 +138,10 @@ export class SiteModel {
       const c = pathCentroid(o.points, o.closed);
       return this.terrain.baseAt(c.x, c.y) + o.baseElevation;
     }
+    // A backfilled retaining wall raises the ground on its high side right up to its own line, so reading the
+    // final grade there would lift the wall by its own backfill and float it off the low side. It stands on the
+    // grade as it was before its backfill.
+    if (o.kind === 'retaining' && o.retain.backfill) return this.terrain.baseAt(x, y) + o.baseElevation;
     return this.terrain.heightAt(x, y) + o.baseElevation;
   }
 
@@ -227,7 +231,15 @@ function buildModifiers(project: Project, field: TerrainField): TerrainInputs {
       const pts = tessellate(o.points, o.closed);
       let minB = Infinity;
       for (const p of pts) minB = Math.min(minB, field.baseAt(p.x, p.y));
-      const top = o.follow === 'level' ? (o.elevationMode === 'absolute' ? o.baseElevation : refOf({ points: o.points })) + o.height : minB + o.height;
+      // The same base the wall itself is built on (SiteModel.wallBaseAt), so the backfill meets the wall top.
+      let base: number;
+      if (o.follow !== 'level') base = minB + o.baseElevation;
+      else if (o.elevationMode === 'absolute') base = o.baseElevation;
+      else {
+        const c = pathCentroid(o.points, o.closed);
+        base = field.baseAt(c.x, c.y) + o.baseElevation;
+      }
+      const top = base + o.height;
       backfills.push({ pts, top: top - 0.05, side: o.retain.side, distance: o.retain.distance });
     } else if (o.type === 'house') {
       const pr = prepared(o);

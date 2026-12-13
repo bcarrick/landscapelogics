@@ -47,6 +47,7 @@ export function buildWall(o: WallObj, site: SiteModel): THREE.Group {
   }
   if (o.kind === 'hedge') {
     group.add(buildHedge(o, pl, base, gaps));
+    addGates(group, o, pl, base);
     return group;
   }
 
@@ -204,39 +205,60 @@ function buildHedge(o: WallObj, pl: Polyline, base: (x: number, y: number) => nu
   const g = new THREE.Group();
   const mat = colorMat('#3d6b2c', 0.95, 0, { vertexColors: true });
   for (let i = 0; i < pl.pts.length - 1; i++) {
-    const a = pl.pts[i],
-      b = pl.pts[i + 1];
-    const L = pl.cum[i + 1] - pl.cum[i];
-    if (L < 0.05) continue;
-    const segsL = Math.max(2, Math.ceil(L / 0.25));
-    const geo = new THREE.BoxGeometry(L + o.thickness * 0.6, o.height, o.thickness, segsL, Math.max(2, Math.ceil(o.height / 0.25)), 3);
-    const pos = geo.getAttribute('position');
-    const colors: number[] = [];
-    const dx = (b.x - a.x) / L,
-      dy = (b.y - a.y) / L;
-    for (let k = 0; k < pos.count; k++) {
-      const lx = pos.getX(k),
-        ly = pos.getY(k),
-        lz = pos.getZ(k);
-      const px = (a.x + b.x) / 2 + dx * lx,
-        py = (a.y + b.y) / 2 + dy * lx;
-      const nz = hedgeNoise.fbm(px * 1.7 + ly, py * 1.7 + lz * 2, 3);
-      const bulge = 1 + (nz - 0.5) * 0.25;
-      pos.setXYZ(k, lx, ly * (ly > 0 ? bulge : 1), lz * bulge);
-      const shade = 0.75 + nz * 0.45 + (ly / o.height) * 0.15;
-      colors.push(0.24 * shade, 0.42 * shade, 0.17 * shade);
+    const a0 = pl.pts[i],
+      b0 = pl.pts[i + 1];
+    const segL = pl.cum[i + 1] - pl.cum[i];
+    if (segL < 0.05) continue;
+    const dx = (b0.x - a0.x) / segL,
+      dy = (b0.y - a0.y) / segL;
+    // Leave the gate openings out of the hedge, as walls and fences do.
+    let pieces: [number, number][] = [[pl.cum[i], pl.cum[i + 1]]];
+    for (const [ga, gb] of gaps) {
+      pieces = pieces.flatMap(([pa, pb]) => {
+        if (gb <= pa || ga >= pb) return [[pa, pb] as [number, number]];
+        const out: [number, number][] = [];
+        if (ga > pa) out.push([pa, ga]);
+        if (gb < pb) out.push([gb, pb]);
+        return out;
+      });
     }
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(geo, mat);
-    const cx = (a.x + b.x) / 2,
-      cy = (a.y + b.y) / 2;
-    const z = Math.min(base(a.x, a.y), base(b.x, b.y));
-    mesh.position.set(cx, z + o.height / 2 - 0.02, -cy);
-    mesh.rotation.y = Math.atan2(dy, dx);
-    mesh.castShadow = mesh.receiveShadow = true;
-    g.add(mesh);
+    for (const [pa, pb] of pieces) {
+      const L = pb - pa;
+      if (L < 0.05) continue;
+      const a = { x: a0.x + dx * (pa - pl.cum[i]), y: a0.y + dy * (pa - pl.cum[i]) };
+      const b = { x: a0.x + dx * (pb - pl.cum[i]), y: a0.y + dy * (pb - pl.cum[i]) };
+      // Overlap neighbouring pieces at corners, but stop flush at a gate.
+      const atGate = (d: number) => gaps.some(([ga, gb]) => Math.abs(d - ga) < 1e-6 || Math.abs(d - gb) < 1e-6);
+      const ext0 = atGate(pa) ? 0 : o.thickness * 0.3;
+      const ext1 = atGate(pb) ? 0 : o.thickness * 0.3;
+      const segsL = Math.max(2, Math.ceil(L / 0.25));
+      const geo = new THREE.BoxGeometry(L + ext0 + ext1, o.height, o.thickness, segsL, Math.max(2, Math.ceil(o.height / 0.25)), 3);
+      geo.translate((ext1 - ext0) / 2, 0, 0);
+      const pos = geo.getAttribute('position');
+      const colors: number[] = [];
+      for (let k = 0; k < pos.count; k++) {
+        const lx = pos.getX(k),
+          ly = pos.getY(k),
+          lz = pos.getZ(k);
+        const px = (a.x + b.x) / 2 + dx * lx,
+          py = (a.y + b.y) / 2 + dy * lx;
+        const nz = hedgeNoise.fbm(px * 1.7 + ly, py * 1.7 + lz * 2, 3);
+        const bulge = 1 + (nz - 0.5) * 0.25;
+        pos.setXYZ(k, lx, ly * (ly > 0 ? bulge : 1), lz * bulge);
+        const shade = 0.75 + nz * 0.45 + (ly / o.height) * 0.15;
+        colors.push(0.24 * shade, 0.42 * shade, 0.17 * shade);
+      }
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, mat);
+      const cx = (a.x + b.x) / 2,
+        cy = (a.y + b.y) / 2;
+      const z = Math.min(base(a.x, a.y), base(b.x, b.y));
+      mesh.position.set(cx, z + o.height / 2 - 0.02, -cy);
+      mesh.rotation.y = Math.atan2(dy, dx);
+      mesh.castShadow = mesh.receiveShadow = true;
+      g.add(mesh);
+    }
   }
-  void gaps;
   return g;
 }
