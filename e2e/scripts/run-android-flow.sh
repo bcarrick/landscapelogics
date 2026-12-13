@@ -8,11 +8,28 @@ adb install -r apps/field/android/app/build/outputs/apk/debug/app-debug.apk || e
 adb logcat -c || true
 adb logcat -G 16M || true
 mkdir -p e2e/artifacts/maestro
-"$HOME/.maestro/bin/maestro" test e2e/maestro/field-to-studio.yaml \
-  --env EMULATOR_HOST=10.0.2.2 --env E2E_EMAIL="${E2E_EMAIL:-field-e2e@example.com}" --env PROJECT="${PROJECT:-E2E Garden TEST}" \
-  --test-output-dir e2e/artifacts/maestro --debug-output e2e/artifacts/maestro/debug --format junit \
-  --output e2e/artifacts/maestro/report.xml
+# A freshly booted CI emulator sometimes pops "Pixel Launcher isn't responding" over the app. Hide those system
+# dialogs, close any that are up, and let the device settle before the flow starts.
+adb shell settings put global hide_error_dialogs 1 || true
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null 2>&1 || true
+sleep 15
+run_flow() {
+  "$HOME/.maestro/bin/maestro" test e2e/maestro/field-to-studio.yaml \
+    --env EMULATOR_HOST=10.0.2.2 --env E2E_EMAIL="${E2E_EMAIL:-field-e2e@example.com}" --env PROJECT="${PROJECT:-E2E Garden TEST}" \
+    --test-output-dir "e2e/artifacts/maestro/$1" --debug-output "e2e/artifacts/maestro/$1/debug" --format junit \
+    --output "e2e/artifacts/maestro/$1/report.xml"
+}
+run_flow try1
 status=$?
+if [ "$status" -ne 0 ] && adb shell uiautomator dump /dev/tty 2>/dev/null | grep -q "isn't responding"; then
+  # Only the emulator's own hang dialog earns a second try; a real Field failure does not.
+  echo "::warning::The Android emulator showed a system hang dialog; running the Field flow once more"
+  adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null 2>&1 || true
+  adb shell input keyevent KEYCODE_HOME || true
+  sleep 10
+  run_flow try2
+  status=$?
+fi
 if [ "$status" -ne 0 ]; then
   echo "::group::Text on the Android screen when the flow stopped"
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
