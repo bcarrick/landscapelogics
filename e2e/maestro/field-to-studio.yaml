@@ -20,6 +20,12 @@ env:
     visible: "Field visits"
     timeout: 60000
 - takeScreenshot: 01-home
+# iOS can still ask for location the first time Field starts; allow it if it does.
+- runFlow:
+    when:
+      visible: "Allow While Using App"
+    commands:
+      - tapOn: "Allow While Using App"
 
 # Sign in (the emulator-only test account) and see the Studio project made by seed.spec.ts.
 - runFlow: subflows/sign-in.yaml

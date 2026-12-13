@@ -32,7 +32,9 @@ enum FieldNoteSummary {
               let options = FirebaseOptions(contentsOfFile: path),
               options.bundleID == Bundle.main.bundleIdentifier else { return }
         #if DEBUG
-        AppCheck.setAppCheckProviderFactory(AppCheckDebugProviderFactory())
+        // The local emulators don't check App Check, so a test run skips it rather than waiting on the real
+        // token exchange.
+        AppCheck.setAppCheckProviderFactory(FieldTestMode.isActive ? NoAppCheckProviderFactory() : AppCheckDebugProviderFactory())
         #else
         AppCheck.setAppCheckProviderFactory(AppAttestProviderFactory())
         #endif
@@ -240,3 +242,10 @@ struct FieldNoteSummarySheet: View {
         }
     }
 }
+
+#if DEBUG
+/// Used only by automated test runs against the local emulators: no App Check provider at all.
+private final class NoAppCheckProviderFactory: NSObject, AppCheckProviderFactory {
+    func createProvider(with app: FirebaseApp) -> AppCheckProvider? { nil }
+}
+#endif

@@ -197,6 +197,11 @@ jobs:
           xcrun simctl boot "$udid"
           xcrun simctl bootstatus "$udid" -b
           xcrun simctl install "$udid" "$RUNNER_TEMP/field-ios/Build/Products/Debug-iphonesimulator/App.app"
+          # Answer the permission prompts ahead of time and put the simulator at the test site.
+          for service in location location-always camera photos microphone; do
+            xcrun simctl privacy "$udid" grant "$service" app.groundwork.field || true
+          done
+          xcrun simctl location "$udid" set 43.21225,-77.42986 || true
 
       - name: Install Maestro
         run: e2e/scripts/install-maestro.sh
@@ -222,7 +227,7 @@ jobs:
             maestro --device "$SIM_UDID" hierarchy 2>/dev/null | grep -oE '"(text|accessibilityText|hintText)" *: *"[^"]+"' | sort -u | head -150
             echo "::endgroup::"
             echo "::group::Field's log lines"
-            xcrun simctl spawn "$SIM_UDID" log show --last 5m --style compact --predicate 'process == "App"' 2>/dev/null | grep -iE 'firebase|firestore|auth|error|field' | tail -150
+            xcrun simctl spawn "$SIM_UDID" log show --last 5m --style compact --predicate 'process == "App"' 2>/dev/null | grep -v 'com.apple.dt.xctest' | grep -iE 'firebase|firestore|auth|error|field' | tail -150
             echo "::endgroup::"
             exit $status
           }
