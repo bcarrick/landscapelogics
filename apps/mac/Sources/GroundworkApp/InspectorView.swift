@@ -10,6 +10,12 @@ struct InspectorView: View {
     let model: EditorModel
     let edit: (String, (inout Project) -> Void) -> Void
 
+    init(project: Project, model: EditorModel, edit: @escaping (String, (inout Project) -> Void) -> Void) {
+        self.project = project
+        self.model = model
+        self.edit = edit
+    }
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("groundwork.inspectorTab") private var page: ProjectInspectorPage = .site
     private var features = FeatureFlagsStorage()
