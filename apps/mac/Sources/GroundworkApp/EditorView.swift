@@ -51,17 +51,35 @@ struct EditorView: View {
         .help("Switch between the site plan, split view, and 3D preview")
     }
 
+    private var usedLibraryIDs: Set<String> {
+        Set(project.objects.compactMap { object in
+            switch object {
+            case .plant(let plant): plant.species
+            case .item(let item): item.item
+            default: nil
+            }
+        })
+    }
+
+    @ViewBuilder private var sidebar: some View {
+        if showDesign {
+            DesignList(project: project, model: model, edit: edit)
+        } else {
+            LibraryView(
+                model: model,
+                units: project.units,
+                siteZone: project.site.zone,
+                plantZoneFilter: project.plantZoneFilter,
+                importedModels: project.importedModels ?? [:],
+                used: usedLibraryIDs
+            )
+        }
+    }
+
     var body: some View {
         NavigationSplitView {
             Group {
-                if showDesign {
-                    DesignList(project: project, model: model, edit: edit)
-                } else {
-                    LibraryView(model: model, units: project.units, siteZone: project.site.zone,
-                                plantZoneFilter: project.plantZoneFilter, importedModels: project.importedModels ?? [:], used: Set(project.objects.compactMap { object in
-                        switch object { case .plant(let plant): plant.species; case .item(let item): item.item; default: nil }
-                    }))
-                }
+                sidebar
             }
             .navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 340)
         } detail: {
