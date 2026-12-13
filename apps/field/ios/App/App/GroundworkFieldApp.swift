@@ -711,6 +711,9 @@ private struct MapTabView: View {
                     onTap: { pt in store.handleMapTap(point: pt) },
                     mapState: $mapState
                 )
+                // Names the map for VoiceOver and for the end-to-end tests (e2e/maestro), which tap inside it.
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Site map canvas")
 
                 if store.walkPerimeter {
                     let doneCount = Set(visit.photos.compactMap { $0.checkpointId }).count

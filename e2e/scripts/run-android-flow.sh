@@ -16,7 +16,16 @@ status=$?
 if [ "$status" -ne 0 ]; then
   echo "::group::Text on the Android screen when the flow stopped"
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-  adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | sed 's/^/  /'
+  adb pull /sdcard/ui.xml e2e/artifacts/android-screen.xml > /dev/null 2>&1
+  adb shell wm size
+  python3 - e2e/artifacts/android-screen.xml <<'PY'
+import sys, xml.etree.ElementTree as ET
+for n in ET.parse(sys.argv[1]).iter('node'):
+    label = n.get('text') or n.get('content-desc') or ''
+    cls = n.get('class', '').split('.')[-1]
+    if label or cls in ('FieldMapView', 'FrameLayout', 'ScrollView') and 'Map' in n.get('class', ''):
+        print(f"  {n.get('bounds')}  {cls}  {label!r}")
+PY
   echo "::endgroup::"
   echo "::group::Field's log lines"
   pid=$(adb shell pidof app.groundwork.field | tr -d '\r')
