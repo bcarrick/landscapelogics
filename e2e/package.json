@@ -12,6 +12,6 @@
     "studio:verify": "playwright test studio/verify.spec.ts"
   },
   "devDependencies": {
-    "@playwright/test": "1.57.0"
+    "@playwright/test": "1.66.0"
   }
 }

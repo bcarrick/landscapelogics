@@ -8,7 +8,7 @@ test('Studio creates the TEST project that Field will link to', async ({ page })
   await page.screenshot({ path: 'artifacts/studio-01-signed-in.png' });
 
   await page.getByRole('button', { name: /New project/ }).first().click();
-  const dialog = page.getByRole('dialog');
+  const dialog = page.locator('.modal'); // Studio's Modal has no dialog role
   await expect(dialog.getByText('Project name')).toBeVisible();
   const name = dialog.locator('input:focus');
   await name.fill(PROJECT);
