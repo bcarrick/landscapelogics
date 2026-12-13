@@ -3,6 +3,38 @@
 import GroundworkCore
 import SwiftUI
 
+private struct EditorSidebarView: View {
+    let project: Project
+    let model: EditorModel
+    let showDesign: Bool
+    let edit: (String, (inout Project) -> Void) -> Void
+
+    private var usedLibraryIDs: Set<String> {
+        Set(project.objects.compactMap { object in
+            switch object {
+            case .plant(let plant): plant.species
+            case .item(let item): item.item
+            default: nil
+            }
+        })
+    }
+
+    var body: some View {
+        if showDesign {
+            DesignList(project: project, model: model, edit: edit)
+        } else {
+            LibraryView(
+                model: model,
+                units: project.units,
+                siteZone: project.site.zone,
+                plantZoneFilter: project.plantZoneFilter,
+                importedModels: project.importedModels ?? [:],
+                used: usedLibraryIDs
+            )
+        }
+    }
+}
+
 struct EditorView: View {
     @Binding var document: ProjectDocument
     @Environment(\.undoManager) private var undoManager
@@ -49,31 +81,6 @@ struct EditorView: View {
         .labelsHidden()
         .frame(width: 174)
         .help("Switch between the site plan, split view, and 3D preview")
-    }
-
-    private var usedLibraryIDs: Set<String> {
-        Set(project.objects.compactMap { object in
-            switch object {
-            case .plant(let plant): plant.species
-            case .item(let item): item.item
-            default: nil
-            }
-        })
-    }
-
-    @ViewBuilder private var sidebar: some View {
-        if showDesign {
-            DesignList(project: project, model: model, edit: edit)
-        } else {
-            LibraryView(
-                model: model,
-                units: project.units,
-                siteZone: project.site.zone,
-                plantZoneFilter: project.plantZoneFilter,
-                importedModels: project.importedModels ?? [:],
-                used: usedLibraryIDs
-            )
-        }
     }
 
     @ViewBuilder private var navigationTools: some View {
@@ -163,9 +170,7 @@ struct EditorView: View {
 
     var body: some View {
         NavigationSplitView {
-            Group {
-                sidebar
-            }
+            EditorSidebarView(project: project, model: model, showDesign: showDesign, edit: edit)
             .navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 340)
         } detail: {
             VStack(spacing: 0) {
