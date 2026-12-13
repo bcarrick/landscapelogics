@@ -3,7 +3,7 @@ import GroundworkCore
 
 @MainActor
 enum ExternalRenderProcess {
-    static let blender = URL(fileURLWithPath: "/Applications/Blender.app/Contents/MacOS/Blender")
+    nonisolated static let blender = URL(fileURLWithPath: "/Applications/Blender.app/Contents/MacOS/Blender")
 
     static func run(_ executable: URL, arguments: [String], logAt logURL: URL) async throws {
         guard FileManager.default.isExecutableFile(atPath: executable.path) else {

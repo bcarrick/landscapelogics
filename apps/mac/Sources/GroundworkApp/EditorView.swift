@@ -76,6 +76,91 @@ struct EditorView: View {
         }
     }
 
+    @ViewBuilder private var navigationTools: some View {
+        if features.isOn(.estimates) {
+            Button { openWindow(id: CRMHubView.windowID) } label: {
+                Label("Pipeline & CRM", systemImage: "rectangle.3.group")
+            }
+            .help("Open Projects Pipeline, Kanban, Client Directory & Follow-Ups (⇧⌘P)")
+        }
+        Button { showDesign.toggle() } label: {
+            Label(showDesign ? "Show Library" : "Design Objects", systemImage: showDesign ? "books.vertical" : "list.bullet.rectangle")
+        }
+        .help(showDesign ? "Show the drawing tools and catalog" : "Show, hide, lock and select design objects")
+        if features.isOn(.assistants) {
+            AssistantsButton { showChatGPT = true }
+        }
+    }
+
+    @ViewBuilder private var presentationTools: some View {
+        if features.isOn(.presentation) {
+            PresentMenu(
+                project: project,
+                model: model,
+                edit: edit,
+                showPhoto: $showPhoto,
+                showPhotoDesign: $showPhotoDesign,
+                showPanorama: $showPanorama,
+                showPathTrace: $showPathTrace,
+                showVideo: $showVideo,
+                showAR: $showAR,
+                showProposal: $showProposal
+            )
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var editorToolbar: some ToolbarContent {
+        ToolbarItem(placement: .principal) {
+            workspaceLayoutPicker
+        }
+        ToolbarItem(placement: .navigation) {
+            navigationTools
+        }
+        ToolbarItem {
+            presentationTools
+        }
+        ToolbarItem {
+            if features.isOn(.assistants) {
+                Button { showAIDesign = true } label: {
+                    Label("Design with AI", systemImage: "sparkles")
+                }
+                .help("Design with AI: draft Good / Better / Best proposal options from the client’s wishes, or describe a change")
+            }
+        }
+        ToolbarItem {
+            if features.isOn(.estimates) {
+                Button { showProposal = true } label: {
+                    Label("Proposal", systemImage: "doc.text.image")
+                }
+                .help("Generate a Branded Client Proposal PDF (⇧⌘B)")
+            }
+        }
+        ToolbarItem {
+            if features.isOn(.construction) {
+                Button { showConstruction = true } label: {
+                    Label("Construction", systemImage: "doc.richtext")
+                }
+                .help("Construction documents: plan sheets, legends, sections, PDF and DXF")
+            }
+        }
+        ToolbarItem {
+            if features.isOn(.estimates) {
+                Button { showData = true } label: {
+                    Label("Smart Data", systemImage: "tablecells")
+                }
+                .help("Quantities, plant schedule and cost estimate")
+            }
+        }
+        ToolbarItem {
+            Button { showInspector.toggle() } label: {
+                Label("Inspector", systemImage: "sidebar.right")
+            }
+            .accessibilityLabel(showInspector ? "Hide Inspector" : "Show Inspector")
+            .help(showInspector ? "Hide Inspector" : "Show Inspector")
+        }
+    }
+
     var body: some View {
         NavigationSplitView {
             Group {
@@ -93,58 +178,7 @@ struct EditorView: View {
             InspectorView(project: project, model: model, edit: edit)
                 .inspectorColumnWidth(min: 260, ideal: 300, max: 400)
         }
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                workspaceLayoutPicker
-            }
-            ToolbarItem(placement: .navigation) {
-                if features.isOn(.estimates) {
-                    Button { openWindow(id: CRMHubView.windowID) } label: {
-                        Label("Pipeline & CRM", systemImage: "rectangle.3.group")
-                    }
-                    .help("Open Projects Pipeline, Kanban, Client Directory & Follow-Ups (⇧⌘P)")
-                }
-                Button { showDesign.toggle() } label: {
-                    Label(showDesign ? "Show Library" : "Design Objects", systemImage: showDesign ? "books.vertical" : "list.bullet.rectangle")
-                }
-                .help(showDesign ? "Show the drawing tools and catalog" : "Show, hide, lock and select design objects")
-                if features.isOn(.assistants) { AssistantsButton { showChatGPT = true } }
-            }
-            ToolbarItem {
-                if features.isOn(.presentation) {
-                    PresentMenu(project: project, model: model, edit: edit, showPhoto: $showPhoto, showPhotoDesign: $showPhotoDesign, showPanorama: $showPanorama, showPathTrace: $showPathTrace, showVideo: $showVideo, showAR: $showAR, showProposal: $showProposal)
-                }
-            }
-            ToolbarItem {
-                if features.isOn(.assistants) {
-                    Button { showAIDesign = true } label: { Label("Design with AI", systemImage: "sparkles") }
-                        .help("Design with AI: draft Good / Better / Best proposal options from the client’s wishes, or describe a change")
-                }
-            }
-            ToolbarItem {
-                if features.isOn(.estimates) {
-                    Button { showProposal = true } label: { Label("Proposal", systemImage: "doc.text.image") }
-                        .help("Generate a Branded Client Proposal PDF (⇧⌘B)")
-                }
-            }
-            ToolbarItem {
-                if features.isOn(.construction) {
-                    Button { showConstruction = true } label: { Label("Construction", systemImage: "doc.richtext") }
-                        .help("Construction documents: plan sheets, legends, sections, PDF and DXF")
-                }
-            }
-            ToolbarItem {
-                if features.isOn(.estimates) {
-                    Button { showData = true } label: { Label("Smart Data", systemImage: "tablecells") }
-                        .help("Quantities, plant schedule and cost estimate")
-                }
-            }
-            ToolbarItem {
-                Button { showInspector.toggle() } label: { Label("Inspector", systemImage: "sidebar.right") }
-                    .accessibilityLabel(showInspector ? "Hide Inspector" : "Show Inspector")
-                    .help(showInspector ? "Hide Inspector" : "Show Inspector")
-            }
-        }
+        .toolbar { editorToolbar }
         .tint(GroundworkStyle.accent)
         .accentColor(GroundworkStyle.accent)
         .background(GroundworkStyle.background)

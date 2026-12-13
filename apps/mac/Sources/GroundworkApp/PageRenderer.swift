@@ -242,7 +242,7 @@ final class PageRenderer {
         let fmt = DateFormatter()
         fmt.dateStyle = .medium
         let rows: [(String, String)] = [
-            ("PROJECT", project.name), ("CLIENT", info.client), ("ADDRESS", info.address.isEmpty ? (project.site.address ?? "") : info.address),
+            ("PROJECT", project.name), ("CLIENT", info.client), ("ADDRESS", info.address.isEmpty ? project.site.address : info.address),
             ("DESIGNER", info.designer.isEmpty ? (defaults.string(forKey: "designer") ?? "") : info.designer),
             ("DATE", fmt.string(from: date)), ("SHEET", "\(pageIndex + 1) of \(project.pageList.count)"),
         ]
