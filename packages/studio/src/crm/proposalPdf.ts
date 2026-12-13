@@ -166,7 +166,7 @@ function drawPageChrome(doc: jsPDF, title: string, company: string, quoteNo: str
   doc.text(title.toUpperCase(), 0.55, 0.33);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
-  doc.text(`${company}${quoteNo ? `   |   ${quoteNo}` : ''}`, W - 0.55, 0.33, { align: 'right' });
+  doc.text(fitText(doc, `${company}${quoteNo ? `   |   ${quoteNo}` : ''}`, 3.6), W - 0.55, 0.33, { align: 'right' });
 
   // Bottom hairline & page number
   doc.setDrawColor(...BORDER);
@@ -176,6 +176,14 @@ function drawPageChrome(doc: jsPDF, title: string, company: string, quoteNo: str
   doc.setFontSize(8);
   doc.text(`Prepared with Landscape Logics Landscape Studio`, 0.55, H - 0.32);
   doc.text(`Page ${pageNum} of ${totalPages}`, W - 0.55, H - 0.32, { align: 'right' });
+}
+
+/** Shorten text with an ellipsis so it fits in maxW inches at the current font. */
+function fitText(doc: jsPDF, text: string, maxW: number): string {
+  if (doc.getTextWidth(text) <= maxW) return text;
+  let t = text;
+  while (t.length > 1 && doc.getTextWidth(t + '…') > maxW) t = t.slice(0, -1);
+  return t.trimEnd() + '…';
 }
 
 function addImageSafe(doc: jsPDF, dataUrl: string, x: number, y: number, w: number, h: number) {
@@ -223,6 +231,11 @@ export async function generateProposalPDF(project: Project, site: SiteModel, opt
   const doc = new jsPDF({ orientation: 'portrait', unit: 'in', format: 'letter' });
   const W = 8.5;
   const H = 11;
+  // Header title for each page, by page number: a section that runs onto more pages keeps its title there.
+  const pageTitles: string[] = [];
+  const titleNewPages = (title: string) => {
+    for (let p = 1; p <= doc.getNumberOfPages(); p++) pageTitles[p] ??= title;
+  };
 
   // =========================================================================
   // PAGE 1: BRANDED COVER PAGE
@@ -241,7 +254,7 @@ export async function generateProposalPDF(project: Project, site: SiteModel, opt
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(17);
-  doc.text(company, titleLeft, 0.68);
+  doc.text(fitText(doc, company, W - 2.6 - titleLeft), titleLeft, 0.68);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9.5);
   doc.setTextColor(200, 224, 210);
@@ -278,7 +291,17 @@ export async function generateProposalPDF(project: Project, site: SiteModel, opt
   doc.setTextColor(...FOREST);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(22);
-  doc.text(project.name || 'Outdoor Living Master Plan', 0.55, y);
+  // A long name wraps to a second, smaller line instead of running off the page.
+  const projectTitle = project.name || 'Outdoor Living Master Plan';
+  if (doc.getTextWidth(projectTitle) > W - 1.1) {
+    doc.setFontSize(16);
+    const lines: string[] = doc.splitTextToSize(projectTitle, W - 1.1);
+    doc.text(lines[0], 0.55, y - 0.12);
+    if (lines.length > 1) doc.text(fitText(doc, lines.slice(1).join(' '), W - 1.1), 0.55, y + 0.12);
+    y += 0.12;
+  } else {
+    doc.text(projectTitle, 0.55, y);
+  }
 
   if (optText) {
     y += 0.28;
@@ -310,7 +333,7 @@ export async function generateProposalPDF(project: Project, site: SiteModel, opt
   doc.setTextColor(...SLATE);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(13);
-  doc.text(project.info.client || 'Valued Homeowner', lx, ly);
+  doc.text(fitText(doc, project.info.client || 'Valued Homeowner', 3.5), lx, ly);
   ly += 0.24;
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9.5);
@@ -377,6 +400,8 @@ export async function generateProposalPDF(project: Project, site: SiteModel, opt
     doc.text(wrapped, 0.55, noteY + 0.18);
   }
 
+  titleNewPages('Cover');
+
   // =========================================================================
   // PAGE 2: 2D COLOR SITE PLAN
   // =========================================================================
@@ -417,6 +442,8 @@ export async function generateProposalPDF(project: Project, site: SiteModel, opt
       doc.text(`•  ${line}`, 0.78, sy + 0.56 + i * 0.22);
     });
   }
+
+  titleNewPages('2D Site Plan');
 
   // =========================================================================
   // PAGE 3: 3D RENDER SHOWCASE
@@ -463,6 +490,8 @@ export async function generateProposalPDF(project: Project, site: SiteModel, opt
       });
     }
   }
+
+  titleNewPages('3D Render Showcase');
 
   // =========================================================================
   // PAGE 4: ILLUSTRATED PLANT SCHEDULE
@@ -529,6 +558,8 @@ export async function generateProposalPDF(project: Project, site: SiteModel, opt
       py += rowH;
     }
   }
+
+  titleNewPages('Planting Schedule');
 
   // =========================================================================
   // 4-SEASON BLOOM CALENDAR & HOMEOWNER CARE GUIDE
@@ -662,6 +693,8 @@ export async function generateProposalPDF(project: Project, site: SiteModel, opt
     }
   }
 
+  titleNewPages('Bloom Calendar & Care Guide');
+
   const fieldPages = new Set<number>();
   const fieldItems = opts.includeFieldChecklist ? crm.fieldChecklist ?? [] : [];
   if (fieldItems.length) {
@@ -692,6 +725,8 @@ export async function generateProposalPDF(project: Project, site: SiteModel, opt
       y += height;
     }
   }
+
+  titleNewPages('Field Visit Checklist');
 
   // =========================================================================
   // ESTIMATE, OPTIONAL ENHANCEMENTS, PAYMENT SCHEDULE, TERMS & SIGNATURE
@@ -782,9 +817,10 @@ export async function generateProposalPDF(project: Project, site: SiteModel, opt
 
   // Optional Enhancements / Add-Ons Table
   if (addOns.length > 0) {
-    if (ey + 0.6 + addOns.length * 0.3 > H - 0.85) {
+    // Keep the heading with at least the first two options.
+    if (ey + 0.34 + Math.min(2, addOns.length) * 0.38 > H - 0.85) {
       doc.addPage();
-      ey = 0.85;
+      ey = 0.92;
     }
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(10.5);
@@ -792,6 +828,10 @@ export async function generateProposalPDF(project: Project, site: SiteModel, opt
     doc.text('Optional Enhancements (Initial to Include)', 0.55, ey);
     ey += 0.18;
     for (const a of addOns) {
+      if (ey + 0.38 > H - 0.85) {
+        doc.addPage();
+        ey = 0.92;
+      }
       doc.setFillColor(...PAPER_TINT);
       doc.roundedRect(0.55, ey, W - 1.1, 0.32, 0.04, 0.04, 'F');
       doc.setDrawColor(...BORDER);
@@ -799,12 +839,14 @@ export async function generateProposalPDF(project: Project, site: SiteModel, opt
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(9);
       doc.setTextColor(...SLATE);
-      doc.text(a.label, 0.96, ey + 0.21);
+      const priceW = 1.3;
+      const labelW = a.description ? 2.0 : W - 1.1 - 0.41 - priceW;
+      doc.text(fitText(doc, a.label, labelW), 0.96, ey + 0.21);
       if (a.description) {
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(8);
         doc.setTextColor(...MUTED);
-        doc.text(`— ${a.description.slice(0, 48)}`, 3.1, ey + 0.21);
+        doc.text(fitText(doc, `— ${a.description}`, W - 0.72 - priceW - 3.1), 3.1, ey + 0.21);
       }
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(9);
@@ -826,6 +868,17 @@ export async function generateProposalPDF(project: Project, site: SiteModel, opt
       doc.addPage();
       ey = 0.92;
     }
+    // Long text runs onto the next page a line at a time instead of off the bottom of this one.
+    const writeLines = (lines: string[], lineH: number) => {
+      for (const line of lines) {
+        if (ey > H - 0.75) {
+          doc.addPage();
+          ey = 0.92;
+        }
+        doc.text(line, 0.55, ey);
+        ey += lineH;
+      }
+    };
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9.5);
@@ -835,8 +888,8 @@ export async function generateProposalPDF(project: Project, site: SiteModel, opt
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8.8);
     doc.setTextColor(...SLATE);
-    doc.text(payLines, 0.55, ey);
-    ey += payLines.length * 0.16 + 0.22;
+    writeLines(payLines, 0.16);
+    ey += 0.22;
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9.5);
@@ -846,8 +899,8 @@ export async function generateProposalPDF(project: Project, site: SiteModel, opt
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8.2);
     doc.setTextColor(...MUTED);
-    doc.text(termLines, 0.55, ey);
-    ey += termLines.length * 0.15 + 0.32;
+    writeLines(termLines, 0.15);
+    ey += 0.32;
 
     // Client Approval & Signature Box
     if (ey + 1.45 > H - 0.65) {
@@ -885,21 +938,19 @@ export async function generateProposalPDF(project: Project, site: SiteModel, opt
 
     doc.setFontSize(7.5);
     doc.setTextColor(...MUTED);
-    doc.text(`Client Signature (${project.info.client || 'Homeowner'})`, 0.75, lineY + 0.16);
+    doc.text(fitText(doc, `Client Signature (${project.info.client || 'Homeowner'})`, 2.95), 0.75, lineY + 0.16);
     doc.text('Date', 3.8, lineY + 0.16);
-    doc.text(`Authorized Representative (${company})`, 5.0, lineY + 0.16);
+    doc.text(fitText(doc, `Authorized Representative (${company})`, 2.1), 5.0, lineY + 0.16);
     doc.text('Date', 7.2, lineY + 0.16);
   }
 
+  titleNewPages('Investment Estimate & Acceptance');
+
   // Stamp consistent header/footer chrome on pages 2..N
   const totalPages = doc.getNumberOfPages();
-  const pageTitles: string[] = ['Cover'];
-  if (opts.includeSitePlan) pageTitles.push('2D Site Plan');
-  if (opts.includeGallery && gallery.length > 0) pageTitles.push('3D Render Showcase');
-  if (opts.includePlants && plantCat && plantCat.rows.length > 0) pageTitles.push('Planting Schedule');
   for (let p = 2; p <= totalPages; p++) {
     doc.setPage(p);
-    const title = fieldPages.has(p) ? 'Field Visit Checklist' : pageTitles[p - 1] ?? 'Investment Estimate & Acceptance';
+    const title = fieldPages.has(p) ? 'Field Visit Checklist' : pageTitles[p] ?? 'Investment Estimate & Acceptance';
     drawPageChrome(doc, title, company, quoteNo, p, totalPages);
   }
 

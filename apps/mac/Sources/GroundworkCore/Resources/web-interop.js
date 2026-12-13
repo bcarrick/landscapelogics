@@ -6536,6 +6536,7 @@ var GroundworkInterop = (function(exports) {
 				const c = pathCentroid(o.points, o.closed);
 				return this.terrain.baseAt(c.x, c.y) + o.baseElevation;
 			}
+			if (o.kind === "retaining" && o.retain.backfill) return this.terrain.baseAt(x, y) + o.baseElevation;
 			return this.terrain.heightAt(x, y) + o.baseElevation;
 		}
 		/**
@@ -6635,7 +6636,14 @@ var GroundworkInterop = (function(exports) {
 			const pts = tessellate(o.points, o.closed);
 			let minB = 1e400;
 			for (const p of pts) minB = Math.min(minB, field.baseAt(p.x, p.y));
-			const top = o.follow === "level" ? (o.elevationMode === "absolute" ? o.baseElevation : refOf({ points: o.points })) + o.height : minB + o.height;
+			let base;
+			if (o.follow !== "level") base = minB + o.baseElevation;
+			else if (o.elevationMode === "absolute") base = o.baseElevation;
+			else {
+				const c = pathCentroid(o.points, o.closed);
+				base = field.baseAt(c.x, c.y) + o.baseElevation;
+			}
+			const top = base + o.height;
 			backfills.push({
 				pts,
 				top: top - .05,
@@ -34868,13 +34876,15 @@ var GroundworkInterop = (function(exports) {
 					for (const _ of o.stairs) add("stairs:step", Math.max(1, Math.ceil(o.height / .19)));
 					break;
 				case "wall": {
-					const len = pathLength(o.points, o.closed);
+					const len = Math.max(0, pathLength(o.points, o.closed) - o.gates.reduce((s, g) => s + g.width, 0));
+					const gates = o.gates.filter((g) => g.style !== "opening").length;
 					if (o.kind === "fence" || o.kind === "railing") {
 						add("fence:lf", len / FT);
-						add("fence:gate", o.gates.filter((g) => g.style !== "opening").length);
+						add("fence:gate", gates);
 					} else if (o.kind !== "hedge") {
 						add("wall:face", len * o.height / SQFT);
 						if (o.cap.enabled) add("wall:cap", len / FT);
+						add("fence:gate", gates);
 					}
 					break;
 				}
