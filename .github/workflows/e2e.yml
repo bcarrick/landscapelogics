@@ -176,10 +176,14 @@ jobs:
         run: |
           set -euo pipefail
           # This CI copy only: let the debug build reach the emulators on localhost over plain HTTP.
+          # It is signed "to run locally" (no Apple account needed): an unsigned build can't use the
+          # simulator's keychain, and Firebase sign-in keeps the signed-in user there.
           plutil -replace NSAppTransportSecurity -json '{"NSAllowsLocalNetworking":true}' ios/App/App/Info.plist
           xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Debug \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath "$RUNNER_TEMP/field-ios" CODE_SIGNING_ALLOWED=NO build | tail -30
+            -derivedDataPath "$RUNNER_TEMP/field-ios" \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
+            CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=YES build | tail -30
 
       - name: Boot a simulator and install Field
         run: |
