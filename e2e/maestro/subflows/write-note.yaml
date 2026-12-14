@@ -1,0 +1,23 @@
+appId: app.groundwork.field
+---
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: "What should the proposal account for\\?"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "Note text"
+- inputText: ${NOTE}
+- runFlow: hide-keyboard.yaml
+- scrollUntilVisible:
+    element: "Save note"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "Save note"
+- scrollUntilVisible:
+    element: ".*keep the maple.*"
+    direction: DOWN
+    timeout: 20000

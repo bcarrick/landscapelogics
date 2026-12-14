@@ -2,6 +2,7 @@ import FirebaseAppCheck
 import FirebaseAuth
 import FirebaseCore
 import FirebaseFunctions
+import FirebaseStorage
 import SwiftUI
 import UIKit
 
@@ -31,11 +32,20 @@ enum FieldNoteSummary {
               let options = FirebaseOptions(contentsOfFile: path),
               options.bundleID == Bundle.main.bundleIdentifier else { return }
         #if DEBUG
-        AppCheck.setAppCheckProviderFactory(AppCheckDebugProviderFactory())
+        // The local emulators don't check App Check, so a test run skips it rather than waiting on the real
+        // token exchange.
+        AppCheck.setAppCheckProviderFactory(FieldTestMode.isActive ? NoAppCheckProviderFactory() : AppCheckDebugProviderFactory())
         #else
         AppCheck.setAppCheckProviderFactory(AppAttestProviderFactory())
         #endif
         FirebaseApp.configure(options: options)
+        #if DEBUG
+        if let host = FieldTestMode.host {
+            Auth.auth().useEmulator(withHost: host, port: 9099)
+            Storage.storage().useEmulator(withHost: host, port: 9199)
+            Functions.functions(region: "us-central1").useEmulator(withHost: host, port: 5001)
+        }
+        #endif
     }
 
     static func generate(_ text: String) async throws -> String? {
@@ -232,3 +242,10 @@ struct FieldNoteSummarySheet: View {
         }
     }
 }
+
+#if DEBUG
+/// Used only by automated test runs against the local emulators: no App Check provider at all.
+private final class NoAppCheckProviderFactory: NSObject, AppCheckProviderFactory {
+    func createProvider(with app: FirebaseApp) -> AppCheckProvider? { nil }
+}
+#endif

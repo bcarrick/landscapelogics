@@ -1,0 +1,24 @@
+appId: app.groundwork.field
+---
+- tapOn: "Photos.*"
+- tapOn: "\\+ Add photo"
+- extendedWaitUntil:
+    visible: "Take photo"
+    timeout: 30000
+# The camera takes a moment to open on the CI emulator, and Field ignores a tap until it has
+# ("Camera is still starting…"), so tap again until the camera screen closes.
+- repeat:
+    while:
+      visible: "Attach image"
+    times: 4
+    commands:
+      - waitForAnimationToEnd:
+          timeout: 5000
+      - tapOn: "Take photo"
+      # The live preview never stops moving, so this is a plain 10-second wait for the photo to save.
+      - waitForAnimationToEnd:
+          timeout: 10000
+- extendedWaitUntil:
+    visible: "Photos \\(1\\)"
+    timeout: 60000
+- takeScreenshot: 06b-photo

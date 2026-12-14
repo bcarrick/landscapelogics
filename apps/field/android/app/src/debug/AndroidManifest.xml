@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: lets the end-to-end tests reach the Firebase emulators over plain HTTP on the emulator's host
+     (10.0.2.2) and localhost. Every other address still needs HTTPS. Release builds keep usesCleartextTraffic="false". -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:networkSecurityConfig="@xml/e2e_network_security" />
+</manifest>

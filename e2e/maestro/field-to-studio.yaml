@@ -1,0 +1,96 @@
+# Landscape Logics Field, end to end, on the Android emulator or the iPhone simulator. Run by .github/workflows/e2e.yml
+# after e2e/studio/seed.spec.ts has made a Studio project; e2e/studio/verify.spec.ts then checks what arrived in Studio.
+# Needs a Debug build of Field and the Firebase emulators (see e2e/README.md). Env: EMULATOR_HOST, E2E_EMAIL, PROJECT.
+appId: app.groundwork.field
+name: Field visit synced to Studio
+env:
+  COORDS: "43.21225, -77.42986"
+  NOTE: "TEST note from the end-to-end run: keep the maple, regrade the swale"
+  TAPE_FT: "24"
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+    permissions:
+      all: allow
+    arguments:
+      GWE2EEmulatorHost: ${EMULATOR_HOST}
+      GWE2EEmail: ${E2E_EMAIL}
+- extendedWaitUntil:
+    visible: "Field visits"
+    timeout: 60000
+- takeScreenshot: 01-home
+# iOS can still ask for location the first time Field starts; allow it if it does.
+- runFlow:
+    when:
+      visible: "Allow While Using App"
+    commands:
+      - tapOn: "Allow While Using App"
+
+# Sign in (the emulator-only test account) and see the Studio project made by seed.spec.ts.
+- runFlow: subflows/sign-in.yaml
+- extendedWaitUntil:
+    visible: ".*${PROJECT}.*"
+    timeout: 60000
+- takeScreenshot: 02-signed-in
+
+# View the synced Studio design, read-only.
+- tapOn: ".*${PROJECT}.*"
+- runFlow: subflows/close-design.yaml
+
+# New visit by coordinates.
+- tapOn: "\\+? ?New visit"
+- extendedWaitUntil:
+    visible: "Street address or latitude, longitude"
+    timeout: 15000
+- tapOn: "Street address or latitude, longitude"
+- inputText: ${COORDS}
+- runFlow: subflows/hide-keyboard.yaml
+- tapOn: "Search address or coordinates"
+- extendedWaitUntil:
+    visible: "(Start visit|Continue)"
+    timeout: 90000
+- takeScreenshot: 03-parcel
+- tapOn: "(Start visit|Continue)"
+- extendedWaitUntil:
+    visible: "Site map"
+    timeout: 30000
+
+# Map: draw a zone, measure it, drop a pin.
+- runFlow: subflows/draw-zone.yaml
+- runFlow: subflows/drop-pin.yaml
+- takeScreenshot: 05-map
+
+# Notes: a written note.
+- tapOn: "Notes.*"
+- runFlow: subflows/write-note.yaml
+- takeScreenshot: 06-notes
+
+# Photos: take one with the device camera (Android emulator's virtual camera; skipped on the simulator).
+- runFlow:
+    when:
+      platform: Android
+    file: subflows/take-photo.yaml
+
+# Job pack: link the Studio project, then finish and sync.
+- tapOn: "Job pack"
+- scrollUntilVisible:
+    element: "Link CRM project"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "Link CRM project"
+# The project list reloads from the cloud here, which the iPhone simulator can take a while over.
+- extendedWaitUntil:
+    visible: ".*${PROJECT}.*"
+    timeout: 150000
+- tapOn: ".*${PROJECT}.*"
+- takeScreenshot: 07-linked
+- scrollUntilVisible:
+    element: "Finish & sync"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "Finish & sync"
+- extendedWaitUntil:
+    visible: ".*Synced to Studio.*"
+    timeout: 120000
+- takeScreenshot: 08-synced

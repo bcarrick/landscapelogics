@@ -11,7 +11,7 @@ enum FieldArchivePath {
         guard parts.count >= 2, parts.count <= 12 else { return false }
         return parts.allSatisfy {
             !$0.isEmpty && $0 != "." && $0 != ".."
-                && $0.range(of: #"^[A-Za-z0-9_. -]+$"#, options: .regularExpression) != nil
+                && !$0.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) })
         }
     }
 
@@ -27,11 +27,18 @@ enum FieldExport {
     private static let syncEndpoint = "/api/field-visits"
 
     static func captureFolderName(_ title: String) -> String {
-        let cleaned = title.replacingOccurrences(of: #"[^a-zA-Z0-9._ -]+"#, with: " ", options: .regularExpression)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        var cleaned = title.replacingOccurrences(
+            of: #"[<>:"/\\|?*\r\n]"#, with: "-", options: .regularExpression
+        )
+        cleaned = cleaned.replacingOccurrences(of: #"\p{Cc}"#, with: "", options: .regularExpression)
             .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
-        if cleaned.isEmpty { return "property" }
-        return String(cleaned.prefix(64)).trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: " ,."))
+        if cleaned.count > 120 {
+            cleaned = String(cleaned.prefix(120))
+                .trimmingCharacters(in: CharacterSet(charactersIn: " ,."))
+        }
+        if cleaned.isEmpty { return "Property" }
+        return cleaned
     }
 
     static func designFileName(_ title: String) -> String {
@@ -55,7 +62,10 @@ enum FieldExport {
     static func exportVisitZip(visit: Visit, pack: JobPack?, mediaURL: (String) throws -> URL, outURL: URL) async throws -> URL {
         try? FileManager.default.removeItem(at: outURL)
         let package = try await FieldPackageWriter.shared.write(visit: visit, pack: pack)
-        guard !package.folder.contains("/"), FieldArchivePath.isSafeMember(package.folder + "/metadata.json") else {
+        let expectedFolder = captureFolderName(visit.title) + ".groundwork"
+        guard package.folder == expectedFolder,
+              !package.folder.contains("/"),
+              FieldArchivePath.isSafeMember(package.folder + "/metadata.json") else {
             throw NSError(domain: "FieldExport", code: 6, userInfo: [
                 NSLocalizedDescriptionKey: "The visit package contains an invalid path.",
             ])
@@ -99,7 +109,10 @@ enum FieldExport {
 
     #if DEBUG
     static func assertArchiveCases() {
+        assert(captureFolderName(" 123 Main St, Rochester ") == "123 Main St, Rochester")
+        assert(captureFolderName("43.21225, -77.42986") == "43.21225, -77.42986")
         assert(FieldArchivePath.isSafeMember("property.groundwork/metadata.json"))
+        assert(FieldArchivePath.isSafeMember("43.21225, -77.42986.groundwork/metadata.json"))
         assert(FieldArchivePath.isSafeMediaPath("maps/nys-0.png"))
         assert(FieldArchivePath.isSafeMediaPath("3d-orbit/google/house.webp"))
         assert(!FieldArchivePath.isSafeMediaPath("../maps/a.png"))

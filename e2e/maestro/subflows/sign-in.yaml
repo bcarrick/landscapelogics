@@ -1,0 +1,41 @@
+appId: app.groundwork.field
+---
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - scrollUntilVisible:
+          element: "Sign in with Google"
+          direction: DOWN
+          timeout: 20000
+      - tapOn: "Sign in with Google"
+      # That opens the "Landscape Logics CRM" sign-in dialog, which has its own Sign in with Google button.
+      - extendedWaitUntil:
+          visible: "Landscape Logics CRM"
+          timeout: 15000
+      - tapOn: "Sign in with Google"
+      - extendedWaitUntil:
+          notVisible: "Landscape Logics CRM"
+          timeout: 30000
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - scrollUntilVisible:
+          element: "Open cloud settings"
+          direction: DOWN
+          timeout: 20000
+      - tapOn: "Open cloud settings"
+      - scrollUntilVisible:
+          element: "Sign in with Google"
+          direction: DOWN
+          timeout: 20000
+      - tapOn: "Sign in with Google"
+      - extendedWaitUntil:
+          visible: "Signed in as .*"
+          timeout: 30000
+      - scrollUntilVisible:
+          element: "← Back"
+          direction: UP
+          timeout: 20000
+      - tapOn: "← Back"

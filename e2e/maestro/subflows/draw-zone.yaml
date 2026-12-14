@@ -1,0 +1,19 @@
+# Draws a planting-bed zone by tapping four corners inside the map, saves it, then tape-measures it.
+appId: app.groundwork.field
+---
+- tapOn: "Draw zone"
+- tapOn: { text: "Site map canvas", point: "30%,30%" }
+- tapOn: { text: "Site map canvas", point: "70%,30%" }
+- tapOn: { text: "Site map canvas", point: "70%,62%" }
+- tapOn: { text: "Site map canvas", point: "30%,62%" }
+- takeScreenshot: 04-zone-draft
+- runFlow: { file: scroll-down-to.yaml, env: { TARGET: "Save feature" } }
+- tapOn: "Save feature"
+# The new zone is selected: record a tape measurement for it.
+- runFlow: { file: scroll-down-to.yaml, env: { TARGET: "Tape length \\(ft\\)" } }
+- tapOn: "Tape length \\(ft\\)"
+- inputText: ${TAPE_FT}
+- runFlow: hide-keyboard.yaml
+- runFlow: { file: scroll-down-to.yaml, env: { TARGET: "Save tape measurements" } }
+- tapOn: "Save tape measurements"
+- takeScreenshot: 04b-tape

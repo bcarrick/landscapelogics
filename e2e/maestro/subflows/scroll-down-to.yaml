@@ -1,0 +1,13 @@
+appId: app.groundwork.field
+---
+# Scrolls the page down until ${TARGET} shows. The swipe starts away from the site map,
+# because a swipe that starts on the map pans the map instead of the page.
+# Coordinates stay literal: Maestro reads swipe points when it loads the file.
+- repeat:
+    while:
+      notVisible: ${TARGET}
+    times: 6
+    commands:
+      - swipe:
+          start: "50%,94%"
+          end: "50%,55%"

@@ -154,6 +154,8 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // End-to-end tests only: debug builds launched with GWE2EEmulatorHost use the Firebase emulators.
+        FieldTestMode.configure(getIntent());
         SplashScreen.installSplashScreen(this);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
@@ -982,6 +984,8 @@ public class MainActivity extends AppCompatActivity {
             ((ViewGroup) mapView.getParent()).removeView(mapView);
         }
         mapView.setTapListener(this::onMapTap);
+        // Names the map for screen readers and for the end-to-end tests (e2e/maestro), which tap inside it.
+        mapView.setContentDescription("Site map canvas");
         LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(320));
         mlp.topMargin = dp(8);
         mapView.setLayoutParams(mlp);
