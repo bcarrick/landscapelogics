@@ -5,12 +5,22 @@
 // Never print a token, ID token, App Check token or Maps key. Every derived secret goes through secret(), which
 // tells GitHub Actions to mask it before anything could echo it.
 
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
 export const PROJECT_ID = 'landscape-logics';
 export const PROJECT_NUMBER = '604835957340';
 export const REGION = 'us-central1';
-// Public web config (packages/studio/src/cloud/firebase.ts); a Firebase web API key is an identifier, not a secret.
-export const API_KEY = 'AIzaSyBEScI1v5FL1dj4bnzBAa6Z1iMUIt2DUGg';
-export const WEB_APP_ID = '1:604835957340:web:258718b2a7128d5b153499';
+// Public web config, read from packages/studio/src/cloud/firebase.ts so it can't drift (a Firebase web API key is an
+// identifier, not a secret, but checks.yml keeps API-key-shaped strings out of every other file).
+const firebaseTs = readFileSync(fileURLToPath(new URL('../../packages/studio/src/cloud/firebase.ts', import.meta.url)), 'utf8');
+const fromConfig = (name) => {
+  const m = new RegExp(name + ": '([^']+)'").exec(firebaseTs);
+  if (!m) throw new Error('Could not read ' + name + ' from packages/studio/src/cloud/firebase.ts');
+  return m[1];
+};
+export const API_KEY = fromConfig('apiKey');
+export const WEB_APP_ID = fromConfig('appId');
 export const SUMMARY_MODEL = 'gemini-3.1-flash-lite';
 /** Property Capture's test site (same point as e2e.yml's simulator location). */
 export const TEST_SITE = { lat: 43.21225, lng: -77.42986 };
