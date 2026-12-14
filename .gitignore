@@ -14,3 +14,23 @@ proposals/
 .env
 .env.*
 !.env.example
+
+# Secrets, signing material and per-user IDE state (anywhere in the repo).
+# Xcode user schemes can hold App Check debug tokens in plain text.
+xcuserdata/
+*.xcuserstate
+*.p8
+*.p12
+*.pfx
+*.pem
+*.key
+*.jks
+*.keystore
+*.mobileprovision
+*.provisionprofile
+*service-account*.json
+.runtimeconfig.json
+appcheck-debug-token*
+*.appcheck-token
+.secrets/
+gitleaks-report*
