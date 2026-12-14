@@ -31,8 +31,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: e2e-${{ github.ref }}-${{ github.sha }}
-  cancel-in-progress: false
+  # A newer push to the same branch or pull request replaces the run in progress.
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   E2E_EMAIL: field-e2e@example.com
