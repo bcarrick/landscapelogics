@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.Web.WebView2.Core;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.UI;
 
 namespace Groundwork;
@@ -444,6 +445,9 @@ public sealed class MainWindow : Window
             case "help.log":
                 Services.Shell.OpenInExplorer(Path.Combine(AppPaths.DataDir, "groundwork.log"));
                 return;
+            case "help.appCheckToken" when _pageReady:
+                _ = CopyAppCheckTokenAsync();
+                return;
             case "help.reload":
                 _pageReady = false;
                 _bridge?.FailPendingPageCalls();
@@ -475,6 +479,33 @@ public sealed class MainWindow : Window
             return;
         }
         _bridge?.PostEvent("command", new JsonObject { ["id"] = id });
+    }
+
+    /// <summary>
+    /// Help → Copy App Check token for this PC. Studio makes this install's App Check debug token on first use and keeps
+    /// it in the WebView's storage (packages/studio/src/cloud/appCheckToken.ts); an admin registers it in the Firebase
+    /// console so the Cloud Functions accept this PC once App Check is enforced. The token is a secret: it goes to the
+    /// clipboard only (kept out of clipboard history and the cloud clipboard), never to the log or the screen.
+    /// </summary>
+    private async Task CopyAppCheckTokenAsync()
+    {
+        try
+        {
+            var token = (await _bridge!.CallPageAsync("appCheckDebugToken"))?.GetValue<string>();
+            if (string.IsNullOrWhiteSpace(token)) throw new UserFacingException("This install has no App Check token yet. Reload the design view and try again.");
+            var data = new DataPackage();
+            data.SetText(token);
+            Clipboard.SetContentWithOptions(data, new ClipboardContentOptions { IsAllowedInHistory = false, IsRoamable = false });
+            ShowInfo(InfoBarSeverity.Success, "App Check token copied",
+                "In the Firebase console (landscape-logics), open App Check → Apps → the web app → Manage debug tokens and add it. Treat it like a password.",
+                null, null);
+        }
+        catch (Exception e)
+        {
+            // Neither message contains the token.
+            ShowInfo(InfoBarSeverity.Error, "Couldn't copy the App Check token",
+                e is UserFacingException ? e.Message : "Reload the design view and try again.", null, null);
+        }
     }
 
     /// <summary>Tools → Add Landscape Logics to Claude Desktop: writes the connector into Claude's config file.</summary>

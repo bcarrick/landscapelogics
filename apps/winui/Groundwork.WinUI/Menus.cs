@@ -170,6 +170,8 @@ internal sealed class Menus
         Add(help, Item("help.shortcuts", "Keyboard shortcuts", ""));
         Add(help, Item("help.reload", "Reload design view", ""));
         Add(help, Item("help.log", "Show log file", ""));
+        // For an admin to register under App Check → Manage debug tokens (MainWindow.CopyAppCheckTokenAsync). A secret.
+        Add(help, Item("help.appCheckToken", "Copy App Check token for this PC", "\uE8D7"));
         help.Items.Add(new MenuFlyoutSeparator());
         Add(help, Item("help.about", "About Landscape Logics", ""));
         bar.Items.Add(help);

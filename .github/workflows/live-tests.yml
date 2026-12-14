@@ -63,5 +63,7 @@ jobs:
           LL_LIVE_TEST_UID: ${{ vars.LL_LIVE_TEST_UID }}
           LL_LIVE_TEST_EMAIL: ${{ vars.LL_LIVE_TEST_EMAIL }}
           LL_LIVE_APPCHECK_DEBUG_TOKEN: ${{ secrets.LL_LIVE_APPCHECK_DEBUG_TOKEN }}
+          # true (the default) checks that every function refuses a missing, forged or replayed App Check token;
+          # false checks monitoring mode. Any other value stops the run (parseExpectEnforced in e2e/live/lib.mjs).
           LL_LIVE_EXPECT_APP_CHECK_ENFORCED: ${{ vars.LL_LIVE_EXPECT_APP_CHECK_ENFORCED || 'true' }}
         run: node --test --test-reporter=spec e2e/live/live.test.mjs

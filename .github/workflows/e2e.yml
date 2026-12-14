@@ -81,7 +81,8 @@ jobs:
         working-directory: apps/field/android
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0' > /dev/null
-          ./gradlew --no-daemon :app:assembleDebug
+          # Also compiles the internal build type (App Distribution), which has its own App Check provider source.
+          ./gradlew --no-daemon :app:assembleDebug :app:compileInternalJavaWithJavac
 
       - name: Install Maestro
         run: e2e/scripts/install-maestro.sh

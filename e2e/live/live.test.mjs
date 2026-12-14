@@ -5,7 +5,8 @@
 import { before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  SUMMARY_MODEL, TEST_SITE, appCheckToken, callFunction, env, mapsGet, mintCustomToken, secret, signIn, spend,
+  SUMMARY_MODEL, TEST_SITE, appCheckToken, callFunction, env, mapsGet, mintCustomToken, parseExpectEnforced, secret,
+  signIn, spend,
 } from './lib.mjs';
 
 const UID = env('LL_LIVE_TEST_UID');
@@ -14,9 +15,22 @@ const DEBUG_TOKEN = secret(env('LL_LIVE_APPCHECK_DEBUG_TOKEN'));
 const SERVICE_ACCOUNT = env('LL_LIVE_TEST_SERVICE_ACCOUNT');
 const ACCESS_TOKEN = secret(env('GOOGLE_ACCESS_TOKEN'));
 // The functions enforce App Check only when ENFORCE_APP_CHECK=true is deployed (apps/web/functions/src/guard.ts).
-// Until then they run in monitoring mode: calls without a valid token are logged and still answered. Set the
-// repository variable LL_LIVE_EXPECT_APP_CHECK_ENFORCED=false to check monitoring mode instead of failing.
-const EXPECT_ENFORCED = (process.env.LL_LIVE_EXPECT_APP_CHECK_ENFORCED ?? 'true').trim().toLowerCase() !== 'false';
+// Until then they run in monitoring mode: calls without a valid token are logged and still answered. The variable
+// LL_LIVE_EXPECT_APP_CHECK_ENFORCED says which mode to expect: false checks monitoring mode, true (the default)
+// checks that every function turns away a missing, forged or replayed token. Anything else stops the run, so a typo
+// can't quietly test the wrong mode.
+const EXPECT_ENFORCED = parseExpectEnforced(process.env.LL_LIVE_EXPECT_APP_CHECK_ENFORCED);
+console.log('App Check: expecting ' + (EXPECT_ENFORCED ? 'enforcement' : 'monitoring mode'));
+// Under enforcement the Firebase SDK refuses a missing or forged token itself ("Unauthenticated"), and guard.ts
+// refuses a replayed one ("could not be verified (App Check)"). Both are UNAUTHENTICATED, as a sign-in refusal is,
+// so these calls always carry the test user's valid ID token: then UNAUTHENTICATED can only mean App Check.
+const APP_CHECK_REFUSAL = /^Unauthenticated$|could not be verified \(App Check\)/;
+// Each function guarded by requireMember, with an input it refuses as INVALID_ARGUMENT once past the guard (free).
+const GUARDED = [
+  ['summarizeNotes', { text: '' }],
+  ['designGenerate', { model: 'gemini-ultra' }],
+  ['mapsKey', { purpose: 'everything' }],
+];
 
 let session;
 let captureKey = '';
@@ -51,15 +65,27 @@ test('Refused: a forged ID token', async () => {
   assert.equal(r.code, 'UNAUTHENTICATED', r.message);
 });
 
-test('App Check: a call without a token is refused (or, in monitoring mode, still answered)', async () => {
-  const r = await callFunction('summarizeNotes', { text: '' }, { idToken: session.idToken });
+/** A signed-in call with a bad App Check token: refused by the guard when enforced, else reaches the function. */
+function expectAppCheck(r, what) {
   assert.equal(r.ok, false);
   if (EXPECT_ENFORCED) {
-    assert.equal(r.code, 'UNAUTHENTICATED', 'App Check is not enforced on the functions: the call reached the function (' + r.code + ': ' + r.message + ')');
+    assert.equal(r.code, 'UNAUTHENTICATED', 'App Check is not enforced: ' + what + ' reached the function (' + r.code + ': ' + r.message + ')');
+    assert.match(r.message, APP_CHECK_REFUSAL, what + ' was refused, but not with an App Check refusal: ' + r.message);
   } else {
-    assert.equal(r.code, 'INVALID_ARGUMENT', r.message);
-    console.log('warning: App Check monitoring mode; a call without a token reached the function');
+    assert.equal(r.code, 'INVALID_ARGUMENT', what + ': ' + r.code + ': ' + r.message
+      + (r.code === 'UNAUTHENTICATED' ? ' (App Check looks enforced: set LL_LIVE_EXPECT_APP_CHECK_ENFORCED=true)' : ''));
   }
+}
+
+test('App Check: a call without a token is refused by every function (or, in monitoring mode, still answered)', async () => {
+  for (const [name, data] of GUARDED) {
+    expectAppCheck(await callFunction(name, data, { idToken: session.idToken }), name + ' without a token');
+  }
+  if (!EXPECT_ENFORCED) console.log('warning: App Check monitoring mode; calls without a token reached the functions');
+});
+
+test('App Check: a forged token is refused (or, in monitoring mode, still answered)', async () => {
+  expectAppCheck(await callFunction('summarizeNotes', { text: '' }, { idToken: session.idToken, appCheck: 'not-an-app-check-token' }), 'a forged token');
 });
 
 test('App Check: a replayed token is refused (or, in monitoring mode, still answered)', async () => {
@@ -67,12 +93,7 @@ test('App Check: a replayed token is refused (or, in monitoring mode, still answ
   const first = await callFunction('summarizeNotes', { text: '' }, { idToken: session.idToken, appCheck: token });
   assert.equal(first.code, 'INVALID_ARGUMENT', 'first use should reach the function: ' + first.message);
   const again = await callFunction('summarizeNotes', { text: '' }, { idToken: session.idToken, appCheck: token });
-  assert.equal(again.ok, false);
-  if (EXPECT_ENFORCED) {
-    assert.equal(again.code, 'UNAUTHENTICATED', 'replayed App Check token was accepted (' + again.code + ': ' + again.message + ')');
-  } else {
-    assert.equal(again.code, 'INVALID_ARGUMENT', again.message);
-  }
+  expectAppCheck(again, 'a replayed token');
 });
 
 test('Refused: invalid input (free; checked before any quota or Gemini call)', async () => {

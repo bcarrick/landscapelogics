@@ -39,6 +39,17 @@ export function env(name, { required = true } = {}) {
   return v;
 }
 
+/**
+ * LL_LIVE_EXPECT_APP_CHECK_ENFORCED as a boolean: unset or blank means true (expect enforcement), and only true or
+ * false (any case) are accepted, so a typo stops the run instead of quietly testing the other mode.
+ */
+export function parseExpectEnforced(raw) {
+  const v = String(raw ?? '').trim().toLowerCase();
+  if (v === '' || v === 'true') return true;
+  if (v === 'false') return false;
+  throw new Error('LL_LIVE_EXPECT_APP_CHECK_ENFORCED must be true or false, not "' + String(raw).trim() + '".');
+}
+
 /** Masks a value in GitHub Actions logs and returns it. Outside Actions it prints nothing. */
 export function secret(value) {
   if (value && process.env.GITHUB_ACTIONS === 'true') {

@@ -14,6 +14,7 @@ import {
 } from '@landscapelogics/studio/app/persistence';
 import { stageMeta } from '@landscapelogics/studio/crm/types';
 import { buildDemoProject } from '@landscapelogics/studio/demo/demo';
+import { desktopAppCheckToken } from '@landscapelogics/studio/cloud/appCheckToken';
 import { notifyHost, onHostEvent } from './host';
 import { captureMethods } from './captureBridge';
 import { inspectorMethods } from './inspectorBridge';
@@ -88,6 +89,12 @@ const methods: Record<string, (args: any) => Promise<unknown>> = {
   },
   async openSample() {
     store.loadProject(buildDemoProject());
+  },
+  /** Help → Copy App Check token for this PC (MainWindow.CopyAppCheckTokenAsync). A secret: returned, never logged. */
+  async appCheckDebugToken() {
+    const token = desktopAppCheckToken();
+    if (!token) throw new Error('This install has no App Check token. Reload the design view and try again.');
+    return token;
   },
   ...captureMethods,
   ...inspectorMethods,
