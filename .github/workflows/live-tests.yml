@@ -1,0 +1,67 @@
+name: Live tests · landscape-logics
+
+# Phase 1 live tests against the REAL landscape-logics project: the Cloud Functions that reach Gemini (AI summaries,
+# AI design) and the Maps key, App Check, Google 3D Tiles and Street View. See e2e/README.md, "Live tests".
+# Runs only by hand or on the weekly schedule, only from main, only in the live-test environment (which requires
+# Brett's approval for every run, the weekly one included), and only while the repository variable
+# LL_LIVE_TESTS_ENABLED is 'true'. Never on push or pull request: this repository is public.
+on:
+  workflow_dispatch:
+  schedule:
+    # Mondays 14:00 UTC: 9:00 AM Eastern in winter (10:00 AM during daylight saving time).
+    - cron: '0 14 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-tests
+  cancel-in-progress: false
+
+jobs:
+  backend:
+    name: Cloud Functions, App Check and Maps (live)
+    if: github.repository == 'bcarrick/landscapelogics' && github.ref == 'refs/heads/main' && vars.LL_LIVE_TESTS_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: live-test
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+
+      # Keyless: GitHub's OIDC token for this repository's live-test environment becomes a short-lived access token
+      # for ll-live-test, whose only power is signing a custom token for the test user. The action masks it.
+      - name: Authenticate to Google Cloud
+        id: gcp
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+        with:
+          workload_identity_provider: projects/604835957340/locations/global/workloadIdentityPools/github/providers/github-actions
+          service_account: ll-live-test@landscape-logics.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_lifetime: 600s
+          create_credentials_file: false
+
+      - name: Mask the access token
+        env:
+          GOOGLE_ACCESS_TOKEN: ${{ steps.gcp.outputs.access_token }}
+        run: echo "::add-mask::$GOOGLE_ACCESS_TOKEN"
+
+      # The tests mask every ID token, App Check token and Maps key they derive (secret() in e2e/live/lib.mjs).
+      # No artifacts are uploaded: logs of a public repository are public.
+      - name: Run the live tests
+        env:
+          GOOGLE_ACCESS_TOKEN: ${{ steps.gcp.outputs.access_token }}
+          LL_LIVE_TEST_SERVICE_ACCOUNT: ll-live-test@landscape-logics.iam.gserviceaccount.com
+          LL_LIVE_TEST_UID: ${{ vars.LL_LIVE_TEST_UID }}
+          LL_LIVE_TEST_EMAIL: ${{ vars.LL_LIVE_TEST_EMAIL }}
+          LL_LIVE_APPCHECK_DEBUG_TOKEN: ${{ secrets.LL_LIVE_APPCHECK_DEBUG_TOKEN }}
+          LL_LIVE_EXPECT_APP_CHECK_ENFORCED: ${{ vars.LL_LIVE_EXPECT_APP_CHECK_ENFORCED || 'true' }}
+        run: node --test --test-reporter=spec e2e/live/live.test.mjs

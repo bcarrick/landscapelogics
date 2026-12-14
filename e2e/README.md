@@ -38,20 +38,66 @@ tape length, note, photo and project link, and opens the visit in Studio's Field
 
 ## What isn't covered
 
-- **AI note summaries and the AI designer**: they call Gemini through Cloud Functions, which cost money and need App Check.
-- **Google 3D views and job-pack map downloads**: they need a real Maps key and outside imagery services.
+- **AI note summaries and the AI designer** in the apps' screens: the functions behind them are checked by the live tests below.
+- **Google 3D views and job-pack map downloads** in the apps: the live tests check the Maps key, the 3D Tiles root and Street View metadata, not the rendering.
 - **Voice memos**: emulators and simulators have no microphone.
 - **Photos on iOS**: the simulator has no camera; the Android job covers photos.
 - **The Mac and Windows Studio apps**: they share Studio's code and the same visit reader, but there is no free
   hosted way to drive them; check them by hand.
-- **Production itself**: see below.
+- **Production itself**: only the functions, App Check and Maps access, through the live tests below.
 
-## Testing against production (not set up)
+## Live tests (the real landscape-logics project)
 
-A smoke test against app.landscapelogics.com would need a real account that the test can sign in as without Google's
-sign-in page, which means a service-account key or a custom-token signer stored as a GitHub Actions secret
-(repository Settings > Secrets and variables > Actions), plus an App Check debug token. Neither is added; production
-rules and App Check stay as they are.
+`.github/workflows/live-tests.yml` checks what the emulator run can't: the deployed Cloud Functions, Gemini, App Check
+and Google Maps access. It runs only by hand (Actions > Live tests > Run workflow) or every Monday at 14:00 UTC, only
+from main, in the `live-test` environment, which needs Brett's approval for every run. It never runs on push or pull
+request, because this repository is public and its logs are public.
+
+`live/live.test.mjs` (no dependencies, Node's own test runner):
+
+| Test | What passes |
+| --- | --- |
+| App Check exchange | The CI debug token ("CI live tests" on the Landscape Logics web app) trades for a limited-use token |
+| Sign-in | A custom token for the test user gives an ID token with the verified email the functions require |
+| No sign-in, forged ID token | Refused as unauthenticated |
+| No App Check token, replayed token | Refused as unauthenticated once `ENFORCE_APP_CHECK=true` is deployed. Set the variable `LL_LIVE_EXPECT_APP_CHECK_ENFORCED=false` to accept monitoring mode instead |
+| Invalid input | Empty notes, an unknown design model and an unknown Maps key purpose are refused (free: checked before quota) |
+| AI summaries | `summarizeNotes` returns a brief from `gemini-3.1-flash-lite` (what Field's Summarize notes with AI calls) |
+| AI design | `designGenerate` returns JSON in the requested shape |
+| Maps keys | `mapsKey` returns the capture key and the browser key |
+| 3D maps | Google Photorealistic 3D Tiles root (`tile.googleapis.com/v1/3dtiles/root.json`) answers 200 with a session |
+| Street View | Street View metadata for the test site is OK (a free call) |
+
+**Sign-in without a key.** GitHub's OIDC token for the `live-test` environment becomes a 10-minute access token for
+`ll-live-test@landscape-logics.iam.gserviceaccount.com` (Workload Identity pool `github`). That service account can
+only sign its own JWTs: `lib.mjs` signs a Firebase custom token for the test user with the IAM Credentials API and
+signs in through Identity Toolkit. No service-account key exists.
+
+**Cost and data.** Each run makes at most 2 Gemini calls, 2 `mapsKey` calls and 1 billable 3D Tiles root request
+(`BUDGET` in `lib.mjs` fails the run past that). Nothing is written except the functions' own rate-limit counters
+for the test user. The test user's per-person limits (6 summaries a minute, 10 Maps keys an hour) are shared with
+that account's normal use.
+
+**Secrets.** Every derived token and key is masked with `::add-mask::` the moment it exists, and nothing is printed.
+No artifacts are uploaded.
+
+| Name | Where | Value |
+| --- | --- | --- |
+| `LL_LIVE_APPCHECK_DEBUG_TOKEN` | secret, environment `live-test` | The "CI live tests" App Check debug token |
+| `LL_LIVE_TESTS_ENABLED` | repository variable | `true` to run; anything else turns the workflow off |
+| `LL_LIVE_TEST_UID`, `LL_LIVE_TEST_EMAIL` | variables (environment `live-test`) | The test user (must be on the access list) |
+| `LL_LIVE_EXPECT_APP_CHECK_ENFORCED` | optional variable | `false` while the functions are in App Check monitoring mode |
+
+`live/setup-test-user.mjs` sets up the test user idempotently (dry run unless `--apply`): it reuses an existing
+account without touching its sign-in, or creates one with a fixed uid and no password, and adds `access/{email}`
+with role member when it is missing.
+
+Run it on a Mac (needs Service Account Token Creator on `ll-live-test` for your own account, or a token for it):
+
+```sh
+GOOGLE_ACCESS_TOKEN=... LL_LIVE_TEST_SERVICE_ACCOUNT=ll-live-test@landscape-logics.iam.gserviceaccount.com \
+LL_LIVE_TEST_UID=... LL_LIVE_TEST_EMAIL=... LL_LIVE_APPCHECK_DEBUG_TOKEN=... node --test e2e/live/live.test.mjs
+```
 
 ## Running it on a Mac
 
