@@ -11,6 +11,10 @@ public enum MapsKey {
     /// Shown when the signed-in person has no Google Maps key of their own (details.code api-key-missing).
     public static let missingKeyMessage =
         "Set up your Google Maps key first: open Landscape Logics on the web or Windows, Settings → Google Maps key."
+    /// Shown when the server couldn't check the App Check token right now (details.code APP_CHECK_TRACKING_UNAVAILABLE,
+    /// the fail-closed replay check in apps/web/functions/src/guard.ts). Retrying usually works.
+    public static let tryAgainMessage =
+        "Landscape Logics couldn’t verify this request right now. Please try again in a moment."
 
     static var endpoint: URL { URL(string: "https://us-central1-\(CloudConfig.projectID).cloudfunctions.net/mapsKey")! }
 
@@ -29,8 +33,12 @@ public enum MapsKey {
         guard (200..<300).contains(response.statusCode) else {
             // Callable errors come back as {"error": {"status": "...", "message": "...", "details": {...}}}.
             let error = json["error"] as? [String: Any]
-            if (error?["details"] as? [String: Any])?["code"] as? String == "api-key-missing" {
+            let code = (error?["details"] as? [String: Any])?["code"] as? String
+            if code == "api-key-missing" {
                 throw CloudError.server(response.statusCode, missingKeyMessage)
+            }
+            if code == "APP_CHECK_TRACKING_UNAVAILABLE" {
+                throw CloudError.server(response.statusCode, tryAgainMessage)
             }
             let message = error?["message"] as? String
             throw CloudError.server(response.statusCode, message.map(AppCheck.explain) ?? "Couldn’t get Google Maps access (HTTP \(response.statusCode)).")

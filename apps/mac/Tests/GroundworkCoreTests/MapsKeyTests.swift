@@ -28,6 +28,13 @@ import Testing
         }
     }
 
+    @Test func aReplayCheckOutageSaysTryAgain() async {
+        let fake = FakeGemini([(503, #"{"error":{"status":"UNAVAILABLE","message":"Could not verify this request right now. Please try again.","details":{"code":"APP_CHECK_TRACKING_UNAVAILABLE"}}}"#)])
+        await #expect(throws: CloudError.server(503, MapsKey.tryAgainMessage)) {
+            _ = try await MapsKey.fetch(idToken: "tok", http: fake)
+        }
+    }
+
     @Test func anEmptyKeyIsAnError() async {
         let fake = FakeGemini([(200, #"{"result":{"key":""}}"#)])
         await #expect(throws: CloudError.self) { _ = try await MapsKey.fetch(idToken: "tok", http: fake) }

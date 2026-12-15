@@ -59,7 +59,9 @@ old installs keep working. Once the logs show only expected callers, put `ENFORC
 App Check's own replay flag (`alreadyConsumed`) is sometimes missing on a reused one-time token, so `guard.ts` also
 records each token once in Firestore `appCheckTokens/{id}` (a SHA-256 of its `jti`, or of the raw token). A token that
 is already recorded counts as replayed. These records are closed to every client by the rules and carry `expireAt`,
-which a Firestore TTL policy on the `appCheckTokens` collection group deletes after the token expires.
+which a Firestore TTL policy on the `appCheckTokens` collection group deletes after the token expires. The TTL policy is in `firestore.indexes.json` (field override on
+`appCheckTokens.expireAt`, `ttl: true`) and goes live with `firebase deploy --only firestore:indexes --project landscape-logics`.
+TTL deletes can lag the expiry by a day or so, which is fine: an expired token is refused by App Check itself.
 
 The replay check fails closed. If writing the record fails for any reason other than "already exists", it is retried
 once after a short backoff; if that fails too, the call is refused under enforcement with `unavailable`, "Could not
