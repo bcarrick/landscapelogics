@@ -250,9 +250,11 @@ jobs:
             echo "::error::Required repository secret GW_ANDROID_MAPS_API_KEY is not configured; refusing to build the signed Android release."
             exit 1
           fi
-          ./gradlew --no-daemon :app:bundleRelease :app:assembleRelease
+          ./gradlew --no-daemon :app:bundleRelease :app:assembleRelease :app:assembleInternal
           test -s app/build/outputs/bundle/release/app-release.aab
           test -s app/build/outputs/apk/release/app-release.apk
+          test -s app/build/outputs/apk/internal/app-internal.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify app/build/outputs/apk/internal/app-internal.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose \
             app/build/outputs/apk/release/app-release.apk
           aab_verification="$(jarsigner -verify -strict \
@@ -266,6 +268,10 @@ jobs:
             "$GITHUB_WORKSPACE/release-android/LandscapeLogics-Field-${{ needs.validate.outputs.version }}.aab"
           cp app/build/outputs/apk/release/app-release.apk \
             "$GITHUB_WORKSPACE/release-android/LandscapeLogics-Field-${{ needs.validate.outputs.version }}.apk"
+          # The internal build (debug App Check provider) goes to App Distribution only, not to the GitHub release.
+          mkdir -p "$GITHUB_WORKSPACE/internal-android"
+          cp app/build/outputs/apk/internal/app-internal.apk \
+            "$GITHUB_WORKSPACE/internal-android/LandscapeLogics-Field-${{ needs.validate.outputs.version }}-internal.apk"
 
       - name: Build debug-signed Android APK
         if: needs.validate.outputs.android_signed != 'true'
@@ -318,6 +324,16 @@ jobs:
         with:
           name: android-release
           path: release-android/
+          if-no-files-found: error
+          retention-days: 7
+
+      # Not named *-release, so the Publish release job leaves it out of the public GitHub release.
+      - name: Upload Android internal artifact
+        if: needs.validate.outputs.android_signed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-internal
+          path: internal-android/
           if-no-files-found: error
           retention-days: 7
 
@@ -595,6 +611,8 @@ jobs:
           fi
 
   # Sends the APK to Firebase App Distribution (landscape-logics) so testers' phones get it through Firebase App Tester.
+  # Upload-signed runs send the internal build (debug App Check provider; Play Integrity fails outside Google Play).
+  # Runs without upload signing send the debug APK, which uses the debug provider too.
   # Signs in with Workload Identity Federation (GitHub's OIDC token, no stored key): the pool "github" in landscape-logics
   # trusts only this repository and lets it act as field-app-distribution@landscape-logics. Runs beside the GitHub
   # release so a Firebase problem never holds that release back.
@@ -617,10 +635,10 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Download Android release artifact
+      - name: Download Android artifact for testers
         uses: actions/download-artifact@v4
         with:
-          name: android-release
+          name: ${{ needs.validate.outputs.android_signed == 'true' && 'android-internal' || 'android-release' }}
           path: release-android
 
       # Exports GOOGLE_APPLICATION_CREDENTIALS for the steps after it.

@@ -42,11 +42,24 @@ android {
             }
         }
     }
+    // App Check provider by build type (FieldAppCheck in src/debug, src/internal and src/release):
+    //   debug    - debug provider; local and emulator builds, and manual CI runs without upload signing.
+    //   internal - a release build (same upload key, so Google sign-in keeps working) with the debug provider, for
+    //              Firebase App Distribution: Play Integrity only vouches for installs from Google Play, so a
+    //              sideloaded release APK always fails it. Each install prints its debug token to Logcat once;
+    //              register it under App Check -> Apps -> the Android app -> Manage debug tokens.
+    //   release  - Play Integrity; the AAB and APK for Google Play.
     buildTypes {
         release {
             if (signRelease) signingConfig = signingConfigs.upload
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+        internal {
+            initWith release
+            versionNameSuffix '-internal'
+            // Capacitor's plugin modules have only debug and release.
+            matchingFallbacks = ['release']
         }
     }
     compileOptions {
@@ -88,6 +101,7 @@ dependencies {
     implementation 'com.google.android.libraries.identity.googleid:googleid:1.1.1'
     implementation 'com.google.android.gms:play-services-maps:19.2.0'
     debugImplementation 'com.google.firebase:firebase-appcheck-debug'
+    internalImplementation 'com.google.firebase:firebase-appcheck-debug'
     releaseImplementation 'com.google.firebase:firebase-appcheck-playintegrity'
     implementation 'com.google.guava:guava:31.0.1-android'
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"

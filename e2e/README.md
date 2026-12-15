@@ -60,7 +60,7 @@ request, because this repository is public and its logs are public.
 | App Check exchange | The CI debug token ("CI live tests" on the Landscape Logics web app) trades for a limited-use token |
 | Sign-in | A custom token for the test user gives an ID token with the verified email the functions require |
 | No sign-in, forged ID token | Refused as unauthenticated |
-| No App Check token, replayed token | Refused as unauthenticated once `ENFORCE_APP_CHECK=true` is deployed. Set the variable `LL_LIVE_EXPECT_APP_CHECK_ENFORCED=false` to accept monitoring mode instead |
+| No App Check token, forged token, replayed token | With `LL_LIVE_EXPECT_APP_CHECK_ENFORCED=true` (or unset): `summarizeNotes`, `designGenerate` and `mapsKey` each refuse a signed-in call without a token, and a forged or replayed token is refused, all as unauthenticated. With `false`: the same calls still reach the functions (monitoring mode), and the run says so if they don't |
 | Invalid input | Empty notes, an unknown design model and an unknown Maps key purpose are refused (free: checked before quota) |
 | AI summaries | `summarizeNotes` returns a brief from `gemini-3.1-flash-lite` (what Field's Summarize notes with AI calls) |
 | AI design | `designGenerate` returns JSON in the requested shape |
@@ -84,9 +84,27 @@ No artifacts are uploaded.
 | Name | Where | Value |
 | --- | --- | --- |
 | `LL_LIVE_APPCHECK_DEBUG_TOKEN` | secret, environment `live-test` | The "CI live tests" App Check debug token |
-| `LL_LIVE_TESTS_ENABLED` | repository variable | `true` to run; anything else turns the workflow off |
+| `LL_LIVE_TESTS_ENABLED` | repository variable | `true` to run; anything else turns the workflow off. It must be a repository variable: the job's `if:` is decided before the environment's variables load |
 | `LL_LIVE_TEST_UID`, `LL_LIVE_TEST_EMAIL` | variables (environment `live-test`) | The test user (must be on the access list) |
-| `LL_LIVE_EXPECT_APP_CHECK_ENFORCED` | optional variable | `false` while the functions are in App Check monitoring mode |
+| `LL_LIVE_EXPECT_APP_CHECK_ENFORCED` | variable (environment `live-test`) | `false` while the functions are in App Check monitoring mode; `true` (or unset) once `ENFORCE_APP_CHECK=true` is deployed. Any other value stops the run |
+
+**Turning on enforcement later.** Deploy the functions with `ENFORCE_APP_CHECK=true`, set
+`LL_LIVE_EXPECT_APP_CHECK_ENFORCED=true`, and run the workflow by hand. It passes only if every function turns away a
+missing, forged or replayed token and still answers the CI token.
+
+**If "Authenticate to Google Cloud" fails** with `Permission 'iam.serviceAccounts.getAccessToken' denied`, GitHub's
+token isn't allowed to act as `ll-live-test`. Because the job runs in the `live-test` environment, GitHub's token
+subject is `repo:bcarrick/landscapelogics:environment:live-test`, not a branch. Assuming the `github-actions` provider
+maps `google.subject` to `assertion.sub` (check with `gcloud iam workload-identity-pools providers describe
+github-actions --workload-identity-pool=github --location=global --project=landscape-logics`), this grants it:
+
+```sh
+gcloud iam service-accounts add-iam-policy-binding ll-live-test@landscape-logics.iam.gserviceaccount.com \
+  --project=landscape-logics --role=roles/iam.workloadIdentityUser \
+  --member='principal://iam.googleapis.com/projects/604835957340/locations/global/workloadIdentityPools/github/subject/repo:bcarrick/landscapelogics:environment:live-test'
+```
+
+A new IAM binding can take a few minutes to apply.
 
 `live/setup-test-user.mjs` sets up the test user idempotently (dry run unless `--apply`): it reuses an existing
 account without touching its sign-in, or creates one with a fixed uid and no password, and adds `access/{email}`

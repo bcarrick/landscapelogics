@@ -16,6 +16,7 @@ let project: Doc;
 let zipPath: string;
 
 test.describe.configure({ mode: 'serial' });
+test.use({ screenshot: platform === 'ios' ? 'only-on-failure' : 'on' });
 
 test('the Field visit reached Firestore, linked to the TEST project', async () => {
   project = await waitFor('the TEST project', async () =>
@@ -73,6 +74,9 @@ test('Studio lists the visit in Field visits, linked to the project, and imports
   await expect(imported).toBeVisible({ timeout: 60_000 });
 
   await row.getByRole('button', { name: /Open design/ }).click();
-  await page.waitForTimeout(3000);
-  await page.screenshot({ path: `artifacts/studio-04-design-${platform}.png` });
+  await expect(page.getByText('Site plan', { exact: true })).toBeVisible();
+  if (platform !== 'ios') {
+    await page.waitForTimeout(3000);
+    await page.screenshot({ path: `artifacts/studio-04-design-${platform}.png` });
+  }
 });
