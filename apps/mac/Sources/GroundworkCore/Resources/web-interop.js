@@ -395,12 +395,13 @@ var GroundworkInterop = (function(exports) {
 		d.setDate(d.getDate() + offsetDays);
 		return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 	}
+	/** A new quote's number, LL-<year>-<10000…99999>, from the project id (the Mac's FieldVisits.quoteNumber matches). */
 	function generateQuoteNumber(projectId) {
 		const yr = (/* @__PURE__ */ new Date()).getFullYear();
 		let hash = 0;
 		const src = projectId || String(Date.now());
-		for (let i = 0; i < src.length; i++) hash = hash * 31 + src.charCodeAt(i) & 65535;
-		return `GW-${yr}-${String(1e3 + hash % 9e3)}`;
+		for (let i = 0; i < src.length; i++) hash = hash * 31 + src.charCodeAt(i) & 0xfffffff;
+		return `LL-${yr}-${String(1e4 + hash % 9e4)}`;
 	}
 	const DEFAULT_SETBACKS = {
 		enabled: false,

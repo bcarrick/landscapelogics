@@ -440,11 +440,11 @@ public enum FieldVisits {
         "act_" + importedProjectID(visitID: visitID, revision: revision).dropFirst(4)
     }
 
-    /// The web app's quote number for a project id (generateQuoteNumber): GW-<year>-<1000…9999>.
+    /// The web app's quote number for a project id (generateQuoteNumber): LL-<year>-<10000…99999>.
     public static func quoteNumber(projectID: String, year: Int) -> String {
         var hash = 0
-        for unit in projectID.utf16 { hash = (hash * 31 + Int(unit)) & 0xffff }
-        return "GW-\(year)-\(1000 + hash % 9000)"
+        for unit in projectID.utf16 { hash = (hash * 31 + Int(unit)) & 0xfffffff }
+        return "LL-\(year)-\(10000 + hash % 90000)"
     }
 
     /// The project for a visit, from its design (pure: no storage).

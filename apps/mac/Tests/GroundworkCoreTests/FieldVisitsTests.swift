@@ -27,8 +27,8 @@ import Testing
         #expect(FieldVisits.importedProjectName(title: "  Back yard ", revision: 2) == "Back yard (rev 2)")
         #expect(FieldVisits.importedProjectName(title: "  Back yard ", revision: 1) == "Back yard")
         #expect(FieldVisits.importedProjectName(title: "   ", revision: 1) == "Field visit")
-        #expect(FieldVisits.quoteNumber(projectID: "prj_fv_visitjuniper_abc_r1", year: 2026) == "GW-2026-4255")
-        #expect(FieldVisits.quoteNumber(projectID: "prj_fv_3125e8c7-ae19-419d-a3c7-2ffd08c10291_1xcj801_r2", year: 2026) == "GW-2026-1731")
+        #expect(FieldVisits.quoteNumber(projectID: "prj_fv_visitjuniper_abc_r1", year: 2026) == "LL-2026-97207")
+        #expect(FieldVisits.quoteNumber(projectID: "prj_fv_3125e8c7-ae19-419d-a3c7-2ffd08c10291_1xcj801_r2", year: 2026) == "LL-2026-30539")
     }
 
     @Test func recordsFollowTheSchemaRules() {

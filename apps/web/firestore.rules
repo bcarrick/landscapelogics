@@ -67,10 +67,30 @@ service cloud.firestore {
             && d.modified >= 0
             && d.modified <= 8640000000000000;
         }
+        // Settings that follow the account (accountSettings.ts): units, grid, tips, company, designer, logo,
+        // feature toggles and saved templates. Newest wins, like the appearance preference.
+        function validAccountSettings(d) {
+          return preferenceId == 'settings'
+            && d.keys().hasOnly(['schemaVersion', 'modified', 'config', 'templates'])
+            && d.keys().hasAll(['schemaVersion', 'modified', 'config', 'templates'])
+            && d.schemaVersion is int && d.schemaVersion == 1
+            && d.modified is number
+            && d.modified >= 0
+            && d.modified <= 8640000000000000
+            && d.config is map
+            && d.config.keys().hasOnly([
+              'units', 'gridSize', 'autosaveMinutes', 'quality', 'showTips', 'invertZoom', 'walkSpeed',
+              'presentationSpeed', 'company', 'designer', 'logo', 'features'
+            ])
+            && (d.templates == null || d.templates is list);
+        }
+        function validPreference(d) {
+          return validStudioPreference(d) || validAccountSettings(d);
+        }
         allow read: if isMe(userId);
-        allow create: if isMe(userId) && validStudioPreference(request.resource.data);
+        allow create: if isMe(userId) && validPreference(request.resource.data);
         allow update: if isMe(userId)
-          && validStudioPreference(request.resource.data)
+          && validPreference(request.resource.data)
           && request.resource.data.modified > resource.data.modified;
         allow delete: if false;
       }

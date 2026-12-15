@@ -45,7 +45,7 @@ import { startDrawing, startPlacing } from '../app/tools';
 import { PLANTS, PLANT_CATEGORY_LABELS, CONTAINER_SIZES } from '../plants/catalog';
 import { ITEMS, ITEM_CATEGORY_LABELS } from '../items/catalog';
 import { thumbs } from '../three/thumbs';
-import { listTemplates, deleteTemplate } from '../app/templates';
+import { listTemplates, deleteTemplate, onTemplatesChange } from '../app/templates';
 import { newIrrigationPipe, newSprinkler, newIrrigationValve } from '../model/defaults';
 import { pickFile, readFileAsDataURL } from '../app/persistence';
 import { uid } from '../lib/random';
@@ -533,6 +533,7 @@ function ItemsLibrary() {
   const [cat, setCat] = useState('');
   const placing = useStore((s) => s.placing);
   const [tpls, setTpls] = useState(listTemplates());
+  useEffect(() => onTemplatesChange(() => setTpls(listTemplates())), []);
   const list = useMemo(() => {
     const ql = q.toLowerCase();
     return ITEMS.filter((i) => (!cat || i.category === cat) && (!ql || i.name.toLowerCase().includes(ql) || i.tags?.some((t) => t.includes(ql))));

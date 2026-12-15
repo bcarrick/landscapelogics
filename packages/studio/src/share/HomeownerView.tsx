@@ -6,6 +6,7 @@ import { Box, Eye, Camera, Sun, Sunset, Moon, Heart, Send, Check, Loader2, Messa
 import { store, useStore } from '../app/store';
 import { Viewport3D, setViewport, viewport } from '../three/Viewport3D';
 import { fmtMoney } from '../lib/units';
+import { hasWebGL2 } from '../ui/webgl';
 import { loadShare, loadShareDesign, submitFeedback } from './shareCloud';
 import type { ShareDoc, ShareOption } from './shareModel';
 import './homeowner.css';
@@ -55,20 +56,28 @@ function Proposal({ shareId, share }: { shareId: string; share: ShareDoc }) {
   const vpHost = useRef<HTMLDivElement>(null);
 
   const [hasDesign, setHasDesign] = useState(false);
+  // Without 3D graphics (turned off, or an old device) the page still shows the options, prices and comment box.
+  const [no3d, setNo3d] = useState(() => !hasWebGL2());
   useEffect(() => {
     document.title = `${share.title || 'Your landscape proposal'}${share.company ? ` · ${share.company}` : ''}`;
     store.set({ viewOnly: true, tool: 'select', presentation: false, walk: null });
   }, []);
   // Start the 3D view once the first design is here, so a slow phone spends its first seconds downloading.
   useEffect(() => {
-    if (!hasDesign) return;
-    const vp = new Viewport3D(vpHost.current!);
+    if (!hasDesign || no3d) return;
+    let vp: Viewport3D;
+    try {
+      vp = new Viewport3D(vpHost.current!);
+    } catch {
+      setNo3d(true);
+      return;
+    }
     setViewport(vp);
     return () => {
       vp.dispose();
       setViewport(null);
     };
-  }, [hasDesign]);
+  }, [hasDesign, no3d]);
 
   useEffect(() => {
     let live = true;
@@ -115,7 +124,12 @@ function Proposal({ shareId, share }: { shareId: string; share: ShareDoc }) {
       <div className="ho-main">
         <section className="ho-stage" aria-label="3D view">
           <div className="ho-vp" ref={vpHost} />
-          {designState !== 'ready' && (
+          {no3d ? (
+            <div className="ho-vp-cover">
+              This device can’t show the 3D view. Open this link on a computer or a newer phone to spin around the
+              design. You can still compare the options, pick a favorite and send comments here.
+            </div>
+          ) : designState !== 'ready' && (
             <div className="ho-vp-cover">
               {designState === 'loading' ? (
                 <>
@@ -130,10 +144,12 @@ function Proposal({ shareId, share }: { shareId: string; share: ShareDoc }) {
             {active.label}
             {favorite === active.id && <Heart size={14} fill="currentColor" />}
           </div>
-          <ViewChips />
-          <div className="ho-hint">
-            <RotateCw size={13} /> Drag to spin · scroll or pinch to zoom
-          </div>
+          {!no3d && <ViewChips />}
+          {!no3d && (
+            <div className="ho-hint">
+              <RotateCw size={13} /> Drag to spin · scroll or pinch to zoom
+            </div>
+          )}
         </section>
 
         <aside className="ho-side">

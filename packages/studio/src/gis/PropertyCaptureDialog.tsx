@@ -604,7 +604,7 @@ export function PropertyCaptureDialog({
 
               {!signedIn && (options.streetView || options.googleSatellite || options.google3d) && (
                 <div className="tip" style={{ marginTop: -4 }}>
-                  Google Street View, Satellite and 3D views come with your Groundwork sign-in. Signed out, the capture
+                  Google Street View, Satellite and 3D views come with your Landscape Logics sign-in. Signed out, the capture
                   uses the free public sources only.
                 </div>
               )}

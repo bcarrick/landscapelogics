@@ -343,7 +343,7 @@ public struct ProposalSettings: Codable, Equatable, Sendable {
 
     public static func defaultQuoteNumber(sequence: Int = 1, date: Date = Date()) -> String {
         let year = Calendar(identifier: .gregorian).component(.year, from: date)
-        return String(format: "GW-%d-%03d", year, max(1, sequence))
+        return String(format: "LL-%d-%03d", year, max(1, sequence))
     }
 
     public static let defaultTerms = """

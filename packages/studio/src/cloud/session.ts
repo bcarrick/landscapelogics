@@ -1,16 +1,20 @@
 // Starting and ending a signed-in session: switch to the account's own storage, merge with the cloud, and on
 // sign-out finish any pending saves and uploads first.
 import type { User } from 'firebase/auth';
-import { useUserStorage, adoptLegacyData, flushSave } from '../app/persistence';
+import { useUserStorage, adoptLegacyData, flushSave, setMediaCloud } from '../app/persistence';
+import { createMediaCloud } from './mediaSync';
 import { startSync, stopSync, flushUploads } from './sync';
 import { flushUploadsForSignOut } from './projectSync';
 import { signOut } from './auth';
 import { store } from '../app/store';
 import { flushStudioPreferences, startStudioPreferences, stopStudioPreferences } from './studioPreferences';
+import { flushAccountSettings, startAccountSettings, stopAccountSettings } from './accountSettings';
 
 export async function startUserSession(user: User, onProgress: (msg: string) => void): Promise<void> {
   stopSync();
   startStudioPreferences(user.uid);
+  startAccountSettings(user.uid);
+  setMediaCloud(createMediaCloud(user.uid));
   const storage = useUserStorage(user.uid);
   const moved = await adoptLegacyData(user.uid, storage);
   if (!storage.isCurrent()) return;
@@ -22,6 +26,7 @@ export async function startUserSession(user: User, onProgress: (msg: string) => 
 export async function endUserSession(): Promise<void> {
   try {
     await flushSave();
+    flushAccountSettings();
     await flushUploadsForSignOut(navigator.onLine, () => Promise.all([
       flushUploads(),
       flushStudioPreferences(),
@@ -29,6 +34,8 @@ export async function endUserSession(): Promise<void> {
   } finally {
     stopSync();
     stopStudioPreferences();
+    stopAccountSettings();
+    setMediaCloud(null);
     store.set({ screen: 'home', selection: [], dialog: null });
     await signOut();
   }
