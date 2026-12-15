@@ -73,6 +73,39 @@ request, because this repository is public and its logs are public.
 only sign its own JWTs: `lib.mjs` signs a Firebase custom token for the test user with the IAM Credentials API and
 signs in through Identity Toolkit. No service-account key exists.
 
+**If Google Cloud authentication fails with `iam.serviceAccounts.getAccessToken` denied**, the GitHub identity
+cannot impersonate `ll-live-test` (or the service account does not exist). A Google Cloud IAM administrator must
+repair the service account's IAM policy; changing the workflow cannot grant this permission.
+
+1. Confirm the `live-test` GitHub environment requires approval and allows deployments only from `main`. The
+   environment subject does not include the branch, so the workflow's `if` alone is not a cloud trust boundary.
+2. Inspect the provider mapping and the service account policy:
+
+   ```sh
+   gcloud iam workload-identity-pools providers describe github-actions --project=landscape-logics \
+     --location=global --workload-identity-pool=github
+   gcloud iam service-accounts get-iam-policy ll-live-test@landscape-logics.iam.gserviceaccount.com \
+     --project=landscape-logics
+   ```
+
+3. If the account exists and the intended subject is missing `roles/iam.workloadIdentityUser`, grant that role
+   **on this service account** to the exact `google.subject` mapped for this repository's `live-test` environment:
+
+   ```sh
+   gcloud iam service-accounts add-iam-policy-binding ll-live-test@landscape-logics.iam.gserviceaccount.com \
+     --project=landscape-logics \
+     --role=roles/iam.workloadIdentityUser \
+     --member="principal://iam.googleapis.com/projects/604835957340/locations/global/workloadIdentityPools/github/subject/SUBJECT"
+   ```
+
+   Replace `SUBJECT` with the actual mapped subject, not a token. With `google.subject=assertion.sub` and GitHub's
+   legacy default subject it is `repo:bcarrick/landscapelogics:environment:live-test`; customized or immutable
+   GitHub subjects differ. Verify the provider's issuer and conditions and the GitHub OIDC subject settings first.
+   Do not grant the whole pool or all repositories access. If an existing binding is conditional, diagnose its
+   condition instead of adding a broader binding.
+4. Re-run the approved live workflow on `main`. Authentication must succeed before the live tests can verify
+   the separate `signJwt`, Firebase, App Check and Maps permissions.
+
 **Cost and data.** Each run makes at most 2 Gemini calls, 2 `mapsKey` calls and 1 billable 3D Tiles root request
 (`BUDGET` in `lib.mjs` fails the run past that). Nothing is written except the functions' own rate-limit counters
 for the test user. The test user's per-person limits (6 summaries a minute, 10 Maps keys an hour) are shared with
