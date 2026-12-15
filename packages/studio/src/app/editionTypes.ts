@@ -42,6 +42,8 @@ export interface Edition {
   AccountChip: ComponentType | null;
   /** Appearance preferences provided by the web app. */
   AppearanceSettings?: ComponentType;
+  /** Settings → Google Maps key: the signed-in person's own Maps key (editions with the cloud account). */
+  MapsKeySettings?: ComponentType;
   fieldVisits: FieldVisitsInbox | null;
   /** Field note summaries reviewed in Landscape Logics Field, for the open project. */
   FieldSummariesList: ComponentType<{ variant?: 'desktop' | 'mobile' }> | null;

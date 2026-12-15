@@ -8,6 +8,10 @@
 import Foundation
 
 public enum MapsKey {
+    /// Shown when the signed-in person has no Google Maps key of their own (details.code api-key-missing).
+    public static let missingKeyMessage =
+        "Set up your Google Maps key first: open Landscape Logics on the web or Windows, Settings → Google Maps key."
+
     static var endpoint: URL { URL(string: "https://us-central1-\(CloudConfig.projectID).cloudfunctions.net/mapsKey")! }
 
     /// idToken is the signed-in Firebase session's ID token (AccountStore.validSession()); appCheckToken is a one-time
@@ -23,8 +27,12 @@ public enum MapsKey {
         let (body, response) = try await http.send(request)
         let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
         guard (200..<300).contains(response.statusCode) else {
-            // Callable errors come back as {"error": {"status": "...", "message": "..."}}.
-            let message = (json["error"] as? [String: Any])?["message"] as? String
+            // Callable errors come back as {"error": {"status": "...", "message": "...", "details": {...}}}.
+            let error = json["error"] as? [String: Any]
+            if (error?["details"] as? [String: Any])?["code"] as? String == "api-key-missing" {
+                throw CloudError.server(response.statusCode, missingKeyMessage)
+            }
+            let message = error?["message"] as? String
             throw CloudError.server(response.statusCode, message.map(AppCheck.explain) ?? "Couldn’t get Google Maps access (HTTP \(response.statusCode)).")
         }
         let key = ((json["result"] as? [String: Any])?["key"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

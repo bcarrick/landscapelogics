@@ -14,6 +14,8 @@ const EMAIL = env('LL_LIVE_TEST_EMAIL').toLowerCase();
 const DEBUG_TOKEN = secret(env('LL_LIVE_APPCHECK_DEBUG_TOKEN'));
 const SERVICE_ACCOUNT = env('LL_LIVE_TEST_SERVICE_ACCOUNT');
 const ACCESS_TOKEN = secret(env('GOOGLE_ACCESS_TOKEN'));
+// Optional second test user on the access list with NO Google Maps key, for the "no key set" check.
+const NO_KEY_UID = env('LL_LIVE_NO_KEY_UID', { required: false });
 // The functions enforce App Check only when ENFORCE_APP_CHECK=true is deployed (apps/web/functions/src/guard.ts).
 // Until then they run in monitoring mode: calls without a valid token are logged and still answered. The variable
 // LL_LIVE_EXPECT_APP_CHECK_ENFORCED says which mode to expect: false checks monitoring mode, true (the default)
@@ -30,6 +32,7 @@ const GUARDED = [
   ['summarizeNotes', { text: '' }],
   ['designGenerate', { model: 'gemini-ultra' }],
   ['mapsKey', { purpose: 'everything' }],
+  ['setApiKey', { key: 'not-a-key' }],
 ];
 
 let session;
@@ -107,6 +110,23 @@ test('Refused: invalid input (free; checked before any quota or Gemini call)', a
   assert.match(model.message, /not available here/);
   const purpose = await callFunction('mapsKey', { purpose: 'everything' }, await asUser());
   assert.equal(purpose.code, 'INVALID_ARGUMENT');
+  // Refused before anything is written, so the test user's own key is untouched.
+  const badKey = await callFunction('setApiKey', { key: 'not-a-key' }, await asUser());
+  assert.equal(badKey.code, 'INVALID_ARGUMENT');
+});
+
+test('Per-user keys: no key set is refused with api-key-missing (second test user without a key)', async (t) => {
+  if (!NO_KEY_UID) return t.skip('LL_LIVE_NO_KEY_UID is not set (see e2e/README.md)');
+  const other = await signIn(await mintCustomToken({ uid: NO_KEY_UID, serviceAccount: SERVICE_ACCOUNT, accessToken: ACCESS_TOKEN }));
+  const status = await callFunction('apiKeyStatus', {}, { idToken: other.idToken, appCheck: await appCheck() });
+  assert.equal(status.ok, true, status.code + ': ' + status.message);
+  assert.deepEqual(status.result, { set: false, last4: null }, 'the no-key test user has a key; clear it in Settings');
+  // Refused before the quota is taken, so this hands out nothing.
+  const r = await callFunction('mapsKey', { purpose: 'capture' }, { idToken: other.idToken, appCheck: await appCheck() });
+  assert.equal(r.ok, false);
+  assert.equal(r.code, 'FAILED_PRECONDITION', r.message);
+  assert.equal(r.message, 'Set up your API key in Settings first.');
+  assert.deepEqual(r.details, { code: 'api-key-missing' });
 });
 
 test('AI summaries: summarizeNotes returns a field brief from Gemini', async () => {
@@ -137,16 +157,25 @@ test('AI design: designGenerate returns schema-shaped JSON', async () => {
   assert.equal(typeof parsed.note, 'string');
 });
 
-test('Maps: mapsKey hands out the capture key and the browser key', async () => {
+test('Maps: mapsKey hands out the test user\'s own key for capture and the browser map', async () => {
+  const status = await callFunction('apiKeyStatus', {}, await asUser());
+  assert.equal(status.ok, true, status.code + ': ' + status.message);
+  assert.equal(status.result.set, true, 'the test user has no Google Maps key of their own (README, Per-user Maps keys)');
+  assert.match(String(status.result.last4), /^[0-9A-Za-z_-]{4}$/);
+  assert.equal(Object.keys(status.result).sort().join(), 'last4,set', 'apiKeyStatus must not return the key');
   spend('mapsKey');
   const capture = await callFunction('mapsKey', { purpose: 'capture' }, await asUser());
   assert.equal(capture.ok, true, capture.code + ': ' + capture.message);
   captureKey = secret(capture.result.key);
   assert.match(captureKey, /^AIza[0-9A-Za-z_-]{35}$/, 'capture key has an unexpected shape');
+  assert.equal(capture.result.source, 'user', 'mapsKey used the shared key, not the test user\'s own');
+  assert.equal(captureKey.slice(-4), status.result.last4, 'mapsKey handed out a key other than the test user\'s');
   spend('mapsKey');
   const browser = await callFunction('mapsKey', { purpose: 'browser' }, await asUser());
   assert.equal(browser.ok, true, browser.code + ': ' + browser.message);
   assert.match(secret(browser.result.key), /^AIza[0-9A-Za-z_-]{35}$/, 'browser key has an unexpected shape');
+  assert.equal(browser.result.source, 'user');
+  assert.equal(browser.result.key.slice(-4), status.result.last4);
 });
 
 test('3D maps: Google Photorealistic 3D Tiles root answers for the capture key', async (t) => {

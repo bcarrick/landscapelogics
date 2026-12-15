@@ -8,12 +8,46 @@ Gemini or Maps key.
 | --- | --- | --- | --- |
 | `summarizeNotes` | Field | Summarizes field notes with Gemini (`SUMMARY_MODEL` in `src/model.ts`) | 6 a minute, 100 a day (team 1,000 a day) |
 | `designGenerate` | Web app | Runs one AI design or proposal turn with one of `DESIGN_MODELS` | 15 a minute, 300 a day (team 2,000 a day) |
-| `mapsKey` | Web, Windows, Field | Hands out either the capture-only key or the referrer-restricted Maps JavaScript browser key | 10 an hour, 30 a day (team 300 a day) |
+| `mapsKey` | Web, Windows, Field, Mac | Hands out the signed-in person's own Google Maps key (see Per-user Maps keys) for a capture or the browser property map | 10 an hour, 30 a day (team 300 a day) |
+| `apiKeyStatus`, `setApiKey`, `clearApiKey` | Web, Windows (Settings → Google Maps key) | Whether the person's own key is set (last 4 characters only), replace it, or clear it | 60 an hour together |
 
 Each call must come from a verified Google account that is the owner or on the `access` list (the same list the
 Firestore rules use). Gemini runs on Vertex AI in `landscape-logics` with the functions' service
 account, so there is no Gemini key, and the paid Vertex terms apply (Google does not train on the prompts).
 Counters live in Firestore under `rateLimits/`, which the rules close to every client.
+
+## Per-user Maps keys
+
+Each person uses their own Google Maps Platform key, so Maps usage, quota and revocation are per Google account.
+There is no Gemini key to split: Gemini runs on Vertex AI with the functions' service account (above), and its use
+is already tied to each person by the sign-in and the per-person limits.
+
+- **Where keys live.** Secret Manager in `landscape-logics`, one secret per person:
+  `user-maps-key-<first 16 hex characters of SHA-256(lowercase email)>` (`userKeySecretId` in `src/userKeys.ts`;
+  hashed so emails stay out of resource names). The newest enabled version is the key. Nothing is in Firestore,
+  so the rules don't change.
+- **How a call resolves it.** After `requireMember` (App Check, replay tracking and the access list, unchanged),
+  `mapsKey` reads the signed-in person's secret (cached per instance for 5 minutes, or 30 seconds while missing),
+  then takes the quota and returns `{ key, source }`. Keys are never logged; `apiKeyStatus` and `setApiKey`
+  return only `{ set, last4 }`.
+- **No key.** `HttpsError('failed-precondition', 'Set up your API key in Settings first.', { code: 'api-key-missing' })`,
+  before any quota is taken. Studio shows Settings → Google Maps key; Field (Android, iOS) and the Mac send people
+  to that screen on the web or Windows app.
+- **Owner fallback.** `OWNER_SHARED_MAPS_KEY_FALLBACK` (default `false`): when `true` in `functions/.env`, the
+  owner (`OWNER_EMAIL` in `src/guard.ts`) uses the shared `MAPS_API_KEY` / `MAPS_BROWSER_API_KEY` while they
+  have no key of their own. Off by default because both current users have keys and a silent shared-key path
+  would hide a missing or revoked key. The shared secrets stay bound to `mapsKey` so the flag works without a
+  code change.
+- **Settings.** `setApiKey` adds a version and disables older ones; `clearApiKey` disables every version
+  (nothing is destroyed). The service account can't create secrets, so someone without a slot gets
+  `api-key-slot-missing` until the owner runs the script below.
+- **Giving someone a key.** `bash scripts/provision-user-key.sh <email> "<label>" [label]` (gcloud as a project
+  Owner) creates the API key "Landscape Logics Maps key (<label>)" restricted to Map Tiles, Maps Static, Street
+  View Static and Maps JavaScript, stores it in that person's secret, and grants the functions' service account
+  Secret Accessor and Secret Version Manager on that secret only. It never prints the key.
+- **Restrictions.** One key per person covers capture (native apps and Windows, no referrer) and the browser map,
+  so it has API restrictions only. Set daily quota caps per API, and rotate a key by running the script for a new
+  key name or pasting a new key in Settings.
 
 ## App Check
 
@@ -26,6 +60,14 @@ App Check's own replay flag (`alreadyConsumed`) is sometimes missing on a reused
 records each token once in Firestore `appCheckTokens/{id}` (a SHA-256 of its `jti`, or of the raw token). A token that
 is already recorded counts as replayed. These records are closed to every client by the rules and carry `expireAt`,
 which a Firestore TTL policy on the `appCheckTokens` collection group deletes after the token expires.
+
+The replay check fails closed. If writing the record fails for any reason other than "already exists", it is retried
+once after a short backoff; if that fails too, the call is refused under enforcement with `unavailable`, "Could not
+verify this request right now. Please try again.", details `{ code: 'APP_CHECK_TRACKING_UNAVAILABLE' }` (the apps
+show a "try again" message). In monitoring mode it is allowed and logged with `appCheck: 'tracking-failed'`. Each
+attempt stores a random per-request `nonce` on the record: when the first write timed out but actually committed,
+the retry's "already exists" is told apart from a real replay by reading the record back and comparing nonces
+(`trackToken` in `src/guard.ts`). The token, its `jti` and the raw header are never logged.
 
 How each app gets a token:
 
@@ -58,5 +100,5 @@ setup. It is safe to rerun and never prints either key.
 
 ## Checks
 
-`npm test` builds the functions and runs the rate-limit and request-validation tests. CI runs it on every pull
+`npm test` builds the functions and runs the rate-limit, request-validation and per-user key tests (`src/userKeys.test.ts`). CI runs it on every pull
 request.

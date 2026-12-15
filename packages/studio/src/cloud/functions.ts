@@ -21,11 +21,70 @@ export class SignInRequiredError extends Error {
 }
 
 export type MapsKeyPurpose = 'capture' | 'browser';
-const getMapsKey = callable<{ purpose: MapsKeyPurpose }, { key: string }>('mapsKey');
+const getMapsKey = callable<{ purpose: MapsKeyPurpose }, { key: string; source?: 'user' | 'shared' }>('mapsKey');
+
+/** HttpsError details.code from the functions when the signed-in person has no Google Maps key of their own. */
+export const API_KEY_MISSING = 'api-key-missing';
+export const API_KEY_MISSING_MESSAGE = 'Set up your Google Maps key in Settings → Google Maps key first.';
+
+/** Thrown when the signed-in person hasn't set up their own Google Maps key (Settings → Google Maps key). */
+export class ApiKeyMissingError extends Error {
+  readonly code = API_KEY_MISSING;
+  constructor() {
+    super(API_KEY_MISSING_MESSAGE);
+    this.name = 'ApiKeyMissingError';
+  }
+}
+
+/** True for a callable error whose details carry the given machine-readable code. */
+export function hasErrorCode(e: unknown, code: string): boolean {
+  const details = (e as { details?: unknown })?.details;
+  return !!details && typeof details === 'object' && (details as { code?: unknown }).code === code;
+}
+
+/** HttpsError details.code when the server couldn't check the App Check token right now (fail-closed replay check). */
+export const APP_CHECK_TRACKING_UNAVAILABLE = 'APP_CHECK_TRACKING_UNAVAILABLE';
+export const TRY_AGAIN_MESSAGE = 'Landscape Logics couldn’t verify this request right now. Please try again in a moment.';
+
+export interface ApiKeyStatus {
+  set: boolean;
+  /** The key's last 4 characters; the key itself never leaves the server here. */
+  last4: string | null;
+}
+const getApiKeyStatus = callable<Record<string, never>, ApiKeyStatus>('apiKeyStatus');
+const putApiKey = callable<{ key: string }, ApiKeyStatus>('setApiKey');
+const deleteApiKey = callable<Record<string, never>, ApiKeyStatus>('clearApiKey');
+
+async function keyCall<T>(run: () => Promise<{ data: T }>): Promise<T> {
+  if (!auth.currentUser) throw new SignInRequiredError('your Google Maps key settings');
+  try {
+    return (await run()).data;
+  } catch (e) {
+    const message = (e as Error)?.message ?? String(e);
+    if (isAppCheckError(message)) throw new Error(appCheckMessage());
+    if (hasErrorCode(e, APP_CHECK_TRACKING_UNAVAILABLE)) throw new Error(TRY_AGAIN_MESSAGE);
+    throw e;
+  }
+}
+
+/** Settings → Google Maps key: whether the signed-in person's own key is set. */
+export function fetchApiKeyStatus(): Promise<ApiKeyStatus> {
+  return keyCall(() => getApiKeyStatus({}));
+}
+
+/** Settings → Google Maps key: store a new key on the server (Secret Manager). It is not kept in the app. */
+export function saveApiKey(key: string): Promise<ApiKeyStatus> {
+  return keyCall(() => putApiKey({ key: key.trim() }));
+}
+
+/** Settings → Google Maps key: remove the signed-in person's key from the server. */
+export function clearApiKey(): Promise<ApiKeyStatus> {
+  return keyCall(() => deleteApiKey({}));
+}
 
 /**
- * The purpose-restricted Google Maps key for one capture or browser map. Capture callers intentionally keep the
- * default behavior. Keys remain in memory only and are never saved.
+ * The signed-in person's own Google Maps key, for one capture or browser map. Keys remain in memory only and are
+ * never saved. Throws ApiKeyMissingError when the person hasn't set up their key yet.
  */
 export async function fetchMapsKey(purpose: MapsKeyPurpose = 'capture'): Promise<string> {
   if (!auth.currentUser) throw new SignInRequiredError(purpose === 'browser'
@@ -37,6 +96,8 @@ export async function fetchMapsKey(purpose: MapsKeyPurpose = 'capture'): Promise
   } catch (e) {
     const message = (e as Error)?.message ?? String(e);
     if (isAppCheckError(message)) throw new Error(appCheckMessage());
+    if (hasErrorCode(e, APP_CHECK_TRACKING_UNAVAILABLE)) throw new Error(TRY_AGAIN_MESSAGE);
+    if (hasErrorCode(e, API_KEY_MISSING)) throw new ApiKeyMissingError();
     throw e;
   }
 }

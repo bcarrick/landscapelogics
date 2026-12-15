@@ -4,7 +4,11 @@
 //
 //   summarizeNotes  Landscape Logics Field's AI note summary (Android and iOS). The prompt lives here.
 //   designGenerate  The web Studio's design assistant (plan and build requests, structured JSON).
-//   mapsKey         A purpose-restricted Google Maps key for capture or the browser property map, kept only in memory.
+//   mapsKey         The signed-in person's own Google Maps key (userKeys.ts) for capture or the browser property map,
+//                   kept only in memory by the apps.
+//   apiKeyStatus, setApiKey, clearApiKey
+//                   Settings → Google Maps key: whether the person's key is set (last 4 characters only), replace it,
+//                   or clear it. Keys live in Secret Manager and are never logged or returned by these.
 //
 // Gemini runs on Vertex AI with this function's service account, so no Gemini key exists anywhere.
 import { initializeApp } from 'firebase-admin/app';
@@ -12,7 +16,10 @@ import { logger, setGlobalOptions } from 'firebase-functions/v2';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { defineSecret, defineString, projectID } from 'firebase-functions/params';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
-import { ENFORCE_APP_CHECK, requireMember } from './guard.js';
+import { defineBoolean } from 'firebase-functions/params';
+import { ENFORCE_APP_CHECK, OWNER_EMAIL, requireMember } from './guard.js';
+import { KEY_PATTERN, UserKeys } from './userKeys.js';
+import { SecretManagerKeyStore } from './secretStore.js';
 import { takeQuota } from './rateLimit.js';
 import { SUMMARY_INSTRUCTIONS, SUMMARY_MAX_BYTES, SUMMARY_MODEL, THINKING_MODELS } from './model.js';
 import { validateDesignRequest } from './validate.js';
@@ -31,6 +38,16 @@ const GEMINI_LOCATION = defineString('GEMINI_LOCATION', { default: 'global' });
 const MAPS_API_KEY = defineSecret('MAPS_API_KEY');
 /** Browser-only Maps Platform key: Maps JavaScript with the Studio hosting referrers configured in setup.sh. */
 const MAPS_BROWSER_API_KEY = defineSecret('MAPS_BROWSER_API_KEY');
+/**
+ * Off (the default): everyone, the owner included, uses their own key, and someone without one is asked to set it
+ * up. On: the owner (OWNER_EMAIL) falls back to the shared keys above while they have no key of their own.
+ */
+const OWNER_SHARED_MAPS_KEY_FALLBACK = defineBoolean('OWNER_SHARED_MAPS_KEY_FALLBACK', {
+  default: false,
+  description: 'Let the owner use the shared Maps keys when they have no per-user key.',
+});
+
+const userKeys = new UserKeys(new SecretManagerKeyStore(() => projectID.value()));
 
 const guarded = { enforceAppCheck: ENFORCE_APP_CHECK, consumeAppCheckToken: true } as const;
 
@@ -128,15 +145,54 @@ export const mapsKey = onCall(
     const member = await requireMember(req, 'mapsKey');
     const purpose = parseMapsKeyPurpose(req.data ?? {});
     if (!purpose) throw new HttpsError('invalid-argument', 'Unknown Maps key purpose.');
+    // Checked before the quota, so someone without a key isn't charged a request for the refusal.
+    const fallback = OWNER_SHARED_MAPS_KEY_FALLBACK.value() && member.email === OWNER_EMAIL
+      ? () => (purpose === 'browser' ? MAPS_BROWSER_API_KEY.value() : MAPS_API_KEY.value())
+      : undefined;
+    const { key, source } = await userKeys.resolve(member.email, fallback);
     await takeQuota(member.uid, 'maps', [
       { name: 'per hour', windowSeconds: 3_600, max: 10 },
       { name: 'per day', windowSeconds: 86_400, max: 30 },
     ]);
     await takeQuota('all', 'maps', [{ name: 'team per day', windowSeconds: 86_400, max: 300 }]);
-    const key = purpose === 'browser' ? MAPS_BROWSER_API_KEY.value() : MAPS_API_KEY.value();
-    if (!key) throw new HttpsError('failed-precondition', 'The Google Maps key is not set up on the server yet.');
-    logger.info('mapsKey', { uid: member.uid, purpose });
+    logger.info('mapsKey', { uid: member.uid, purpose, source });
     // The apps keep this in memory for one operation and never save it.
-    return { key };
+    return { key, source };
   },
 );
+
+const keySettings = { ...guarded, timeoutSeconds: 20, maxInstances: 2 } as const;
+
+/** Settings: is my Google Maps key set? Only the last 4 characters ever leave the server. */
+export const apiKeyStatus = onCall(keySettings, async (req) => {
+  const member = await requireMember(req, 'apiKeyStatus');
+  await takeQuota(member.uid, 'keySettings', [{ name: 'per hour', windowSeconds: 3_600, max: 60 }]);
+  return userKeys.status(member.email);
+});
+
+/** Settings: replace my Google Maps key. */
+export const setApiKey = onCall(keySettings, async (req) => {
+  const member = await requireMember(req, 'setApiKey');
+  const data = req.data;
+  if (data === null || typeof data !== 'object' || Array.isArray(data) || Object.keys(data).some((k) => k !== 'key')) {
+    throw new HttpsError('invalid-argument', 'Send only { key }.');
+  }
+  const input = (data as { key?: unknown }).key;
+  // Validated before the quota and before anything is written.
+  if (typeof input !== 'string' || !KEY_PATTERN.test(input.trim())) {
+    throw new HttpsError('invalid-argument', 'That doesn’t look like a Google API key (it starts with AIza and is 39 characters).');
+  }
+  await takeQuota(member.uid, 'keySettings', [{ name: 'per hour', windowSeconds: 3_600, max: 60 }]);
+  const status = await userKeys.set(member.email, input);
+  logger.info('setApiKey', { uid: member.uid });
+  return status;
+});
+
+/** Settings: remove my Google Maps key (its Secret Manager versions are disabled, not destroyed). */
+export const clearApiKey = onCall(keySettings, async (req) => {
+  const member = await requireMember(req, 'clearApiKey');
+  await takeQuota(member.uid, 'keySettings', [{ name: 'per hour', windowSeconds: 3_600, max: 60 }]);
+  const status = await userKeys.clear(member.email);
+  logger.info('clearApiKey', { uid: member.uid });
+  return status;
+});

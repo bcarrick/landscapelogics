@@ -242,6 +242,20 @@ final class FieldNoteSummary {
                 });
     }
 
+    static final String API_KEY_MISSING_MESSAGE =
+            "Set up your Google Maps key first: open Landscape Logics on the web or Windows, Settings → Google Maps key.";
+
+    /** True when a function refused because the signed-in person has no Google Maps key (details.code api-key-missing). */
+    static boolean isApiKeyMissing(FirebaseFunctionsException e) {
+        return hasDetailsCode(e, "api-key-missing");
+    }
+
+    /** True when the function's HttpsError details carry this machine-readable code. */
+    static boolean hasDetailsCode(FirebaseFunctionsException e, String code) {
+        Object details = e.getDetails();
+        return details instanceof java.util.Map<?, ?> map && code.equals(map.get("code"));
+    }
+
     /** What went wrong with a Groundwork function call, in words a crew member can act on. */
     static String errorMessage(Exception error, String feature, String fallback) {
         if (error instanceof FirebaseFunctionsException e) {
@@ -250,13 +264,22 @@ final class FieldNoteSummary {
                     return FirebaseAuth.getInstance().getCurrentUser() == null
                             ? "Your Google session ended. Sign in again to use " + feature + "."
                             : "This copy of Landscape Logics Field couldn’t be verified. Install it from the tester link or update it.";
+                case FAILED_PRECONDITION:
+                    // No Google Maps key of the person's own yet (details.code from the functions' userKeys.ts).
+                    if (isApiKeyMissing(e)) return API_KEY_MISSING_MESSAGE;
+                    return e.getMessage() == null ? "Landscape Logics refused this request." : e.getMessage();
                 case PERMISSION_DENIED:
                 case INVALID_ARGUMENT:
-                case FAILED_PRECONDITION:
                 case RESOURCE_EXHAUSTED:
                     return e.getMessage() == null ? "Landscape Logics refused this request." : e.getMessage();
                 case NOT_FOUND:
                     return feature.substring(0, 1).toUpperCase() + feature.substring(1) + " aren’t set up on the server yet.";
+                case UNAVAILABLE:
+                    // The server couldn't check the App Check token right now (fail-closed replay check).
+                    if (hasDetailsCode(e, "APP_CHECK_TRACKING_UNAVAILABLE")) {
+                        return "Landscape Logics couldn’t verify this request right now. Please try again in a moment.";
+                    }
+                    break;
                 case DEADLINE_EXCEEDED:
                     return "Gemini took too long. Try again, or summarize a smaller note scope.";
                 default:

@@ -21,6 +21,13 @@ import Testing
         }
     }
 
+    @Test func aMissingPersonalKeySendsPeopleToSettings() async {
+        let fake = FakeGemini([(400, #"{"error":{"status":"FAILED_PRECONDITION","message":"Set up your API key in Settings first.","details":{"code":"api-key-missing"}}}"#)])
+        await #expect(throws: CloudError.server(400, MapsKey.missingKeyMessage)) {
+            _ = try await MapsKey.fetch(idToken: "tok", http: fake)
+        }
+    }
+
     @Test func anEmptyKeyIsAnError() async {
         let fake = FakeGemini([(200, #"{"result":{"key":""}}"#)])
         await #expect(throws: CloudError.self) { _ = try await MapsKey.fetch(idToken: "tok", http: fake) }

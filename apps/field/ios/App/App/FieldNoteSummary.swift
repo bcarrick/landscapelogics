@@ -74,6 +74,14 @@ enum FieldFunctions {
         return key
     }
 
+    static let apiKeyMissingMessage =
+        "Set up your Google Maps key first: open Landscape Logics on the web or Windows, Settings → Google Maps key."
+
+    /// True when a function refused because the signed-in person has no Google Maps key (details.code api-key-missing).
+    static func isApiKeyMissing(_ error: NSError) -> Bool {
+        (error.userInfo[FunctionsErrorDetailsKey] as? [String: Any])?["code"] as? String == "api-key-missing"
+    }
+
     /// What went wrong, in words a crew member can act on.
     static func message(for error: Error, feature: String, fallback: String) -> String {
         if error is FieldFunctionsError { return "\(feature.prefix(1).uppercased() + feature.dropFirst()) aren’t available in this build." }
@@ -84,10 +92,20 @@ enum FieldFunctions {
             return Auth.auth().currentUser == nil
                 ? "Your Google session ended. Sign in again to use \(feature)."
                 : "This copy of Landscape Logics Field couldn’t be verified. Install it from TestFlight or update it."
-        case .permissionDenied, .invalidArgument, .failedPrecondition, .resourceExhausted:
+        case .failedPrecondition:
+            // No Google Maps key of the person's own yet (details.code from the functions' userKeys.ts).
+            if isApiKeyMissing(error) { return apiKeyMissingMessage }
+            return error.localizedDescription
+        case .permissionDenied, .invalidArgument, .resourceExhausted:
             return error.localizedDescription
         case .notFound:
             return "\(feature.prefix(1).uppercased() + feature.dropFirst()) aren’t set up on the server yet."
+        case .unavailable:
+            // The server couldn't check the App Check token right now (fail-closed replay check).
+            if (error.userInfo[FunctionsErrorDetailsKey] as? [String: Any])?["code"] as? String == "APP_CHECK_TRACKING_UNAVAILABLE" {
+                return "Landscape Logics couldn’t verify this request right now. Please try again in a moment."
+            }
+            return fallback
         case .deadlineExceeded:
             return "Google took too long. Try again."
         default:
