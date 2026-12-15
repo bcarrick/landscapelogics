@@ -22,6 +22,11 @@ without a valid token is logged (`App Check token not valid`) and still answered
 old installs keep working. Once the logs show only expected callers, put `ENFORCE_APP_CHECK=true` in
 `functions/.env` (ignored by git) and redeploy.
 
+App Check's own replay flag (`alreadyConsumed`) is sometimes missing on a reused one-time token, so `guard.ts` also
+records each token once in Firestore `appCheckTokens/{id}` (a SHA-256 of its `jti`, or of the raw token). A token that
+is already recorded counts as replayed. These records are closed to every client by the rules and carry `expireAt`,
+which a Firestore TTL policy on the `appCheckTokens` collection group deletes after the token expires.
+
 How each app gets a token:
 
 | App | Provider | Before turning enforcement on |
