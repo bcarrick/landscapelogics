@@ -15,41 +15,51 @@ public static class Program
     [STAThread]
     private static int Main(string[] args)
     {
-        // The installer's "Add Landscape Logics to Claude Desktop" option: do only that, without opening a window.
-        if (args.Any(a => a.Equals("--add-claude-connector", StringComparison.OrdinalIgnoreCase)))
+        // A failure before the App's UnhandledException handler exists (or a startup crash outside XAML) would otherwise
+        // close this windowless exe without a trace: log it to groundwork.log, then let it crash as before.
+        try
         {
-            var outcome = Services.ClaudeDesktop.AddConnector();
-            Log.Info("--add-claude-connector: " + outcome.Message);
-            return outcome.Ok ? 0 : 1;
-        }
-
-        WinRT.ComWrappersSupport.InitializeComWrappers();
-
-        var mainInstance = AppInstance.FindOrRegisterForKey(InstanceKey);
-        if (!mainInstance.IsCurrent)
-        {
-            var activation = AppInstance.GetCurrent().GetActivatedEventArgs();
-            // RedirectActivationToAsync must not block this STA thread's message pump, so wait on another thread.
-            var done = new ManualResetEvent(false);
-            Task.Run(async () =>
+            // The installer's "Add Landscape Logics to Claude Desktop" option: do only that, without opening a window.
+            if (args.Any(a => a.Equals("--add-claude-connector", StringComparison.OrdinalIgnoreCase)))
             {
-                try { await mainInstance.RedirectActivationToAsync(activation); }
-                finally { done.Set(); }
+                var outcome = Services.ClaudeDesktop.AddConnector();
+                Log.Info("--add-claude-connector: " + outcome.Message);
+                return outcome.Ok ? 0 : 1;
+            }
+
+            WinRT.ComWrappersSupport.InitializeComWrappers();
+
+            var mainInstance = AppInstance.FindOrRegisterForKey(InstanceKey);
+            if (!mainInstance.IsCurrent)
+            {
+                var activation = AppInstance.GetCurrent().GetActivatedEventArgs();
+                // RedirectActivationToAsync must not block this STA thread's message pump, so wait on another thread.
+                var done = new ManualResetEvent(false);
+                Task.Run(async () =>
+                {
+                    try { await mainInstance.RedirectActivationToAsync(activation); }
+                    finally { done.Set(); }
+                });
+                done.WaitOne(TimeSpan.FromSeconds(10));
+                return 0;
+            }
+
+            StartupArgs.Capture(args);
+            mainInstance.Activated += (_, e) => App.Current?.OnRedirectedActivation(e);
+
+            Application.Start(_ignored =>
+            {
+                var context = new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread());
+                SynchronizationContext.SetSynchronizationContext(context);
+                _ = new App();
             });
-            done.WaitOne(TimeSpan.FromSeconds(10));
             return 0;
         }
-
-        StartupArgs.Capture(args);
-        mainInstance.Activated += (_, e) => App.Current?.OnRedirectedActivation(e);
-
-        Application.Start(_ignored =>
+        catch (Exception ex)
         {
-            var context = new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread());
-            SynchronizationContext.SetSynchronizationContext(context);
-            _ = new App();
-        });
-        return 0;
+            Log.Error("Startup failed", ex);
+            throw;
+        }
     }
 }
 

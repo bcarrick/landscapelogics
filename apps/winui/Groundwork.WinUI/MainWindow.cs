@@ -445,8 +445,10 @@ public sealed class MainWindow : Window
             case "help.log":
                 Services.Shell.OpenInExplorer(Path.Combine(AppPaths.DataDir, "groundwork.log"));
                 return;
-            case "help.appCheckToken" when _pageReady:
-                _ = CopyAppCheckTokenAsync();
+            case "help.appCheckToken":
+                if (_pageReady) _ = CopyAppCheckTokenAsync();
+                else ShowInfo(InfoBarSeverity.Warning, "Design view still loading",
+                    "The App Check token lives in the design view. Try Help → Copy App Check token again once it has loaded.", null, null);
                 return;
             case "help.reload":
                 _pageReady = false;
@@ -589,6 +591,22 @@ public sealed class MainWindow : Window
     {
         var id = NativeThemes.Resolve(webTheme, legacyTheme);
         if (id == _theme) return;
+        try
+        {
+            ApplyThemeCore(id);
+        }
+        catch (Exception e)
+        {
+            // A theme must never stop Landscape Logics from starting: log it and fall back to the default theme.
+            Log.Error($"Applying the {id} theme failed", e);
+            if (id == "dark") return;
+            try { ApplyThemeCore("dark"); }
+            catch (Exception fallback) { Log.Error("Applying the default theme failed", fallback); }
+        }
+    }
+
+    private void ApplyThemeCore(string id)
+    {
         _theme = id;
         var theme = NativeThemes.Apply(id);
         _root.RequestedTheme = theme.RequestedTheme;
