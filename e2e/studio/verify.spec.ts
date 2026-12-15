@@ -16,6 +16,7 @@ let project: Doc;
 let zipPath: string;
 
 test.describe.configure({ mode: 'serial' });
+test.use({ screenshot: platform === 'ios' ? 'only-on-failure' : 'on' });
 
 test('the Field visit reached Firestore, linked to the TEST project', async () => {
   project = await waitFor('the TEST project', async () =>
