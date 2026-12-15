@@ -33,6 +33,8 @@ import { newProject } from '../model/defaults';
 import { fmtMoney } from '../lib/units';
 import { cx } from '../ui/kit';
 import { edition } from '@landscapelogics/edition';
+import { currentUser } from '../cloud/auth';
+import { findShareForClient, setShareRevoked } from '../share/shareCloud';
 
 function clientProjects(c: ClientRecord, projects: ProjectMeta[]): ProjectMeta[] {
   const nl = c.name.trim().toLowerCase();
@@ -158,7 +160,18 @@ export function ClientDirectory({
   };
 
   const handleDeleteClient = async (c: ClientRecord) => {
-    if (!confirm(`Remove "${c.name}" from Client Directory? (Saved project designs will remain intact.)`)) return;
+    if (!confirm(`Remove "${c.name}" from Client Directory? Saved project designs will remain intact, and the client's homeowner link, if there is one, will be turned off.`)) return;
+    // The link is reached only from the client's page, so turn it off now or nobody could later.
+    const uid = currentUser()?.uid;
+    if (uid) {
+      try {
+        const share = await findShareForClient(uid, c.id);
+        if (share && !share.revoked) await setShareRevoked(share.id, true);
+      } catch {
+        store.toast(`Couldn’t turn off ${c.name}’s homeowner link. Check your connection and try again.`, 'error');
+        return;
+      }
+    }
     await deleteClient(c.id);
     setSelectedId(null);
     onRefresh();

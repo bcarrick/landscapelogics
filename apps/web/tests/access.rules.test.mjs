@@ -154,6 +154,33 @@ test('Studio preferences are strict, owner-only and last-write-wins with no dele
   await assertFails(setDoc(doc(signedOut(), 'users', MEMBER.uid, 'preferences', 'studio'), preference()));
 });
 
+test('account settings are owner-only, newest-wins, limited to the synced keys and never deleted', async () => {
+  const db = as(MEMBER);
+  const ref = doc(db, 'users', MEMBER.uid, 'preferences', 'settings');
+  const settings = (modified = 100, config = { units: 'metric', company: 'Acme', features: { fieldVisits: true } }) => ({
+    schemaVersion: 1,
+    modified,
+    config,
+    templates: [],
+  });
+  await assertSucceeds(setDoc(ref, settings(100)));
+  await assertSucceeds(getDoc(ref));
+  await assertFails(setDoc(ref, settings(100)));
+  await assertSucceeds(setDoc(ref, { ...settings(101), templates: null }));
+  await assertFails(deleteDoc(ref));
+  const invalid = [
+    settings(200, { units: 'metric', webTheme: 'dark' }),
+    { ...settings(200), schemaVersion: 2 },
+    { ...settings(200), extra: true },
+    { ...settings(200), templates: 'none' },
+    { schemaVersion: 1, modified: 200, config: {} },
+  ];
+  for (const data of invalid) await assertFails(setDoc(ref, data));
+  await assertFails(setDoc(doc(db, 'users', MEMBER.uid, 'preferences', 'other'), settings(300)));
+  await assertFails(getDoc(doc(as(ADMIN), 'users', MEMBER.uid, 'preferences', 'settings')));
+  await assertFails(setDoc(doc(signedOut(), 'users', MEMBER.uid, 'preferences', 'settings'), settings(300)));
+});
+
 test('an upper-case sign-in email still matches its lower-case access entry', async () => {
   const db = env.authenticatedContext('member1', { email: 'Member@Example.com', email_verified: true }).firestore();
   await assertSucceeds(setDoc(doc(db, 'users', 'member1', 'clients', 'c1'), cloudClient('c1')));

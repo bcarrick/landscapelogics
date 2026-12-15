@@ -23,8 +23,26 @@ export function listTemplates(): Template[] {
   }
 }
 
+const templateListeners = new Set<() => void>();
+
+/** Called after the saved templates change (saved, deleted, or replaced by the account's copy). */
+export function onTemplatesChange(l: () => void): () => void {
+  templateListeners.add(l);
+  return () => templateListeners.delete(l);
+}
+
 function saveAll(list: Template[]) {
   localStorage.setItem(KEY, JSON.stringify(list));
+  templateListeners.forEach((l) => l());
+}
+
+/** Replace the saved templates with the signed-in account's copy. */
+export function replaceTemplates(list: Template[]) {
+  try {
+    saveAll(list);
+  } catch {
+    /* storage full: this browser keeps its own list */
+  }
 }
 
 export function saveSelectionAsTemplate(name: string): Template | null {

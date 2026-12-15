@@ -4,7 +4,7 @@
 import { createStore, get, set, update, del, keys } from 'idb-keyval';
 import type { Project } from '../model/types';
 import type { ActivityEntry, ClientRecord, OptionTier, ProjectCrm, ProjectStatus } from '../crm/types';
-import { defaultProjectCrm, stageMeta } from '../crm/types';
+import { copiedProjectCrm, defaultProjectCrm, stageMeta } from '../crm/types';
 import { syncClientFromProject } from '../crm/clients';
 import { store } from './store';
 import { uid } from '../lib/random';
@@ -277,6 +277,8 @@ export interface MediaItem {
   blob: Blob;
   width?: number;
   height?: number;
+  /** True once this item is in the account's cloud copy (cloud/mediaSync.ts). */
+  uploaded?: boolean;
 }
 
 type StoredMediaItem = MediaItem | (Omit<MediaItem, 'blob'> & { bytes: ArrayBuffer; mime: string });
@@ -567,11 +569,8 @@ export async function duplicateProjectAsOption(
   copy.name = opts.name.trim() || `${src.name} (Copy)`;
   copy.created = now;
   copy.modified = now;
-  const baseCrm = defaultProjectCrm(copy.id);
   copy.crm = {
-    ...baseCrm,
-    ...(src.crm ?? {}),
-    quoteNumber: baseCrm.quoteNumber,
+    ...copiedProjectCrm(src.crm, copy.id),
     optionTier: opts.optionTier ?? '',
     optionLabel: opts.optionLabel ?? '',
     activities: [
@@ -606,7 +605,8 @@ export async function duplicateProject(id: string): Promise<string | null> {
   copy.name = `${src.name} (copy)`;
   copy.created = now;
   copy.modified = now;
-  copy.crm = { ...defaultProjectCrm(copy.id), ...(src.crm ?? {}), quoteNumber: defaultProjectCrm(copy.id).quoteNumber, activities: [] };
+  // A plain copy isn't another design option of the client: it takes no Good/Better/Best slot until one is set.
+  copy.crm = { ...copiedProjectCrm(src.crm, copy.id), optionTier: '', optionLabel: '' };
   await set(copy.id, copy, projectsDB);
   const list = ((await get('index', metaDB)) as ProjectMeta[] | undefined) ?? [];
   await writeIndex(metaFromProject(copy, list.find((m) => m.id === id)?.thumb));
@@ -628,7 +628,10 @@ export async function deleteProject(id: string, opts: { cloud?: boolean } = {}) 
   const handle = activeUserStorage;
   const accountId = handle?.userId;
   const databases = handle?.databases ?? { projects: projectsDB, meta: metaDB, media: mediaDB, autosave: autosaveDB, clients: clientsStore() };
-  if (opts.cloud !== false) void edition.cloud?.deleteCloudProject(id, accountId);
+  if (opts.cloud !== false) {
+    void edition.cloud?.deleteCloudProject(id, accountId);
+    void mediaCloud?.removeProject(id).catch(() => undefined);
+  }
   await removeProjectFrom(id, databases);
   if (!handle || handle.isCurrent()) emitProjectListChange();
 }
@@ -792,9 +795,37 @@ export async function latestAutosave(id: string): Promise<{ t: number; p: Projec
 }
 
 // ------------------------------------------------------------------ media
+/**
+ * The signed-in account's cloud copy of project media (renders, videos, field photos), so they show on every
+ * browser and computer the account signs in on. Set by cloud/session.ts while signed in; null otherwise.
+ */
+export interface MediaCloud {
+  upload(item: MediaItem): Promise<void>;
+  /** Ids of the project's media in the cloud. */
+  list(projectId: string): Promise<string[]>;
+  download(projectId: string, id: string): Promise<MediaItem | null>;
+  remove(projectId: string, id: string): Promise<void>;
+  removeProject(projectId: string): Promise<void>;
+}
+let mediaCloud: MediaCloud | null = null;
+export function setMediaCloud(cloud: MediaCloud | null) {
+  mediaCloud = cloud;
+}
+
+/** Upload in the background; the local copy is already saved, and a failed upload is retried by syncMedia. */
+function uploadMediaInBackground(item: MediaItem, database: Store) {
+  const cloud = mediaCloud;
+  if (!cloud) return;
+  void cloud.upload(item).then(async () => {
+    const stored = await get<StoredMediaItem>(item.id, database);
+    if (stored) await set(item.id, { ...stored, uploaded: true }, database);
+  }).catch(() => undefined);
+}
+
 export async function addMedia(kind: 'photo' | 'video', blob: Blob, name: string, size?: { w: number; h: number }): Promise<MediaItem> {
   const m: MediaItem = { id: uid('md'), projectId: store.get().project.id, kind, name, created: Date.now(), blob, width: size?.w, height: size?.h };
   await saveMediaItem(m);
+  uploadMediaInBackground(m, mediaDB);
   return m;
 }
 
@@ -867,6 +898,7 @@ async function attachMediaForStorage(
   };
   await set(item.id, item, handle.databases.media);
   if (!handle.isCurrent() || signal?.aborted) abortStorageOperation();
+  uploadMediaInBackground(item, handle.databases.media);
 }
 
 function attachFieldMediaForStorage(
@@ -951,8 +983,51 @@ export async function listMedia(projectId = store.get().project.id): Promise<Med
   return listMediaFrom(projectId, mediaDB);
 }
 
+/**
+ * Bring this project's media in line with the account's cloud copy: download what another device added, upload
+ * what never made it up, and drop local items that were uploaded and since deleted elsewhere. Returns whether the
+ * local list changed. Offline, signed out or on any cloud error it changes nothing.
+ */
+export async function syncMedia(projectId = store.get().project.id): Promise<boolean> {
+  const cloud = mediaCloud;
+  const database = mediaDB;
+  if (!cloud || (typeof navigator !== 'undefined' && !navigator.onLine)) return false;
+  const current = () => cloud === mediaCloud && database === mediaDB;
+  try {
+    const remote = new Set(await cloud.list(projectId));
+    if (!current()) return false;
+    const local = await listMediaFrom(projectId, database);
+    let changed = false;
+    for (const m of local) {
+      if (remote.has(m.id)) {
+        if (!m.uploaded) await set(m.id, { ...(await get<StoredMediaItem>(m.id, database)), uploaded: true }, database);
+      } else if (m.uploaded) {
+        await del(m.id, database);
+        changed = true;
+      } else {
+        uploadMediaInBackground(m, database);
+      }
+    }
+    const have = new Set(local.map((m) => m.id));
+    for (const id of remote) {
+      if (have.has(id)) continue;
+      const m = await cloud.download(projectId, id);
+      if (!current()) return changed;
+      if (!m) continue;
+      await saveMediaItem({ ...m, projectId, uploaded: true }, database);
+      changed = true;
+    }
+    return changed;
+  } catch {
+    return false;
+  }
+}
+
 export async function deleteMedia(id: string) {
-  await del(id, mediaDB);
+  const database = mediaDB;
+  const item = await get<StoredMediaItem>(id, database);
+  await del(id, database);
+  if (item && mediaCloud) await mediaCloud.remove(item.projectId, id).catch(() => undefined);
 }
 
 // ------------------------------------------------------------------ files

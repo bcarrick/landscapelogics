@@ -1,14 +1,21 @@
 // Media viewer: browse, play, download, share and delete project media.
 import { useEffect, useMemo, useState } from 'react';
 import { X, Download, Trash2, Share2 } from 'lucide-react';
-import { listMedia, deleteMedia, downloadBlob, type MediaItem } from '../app/persistence';
+import { listMedia, deleteMedia, downloadBlob, syncMedia, type MediaItem } from '../app/persistence';
 import { IconButton } from '../ui/kit';
 
 export function MediaViewer(p: { onClose: () => void }) {
   const [items, setItems] = useState<MediaItem[]>([]);
   const refresh = () => listMedia().then(setItems);
   useEffect(() => {
-    refresh();
+    let open = true;
+    // Show what's on this device at once, then add what the account has from other devices.
+    void refresh().then(() => syncMedia()).then((changed) => {
+      if (changed && open) void refresh();
+    });
+    return () => {
+      open = false;
+    };
   }, []);
   const urls = useMemo(() => new Map(items.map((m) => [m.id, URL.createObjectURL(m.blob)])), [items]);
   useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls]);

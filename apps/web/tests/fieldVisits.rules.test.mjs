@@ -114,6 +114,19 @@ test('only package paths under fieldVisits are open, and only to their owner', a
   await assertFails(getBytes(ref(st(ALICE), 'users/alice/fieldVisits/visit-1')));
 });
 
+test('project media is open only to its owner, under safe ids', async () => {
+  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+  const mine = ref(st(ALICE), 'users/alice/media/prj_1/md_1');
+  await assertSucceeds(uploadBytes(mine, PNG, { contentType: 'image/png', customMetadata: { kind: 'photo', name: 'Render.png', created: '1' } }));
+  await assertSucceeds(getBytes(mine));
+  await assertFails(getBytes(ref(st(BOB), 'users/alice/media/prj_1/md_1')));
+  await assertFails(uploadBytes(ref(st(BOB), 'users/alice/media/prj_1/md_2'), PNG));
+  await assertFails(deleteObject(ref(st(BOB), 'users/alice/media/prj_1/md_1')));
+  await assertFails(getBytes(ref(ctx(ALICE, false).storage(), 'users/alice/media/prj_1/md_1')));
+  await assertFails(uploadBytes(ref(st(ALICE), 'users/alice/media/prj 1/md_1'), PNG));
+  await assertSucceeds(deleteObject(mine));
+});
+
 test('existing project access is unchanged', async () => {
   await assertSucceeds(getDocs(collection(fs(ALICE), 'users', 'alice', 'projects')));
   await assertFails(getDocs(collection(fs(BOB), 'users', 'alice', 'projects')));

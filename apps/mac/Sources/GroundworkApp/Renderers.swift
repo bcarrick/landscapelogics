@@ -159,7 +159,7 @@ enum DebugSnapshots {
                 address: "240 Main St, Carmel, IN 46032",
                 licenseNumber: "IN-LA-40291"
             )
-            var prop = ProposalSettings(quoteNumber: "GW-2026-042", depositPercent: 30)
+            var prop = ProposalSettings(quoteNumber: "LL-2026-042", depositPercent: 30)
             prop.addOns = [
                 ProposalAddOn(label: "Architectural Low-Voltage Lighting", description: "14 solid-brass path & uplights with smart transformer", price: 4250, included: true),
                 ProposalAddOn(label: "Smart 8-Zone Drip & Turf Irrigation", description: "Weather-sensing Wi-Fi controller with rain shutoff", price: 3600, included: false),

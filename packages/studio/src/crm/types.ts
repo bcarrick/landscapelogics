@@ -180,12 +180,26 @@ export function todayISO(offsetDays = 0): string {
   return `${y}-${m}-${day}`;
 }
 
+/** A new quote's number, LL-<year>-<10000…99999>, from the project id (the Mac's FieldVisits.quoteNumber matches). */
 export function generateQuoteNumber(projectId?: string): string {
   const yr = new Date().getFullYear();
   let hash = 0;
   const src = projectId || String(Date.now());
-  for (let i = 0; i < src.length; i++) hash = (hash * 31 + src.charCodeAt(i)) & 0xffff;
-  return `GW-${yr}-${String(1000 + (hash % 9000))}`;
+  for (let i = 0; i < src.length; i++) hash = (hash * 31 + src.charCodeAt(i)) & 0xfffffff;
+  return `LL-${yr}-${String(10000 + (hash % 90000))}`;
+}
+
+/** Stages a copied design starts over from: a copy hasn't been sent, approved or built yet. */
+const EARLY_STAGES: ProjectStatus[] = ['lead', 'site-visit', 'designing'];
+
+/** The CRM fields of a copy of a project (Duplicate, Branch Option): a fresh quote, back to Designing at most. */
+export function copiedProjectCrm(src: ProjectCrm | undefined, copyId: string): ProjectCrm {
+  const base = defaultProjectCrm(copyId);
+  const crm: ProjectCrm = { ...base, ...(src ?? {}), quoteNumber: base.quoteNumber, validUntil: base.validUntil, activities: [], revisions: [] };
+  if (!EARLY_STAGES.includes(crm.status)) crm.status = 'designing';
+  delete crm.followUpDate;
+  delete crm.followUpNote;
+  return crm;
 }
 
 export const DEFAULT_SETBACKS: SetbackConfig = {

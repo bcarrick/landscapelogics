@@ -202,7 +202,7 @@ export async function generateProposalPDF(project: Project, site: SiteModel, opt
   const company = project.info.company || cfg.company || 'Landscape Logics Landscape Studio';
   const designer = project.info.designer || cfg.designer || '';
   const logo = cfg.logo || '';
-  const quoteNo = crm.quoteNumber || `GW-${new Date().getFullYear()}`;
+  const quoteNo = crm.quoteNumber || `LL-${new Date().getFullYear()}`;
   const issueDate = todayISO(0);
   const validUntil = crm.validUntil || todayISO(30);
   const depositPct = Math.max(0, Math.min(100, crm.depositPercent ?? 50));
