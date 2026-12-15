@@ -100,6 +100,12 @@ enum FieldFunctions {
             return error.localizedDescription
         case .notFound:
             return "\(feature.prefix(1).uppercased() + feature.dropFirst()) aren’t set up on the server yet."
+        case .unavailable:
+            // The server couldn't check the App Check token right now (fail-closed replay check).
+            if (error.userInfo[FunctionsErrorDetailsKey] as? [String: Any])?["code"] as? String == "APP_CHECK_TRACKING_UNAVAILABLE" {
+                return "Landscape Logics couldn’t verify this request right now. Please try again in a moment."
+            }
+            return fallback
         case .deadlineExceeded:
             return "Google took too long. Try again."
         default:

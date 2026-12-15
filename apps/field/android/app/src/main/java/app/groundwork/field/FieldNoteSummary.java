@@ -247,8 +247,13 @@ final class FieldNoteSummary {
 
     /** True when a function refused because the signed-in person has no Google Maps key (details.code api-key-missing). */
     static boolean isApiKeyMissing(FirebaseFunctionsException e) {
+        return hasDetailsCode(e, "api-key-missing");
+    }
+
+    /** True when the function's HttpsError details carry this machine-readable code. */
+    static boolean hasDetailsCode(FirebaseFunctionsException e, String code) {
         Object details = e.getDetails();
-        return details instanceof java.util.Map<?, ?> map && "api-key-missing".equals(map.get("code"));
+        return details instanceof java.util.Map<?, ?> map && code.equals(map.get("code"));
     }
 
     /** What went wrong with a Groundwork function call, in words a crew member can act on. */
@@ -269,6 +274,12 @@ final class FieldNoteSummary {
                     return e.getMessage() == null ? "Landscape Logics refused this request." : e.getMessage();
                 case NOT_FOUND:
                     return feature.substring(0, 1).toUpperCase() + feature.substring(1) + " aren’t set up on the server yet.";
+                case UNAVAILABLE:
+                    // The server couldn't check the App Check token right now (fail-closed replay check).
+                    if (hasDetailsCode(e, "APP_CHECK_TRACKING_UNAVAILABLE")) {
+                        return "Landscape Logics couldn’t verify this request right now. Please try again in a moment.";
+                    }
+                    break;
                 case DEADLINE_EXCEEDED:
                     return "Gemini took too long. Try again, or summarize a smaller note scope.";
                 default:

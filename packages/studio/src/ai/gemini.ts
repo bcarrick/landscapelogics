@@ -5,7 +5,7 @@
 //      several proposal options (structured JSON).
 //   2. runDesignAgent(): carry out one option, or an edit request, by calling the same design tools the
 //      MCP connector uses (runAgentTool), live in the editor. Every change is one undo step.
-import { callable, SignInRequiredError } from '../cloud/functions';
+import { callable, SignInRequiredError, hasErrorCode, APP_CHECK_TRACKING_UNAVAILABLE, TRY_AGAIN_MESSAGE } from '../cloud/functions';
 import { auth } from '../cloud/firebase';
 import { runAgentTool } from '../agent/agentTools';
 import { store } from '../app/store';
@@ -51,6 +51,8 @@ export function explainAiError(e: unknown): string {
   const msg = errText(e);
   // The function's own refusals already say what to do (sign in, access list, App Check, request too large).
   if (/^functions\/(unauthenticated|permission-denied|invalid-argument|failed-precondition)$/.test(code)) return msg;
+  // The replay check couldn't run (details.code APP_CHECK_TRACKING_UNAVAILABLE): a retry usually works.
+  if (code === 'functions/unavailable' && hasErrorCode(e, APP_CHECK_TRACKING_UNAVAILABLE)) return TRY_AGAIN_MESSAGE;
   if (code === 'functions/not-found' && !/model/i.test(msg)) return 'The AI designer is not set up on the server yet (the designGenerate Cloud Function is not deployed).';
   if (/SERVICE_DISABLED|has not been used in project|API has not been enabled/i.test(msg)) return `Vertex AI is not turned on for the Landscape Logics Firebase project yet. (${msg.slice(0, 400)})`;
   return explainAiErrorFor(e, modelName());

@@ -42,6 +42,10 @@ export function hasErrorCode(e: unknown, code: string): boolean {
   return !!details && typeof details === 'object' && (details as { code?: unknown }).code === code;
 }
 
+/** HttpsError details.code when the server couldn't check the App Check token right now (fail-closed replay check). */
+export const APP_CHECK_TRACKING_UNAVAILABLE = 'APP_CHECK_TRACKING_UNAVAILABLE';
+export const TRY_AGAIN_MESSAGE = 'Landscape Logics couldn’t verify this request right now. Please try again in a moment.';
+
 export interface ApiKeyStatus {
   set: boolean;
   /** The key's last 4 characters; the key itself never leaves the server here. */
@@ -58,6 +62,7 @@ async function keyCall<T>(run: () => Promise<{ data: T }>): Promise<T> {
   } catch (e) {
     const message = (e as Error)?.message ?? String(e);
     if (isAppCheckError(message)) throw new Error(appCheckMessage());
+    if (hasErrorCode(e, APP_CHECK_TRACKING_UNAVAILABLE)) throw new Error(TRY_AGAIN_MESSAGE);
     throw e;
   }
 }
@@ -91,6 +96,7 @@ export async function fetchMapsKey(purpose: MapsKeyPurpose = 'capture'): Promise
   } catch (e) {
     const message = (e as Error)?.message ?? String(e);
     if (isAppCheckError(message)) throw new Error(appCheckMessage());
+    if (hasErrorCode(e, APP_CHECK_TRACKING_UNAVAILABLE)) throw new Error(TRY_AGAIN_MESSAGE);
     if (hasErrorCode(e, API_KEY_MISSING)) throw new ApiKeyMissingError();
     throw e;
   }

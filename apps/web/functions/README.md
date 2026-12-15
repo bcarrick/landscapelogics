@@ -61,6 +61,14 @@ records each token once in Firestore `appCheckTokens/{id}` (a SHA-256 of its `jt
 is already recorded counts as replayed. These records are closed to every client by the rules and carry `expireAt`,
 which a Firestore TTL policy on the `appCheckTokens` collection group deletes after the token expires.
 
+The replay check fails closed. If writing the record fails for any reason other than "already exists", it is retried
+once after a short backoff; if that fails too, the call is refused under enforcement with `unavailable`, "Could not
+verify this request right now. Please try again.", details `{ code: 'APP_CHECK_TRACKING_UNAVAILABLE' }` (the apps
+show a "try again" message). In monitoring mode it is allowed and logged with `appCheck: 'tracking-failed'`. Each
+attempt stores a random per-request `nonce` on the record: when the first write timed out but actually committed,
+the retry's "already exists" is told apart from a real replay by reading the record back and comparing nonces
+(`trackToken` in `src/guard.ts`). The token, its `jti` and the raw header are never logged.
+
 How each app gets a token:
 
 | App | Provider | Before turning enforcement on |
