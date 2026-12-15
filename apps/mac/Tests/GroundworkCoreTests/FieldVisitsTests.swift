@@ -242,7 +242,7 @@ import Testing
                                                 photoIds: ["1b6f3a2e-0c4d-4f5e-9a7b-2c3d4e5f6a7b"],
                                                 linkedProjectId: "prj_linked", importedAt: 1_796_600_000_000))
         let crm = try #require(p.crm)
-        #expect(crm.otherFields["quoteNumber"] == .string("GW-2026-1731"))
+        #expect(crm.otherFields["quoteNumber"] == .string("LL-2026-30539"))
         #expect(crm.stage == .proposalSent && crm.clientID == "client-7" && crm.otherFields["leadSource"] == .string("Referral"))
         #expect(crm.activities.map(\.id) == ["act_fv_3125e8c7-ae19-419d-a3c7-2ffd08c10291_1xcj801_r2"])
         #expect(crm.activities.first?.kind == .visit)
