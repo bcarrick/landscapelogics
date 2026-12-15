@@ -74,6 +74,9 @@ internal static class NativeThemes
     };
 
     private static ResourceDictionary? _resources;
+    /// <summary>The brush keys point at the live brush objects above, so they are inserted once; a theme change only
+    /// updates each brush's Color. Re-inserting a brush that elements already use throws 0x800F0902 in WinUI.</summary>
+    private static bool _brushesInstalled;
     private static readonly SolidColorBrush BackgroundValue = new();
     private static readonly SolidColorBrush BarValue = new();
     private static readonly SolidColorBrush SurfaceValue = new();
@@ -123,18 +126,17 @@ internal static class NativeThemes
     {
         _resources = resources;
         Apply(DefaultId);
-        resources["LandscapeLogicsBackgroundBrush"] = BackgroundValue;
-        resources["LandscapeLogicsBarBrush"] = BarValue;
-        resources["LandscapeLogicsSurfaceBrush"] = SurfaceValue;
-        resources["LandscapeLogicsSurface2Brush"] = Surface2Value;
-        resources["LandscapeLogicsSurface3Brush"] = Surface3Value;
-        resources["LandscapeLogicsBorderBrush"] = BorderValue;
-        resources["LandscapeLogicsBorderStrongBrush"] = BorderStrongValue;
-        resources["LandscapeLogicsAccentBrush"] = AccentValue;
-        resources["LandscapeLogicsAccent2Brush"] = Accent2Value;
-        resources["LandscapeLogicsAccentBrightBrush"] = AccentBrightValue;
-        resources["LandscapeLogicsOnAccentBrush"] = OnAccentValue;
-        InstallAccentResources(resources);
+        Set(resources, "LandscapeLogicsBackgroundBrush", BackgroundValue);
+        Set(resources, "LandscapeLogicsBarBrush", BarValue);
+        Set(resources, "LandscapeLogicsSurfaceBrush", SurfaceValue);
+        Set(resources, "LandscapeLogicsSurface2Brush", Surface2Value);
+        Set(resources, "LandscapeLogicsSurface3Brush", Surface3Value);
+        Set(resources, "LandscapeLogicsBorderBrush", BorderValue);
+        Set(resources, "LandscapeLogicsBorderStrongBrush", BorderStrongValue);
+        Set(resources, "LandscapeLogicsAccentBrush", AccentValue);
+        Set(resources, "LandscapeLogicsAccent2Brush", Accent2Value);
+        Set(resources, "LandscapeLogicsAccentBrightBrush", AccentBrightValue);
+        Set(resources, "LandscapeLogicsOnAccentBrush", OnAccentValue);
     }
 
     /// <summary>Resolve the exact webTheme id, falling back to the legacy light/dark config.theme value.</summary>
@@ -166,39 +168,63 @@ internal static class NativeThemes
         WarningValue.Color = theme.IsDark ? Hex("#ffc66f") : Hex("#804400");
         SuccessValue.Color = theme.IsDark ? Hex("#80dca4") : Hex("#146443");
         SuccessSoftValue.Color = Alpha(SuccessValue.Color, 0x30);
-        if (_resources != null) InstallAccentResources(_resources);
+        if (_resources != null)
+        {
+            try { InstallAccentResources(_resources); }
+            catch (Exception e) { Log.Error($"Installing the {theme.Id} theme resources failed", e); }
+        }
         return theme;
     }
 
     private static void InstallAccentResources(ResourceDictionary resources)
     {
-        resources["SystemAccentColor"] = Current.Accent;
-        resources["SystemAccentColorDark1"] = Current.Accent2;
-        resources["SystemAccentColorDark2"] = Current.Accent2;
-        resources["SystemAccentColorDark3"] = Current.Accent2;
-        resources["SystemAccentColorLight1"] = Current.AccentBright;
-        resources["SystemAccentColorLight2"] = Current.AccentBright;
-        resources["SystemAccentColorLight3"] = Current.AccentBright;
-        resources["AccentFillColorDefaultBrush"] = AccentValue;
-        resources["AccentFillColorSecondaryBrush"] = Accent2Value;
-        resources["AccentFillColorTertiaryBrush"] = AccentBrightValue;
-        resources["AccentFillColorDisabledBrush"] = Surface3Value;
-        resources["AccentTextFillColorPrimaryBrush"] = AccentBrightValue;
-        resources["AccentTextFillColorSecondaryBrush"] = AccentValue;
-        resources["AccentTextFillColorTertiaryBrush"] = Accent2Value;
-        resources["AccentTextFillColorDisabledBrush"] = Foreground3Value;
-        resources["TextOnAccentFillColorPrimaryBrush"] = OnAccentValue;
-        resources["TextOnAccentFillColorSecondaryBrush"] = OnAccentValue;
-        resources["TextOnAccentFillColorDisabledBrush"] = Foreground3Value;
-        resources["TextFillColorPrimaryBrush"] = ForegroundValue;
-        resources["TextFillColorSecondaryBrush"] = Foreground2Value;
-        resources["TextFillColorTertiaryBrush"] = Foreground3Value;
-        resources["CardBackgroundFillColorDefaultBrush"] = SurfaceValue;
-        resources["CardStrokeColorDefaultBrush"] = BorderValue;
-        resources["LayerFillColorDefaultBrush"] = SurfaceValue;
-        resources["ControlFillColorDefaultBrush"] = Surface2Value;
-        resources["ControlFillColorSecondaryBrush"] = Surface3Value;
-        resources["ControlStrokeColorDefaultBrush"] = BorderStrongValue;
+        // Colors are plain values, so they can be replaced on every theme change.
+        Set(resources, "SystemAccentColor", Current.Accent);
+        Set(resources, "SystemAccentColorDark1", Current.Accent2);
+        Set(resources, "SystemAccentColorDark2", Current.Accent2);
+        Set(resources, "SystemAccentColorDark3", Current.Accent2);
+        Set(resources, "SystemAccentColorLight1", Current.AccentBright);
+        Set(resources, "SystemAccentColorLight2", Current.AccentBright);
+        Set(resources, "SystemAccentColorLight3", Current.AccentBright);
+
+        // The brushes are the live objects whose Color Apply has just updated: insert them only once.
+        if (_brushesInstalled) return;
+        _brushesInstalled = true;
+        Set(resources, "AccentFillColorDefaultBrush", AccentValue);
+        Set(resources, "AccentFillColorSecondaryBrush", Accent2Value);
+        Set(resources, "AccentFillColorTertiaryBrush", AccentBrightValue);
+        Set(resources, "AccentFillColorDisabledBrush", Surface3Value);
+        Set(resources, "AccentTextFillColorPrimaryBrush", AccentBrightValue);
+        Set(resources, "AccentTextFillColorSecondaryBrush", AccentValue);
+        Set(resources, "AccentTextFillColorTertiaryBrush", Accent2Value);
+        Set(resources, "AccentTextFillColorDisabledBrush", Foreground3Value);
+        Set(resources, "TextOnAccentFillColorPrimaryBrush", OnAccentValue);
+        Set(resources, "TextOnAccentFillColorSecondaryBrush", OnAccentValue);
+        Set(resources, "TextOnAccentFillColorDisabledBrush", Foreground3Value);
+        Set(resources, "TextFillColorPrimaryBrush", ForegroundValue);
+        Set(resources, "TextFillColorSecondaryBrush", Foreground2Value);
+        Set(resources, "TextFillColorTertiaryBrush", Foreground3Value);
+        Set(resources, "CardBackgroundFillColorDefaultBrush", SurfaceValue);
+        Set(resources, "CardStrokeColorDefaultBrush", BorderValue);
+        Set(resources, "LayerFillColorDefaultBrush", SurfaceValue);
+        Set(resources, "ControlFillColorDefaultBrush", Surface2Value);
+        Set(resources, "ControlFillColorSecondaryBrush", Surface3Value);
+        Set(resources, "ControlStrokeColorDefaultBrush", BorderStrongValue);
+    }
+
+    /// <summary>Sets one resource, skipping a key that already holds this value and logging (not throwing) on failure,
+    /// so a theme resource can never stop Landscape Logics from starting.</summary>
+    private static void Set(ResourceDictionary resources, string key, object value)
+    {
+        try
+        {
+            if (resources.TryGetValue(key, out var existing) && Equals(existing, value)) return;
+            resources[key] = value;
+        }
+        catch (Exception e)
+        {
+            Log.Error($"Setting theme resource {key} failed", e);
+        }
     }
 
     public static CornerRadius CardCorners() => new(Current.CardRadius);

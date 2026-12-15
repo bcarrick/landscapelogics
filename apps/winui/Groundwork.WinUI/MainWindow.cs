@@ -558,6 +558,22 @@ public sealed class MainWindow : Window
     {
         var id = NativeThemes.Resolve(webTheme, legacyTheme);
         if (id == _theme) return;
+        try
+        {
+            ApplyThemeCore(id);
+        }
+        catch (Exception e)
+        {
+            // A theme must never stop Landscape Logics from starting: log it and fall back to the default theme.
+            Log.Error($"Applying the {id} theme failed", e);
+            if (id == "dark") return;
+            try { ApplyThemeCore("dark"); }
+            catch (Exception fallback) { Log.Error("Applying the default theme failed", fallback); }
+        }
+    }
+
+    private void ApplyThemeCore(string id)
+    {
         _theme = id;
         var theme = NativeThemes.Apply(id);
         _root.RequestedTheme = theme.RequestedTheme;
