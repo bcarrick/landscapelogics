@@ -16,6 +16,7 @@ import { FieldVisitsInbox, newVisitCount, useAutomaticFieldVisitImports } from '
 import { AiDesignDialog } from '@landscapelogics/studio/ai/AiDesignDialog';
 import { ShareButton } from '@landscapelogics/studio/share/ShareButton';
 import { AppearanceSettings, useStudioTheme } from '@landscapelogics/studio/ui/AppearanceSettings';
+import { MapsKeySettings } from '@landscapelogics/studio/ui/MapsKeySettings';
 import { saveStudioPreference, stopStudioPreferences, useStudioPreferenceStatus } from '@landscapelogics/studio/cloud/studioPreferences';
 
 function AccountAppearanceSettings() {
@@ -79,6 +80,7 @@ export const edition: Edition = {
   },
   AccountChip,
   AppearanceSettings: AccountAppearanceSettings,
+  MapsKeySettings,
   fieldVisits: {
     useInbox(projects) {
       const visits = useFieldVisits();

@@ -89,7 +89,7 @@ Property Capture turns an address into a ready-to-edit Landscape Logics design o
 
 ### Turning on the Google sources (Street View, satellite, 3D views)
 
-No key to enter: every app gets the Google Maps key for one capture at a time from the `mapsKey` Cloud Function (`apps/web/functions`), which checks your Google sign-in and the access list and applies per-person limits. The apps keep the key in memory for that capture and never save it. On the Mac, the Google 3D views come alongside Apple Flyover's.
+Each person uses their own Google Maps key, kept on the server (Settings → Google Maps key on the web and Windows apps shows whether yours is set). Every app gets your key for one capture at a time from the `mapsKey` Cloud Function (`apps/web/functions`), which checks your Google sign-in and the access list and applies per-person limits; without a key it asks you to set one up in Settings. The apps keep the key in memory for that capture and never save it. On the Mac, the Google 3D views come alongside Apple Flyover's.
 
 1. Sign in with Google with an account on the access list (on the Mac: the **Account** menu).
 2. In **Capture Property**, turn on **Street View**, **Google Satellite** or **Google 3D views** (on the Mac: **Google Street View** or **3D views (Google Photorealistic 3D)**).

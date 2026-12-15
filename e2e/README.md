@@ -64,7 +64,8 @@ request, because this repository is public and its logs are public.
 | Invalid input | Empty notes, an unknown design model and an unknown Maps key purpose are refused (free: checked before quota) |
 | AI summaries | `summarizeNotes` returns a brief from `gemini-3.1-flash-lite` (what Field's Summarize notes with AI calls) |
 | AI design | `designGenerate` returns JSON in the requested shape |
-| Maps keys | `mapsKey` returns the capture key and the browser key |
+| Maps keys (user key used) | `apiKeyStatus` says the test user's own key is set (last 4 only), and `mapsKey` returns that key (`source: 'user'`, same last 4) for capture and the browser map |
+| No key set | With `LL_LIVE_NO_KEY_UID` (a second access-list user with no key): `apiKeyStatus` is `{ set: false }` and `mapsKey` refuses with `FAILED_PRECONDITION`, details `{ code: 'api-key-missing' }`. Skipped when unset |
 | 3D maps | Google Photorealistic 3D Tiles root (`tile.googleapis.com/v1/3dtiles/root.json`) answers 200 with a session |
 | Street View | Street View metadata for the test site is OK (a free call) |
 
@@ -118,7 +119,8 @@ No artifacts are uploaded.
 | --- | --- | --- |
 | `LL_LIVE_APPCHECK_DEBUG_TOKEN` | secret, environment `live-test` | The "CI live tests" App Check debug token |
 | `LL_LIVE_TESTS_ENABLED` | repository variable | `true` to run; anything else turns the workflow off. It must be a repository variable: the job's `if:` is decided before the environment's variables load |
-| `LL_LIVE_TEST_UID`, `LL_LIVE_TEST_EMAIL` | variables (environment `live-test`) | The test user (must be on the access list) |
+| `LL_LIVE_TEST_UID`, `LL_LIVE_TEST_EMAIL` | variables (environment `live-test`) | The test user (must be on the access list and have their own Maps key: `apps/web/functions/scripts/provision-user-key.sh`) |
+| `LL_LIVE_NO_KEY_UID` | variable (optional) | A second test user on the access list with no Maps key, for the "no key set" test |
 | `LL_LIVE_EXPECT_APP_CHECK_ENFORCED` | variable (environment `live-test`) | `false` while the functions are in App Check monitoring mode; `true` (or unset) once `ENFORCE_APP_CHECK=true` is deployed. Any other value stops the run |
 
 **Turning on enforcement later.** Deploy the functions with `ENFORCE_APP_CHECK=true`, set

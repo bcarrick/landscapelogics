@@ -14,7 +14,7 @@ export const ENFORCE_APP_CHECK = defineBoolean('ENFORCE_APP_CHECK', {
 });
 
 // The same people firestore.rules lets in: the owner, plus anyone with a document at access/{lowercase email}.
-const OWNER_EMAIL = 'armstrongpropertycareco@gmail.com';
+export const OWNER_EMAIL = 'armstrongpropertycareco@gmail.com';
 
 /**
  * Our own replay tracking. App Check's `alreadyConsumed` (from consumeAppCheckToken) is sometimes missing on a

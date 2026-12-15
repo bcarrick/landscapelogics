@@ -134,7 +134,10 @@ export async function callFunction(name, data, { idToken, appCheck } = {}) {
   });
   const body = await json(res);
   if (res.ok && 'result' in body) return { ok: true, status: res.status, result: body.result };
-  return { ok: false, status: res.status, code: body.error?.status ?? null, message: body.error?.message ?? body.raw ?? '' };
+  return {
+    ok: false, status: res.status, code: body.error?.status ?? null, message: body.error?.message ?? body.raw ?? '',
+    details: body.error?.details ?? null,
+  };
 }
 
 /** Status and a short, key-free excerpt of a Google Maps Platform response. */

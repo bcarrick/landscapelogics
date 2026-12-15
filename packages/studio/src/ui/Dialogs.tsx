@@ -187,6 +187,7 @@ function Config({ onClose }: { onClose: () => void }) {
   return (
     <Modal title="Settings" onClose={onClose} foot={<Button variant="primary" onClick={onClose}>Done</Button>}>
       {edition.AppearanceSettings && <edition.AppearanceSettings />}
+      {edition.MapsKeySettings && <edition.MapsKeySettings />}
       <FeatureSettings />
       <div className="settings-group">General</div>
       <Row label="Units">

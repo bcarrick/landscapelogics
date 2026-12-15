@@ -242,6 +242,15 @@ final class FieldNoteSummary {
                 });
     }
 
+    static final String API_KEY_MISSING_MESSAGE =
+            "Set up your Google Maps key first: open Landscape Logics on the web or Windows, Settings → Google Maps key.";
+
+    /** True when a function refused because the signed-in person has no Google Maps key (details.code api-key-missing). */
+    static boolean isApiKeyMissing(FirebaseFunctionsException e) {
+        Object details = e.getDetails();
+        return details instanceof java.util.Map<?, ?> map && "api-key-missing".equals(map.get("code"));
+    }
+
     /** What went wrong with a Groundwork function call, in words a crew member can act on. */
     static String errorMessage(Exception error, String feature, String fallback) {
         if (error instanceof FirebaseFunctionsException e) {
@@ -250,9 +259,12 @@ final class FieldNoteSummary {
                     return FirebaseAuth.getInstance().getCurrentUser() == null
                             ? "Your Google session ended. Sign in again to use " + feature + "."
                             : "This copy of Landscape Logics Field couldn’t be verified. Install it from the tester link or update it.";
+                case FAILED_PRECONDITION:
+                    // No Google Maps key of the person's own yet (details.code from the functions' userKeys.ts).
+                    if (isApiKeyMissing(e)) return API_KEY_MISSING_MESSAGE;
+                    return e.getMessage() == null ? "Landscape Logics refused this request." : e.getMessage();
                 case PERMISSION_DENIED:
                 case INVALID_ARGUMENT:
-                case FAILED_PRECONDITION:
                 case RESOURCE_EXHAUSTED:
                     return e.getMessage() == null ? "Landscape Logics refused this request." : e.getMessage();
                 case NOT_FOUND:
