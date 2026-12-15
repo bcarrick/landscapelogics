@@ -1,9 +1,10 @@
-// Landscape Logics for Windows (WinUI and Tauri) serves Studio from tauri.localhost, a host reCAPTCHA can't vouch for.
-// Each Windows install makes its own App Check debug token, keeps it in this WebView's storage, and shows it in App
-// Check errors so an admin can register it under App Check → Apps → the web app → Manage debug tokens. Until it is
-// registered, the Cloud Functions see the install's calls as unverified. A debug token is a secret: it is never
-// logged and goes nowhere but App Check. This module imports nothing from Firebase, so the Mac interop bundle can
-// include the error text that uses it.
+// Landscape Logics for Windows serves Studio from tauri.localhost, a host reCAPTCHA can't vouch for. Each Windows
+// install makes its own App Check debug token and keeps it in this WebView's storage. Help → Copy App Check token for
+// this PC (Groundwork.WinUI/MainWindow.cs, through apps/winui/homeBridge.ts) puts it on the clipboard so an admin can
+// register it under App Check → Apps → the web app → Manage debug tokens. Until it is registered, the Cloud Functions
+// see the install's calls as unverified. A debug token is a secret: it is never logged or shown on screen and goes
+// nowhere but App Check and that clipboard copy. This module imports nothing from Firebase, so the Mac interop bundle
+// can include the error text that uses it.
 
 const STORAGE_KEY = 'landscapelogics.appCheckDebugToken.v1';
 
@@ -39,9 +40,8 @@ export function isAppCheckError(message: string): boolean {
 
 /** What to tell the person when App Check turns a request away. */
 export function appCheckMessage(): string {
-  const token = desktopAppCheckToken();
-  if (token) {
-    return `Landscape Logics couldn’t verify this Windows install (Firebase App Check). An admin can register its token, ${token}, in the Firebase console under App Check → Apps → the web app → Manage debug tokens. Treat the token like a password.`;
+  if (desktopAppCheckToken()) {
+    return 'Landscape Logics couldn’t verify this Windows install (Firebase App Check). Choose Help → Copy App Check token for this PC, and have an admin add it in the Firebase console under App Check → Apps → the web app → Manage debug tokens. Treat the token like a password.';
   }
   return 'Firebase App Check rejected the request. On app.landscapelogics.com, reload and try again. On localhost, register this browser’s debug token (see the browser console) under App Check → Manage debug tokens.';
 }

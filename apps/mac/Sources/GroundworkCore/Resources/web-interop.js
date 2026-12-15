@@ -35271,8 +35271,7 @@ var GroundworkInterop = (function(exports) {
 	}
 	/** What to tell the person when App Check turns a request away. */
 	function appCheckMessage() {
-		const token = desktopAppCheckToken();
-		if (token) return `Landscape Logics couldn’t verify this Windows install (Firebase App Check). An admin can register its token, ${token}, in the Firebase console under App Check → Apps → the web app → Manage debug tokens. Treat the token like a password.`;
+		if (desktopAppCheckToken()) return "Landscape Logics couldn’t verify this Windows install (Firebase App Check). Choose Help → Copy App Check token for this PC, and have an admin add it in the Firebase console under App Check → Apps → the web app → Manage debug tokens. Treat the token like a password.";
 		return "Firebase App Check rejected the request. On app.landscapelogics.com, reload and try again. On localhost, register this browser’s debug token (see the browser console) under App Check → Manage debug tokens.";
 	}
 	// src/ai/designPrompts.ts

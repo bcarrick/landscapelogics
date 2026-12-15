@@ -47,6 +47,19 @@ The app's log is at `%LOCALAPPDATA%\Landscape Logics\groundwork.log` (Help → S
 
 The installer's **Add Landscape Logics to Claude Desktop** option (on by default), **Tools → Add Landscape Logics to Claude Desktop**, and the button in **Assistants → Set Up Assistants…** all add `landscapelogics-mcp.exe` to Claude Desktop's `claude_desktop_config.json` as `landscapelogics-windows` (and removes the old `groundwork-windows` entry). Every other setting in that file is kept, the old file is saved next to it as `claude_desktop_config.json.groundwork-backup-<time>`, and a file that isn't valid JSON is left alone. It writes to `%APPDATA%\Claude` and to the Microsoft Store build's copy under `%LOCALAPPDATA%\Packages\*Claude*\LocalCache\Roaming\Claude`, whichever exist. Quit Claude from the tray and reopen it afterwards. `LandscapeLogics.exe --add-claude-connector` does the same without opening a window (`Services/ClaudeDesktop.cs`).
 
+## App Check
+
+Studio runs from `tauri.localhost`, which reCAPTCHA can't vouch for, so each install makes its own App Check debug
+token on first use and keeps it in the WebView's storage (`packages/studio/src/cloud/appCheckToken.ts`). To let an
+install through once App Check is enforced, choose **Help → Copy App Check token for this PC** and add it in the
+Firebase console (landscape-logics) under **App Check → Apps → the web app → Manage debug tokens**. The copy skips
+clipboard history and the cloud clipboard, and the token is never logged or shown. Treat it like a password. A new
+install, or clearing the app's WebView data, makes a new token that needs registering again.
+
+Debug tokens suit a handful of known PCs. Firebase has no attestation provider for Windows, so for a wider rollout the
+better fit is a custom App Check provider: a Cloud Function that hands a short-lived App Check token to a signed-in
+person on the access list, which Studio uses through `CustomProvider`. That isn't built yet.
+
 ## Releases
 
 The **Release · Windows (WinUI)** workflow builds the installer and a portable zip on every `main` push that touches this app or Studio, and publishes a GitHub Release for `winui-v*` tags. Both are unsigned, so SmartScreen asks once (**More info → Run anyway**). The Checks workflow compiles the C# on Linux: the UI is built in code rather than XAML so it can.

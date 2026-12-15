@@ -25,9 +25,14 @@ concurrency:
 
 jobs:
   build:
-    name: Build Landscape Logics for Windows (WinUI 3)
+    name: Build Landscape Logics for Windows (WinUI 3, ${{ matrix.arch }})
     runs-on: windows-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # x64 PCs, and Windows on Arm (Snapdragon PCs, and Windows 11 VMs on Apple silicon Macs).
+        arch: [x64, arm64]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -62,16 +67,16 @@ jobs:
         env:
           # Vite bakes it into the app's sign-in code at build time; not stored in the repository.
           VITE_LL_DESKTOP_OAUTH_CLIENT_SECRET: ${{ secrets.LL_DESKTOP_OAUTH_CLIENT_SECRET }}
-        run: ./build.ps1 -Installer
+        run: ./build.ps1 -Installer -Arch ${{ matrix.arch }}
 
       - name: Zip the app folder (runs without installing)
         shell: pwsh
         working-directory: apps/winui
-        run: Compress-Archive -Path publish/win-x64/* -DestinationPath installer/Output/LandscapeLogics-win-x64-portable.zip
+        run: Compress-Archive -Path publish/win-${{ matrix.arch }}/* -DestinationPath installer/Output/LandscapeLogics-win-${{ matrix.arch }}-portable.zip
 
       - uses: actions/upload-artifact@v4
         with:
-          name: LandscapeLogics-WinUI
+          name: LandscapeLogics-WinUI-${{ matrix.arch }}
           path: apps/winui/installer/Output/*
           if-no-files-found: error
 
@@ -86,7 +91,8 @@ jobs:
       - name: Download WinUI release artifacts
         uses: actions/download-artifact@v4
         with:
-          name: LandscapeLogics-WinUI
+          pattern: LandscapeLogics-WinUI-*
+          merge-multiple: true
           path: release-assets
 
       - name: Publish GitHub Release on winui-v* tags
