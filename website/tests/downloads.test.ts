@@ -73,6 +73,10 @@ describe("downloads.json", () => {
     );
     expect(workflow).toContain(ANDROID_ASSET);
     expect(script).toContain(`ASSET="${ANDROID_ASSET}"`);
+    // A missing lock tag is an HTTP 404. gh prints that JSON on stdout even with
+    // --jq, and the publish run treated it as a held lock until it timed out.
+    expect(script).toContain("sha_or_empty");
+    expect(script).toContain('^[0-9a-f]{40}$');
     const app = readFileSync(
       resolve(import.meta.dirname, "../client/src/App.tsx"),
       "utf8"
