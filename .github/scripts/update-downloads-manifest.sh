@@ -38,6 +38,15 @@ if [[ ! "$COMMIT" =~ ^[0-9a-f]{7,40}$ ]]; then
   exit 1
 fi
 
+# gh api prints the error body (e.g. {"message":"Not Found",...}) to stdout when a request
+# fails, and --jq is not applied to it. Read through this so a failed lookup is empty.
+gh_read() {
+  local out
+  if out="$(gh api "$@" 2>/dev/null)"; then
+    printf '%s' "$out"
+  fi
+}
+
 redact() {
   sed -E \
     -e 's#https://uploads\.github\.com/[^[:space:]]*#[download link hidden]#g' \
@@ -61,9 +70,9 @@ ensure_release() {
 
 release_lock() {
   local existing message
-  existing="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/${LOCK_TAG}" --jq .object.sha 2>/dev/null || true)"
+  existing="$(gh_read "repos/$GITHUB_REPOSITORY/git/ref/tags/${LOCK_TAG}" --jq .object.sha)"
   [[ -n "$existing" ]] || return 0
-  message="$(gh api "repos/$GITHUB_REPOSITORY/git/tags/${existing}" --jq .message 2>/dev/null || true)"
+  message="$(gh_read "repos/$GITHUB_REPOSITORY/git/tags/${existing}" --jq .message)"
   if [[ "$message" == *" ${LOCK_OWNER}" ]]; then
     gh api --method DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/${LOCK_TAG}" >/dev/null 2>&1 || true
   fi
@@ -96,7 +105,7 @@ acquire_lock() {
   local now existing message lock_time
   for _ in $(seq 1 40); do
     now="$(date -u +%s)"
-    existing="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/${LOCK_TAG}" --jq .object.sha 2>/dev/null || true)"
+    existing="$(gh_read "repos/$GITHUB_REPOSITORY/git/ref/tags/${LOCK_TAG}" --jq .object.sha)"
     if [[ -z "$existing" ]]; then
       if create_lock "$now"; then
         return 0
@@ -104,7 +113,7 @@ acquire_lock() {
       # Another publish created it first.
       continue
     fi
-    message="$(gh api "repos/$GITHUB_REPOSITORY/git/tags/${existing}" --jq .message 2>/dev/null || true)"
+    message="$(gh_read "repos/$GITHUB_REPOSITORY/git/tags/${existing}" --jq .message)"
     lock_time="${message#lock }"
     lock_time="${lock_time%% *}"
     # A cancelled job can leave the lock behind. A live update finishes in seconds.

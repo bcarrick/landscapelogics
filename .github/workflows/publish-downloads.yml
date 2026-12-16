@@ -29,6 +29,7 @@ on:
       - 'website/**'
       - 'package-lock.json'
       - '.github/workflows/publish-downloads.yml'
+      - '.github/scripts/update-downloads-manifest.sh'
   # A finished Windows build on main publishes its installers straight away.
   workflow_run:
     workflows:
@@ -102,7 +103,7 @@ jobs:
                 android=true
                 website=true
               else
-                grep -qE '^(apps/field/|packages/studio/|package-lock\.json$|\.github/workflows/publish-downloads\.yml$)' \
+                grep -qE '^(apps/field/|packages/studio/|package-lock\.json$|\.github/workflows/publish-downloads\.yml$|\.github/scripts/update-downloads-manifest\.sh$)' \
                   <<< "$files" && android=true
                 grep -qE '^(website/|\.github/workflows/publish-downloads\.yml$)' <<< "$files" && website=true
               fi
