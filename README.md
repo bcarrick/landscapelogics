@@ -23,7 +23,7 @@ Every app opens and saves the same project files (`.gwnative`, and the older `.g
 - `apps/field`: the Landscape Logics Field site-visit app (`src/field`, `field.html`, the Capacitor `ios/` and `android/` projects and its Node `server/`) and Field's copy of Studio (the `field` edition, with the web platform layer). See [apps/field/README.md](apps/field/README.md).
 - `apps/mac`: Landscape Logics for Mac. It loads catalogs, the interop bundle and the LiDAR script generated from the shared code. See [apps/mac/README.md](apps/mac/README.md).
 - `mcp/`: the Landscape Logics MCP server, which lets Claude, ChatGPT or Gemini design in the live app. See [mcp/README.md](mcp/README.md).
-- `website/`: the public landing page (landscapelogics.com). A standalone Vite site with its own pnpm lockfile, deployed by hand to the Firebase Hosting site `landscapelogics-home`. See [Landing page](#landing-page).
+- `website/`: the public landing page (landscapelogics.com). A standalone Vite site with its own pnpm lockfile, deployed to the Firebase Hosting site `landscapelogics-home` by the Publish downloads workflow (or by hand). See [Landing page](#landing-page).
 - `scripts/`: exports from the shared code into `apps/mac` (`npm run catalogs:native`, `npm run interop:native`), and the feature toggle check (`npm run features:check`).
 - `.github/workflows/`: `checks.yml`, `checks-mac.yml`, `release-winui.yml`, `release-field.yml` and `release-mac.yml`.
 
@@ -37,7 +37,7 @@ Install once, at the top of the repo (Node.js 22):
 npm install
 ```
 
-**Web.** `npm run dev` serves it at http://localhost:5178 (Chrome is recommended for MP4 export). It opens only after Google sign-in (below). `npm run build` writes `apps/web/dist/`, and `npm run build:single` writes a single self-contained `index.html` for client presentation exports. To publish, from `apps/web`: `firebase deploy --only hosting` (the default project is `landscape-logics`, and its `web` target is `landscape-logics.web.app`). The landing page at landscapelogics.com is the Hosting site `landscapelogics-home` in that same project; its source is `website/` ([Landing page](#landing-page)). Its launch list's rule (`waitlist`) is in `apps/web/firestore.rules`. No workflow deploys Hosting, and rules changes go live with `firebase deploy --only firestore:rules,storage` from `apps/web`.
+**Web.** `npm run dev` serves it at http://localhost:5178 (Chrome is recommended for MP4 export). It opens only after Google sign-in (below). `npm run build` writes `apps/web/dist/`, and `npm run build:single` writes a single self-contained `index.html` for client presentation exports. To publish, from `apps/web`: `firebase deploy --only hosting` (the default project is `landscape-logics`, and its `web` target is `landscape-logics.web.app`). The landing page at landscapelogics.com is the Hosting site `landscapelogics-home` in that same project; its source is `website/` ([Landing page](#landing-page)). Its launch list's rule (`waitlist`) is in `apps/web/firestore.rules`. No workflow deploys the app's Hosting site (Publish downloads deploys only the landing page's), and rules changes go live with `firebase deploy --only firestore:rules,storage` from `apps/web`.
 
 **Studio without sign-in.** `npx -w @landscapelogics/field vite` runs Field's copy of Studio at http://localhost:5178. Projects stay in the browser, which makes it the quickest way to try a change.
 
@@ -66,6 +66,12 @@ pnpm build    # writes dist/public
 `pnpm build` runs Vite, then prerenders `dist/public/index.html` and writes a non-indexable `dist/public/404.html`. Firebase Hosting serves `dist/public`.
 
 To publish, from `website/`: `firebase deploy --only hosting:landing`. `firebase.json` serves `dist/public` for the Hosting target `landing`, and `.firebaserc` maps that target to the site `landscapelogics-home` in the `landscape-logics` project. The predeploy hook runs `pnpm build`. That deploy is Hosting only. Firestore and Storage rules stay in `apps/web`; `website/` has no rules files and no rules deploy target. The launch list writes `waitlist/{email}` under the rule in `apps/web/firestore.rules`.
+
+**Downloads, published automatically.** `.github/workflows/publish-downloads.yml` runs on every main push that touches `apps/winui`, `packages/studio`, `apps/field`, `website` or `package-lock.json`, and whenever **Release · Windows (WinUI)** finishes on main:
+
+- **Windows:** it takes that run's installers and portable zips (it never builds Windows itself) and uploads them under fixed names to the rolling prerelease `downloads-latest` with `gh release upload --clobber`, so `https://github.com/bcarrick/landscapelogics/releases/download/downloads-latest/LandscapeLogics-Setup-x64.exe` (and `-arm64.exe`, `LandscapeLogics-win-x64-portable.zip`, `LandscapeLogics-win-arm64-portable.zip`) always point at the newest build. A `downloads-manifest.json` asset records its version, commit, date and run. Being a prerelease, it never becomes `/releases/latest`, which stays on the Mac build.
+- **Android:** when Field or shared code changed, it builds the debug-signed Field APK and sends it to the App Distribution group in `FIREBASE_TESTER_GROUPS` (default `field-testers`). The APK isn't published anywhere public: the landing page's Android button goes to the invite-gated `/android-beta` page, which adds the email to the launch list as `android`. **Release · Field** stays manual.
+- **Landing page:** `scripts/write-downloads.ts` writes `client/public/downloads.json` from the manifest, the site is built with pnpm and prerendered (the Windows card reads the inlined copy), and it's deployed with `firebase deploy --only hosting:landing` to `landscapelogics-home` only. The deploy signs in with Workload Identity Federation as the service account named in the repository variable `LANDING_DEPLOY_SERVICE_ACCOUNT`; while that variable is unset the job builds and tests the site but doesn't deploy.
 
 ## Checks and tests
 
