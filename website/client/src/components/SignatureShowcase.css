@@ -1,0 +1,235 @@
+.signature-showcase {
+  margin-bottom: 38px;
+  padding: 38px;
+  border: 1px solid #31503c;
+  border-radius: 14px;
+  background: #14291e;
+  color: #f8f7f2;
+}
+
+.signature-intro {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+  align-items: end;
+  gap: 14px 40px;
+  margin-bottom: 30px;
+}
+
+.signature-intro .eyebrow {
+  grid-column: 1 / -1;
+  color: #c5f038;
+}
+
+.signature-intro h3 {
+  font-family: "Archivo", sans-serif;
+  font-size: clamp(30px, 4vw, 46px);
+  font-weight: 900;
+  line-height: 0.98;
+  letter-spacing: -2px;
+  color: #f8f7f2;
+}
+
+.signature-intro p {
+  max-width: 380px;
+  justify-self: end;
+  padding-bottom: 4px;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.8;
+  color: #c3d3c0;
+}
+
+.signature-list {
+  display: grid;
+  gap: 26px;
+}
+
+.signature-card {
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid #3d5b46;
+  border-radius: 10px;
+  background: #0e1f16;
+}
+
+.signature-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 18px;
+  border-bottom: 1px solid #3d5b46;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 1.1px;
+  text-transform: uppercase;
+  color: #d9e6d2;
+}
+
+.signature-label span:last-child {
+  color: #a9c09f;
+  letter-spacing: 0.4px;
+  text-transform: none;
+}
+
+.signature-card > img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  background: #0b1710;
+}
+
+.signature-card figcaption {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+  padding: 18px 20px;
+  border-top: 1px solid #3d5b46;
+}
+
+.signature-copy h4 {
+  font-family: "Archivo", sans-serif;
+  font-size: 19px;
+  font-weight: 900;
+  letter-spacing: -0.6px;
+  color: #f8f7f2;
+}
+
+.signature-copy p {
+  margin-top: 5px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.7;
+  color: #b8cbb4;
+}
+
+.signature-meta {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-shrink: 0;
+}
+
+.signature-meta > span {
+  max-width: 210px;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1.6;
+  color: #9db398;
+}
+
+.signature-meta a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  white-space: nowrap;
+  font-size: 10px;
+  font-weight: 900;
+  color: #c5f038;
+  text-decoration: none;
+  border-bottom: 1px solid #c5f038;
+}
+
+.signature-meta a:hover {
+  color: #f8f7f2;
+  border-bottom-color: #f8f7f2;
+}
+
+.signature-meta a:focus-visible {
+  outline: 3px solid #c5f038;
+  outline-offset: 4px;
+  border-radius: 2px;
+}
+
+.raw-captures-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 30px;
+  margin: 0 0 16px;
+}
+
+.raw-captures-head .eyebrow {
+  color: var(--muted-foreground);
+}
+
+.raw-captures-head h3 {
+  margin-top: 8px;
+  font-family: "Archivo", sans-serif;
+  font-size: 24px;
+  font-weight: 900;
+  letter-spacing: -1px;
+  color: var(--foreground);
+}
+
+.raw-captures-head > p {
+  max-width: 300px;
+  padding-bottom: 3px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.7;
+  color: var(--muted-foreground);
+}
+
+@media (max-width: 900px) {
+  .signature-showcase {
+    padding: 26px;
+  }
+  .signature-intro {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .signature-intro p {
+    justify-self: start;
+  }
+  .signature-card figcaption {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .signature-meta {
+    justify-content: space-between;
+    width: 100%;
+  }
+  .signature-meta > span {
+    max-width: none;
+  }
+  .raw-captures-head {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
+}
+
+@media (max-width: 560px) {
+  .signature-showcase {
+    padding: 18px;
+    border-radius: 10px;
+  }
+  .signature-intro h3 {
+    letter-spacing: -1.4px;
+  }
+  .signature-label {
+    padding: 10px 12px;
+    font-size: 8px;
+  }
+  .signature-label span:last-child {
+    display: none;
+  }
+  .signature-card figcaption {
+    padding: 15px;
+  }
+  .signature-meta {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .raw-captures-head h3 {
+    font-size: 20px;
+  }
+}

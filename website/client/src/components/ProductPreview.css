@@ -1,0 +1,147 @@
+.real-phone-preview {
+  background: var(--device-frame, #1d2420);
+  padding: 6px;
+}
+.real-phone-preview .phone-capture {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  flex: 1;
+  object-fit: contain;
+  border-radius: 27px;
+  background: #f2f4ed;
+}
+.screenshot-gallery {
+  background: var(--card, #fff);
+  color: var(--foreground, #183e30);
+  border-color: var(--border, #d5decc);
+}
+.capture-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 17px 23px;
+  background: var(--surface-soft, #f0f3ea);
+  border-bottom: 1px solid var(--border, #d5decc);
+  font-size: 9px;
+  letter-spacing: 1px;
+}
+.capture-toolbar > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 900;
+}
+.capture-source-status {
+  color: var(--muted-foreground, #52634c);
+  letter-spacing: 0;
+}
+.capture-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 16px 23px;
+  background: var(--card, #fff);
+}
+.capture-navigation button {
+  min-height: 44px;
+  border: 1px solid var(--border, #d5decc);
+  border-radius: 6px;
+  padding: 10px 15px;
+  font-size: 11px;
+  font-weight: 900;
+  color: var(--foreground, #183e30);
+  background: var(--surface-soft, #f0f3ea);
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+.capture-navigation button[aria-pressed="true"] {
+  background: var(--primary, #214b37);
+  border-color: var(--primary, #214b37);
+  color: var(--primary-foreground, #fff);
+}
+.capture-navigation button:focus-visible,
+.capture-caption a:focus-visible {
+  outline: 3px solid var(--ring, #638448);
+  outline-offset: 3px;
+}
+.capture-figure {
+  margin: 0;
+}
+.capture-figure > img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 10;
+  object-fit: contain;
+  background: #17191b;
+  border-top: 1px solid var(--border, #d5decc);
+  border-bottom: 1px solid var(--border, #d5decc);
+}
+.capture-caption {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  padding: 23px;
+}
+.capture-caption h3 {
+  color: var(--foreground, #183e30);
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1.5;
+  letter-spacing: -0.4px;
+}
+.capture-caption p {
+  color: var(--muted-foreground, #52634c);
+  font-size: 9px;
+  line-height: 1.9;
+  margin-top: 6px;
+  font-weight: 800;
+}
+.capture-caption a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  white-space: nowrap;
+  color: var(--foreground, #183e30);
+  font-size: 10px;
+  font-weight: 900;
+}
+@media (max-width: 650px) {
+  .capture-toolbar {
+    padding: 14px 16px;
+    font-size: 8px;
+    letter-spacing: 0.7px;
+  }
+  .capture-navigation {
+    padding: 12px 15px;
+    gap: 7px;
+  }
+  .capture-navigation button {
+    flex: 1 1 calc(50% - 7px);
+    padding: 9px 10px;
+    font-size: 10px;
+  }
+  .capture-caption {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+    padding: 18px;
+  }
+  .capture-caption h3 {
+    font-size: 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .capture-navigation button {
+    transition: none;
+  }
+}

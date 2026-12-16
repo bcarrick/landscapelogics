@@ -1,0 +1,12 @@
+{
+  "projects": {
+    "default": "landscape-logics"
+  },
+  "targets": {
+    "landscape-logics": {
+      "hosting": {
+        "landing": ["landscapelogics-home"]
+      }
+    }
+  }
+}
