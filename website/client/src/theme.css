@@ -1,0 +1,980 @@
+/* Semantic palettes shared by the page, sample interfaces, and portaled signup. */
+:root {
+  color-scheme: light;
+  --header-navigation-height: 98px;
+  --parent-brand-row-height: 57px;
+  --background: #f8f9f5;
+  --foreground: #183e30;
+  --card: #ffffff;
+  --card-foreground: #183e30;
+  --popover: #ffffff;
+  --popover-foreground: #183e30;
+  --primary: #214b37;
+  --primary-foreground: #ffffff;
+  --secondary: #edf0e7;
+  --secondary-foreground: #183e30;
+  --muted: #edf0e7;
+  --muted-foreground: #52634c;
+  --accent: #e6ecd9;
+  --accent-foreground: #183e30;
+  --destructive: #9f332b;
+  --destructive-foreground: #ffffff;
+  --border: #d5decc;
+  --input: #798f6c;
+  --ring: #638448;
+  --forest: #1e4935;
+  --ink: var(--foreground);
+  --body: var(--muted-foreground);
+  --cream: var(--background);
+  --surface-soft: #f0f3ea;
+  --surface-accent: #eaf0df;
+  --accent-text: #486734;
+  --display-muted: #566d46;
+  --inverse-surface: #204c36;
+  --inverse-text: #f6faef;
+  --inverse-muted: #d2e3c2;
+  --inverse-border: #64805a;
+  --inverse-track: #416344;
+  --inverse-bar: #a9c295;
+  --sand-surface: #f4eedf;
+  --sand-text: #69572d;
+  --sand-border: #cabe9e;
+  --purple-surface: #eee9f4;
+  --purple-text: #685273;
+  --error-surface: #f9ede8;
+  --device-frame: #1d2420;
+}
+
+:root.dark {
+  color-scheme: dark;
+  --background: #101c16;
+  --foreground: #edf4e8;
+  --card: #192a21;
+  --card-foreground: #edf4e8;
+  --popover: #192a21;
+  --popover-foreground: #edf4e8;
+  --primary: #d8efac;
+  --primary-foreground: #183222;
+  --secondary: #26392b;
+  --secondary-foreground: #edf4e8;
+  --muted: #23342a;
+  --muted-foreground: #bdcdb5;
+  --accent: #31482f;
+  --accent-foreground: #edf4e8;
+  --destructive: #ffb4a8;
+  --destructive-foreground: #361b17;
+  --border: #405543;
+  --input: #819a73;
+  --ring: #c4e398;
+  --forest: #d8efac;
+  --surface-soft: #1d3025;
+  --surface-accent: #263b2b;
+  --accent-text: #c4df9e;
+  --display-muted: #b2cc97;
+  --inverse-surface: #182f23;
+  --inverse-border: #728e65;
+  --inverse-track: #405d3e;
+  --sand-surface: #3b3320;
+  --sand-text: #efdcaa;
+  --sand-border: #88764b;
+  --purple-surface: #34283d;
+  --purple-text: #dec1ed;
+  --error-surface: #3d2621;
+  --device-frame: #090f0c;
+}
+
+/* The sticky header lives in normal flow, so no floating control covers content. */
+.site-shell {
+  overflow: clip;
+  color: var(--foreground);
+}
+html {
+  scroll-padding-top: 116px;
+}
+.site-header {
+  height: auto;
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: var(--background);
+  border-bottom: 1px solid var(--border);
+  box-shadow: 0 5px 16px #00000008;
+}
+.header-inner {
+  height: var(--header-navigation-height);
+  gap: 20px;
+}
+.header-actions {
+  gap: 16px;
+  flex-shrink: 0;
+}
+.desktop-nav {
+  gap: 20px;
+}
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  flex-shrink: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--input);
+  border-radius: 7px;
+  background: var(--card);
+  color: var(--foreground);
+  font-family: "Archivo", "Arial Black", sans-serif;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+.theme-toggle:hover {
+  background: var(--surface-accent);
+}
+.theme-toggle-track {
+  display: inline-flex;
+  align-items: center;
+  width: 26px;
+  height: 16px;
+  padding: 2px;
+  border-radius: 12px;
+  background: var(--muted-foreground);
+}
+.theme-toggle-track > span {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--card);
+}
+.dark .theme-toggle-track {
+  background: var(--primary);
+}
+.dark .theme-toggle-track > span {
+  transform: translateX(10px);
+  background: var(--primary-foreground);
+}
+.dialog-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-right: 16px;
+  margin-bottom: 8px;
+  background: var(--card);
+}
+.dialog-toolbar .dialog-mark {
+  margin: 0;
+}
+
+/* Page text and small-print disclosures remain readable in both palettes. */
+h1,
+.phone-device,
+.launch-dialog,
+.testimonial-card blockquote > p {
+  color: var(--foreground);
+}
+h1 > span,
+h2 > span,
+.section-heading h2 > span,
+.philosophy-content h2 > span {
+  color: var(--display-muted);
+}
+.desktop-nav,
+.hero-description,
+.hero-small,
+.hero-platforms,
+.platform-icons,
+.audience-strip > span,
+.audience-strip > div,
+.section-heading > p,
+.feature > p,
+.product-heading-copy > p,
+.showcase-disclaimer,
+.product-bottom,
+.platform-card > p,
+.platform-note,
+.philosophy-content > div > p,
+.philosophy-steps p,
+.philosophy-footnote,
+.philosophy-steps > div > span,
+.faq-intro > p,
+.faq-item p,
+.footer-top p,
+.footer-top nav,
+.footer-bottom,
+.prime-brand,
+.launch-dialog [data-slot="dialog-description"],
+.consent-label,
+.form-privacy,
+.form-data-note,
+.signup-note,
+.roi-heading-row > p,
+.roi-field > p,
+.roi-season p,
+.roi-disclaimer,
+.testimonials-intro,
+.testimonial-card figcaption p,
+.testimonials-note {
+  color: var(--muted-foreground);
+}
+.eyebrow,
+.feature-number,
+.feature-tag,
+.preview-note,
+.status-pill,
+.platform-card > button,
+.philosophy-github,
+.audience-strip > span > b,
+.hero-platforms a,
+.faq-item h3 > button,
+.faq-item h3 > button > span,
+.faq-item.is-open h3 > button,
+.product-bottom > a,
+.launch-badge,
+.testimonials-status,
+.testimonial-card-top > span,
+.roi-controls-heading > button,
+.roi-presets > span {
+  color: var(--accent-text);
+}
+.brand-period,
+.hero-small svg,
+.audience-strip svg,
+.feature-icon,
+.platform-card-icon,
+.philosophy-flower,
+.faq-sprout,
+.testimonials-intro > svg,
+.testimonial-card-top > svg {
+  color: var(--display-muted);
+}
+.desktop-nav a:hover,
+.button-plain:hover,
+.platform-card > button:hover,
+.philosophy-github:hover,
+.footer-top nav a:hover,
+.roi-controls-heading > button:hover {
+  color: var(--forest);
+}
+.button-primary {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.skip-link {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.button-primary:hover {
+  background: var(--primary);
+  box-shadow: 0 0 0 3px var(--border);
+}
+
+/* Surfaces and borders: no pale light-mode islands in a dark page. */
+.product-section,
+.app-sidebar,
+.browser-bar,
+.phone-status,
+.phone-content,
+.phone-bottom,
+.roi-season select,
+.concept-tag {
+  background: var(--surface-soft);
+}
+.desktop-preview,
+.platform-card,
+.roi-layout,
+.testimonial-light,
+.launch-form > input,
+.launch-form > select,
+.phone-job {
+  background: var(--card);
+}
+.launch-badge,
+.feature-icon,
+.status-pill,
+.philosophy-section,
+.phone-stats,
+.workspace-avatar,
+.tiny-avatar,
+.app-sidebar > button.active,
+.dialog-mark,
+.success-check,
+.roi-field-label > output,
+.testimonial-sage,
+.testimonial-avatar,
+.float-check {
+  background: var(--surface-accent);
+  color: var(--accent-text);
+}
+.app-summary > div,
+.roi-presets button,
+.testimonial-sage .testimonial-avatar {
+  background: var(--surface-soft);
+}
+.launch-dialog {
+  background: var(--card);
+  max-height: 90dvh;
+  overflow-y: auto;
+  scroll-padding-top: 76px;
+}
+.audience-strip,
+.feature + .feature,
+.product-section,
+.desktop-preview,
+.browser-bar,
+.app-sidebar,
+.app-workspace,
+.workspace-avatar,
+.tiny-avatar,
+.app-summary > div,
+.app-date,
+.concept-tag,
+.app-list-head,
+.table-row,
+.platform-card,
+.platform-card > button,
+.philosophy-section,
+.philosophy-flower,
+.philosophy-steps > div + div,
+.philosophy-footnote,
+.faq-item,
+.footer-top,
+.launch-dialog,
+.dialog-mark,
+.phone-stats,
+.phone-stats > div + div,
+.phone-job,
+.phone-bottom,
+.feature-icon,
+.status-pill,
+.launch-badge,
+.platform-icons,
+.roi-layout,
+.roi-controls-heading,
+.roi-season,
+.testimonial-card,
+.testimonial-card-top > span,
+.testimonial-card figcaption,
+.testimonial-avatar {
+  border-color: var(--border);
+}
+.launch-form > input,
+.launch-form > select,
+.roi-season select,
+.roi-presets button,
+.roi-field-label > output {
+  border-color: var(--input);
+  color: var(--foreground);
+}
+.launch-form > input::placeholder,
+.app-search > input::placeholder {
+  color: var(--muted-foreground);
+  opacity: 1;
+}
+.consent-label input {
+  accent-color: var(--primary);
+}
+.form-error {
+  color: var(--destructive);
+  background: var(--error-surface);
+}
+
+/* Both illustrative interfaces use the same readable sample-data palette. */
+.phone-device,
+.phone-island {
+  background: var(--device-frame);
+}
+.phone-home-indicator,
+.launch-badge > span,
+.preview-note > span,
+.status-pill > i,
+.testimonials-status > span,
+.prime-symbol > i {
+  background: var(--accent-text);
+}
+.phone-greeting,
+.phone-date,
+.phone-stats span,
+.phone-section-label > span,
+.phone-job-head,
+.phone-job > span,
+.phone-address,
+.phone-bottom > span,
+.browser-bar,
+.app-workspace small,
+.sidebar-heading,
+.app-sidebar > button,
+.sidebar-footer small,
+.app-breadcrumb,
+.app-title p,
+.app-date,
+.app-summary > div > span,
+.app-summary b > small,
+.app-tabs button,
+.app-search,
+.table-header,
+.table-row small,
+.table-time,
+.customer-service,
+.app-bottom-note,
+.empty-preview {
+  color: var(--muted-foreground);
+}
+.phone-bottom .selected,
+.concept-tag,
+.app-tabs button.active,
+.summary-text svg {
+  color: var(--accent-text);
+}
+.app-tabs button.active {
+  border-bottom-color: var(--accent-text);
+}
+.app-search > input {
+  color: var(--foreground);
+}
+.table-avatar,
+.table-status.complete,
+.micro-status.done {
+  background: var(--surface-accent);
+  color: var(--accent-text);
+  border-color: var(--border);
+}
+.micro-status,
+.table-status,
+.table-avatar.sand {
+  background: var(--sand-surface);
+  color: var(--sand-text);
+  border-color: var(--sand-border);
+}
+.table-avatar.purple {
+  background: var(--purple-surface);
+  color: var(--purple-text);
+}
+
+/* Calculator controls, native form controls, focus states, and selection. */
+.roi-presets button {
+  color: var(--muted-foreground);
+}
+.roi-presets button[aria-pressed="true"] {
+  background: var(--surface-accent);
+  color: var(--foreground);
+  border-color: var(--accent-text);
+}
+.roi-field > input[type="range"] {
+  background: linear-gradient(
+      to right,
+      var(--accent-text) 0%,
+      var(--accent-text) var(--range-progress),
+      var(--border) var(--range-progress),
+      var(--border) 100%
+    )
+    center / 100% 5px no-repeat;
+}
+.roi-field > input[type="range"]::-webkit-slider-thumb {
+  background: var(--primary);
+  border-color: var(--card);
+  box-shadow: 0 0 0 1px var(--input);
+}
+.roi-field > input[type="range"]::-moz-range-thumb {
+  background: var(--primary);
+  border-color: var(--card);
+  box-shadow: 0 0 0 1px var(--input);
+}
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 4px;
+}
+::selection {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+/* Deliberate forest panels keep their own complete contrasting palette. */
+.closing-section,
+.roi-results {
+  background: var(--inverse-surface);
+  color: var(--inverse-text);
+}
+.closing-section h2,
+.roi-bar-label strong,
+.roi-result-stats strong {
+  color: var(--inverse-text);
+}
+.closing-section > .eyebrow,
+.closing-section > p,
+.closing-note,
+.closing-github,
+.roi-results-top > span,
+.roi-period > button,
+.roi-result-label,
+.roi-big-result > span,
+.roi-value-explainer,
+.roi-result-stats span,
+.roi-result-stats small,
+.roi-result-stats svg,
+.roi-bar-label,
+.roi-method,
+.roi-method p,
+.roi-method p strong {
+  color: var(--inverse-muted);
+}
+.closing-section h2 > span,
+.roi-big-result > output {
+  color: var(--lime);
+}
+.roi-period,
+.roi-result-stats,
+.roi-result-stats > div + div,
+.roi-method {
+  border-color: var(--inverse-border);
+}
+.roi-bar-track {
+  background: var(--inverse-track);
+}
+.roi-bar-before {
+  background: var(--inverse-bar);
+}
+.closing-section button:focus-visible,
+.closing-section a:focus-visible,
+.roi-results button:focus-visible,
+.roi-results summary:focus-visible {
+  outline-color: var(--lime);
+}
+
+/* Collapse navigation before the additional labeled control would crowd it. */
+@media (max-width: 1100px) {
+  .desktop-nav {
+    display: none;
+  }
+  .mobile-menu-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .mobile-nav {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 14px 24px 24px;
+    max-height: calc(
+      100dvh - var(--header-navigation-height) -
+        var(--parent-brand-row-height) - 1px
+    );
+    overflow-y: auto;
+    background: var(--background);
+    border-bottom: 1px solid var(--border);
+    box-shadow: 0 12px 16px #00000015;
+  }
+  .mobile-nav > a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 44px;
+    padding: 13px 0;
+    font-size: 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  .mobile-nav > .button {
+    margin-top: 17px;
+  }
+}
+@media (max-width: 850px) {
+  html {
+    scroll-padding-top: 96px;
+  }
+}
+@media (max-width: 650px) {
+  html {
+    scroll-padding-top: 92px;
+  }
+  .header-inner {
+    gap: 10px;
+  }
+  .header-inner > .brand {
+    font-size: 21px;
+    gap: 4px;
+  }
+  .header-actions {
+    gap: 7px;
+  }
+  .mobile-menu-toggle {
+    padding: 0;
+    min-width: 36px;
+  }
+  .mobile-nav {
+    max-height: calc(
+      100dvh - var(--header-navigation-height) -
+        var(--parent-brand-row-height) - 1px
+    );
+  }
+}
+@media (max-width: 380px) {
+  .header-inner {
+    gap: 6px;
+  }
+  .header-inner > .brand {
+    font-size: 18px;
+  }
+  .header-actions {
+    gap: 4px;
+  }
+  .theme-toggle {
+    gap: 5px;
+    padding: 7px;
+    font-size: 10px;
+  }
+  .theme-toggle-label {
+    max-width: 35px;
+  }
+}
+
+/* PRIME has an independent industrial/editorial identity, not a forest variant.
+   Coral is decorative only: all text pairs warm white with cobalt (8.74:1). */
+.parent-brand-banner,
+.parent-company-card,
+.parent-brand-reference {
+  --prime-cobalt: #3525c8;
+  --prime-paper: #fff6ed;
+  --prime-coral: #ff8d70;
+  font-family: "Archivo", "Arial Black", sans-serif;
+  font-weight: 800;
+}
+.parent-brand-banner {
+  background: var(--prime-cobalt);
+  color: var(--prime-paper);
+  border-bottom: 1px solid var(--prime-coral);
+}
+.parent-brand-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 56px;
+  color: var(--prime-paper);
+}
+.parent-brand-lockup,
+.parent-brand-destination {
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
+}
+.parent-brand-descriptor {
+  padding-left: 12px;
+  border-left: 3px solid var(--prime-coral);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: var(--prime-paper);
+}
+.parent-brand-destination {
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 14px;
+  background: var(--prime-paper);
+  color: var(--prime-cobalt);
+  font-size: 12px;
+  font-weight: 900;
+}
+.parent-brand-banner .prime-brand,
+.parent-company-card .prime-brand {
+  color: var(--prime-paper);
+}
+.parent-brand-banner .prime-brand b {
+  font-size: 21px;
+  letter-spacing: 1px;
+}
+.parent-brand-banner .prime-brand > span:last-child > span {
+  margin-top: 2px;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+}
+.parent-brand-banner .prime-symbol > i,
+.parent-company-card .prime-symbol > i {
+  background: var(--prime-coral);
+}
+.parent-brand-inner:hover .parent-brand-destination,
+.parent-brand-inner:focus-visible .parent-brand-destination {
+  background: var(--prime-cobalt);
+  color: var(--prime-paper);
+  box-shadow: inset 0 0 0 1px var(--prime-paper);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.parent-brand-inner:focus-visible {
+  outline: 3px solid var(--prime-paper);
+  outline-offset: -3px;
+}
+.parent-brand-reference,
+.philosophy-topline .parent-brand-reference {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 10px 14px;
+  border-left: 4px solid var(--prime-coral);
+  border-radius: 0;
+  background: var(--prime-cobalt);
+  color: var(--prime-paper);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.8px;
+  line-height: 1.5;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.parent-brand-reference:hover {
+  background: var(--prime-paper);
+  color: var(--prime-cobalt);
+  box-shadow: inset 0 0 0 1px var(--prime-cobalt);
+}
+.parent-company-card {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 32px;
+  padding: 44px 40px 48px;
+  margin-bottom: 42px;
+  border: 1px solid var(--prime-cobalt);
+  border-top: 8px solid var(--prime-coral);
+  border-radius: 0;
+  background: var(--prime-cobalt);
+  color: var(--prime-paper);
+}
+.parent-company-card::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 112px;
+  height: 12px;
+  background: repeating-linear-gradient(
+    -55deg,
+    var(--prime-coral) 0 5px,
+    var(--prime-cobalt) 5px 10px
+  );
+  pointer-events: none;
+}
+.parent-company-card > div {
+  min-width: 0;
+}
+.parent-company-card .eyebrow {
+  display: block;
+  margin-bottom: 20px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--prime-coral);
+  color: var(--prime-paper);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 1.4px;
+  line-height: 1.6;
+}
+.parent-company-wordmark {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  max-width: 100%;
+}
+.parent-company-wordmark .prime-brand {
+  gap: 16px;
+}
+.parent-company-wordmark .prime-brand b {
+  font-size: 52px;
+  font-weight: 900;
+  letter-spacing: -1.5px;
+  line-height: 1;
+}
+.parent-company-wordmark .prime-brand > span:last-child > span {
+  margin-top: 8px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 3px;
+}
+.parent-company-wordmark .prime-symbol {
+  height: 54px;
+  gap: 5px;
+}
+.parent-company-wordmark .prime-symbol > i {
+  width: 8px;
+  height: 34px;
+}
+.parent-company-wordmark .prime-symbol > i:nth-child(2) {
+  height: 50px;
+}
+.parent-company-wordmark .prime-symbol > i:last-child {
+  height: 25px;
+}
+.parent-company-card p {
+  margin-top: 22px;
+  font-size: 13px;
+  line-height: 1.7;
+  font-weight: 800;
+  color: var(--prime-paper);
+}
+.parent-company-visit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+  min-height: 76px;
+  max-width: 100%;
+  padding: 18px 20px;
+  border: 2px solid var(--prime-paper);
+  border-radius: 0;
+  background: var(--prime-paper);
+  color: var(--prime-cobalt);
+  font-size: 16px;
+  font-weight: 900;
+  line-height: 1.4;
+}
+.parent-company-visit > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.parent-company-visit > span > span {
+  display: block;
+  margin-top: 7px;
+  font-size: 11px;
+  font-weight: 800;
+  color: inherit;
+}
+.parent-company-wordmark:hover {
+  text-decoration: underline;
+  text-underline-offset: 6px;
+}
+.parent-company-visit:hover,
+.parent-company-visit:focus-visible {
+  background: var(--prime-cobalt);
+  color: var(--prime-paper);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.parent-company-wordmark:focus-visible,
+.parent-company-visit:focus-visible {
+  outline: 3px solid var(--prime-paper);
+  outline-offset: 5px;
+}
+.parent-brand-reference:focus-visible {
+  outline: 3px solid var(--prime-paper);
+  outline-offset: -3px;
+}
+.parent-brand-reference:hover:focus-visible {
+  outline-color: var(--prime-cobalt);
+}
+.parent-brand-banner ::selection,
+.parent-company-card ::selection,
+.parent-brand-reference::selection {
+  background: var(--prime-paper);
+  color: var(--prime-cobalt);
+}
+html {
+  scroll-padding-top: 172px;
+}
+@media (max-width: 850px) {
+  :root {
+    --header-navigation-height: 80px;
+  }
+  html {
+    scroll-padding-top: 152px;
+  }
+  .parent-company-card {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 24px;
+    padding: 28px;
+  }
+}
+@media (max-width: 650px) {
+  :root {
+    --header-navigation-height: 76px;
+  }
+  html {
+    scroll-padding-top: 148px;
+  }
+  .parent-brand-inner {
+    gap: 12px;
+  }
+  .parent-brand-lockup {
+    gap: 10px;
+  }
+  .parent-brand-descriptor {
+    padding-left: 8px;
+    font-size: 9px;
+    letter-spacing: 0.6px;
+  }
+  .parent-brand-destination {
+    justify-content: center;
+    min-width: 44px;
+    padding: 10px;
+    flex-shrink: 0;
+  }
+  .parent-brand-destination > span {
+    display: none;
+  }
+  .parent-brand-reference,
+  .philosophy-topline .parent-brand-reference {
+    padding: 10px;
+    font-size: 10px;
+    letter-spacing: 0.5px;
+  }
+  .parent-company-card {
+    padding: 24px;
+    margin-bottom: 32px;
+  }
+  .parent-company-wordmark .prime-brand b {
+    font-size: 38px;
+  }
+  .parent-company-wordmark .prime-brand {
+    gap: 12px;
+  }
+  .parent-company-wordmark .prime-brand > span:last-child > span {
+    font-size: 9px;
+    letter-spacing: 2px;
+  }
+  .parent-company-wordmark .prime-symbol {
+    height: 42px;
+    gap: 4px;
+  }
+  .parent-company-wordmark .prime-symbol > i {
+    width: 6px;
+    height: 26px;
+  }
+  .parent-company-wordmark .prime-symbol > i:nth-child(2) {
+    height: 39px;
+  }
+  .parent-company-wordmark .prime-symbol > i:last-child {
+    height: 20px;
+  }
+  .parent-company-visit {
+    width: 100%;
+    gap: 12px;
+    padding: 14px;
+    font-size: 14px;
+  }
+  .parent-company-card p {
+    font-size: 12px;
+  }
+  .mobile-nav {
+    max-height: calc(
+      100dvh - var(--header-navigation-height) -
+        var(--parent-brand-row-height) - 1px
+    );
+  }
+}

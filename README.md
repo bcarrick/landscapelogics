@@ -4,7 +4,7 @@ Landscape Logics is a platform for selling landscape services. A contractor type
 
 ## One repo, four apps
 
-This repository is an npm workspaces monorepo. The design app, called Studio, is written once in `packages/studio` and each platform is a thin shell around it. The Mac app is a separate native rewrite that reads the same catalogs and project files.
+This repository is an npm workspaces monorepo. The design app, called Studio, is written once in `packages/studio` and each platform is a thin shell around it. The Mac app is a separate native rewrite that reads the same catalogs and project files. The public landing page lives in `website/` and keeps its own pnpm project, outside these workspaces ([Landing page](#landing-page)).
 
 | App | Folder | Built with | Runs on | Builds |
 |---|---|---|---|---|
@@ -23,6 +23,7 @@ Every app opens and saves the same project files (`.gwnative`, and the older `.g
 - `apps/field`: the Landscape Logics Field site-visit app (`src/field`, `field.html`, the Capacitor `ios/` and `android/` projects and its Node `server/`) and Field's copy of Studio (the `field` edition, with the web platform layer). See [apps/field/README.md](apps/field/README.md).
 - `apps/mac`: Landscape Logics for Mac. It loads catalogs, the interop bundle and the LiDAR script generated from the shared code. See [apps/mac/README.md](apps/mac/README.md).
 - `mcp/`: the Landscape Logics MCP server, which lets Claude, ChatGPT or Gemini design in the live app. See [mcp/README.md](mcp/README.md).
+- `website/`: the public landing page (landscapelogics.com). A standalone Vite site with its own pnpm lockfile, deployed by hand to the Firebase Hosting site `landscapelogics-home`. See [Landing page](#landing-page).
 - `scripts/`: exports from the shared code into `apps/mac` (`npm run catalogs:native`, `npm run interop:native`), and the feature toggle check (`npm run features:check`).
 - `.github/workflows/`: `checks.yml`, `checks-mac.yml`, `release-winui.yml`, `release-field.yml` and `release-mac.yml`.
 
@@ -36,7 +37,7 @@ Install once, at the top of the repo (Node.js 22):
 npm install
 ```
 
-**Web.** `npm run dev` serves it at http://localhost:5178 (Chrome is recommended for MP4 export). It opens only after Google sign-in (below). `npm run build` writes `apps/web/dist/`, and `npm run build:single` writes a single self-contained `index.html` for client presentation exports. To publish, from `apps/web`: `firebase deploy --only hosting` (the default project is `landscape-logics`, and its `web` target is `landscape-logics.web.app`). The landing page at landscapelogics.com is a separate site in the same project, deployed from the `landscapelogics-website` repo; its launch list's rule (`waitlist`) is in `apps/web/firestore.rules` here. No workflow deploys Hosting, and rules changes go live with `firebase deploy --only firestore:rules,storage`.
+**Web.** `npm run dev` serves it at http://localhost:5178 (Chrome is recommended for MP4 export). It opens only after Google sign-in (below). `npm run build` writes `apps/web/dist/`, and `npm run build:single` writes a single self-contained `index.html` for client presentation exports. To publish, from `apps/web`: `firebase deploy --only hosting` (the default project is `landscape-logics`, and its `web` target is `landscape-logics.web.app`). The landing page at landscapelogics.com is the Hosting site `landscapelogics-home` in that same project; its source is `website/` ([Landing page](#landing-page)). Its launch list's rule (`waitlist`) is in `apps/web/firestore.rules`. No workflow deploys Hosting, and rules changes go live with `firebase deploy --only firestore:rules,storage` from `apps/web`.
 
 **Studio without sign-in.** `npx -w @landscapelogics/field vite` runs Field's copy of Studio at http://localhost:5178. Projects stay in the browser, which makes it the quickest way to try a change.
 
@@ -47,6 +48,24 @@ npm install
 **Mac.** On a Mac with Xcode 26 (the app uses the macOS 26 SDK): `cd apps/mac`, `scripts/build-app.sh`, then `open "build/Landscape Logics.app"`. Run its tests with `xcrun --sdk macosx swift test`. Details in [apps/mac/README.md](apps/mac/README.md).
 
 **MCP connector.** `npm run build` once, then `cd mcp && npm install`. Assistant setup is in [mcp/README.md](mcp/README.md), and in the app under **Assistants → Set Up Assistants…**.
+
+## Landing page
+
+`website/` is the public landing page (landscapelogics.com). It stays a standalone pnpm project, with its own `pnpm-lock.yaml` (pnpm 10.18.0) and its own `package.json`. The root `npm install` and the Checks workflow do not install or build it. It stays outside the npm workspaces because it uses pnpm (including a patched dependency), its package name is `landscapelogics` (the same name as the root package), and it pins TypeScript 5.9 while the apps use the TypeScript at the repo root.
+
+From `website/`, with Node.js 22:
+
+```bash
+pnpm install --frozen-lockfile
+pnpm dev      # http://localhost:3000
+pnpm check    # TypeScript
+pnpm test     # Vitest
+pnpm build    # writes dist/public
+```
+
+`pnpm build` runs Vite, then prerenders `dist/public/index.html` and writes a non-indexable `dist/public/404.html`. Firebase Hosting serves `dist/public`.
+
+To publish, from `website/`: `firebase deploy --only hosting:landing`. `firebase.json` serves `dist/public` for the Hosting target `landing`, and `.firebaserc` maps that target to the site `landscapelogics-home` in the `landscape-logics` project. The predeploy hook runs `pnpm build`. That deploy is Hosting only. Firestore and Storage rules stay in `apps/web`; `website/` has no rules files and no rules deploy target. The launch list writes `waitlist/{email}` under the rule in `apps/web/firestore.rules`.
 
 ## Checks and tests
 

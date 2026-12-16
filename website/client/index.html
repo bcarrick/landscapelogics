@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#204c36" />
+    <script id="theme-init">
+      (function () {
+        var theme = null;
+        try {
+          var stored = window.localStorage.getItem("theme");
+          if (stored === "light" || stored === "dark") theme = stored;
+        } catch (_) {}
+        if (!theme) {
+          try {
+            theme = window.matchMedia("(prefers-color-scheme: dark)").matches
+              ? "dark"
+              : "light";
+          } catch (_) {
+            theme = "light";
+          }
+        }
+        document.documentElement.classList.toggle("dark", theme === "dark");
+        document.documentElement.style.colorScheme = theme;
+      })();
+    </script>
+    <title>Landscape Logics — Lightweight Field-Service Software</title>
+    <meta
+      name="description"
+      content="Less admin. More ground covered. Meet Landscape Logics by PRIME Prototypes: lightweight job and customer management for small field-service teams and solo operators."
+    />
+    <meta
+      name="keywords"
+      content="field service software, property care, job management, small business, Landscape Logics, PRIME Prototypes"
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Landscape Logics by PRIME Prototypes" />
+    <meta
+      property="og:title"
+      content="Landscape Logics — Less admin. More ground covered."
+    />
+    <meta
+      property="og:description"
+      content="Good tools for hands-on people. A lightweight approach to jobs and customers for small field-service businesses. Join the launch list."
+    />
+    <meta
+      property="og:image"
+      content="https://landscapelogics.com/landscape-logics-icon.png"
+    />
+    <meta property="og:image:width" content="512" />
+    <meta property="og:image:height" content="512" />
+    <meta
+      property="og:image:alt"
+      content="Landscape Logics logo: a white L and a yellow leaf on a bright green tile"
+    />
+    <meta name="twitter:card" content="summary" />
+    <meta
+      name="twitter:image"
+      content="https://landscapelogics.com/landscape-logics-icon.png"
+    />
+    <meta
+      name="twitter:title"
+      content="Landscape Logics — Less admin. More ground covered."
+    />
+    <meta
+      name="twitter:description"
+      content="Lightweight field-service software for small teams and solo operators. A PRIME Prototypes project."
+    />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

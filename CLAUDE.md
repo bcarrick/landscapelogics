@@ -25,3 +25,7 @@ The list lives in `packages/studio/src/app/features.ts`. The Mac (`StudioFeature
 ## Mac checks
 
 **Checks · Mac** (the Swift tests) runs only for pull requests that change `apps/mac`, because macOS runner minutes cost ten times as much. A pull request that changes only shared code doesn't run it, so when a change should reach the Mac, change `apps/mac` in the same pull request (which runs the tests), or say why it doesn't need to.
+
+## Landing page
+
+The public site (landscapelogics.com) is `website/`, a standalone pnpm project outside the npm workspaces. A change that only affects the landing page stays in `website/`. Build it there with `pnpm build` (output `dist/public`) and deploy with `firebase deploy --only hosting:landing`, which targets the Hosting site `landscapelogics-home` only. Firestore and Storage rules stay in `apps/web`; do not deploy rules from `website/`. See README.md.
