@@ -2,9 +2,9 @@ name: Landing page · Product captures
 
 # Retakes the landing page's product screenshots from the real apps and commits them to the pull request's branch:
 # Studio (web dev server against the Firebase emulators, emulator-only account, built-in Sample Backyard) and Field
-# (browser build, built-in practice visit). No secrets and no real Firebase data are used. It also builds the
-# landing page and commits full-page previews to website/.previews/ for review; delete those before merging.
-# Runs only when the capture script changes, or by hand. Ubuntu runner minutes only.
+# (browser build, built-in practice visit). No secrets and no real Firebase data are used. It then checks, tests
+# and builds the landing page with the new images. Runs when the capture script changes, or by hand from the
+# Actions tab after a visible UI change. Ubuntu runner minutes only.
 on:
   workflow_dispatch:
   pull_request:
@@ -12,7 +12,6 @@ on:
       - 'e2e/capture/**'
       - 'e2e/capture.config.ts'
       - '.github/workflows/landing-captures.yml'
-      - 'website/**'
 
 permissions:
   contents: write
@@ -93,9 +92,7 @@ jobs:
           git pull --rebase origin ${{ github.head_ref || github.ref_name }}
           git push origin HEAD:${{ github.head_ref || github.ref_name }}
 
-      - name: Build the landing page and take previews
-        id: preview
-        continue-on-error: true
+      - name: Check and build the landing page
         run: |
           set -euo pipefail
           corepack enable
@@ -104,24 +101,6 @@ jobs:
           pnpm check
           pnpm test
           pnpm build
-          nohup python3 -m http.server 4173 --bind 127.0.0.1 --directory dist/public > ../e2e/artifacts/website-preview.log 2>&1 &
-          for i in $(seq 1 30); do curl -sf http://127.0.0.1:4173/ > /dev/null && break; sleep 1; done
-          out="$GITHUB_WORKSPACE/website/.previews"
-          mkdir -p "$out"
-          cd ../e2e
-          npx playwright screenshot -b chromium --viewport-size=1440,900 --full-page --wait-for-timeout=2500 http://127.0.0.1:4173/ "$out/desktop.png"
-          npx playwright screenshot -b chromium --viewport-size=390,844 --full-page --wait-for-timeout=2500 http://127.0.0.1:4173/ "$out/phone.png"
-          ls -la "$out"
-
-      - name: Commit the previews to the branch (temporary)
-        if: always() && steps.preview.outcome != 'skipped'
-        run: |
-          set -euo pipefail
-          git add -f website/.previews 2>/dev/null || true
-          if git diff --cached --quiet; then echo "No previews."; exit 0; fi
-          git commit -m "Landing page previews (run ${{ github.run_id }}, delete before merging)"
-          git pull --rebase origin ${{ github.head_ref || github.ref_name }}
-          git push origin HEAD:${{ github.head_ref || github.ref_name }}
 
       - name: Logs
         if: always()
