@@ -140,10 +140,25 @@ private struct AccountMenuItems: View {
                 NSPasteboard.general.setString(token, forType: .string)
             }
         } else {
-            Button("Sign In to Landscape Logics…") { Task { await account.signIn() } }
-                .disabled(account.waitingForBrowser)
+            Button("Sign In to Landscape Logics…") {
+                Task {
+                    await account.signIn()
+                    // Only the sign-in screen shows account.error, and it isn't on screen when this menu is used,
+                    // so a failure here (such as a build without the client secret) would otherwise look like nothing happened.
+                    if let message = account.error { Self.showSignInError(message) }
+                }
+            }
+            .disabled(account.waitingForBrowser)
         }
         Divider()
+    }
+
+    @MainActor private static func showSignInError(_ message: String) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Couldn’t Sign In"
+        alert.informativeText = message
+        alert.runModal()
     }
 }
 
