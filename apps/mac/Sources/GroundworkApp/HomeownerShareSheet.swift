@@ -222,11 +222,12 @@ struct HomeownerShareSheet: View {
     /// Copies each feedback entry into its option's activity log, once (logFeedback in ShareDialog.tsx).
     private func logFeedback(_ share: HomeownerShare, _ entries: [ShareFeedback]) {
         let labels = Dictionary(share.options.map { ($0.id, $0.label) }, uniquingKeysWith: { a, _ in a })
-        let activities: [(projectID: String, activity: ActivityEntry)] = entries.compactMap { f in
-            guard let target = f.optionId.isEmpty ? share.optionIds.first : f.optionId else { return nil }
+        let activities: [(projectID: String, activity: ActivityEntry)] = entries.compactMap { f -> (projectID: String, activity: ActivityEntry)? in
+            let target: String? = f.optionId.isEmpty ? share.optionIds.first : f.optionId
+            guard let target else { return nil }
             let entry = ActivityEntry(id: "act_share_\(f.id)", timestamp: f.createdAt, kind: .note,
                                       text: HomeownerShares.activityText(for: f, labels: labels))
-            return (target, entry)
+            return (projectID: target, activity: entry)
         }
         store.logShareFeedback(activities)
     }
@@ -244,7 +245,8 @@ struct HomeownerShareSheet: View {
                 if firstProject == nil { firstProject = p }
                 let shared = try p.encoded()
                 let label = (labels[o.projectID] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                input.append((o.projectID, try WebInterop.shared.webProject(fromSharedFile: shared), label.isEmpty ? o.name : label, tiers[o.projectID] ?? ""))
+                let webJSON = try WebInterop.shared.webProject(fromSharedFile: shared)
+                input.append((projectID: o.projectID, webJSON: webJSON, label: label.isEmpty ? o.name : label, tier: tiers[o.projectID] ?? ""))
             }
             let snapshot = input
             let prepared = try await Task.detached { try HomeownerShares.prepare(snapshot) }.value
@@ -262,7 +264,9 @@ struct HomeownerShareSheet: View {
             let session = try await AccountStore.shared.validSession()
             let isNew = share == nil
             let id = try await HomeownerShares.publish(ownerUID: uid, details: details, options: prepared, existingID: share?.id,
-                                                       idToken: session.idToken, http: account.http) { busy = $0 }
+                                                       idToken: session.idToken, http: account.http) { step in
+                Task { @MainActor in if !busy.isEmpty { busy = step } }
+            }
             if isNew { copy(HomeownerShares.url(for: id)) }
             await refresh()
         } catch {

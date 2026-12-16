@@ -285,7 +285,7 @@ public enum HomeownerShares {
         guard input.allSatisfy({ FieldVisits.isSafeSegment($0.projectID) }) else { throw ShareError.message("A design has an id that can’t be shared.") }
         if let existingID, !isValidShareID(existingID) { throw ShareError.message("The existing link’s id isn’t valid.") }
         let id = existingID ?? newShareID()
-        let ms = { (now().timeIntervalSince1970 * 1000).rounded() }
+        func ms() -> Double { (now().timeIntervalSince1970 * 1000).rounded() }
         let started = ms()
         var base: [String: Any] = [
             "schemaVersion": schemaVersion,

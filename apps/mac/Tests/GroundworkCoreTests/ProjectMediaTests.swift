@@ -63,7 +63,7 @@ final class FakeStorage: CloudHTTP, @unchecked Sendable {
 
     private func split(_ body: Data, boundary: String) -> [(headers: String, body: Data)] {
         let marker = Data("--\(boundary)".utf8)
-        var out: [(String, Data)] = []
+        var out: [(headers: String, body: Data)] = []
         var chunks: [Data] = []
         var start = body.startIndex
         while let r = body.range(of: marker, in: start..<body.endIndex) {
@@ -75,7 +75,7 @@ final class FakeStorage: CloudHTTP, @unchecked Sendable {
             if c.starts(with: Data("\r\n".utf8)) { c.removeFirst(2) }
             if c.count >= 2, c.suffix(2) == Data("\r\n".utf8) { c.removeLast(2) }
             guard let sep = c.range(of: Data("\r\n\r\n".utf8)) else { continue }
-            out.append((String(decoding: c[c.startIndex..<sep.lowerBound], as: UTF8.self), Data(c[sep.upperBound...])))
+            out.append((headers: String(decoding: c[c.startIndex..<sep.lowerBound], as: UTF8.self), body: Data(c[sep.upperBound...])))
         }
         return out
     }
