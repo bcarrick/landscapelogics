@@ -1,72 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { fetchMapsKey } from '../cloud/functions';
 import type { Wgs84Point } from '../gis/propertyMap';
+import { createMapsApiLoader, type MapHandle, type MapsApi, type Overlay } from '../gis/googleMapsLoader';
 
-type MapHandle = { setCenter(p: Wgs84Point): void; fitBounds(bounds: unknown): void };
-type Overlay = { setMap(map: MapHandle | null): void };
-type MapsApi = {
-  Map: new (element: HTMLElement, options: Record<string, unknown>) => MapHandle;
-  Marker: new (options: Record<string, unknown>) => Overlay;
-  Polygon: new (options: Record<string, unknown>) => Overlay;
-  LatLngBounds: new () => { extend(point: Wgs84Point): void };
-  event?: { clearInstanceListeners(instance: MapHandle): void };
-};
+let loadMapsApi: (() => Promise<MapsApi>) | null = null;
 
-declare global {
-  interface Window {
-    google?: { maps?: MapsApi };
-    gm_authFailure?: () => void;
-  }
-}
-
-let mapsApiLoad: Promise<MapsApi> | null = null;
-
-function loadMapsApi(): Promise<MapsApi> {
-  if (window.google?.maps) return Promise.resolve(window.google.maps);
-  if (mapsApiLoad) return mapsApiLoad;
-  const job = new Promise<MapsApi>((resolve, reject) => {
-    let script: HTMLScriptElement | null = null;
-    let timeout: number | null = null;
-    let settled = false;
-    const oldAuthFailure = window.gm_authFailure;
-    const finish = (error: unknown) => {
-      if (settled) return;
-      settled = true;
-      if (timeout !== null) window.clearTimeout(timeout);
-      script?.removeEventListener('load', loaded);
-      script?.removeEventListener('error', failed);
-      script?.remove();
-      window.gm_authFailure = oldAuthFailure;
-      if (error) reject(error);
-      else if (window.google?.maps) resolve(window.google.maps);
-      else reject(new Error('The Maps JavaScript API did not load.'));
-    };
-    const loaded = () => finish(null);
-    const failed = () => finish(new Error('The Maps JavaScript API did not load.'));
-    window.gm_authFailure = () => finish(new Error('The Google Maps key was rejected.'));
-
-    void fetchMapsKey('browser').then((key) => {
-      if (settled) return;
-      if (window.google?.maps) {
-        finish(null);
-        return;
-      }
-      script = document.createElement('script');
-      script.async = true;
-      script.defer = true;
-      script.dataset.landscapelogicsMaps = 'true';
-      script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&v=weekly&loading=async`;
-      script.addEventListener('load', loaded);
-      script.addEventListener('error', failed);
-      timeout = window.setTimeout(failed, 20_000);
-      document.head.appendChild(script);
-    }).catch(finish);
+function mapsApi(): Promise<MapsApi> {
+  loadMapsApi ??= createMapsApiLoader({
+    win: window,
+    doc: {
+      createScript: () => document.createElement('script'),
+      appendScript: (script) => void document.head.appendChild(script as HTMLScriptElement),
+    },
+    fetchKey: () => fetchMapsKey('browser'),
   });
-  mapsApiLoad = job;
-  void job.catch(() => {
-    if (mapsApiLoad === job) mapsApiLoad = null;
-  });
-  return job;
+  return loadMapsApi();
 }
 
 export interface PropertyMapProps {
@@ -102,8 +50,10 @@ export function PropertyMap({ lat, lon, outline }: PropertyMapProps) {
     let map: MapHandle | null = null;
     let marker: Overlay | null = null;
     let polygon: Overlay | null = null;
+    let api: MapsApi | null = null;
     const loaded = (maps: MapsApi) => {
       if (!active || !host.current) return;
+      api = maps;
       try {
         const center = { lat: lat!, lng: lon! };
         map = new maps.Map(host.current, {
@@ -150,7 +100,7 @@ export function PropertyMap({ lat, lon, outline }: PropertyMapProps) {
     void (async () => {
       try {
         if (!window.google?.maps && !navigator.onLine) throw new Error('Offline');
-        loaded(await loadMapsApi());
+        loaded(await mapsApi());
       } catch (e) {
         failedMap(e);
       }
@@ -160,7 +110,7 @@ export function PropertyMap({ lat, lon, outline }: PropertyMapProps) {
       active = false;
       polygon?.setMap(null);
       marker?.setMap(null);
-      if (map && window.google?.maps?.event) window.google.maps.event.clearInstanceListeners(map);
+      if (map && api?.event) api.event.clearInstanceListeners(map);
       map = null;
       host.current?.replaceChildren();
     };
