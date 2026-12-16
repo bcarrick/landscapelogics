@@ -182,7 +182,8 @@ final class FakeStorage: CloudHTTP, @unchecked Sendable {
         let changed = try await lib.sync(projectId: "prj_1", uid: uid, idToken: "tok", http: storage)
         #expect(changed)
         #expect(Set(lib.list("prj_1").map(\.id)) == ["md_web", "md_mac"])
-        #expect(lib.list("prj_1").allSatisfy(\.uploaded))
+        let allUploaded = lib.list("prj_1").allSatisfy { $0.uploaded }
+        #expect(allUploaded)
         let web = try #require(lib.item(projectId: "prj_1", id: "md_web"))
         #expect(lib.data(web) == Data("from web".utf8) && web.name == "Web render.jpg" && web.width == 800)
         #expect(storage.objects["users/u1/media/prj_1/md_mac"]?.data == Data("from mac".utf8))
