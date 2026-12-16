@@ -163,3 +163,9 @@ export function feedbackActivityText(f: FeedbackEntry, optionLabel: (id: string)
   if (f.kind === 'favorite') return `${who} picked ${optionLabel(f.optionId)} as their favorite on the proposal link${f.text ? `: “${f.text}”` : ''}`;
   return `${who} commented on the proposal link${f.optionId ? ` (${optionLabel(f.optionId)})` : ''}: “${f.text}”`;
 }
+
+/** The action line on a homeowner option card. Without 3D the card only selects the option, so it never promises a 3D view. */
+export function optionCardViewLabel(active: boolean, no3d: boolean): string {
+  if (no3d) return active ? 'Selected' : 'Select this option';
+  return active ? 'Showing in 3D' : 'View in 3D';
+}

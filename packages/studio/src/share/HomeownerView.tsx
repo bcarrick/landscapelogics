@@ -8,7 +8,7 @@ import { Viewport3D, setViewport, viewport } from '../three/Viewport3D';
 import { fmtMoney } from '../lib/units';
 import { hasWebGL2 } from '../ui/webgl';
 import { loadShare, loadShareDesign, submitFeedback } from './shareCloud';
-import type { ShareDoc, ShareOption } from './shareModel';
+import { optionCardViewLabel, type ShareDoc, type ShareOption } from './shareModel';
 import './homeowner.css';
 
 type Load = { state: 'loading' } | { state: 'missing' } | { state: 'error'; message: string } | { state: 'ready'; share: ShareDoc };
@@ -216,6 +216,7 @@ function Proposal({ shareId, share }: { shareId: string; share: ShareDoc }) {
                 onView={() => setActiveId(o.id)}
                 onFavorite={() => void pickFavorite(o)}
                 single={share.options.length === 1}
+                no3d={no3d}
               />
             ))}
           </div>
@@ -237,6 +238,8 @@ function OptionCard(p: {
   favorite: boolean;
   showPrice: boolean;
   single: boolean;
+  /** This device can't show the 3D view, so the card selects the option instead of showing it in 3D. */
+  no3d?: boolean;
   onView: () => void;
   onFavorite: () => void;
 }) {
@@ -260,7 +263,7 @@ function OptionCard(p: {
             ))}
           </ul>
         )}
-        <span className="ho-card-view">{p.active ? 'Showing in 3D' : 'View in 3D'}</span>
+        <span className="ho-card-view">{optionCardViewLabel(p.active, !!p.no3d)}</span>
       </button>
       {!p.single && (
         <button className={'ho-fav' + (p.favorite ? ' on' : '')} onClick={p.onFavorite}>

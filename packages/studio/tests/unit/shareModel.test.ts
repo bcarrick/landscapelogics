@@ -105,3 +105,11 @@ test('side-by-side highlights lead with what differs between options', () => {
   assert.deepEqual(ha.map((h) => h.label), ['Maple', 'Patio', 'Fence']);
   assert.deepEqual(hb.map((h) => h.label), ['Lighting', 'Maple', 'Patio']);
 });
+
+test('option cards only promise a 3D view when the device can show one', async () => {
+  const { optionCardViewLabel } = await import('../../src/share/shareModel');
+  assert.equal(optionCardViewLabel(true, false), 'Showing in 3D');
+  assert.equal(optionCardViewLabel(false, false), 'View in 3D');
+  assert.doesNotMatch(optionCardViewLabel(true, true), /3D/);
+  assert.doesNotMatch(optionCardViewLabel(false, true), /3D/);
+});
