@@ -35,9 +35,12 @@ async function settle(page: Page, ms: number) {
 }
 
 test('Studio: Sample Backyard and projects', async ({ browser }) => {
+  test.setTimeout(360_000);
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   const page = await context.newPage();
   logPage(page);
+  // The editor warns before leaving an unsaved sample; accept so navigation can go on.
+  page.on('dialog', (dialog) => dialog.accept().catch(() => undefined));
   const gl = await page.evaluate(() => Boolean(document.createElement('canvas').getContext('webgl2'))).catch(() => false);
   console.log(`WebGL2 available: ${gl}`);
   await page.route('**/accounts:signInWithIdp**', async (route) => {
@@ -51,7 +54,8 @@ test('Studio: Sample Backyard and projects', async ({ browser }) => {
     await signIn.waitFor({ state: 'visible', timeout: 60_000 }).catch(() => undefined);
     if (await signIn.isVisible()) await signIn.click();
     await page.getByRole('button', { name: /New project/ }).first().waitFor({ timeout: 90_000 });
-    await settle(page, 1500);
+    await settle(page, 4_000);
+    await shot(page, 'studio-projects');
 
     // Open the built-in sample and let the 3D scene, plants and textures load.
     await page.getByRole('button', { name: /Explore the sample/ }).first().click();
@@ -69,11 +73,17 @@ test('Studio: Sample Backyard and projects', async ({ browser }) => {
     await settle(page, 5_000);
     await shot(page, 'studio-plan');
 
-    // Back to the projects home, now holding the sample project.
-    await page.goto(STUDIO + '/');
-    await page.getByRole('button', { name: /New project/ }).first().waitFor({ timeout: 90_000 });
-    await settle(page, 8_000);
-    await shot(page, 'studio-projects');
+    // Save the sample, then go back to the projects home, which should now list it.
+    const save = page.getByRole('button', { name: /Not saved/ });
+    if (await save.isVisible().catch(() => false)) {
+      await save.click().catch(() => undefined);
+      await settle(page, 3_000);
+      await page.keyboard.press('Escape');
+    }
+    await page.goto(STUDIO + '/', { waitUntil: 'domcontentloaded', timeout: 60_000 });
+    await page.getByRole('button', { name: /New project/ }).first().waitFor({ timeout: 60_000 });
+    await settle(page, 6_000);
+    await shot(page, 'studio-projects-saved');
     const pipeline = page.getByRole('button', { name: /^Pipeline$/ });
     if (await pipeline.isVisible().catch(() => false)) {
       await pipeline.click();
@@ -106,6 +116,8 @@ async function addNote(page: Page) {
     const button = page.getByRole('button', { name: tag, exact: true });
     if (await button.isVisible().catch(() => false)) await button.click();
   }
+  const dismiss = page.getByRole('button', { name: /^Dismiss$/ });
+  if (await dismiss.isVisible().catch(() => false)) await dismiss.click();
   await settle(page, 1_500);
 }
 

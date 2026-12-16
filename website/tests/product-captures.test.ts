@@ -1,135 +1,126 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   DesktopPreview,
   PhonePreview,
+  phoneCaptures,
   productCaptures,
 } from "../client/src/components/ProductPreview";
-import SignatureShowcase, {
-  signatureCaptures,
-} from "../client/src/components/SignatureShowcase";
+import SignatureShowcase from "../client/src/components/SignatureShowcase";
 
 const root = resolve(import.meta.dirname, "..");
+const read = (path: string) => readFileSync(resolve(root, path), "utf8");
+const webp = (src: string) => resolve(root, `client/public${src}`);
 
-describe("real source-built product screenshots", () => {
-  it("renders the actual Studio screenshot by default with accessible alternatives", () => {
+describe("real product screenshots of the current build", () => {
+  it("renders the Studio split view by default with accessible controls", () => {
     const html = renderToStaticMarkup(createElement(DesktopPreview));
-    expect(html).toContain("ACTUAL APP CAPTURES");
-    expect(html).toContain("/product-captures/landscape-logics-studio-sample-backyard.webp");
-    expect(html).toContain("Built-in Sample Backyard");
+    expect(html).toContain("/product-captures/landscape-logics-studio-split.webp");
+    expect(html).toContain("Landscape Logics Studio");
     expect(html).toContain('aria-label="Choose a real product screenshot"');
     expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
-    expect(html.match(/aria-pressed="false"/g)).toHaveLength(3);
+    expect(html.match(/aria-pressed="false"/g)).toHaveLength(
+      productCaptures.length - 1
+    );
     expect(html).toContain("Full-size image");
     expect(html).toContain('rel="noopener noreferrer"');
-    expect(html).not.toContain("Oliver Residence");
-    expect(html).not.toContain("Interactive concept");
+    expect(html).toContain('class="browser-frame"');
   });
 
-  it("uses the real Field phone capture rather than the invented job-list interface", () => {
+  it("uses a real Field phone capture at its native size", () => {
     const html = renderToStaticMarkup(createElement(PhonePreview));
-    expect(html).toContain("/product-captures/landscape-logics-field-practice-map.webp");
-    expect(html).toContain("browser screenshot at phone size");
+    expect(html).toContain("/product-captures/landscape-logics-field-phone-map.webp");
     expect(html).toContain('width="860" height="1864"');
     expect(html).not.toContain("Today's jobs");
-    expect(html).not.toContain("Illustrative Landscape Logics");
   });
 
-  it("identifies every gallery view as a browser build and preserves the original aspect ratio", () => {
-    expect(new Set(productCaptures.map(capture => capture.id)).size).toBe(4);
+  it("describes every gallery view as an actual capture and keeps its aspect ratio", () => {
+    expect(new Set(productCaptures.map(c => c.id)).size).toBe(
+      productCaptures.length
+    );
+    expect(productCaptures.length).toBeGreaterThanOrEqual(4);
     for (const capture of productCaptures) {
-      expect(capture.description).toContain("Browser build");
       expect(capture.alt).toContain("Actual Landscape Logics");
       expect(capture.width / capture.height).toBe(1.6);
       expect(capture.src).toMatch(/^\/product-captures\/landscape-logics-/);
     }
   });
 
-  it("retains actual WebP image backups for portable source and accurate provenance", () => {
-    for (const name of [
-      "landscape-logics-studio-sample-backyard",
-      "landscape-logics-field-practice-map",
-      "landscape-logics-field-practice-notes",
-      "landscape-logics-field-desktop-map",
-      "landscape-logics-field-desktop-notes",
-      "landscape-logics-studio-projects",
-    ]) {
-      const bytes = readFileSync(
-        resolve(root, `client/public/product-captures/${name}.webp`)
-      );
+  it("ships every referenced capture as a real WebP", () => {
+    const sources = [
+      ...productCaptures.map(c => c.src),
+      ...Object.values(phoneCaptures).map(c => c.src),
+    ];
+    for (const src of sources) {
+      const bytes = readFileSync(webp(src));
       expect(bytes.toString("ascii", 0, 4)).toBe("RIFF");
       expect(bytes.toString("ascii", 8, 12)).toBe("WEBP");
-      expect(bytes.length).toBeGreaterThan(10000);
+      expect(bytes.length).toBeGreaterThan(20000);
     }
   });
 
-  it("features both glamorized presentation captures and links their untouched originals", () => {
+  it("no longer ships the old Groundwork-era captures", () => {
+    for (const name of [
+      "studio-glamour",
+      "field-glamour",
+      "studio-sample-backyard",
+      "field-practice-map",
+      "field-practice-notes",
+    ]) {
+      expect(
+        existsSync(webp(`/product-captures/landscape-logics-${name}.webp`))
+      ).toBe(false);
+    }
+    expect(read("PRODUCT_CAPTURES.json")).not.toMatch(/groundwork/i);
+  });
+
+  it("features Studio and Field together, both unedited", () => {
     const html = renderToStaticMarkup(createElement(SignatureShowcase));
-    expect(html).toContain("/product-captures/landscape-logics-studio-glamour.webp");
-    expect(html).toContain("/product-captures/landscape-logics-field-glamour.webp");
-    expect(html.match(/width="2560" height="1440"/g)).toHaveLength(2);
-    expect(html.match(/aria-label="Open the untouched Landscape Logics/g)).toHaveLength(
-      2
-    );
-    expect(html).toContain("/product-captures/landscape-logics-studio-sample-backyard.webp");
-    expect(html).toContain("/product-captures/landscape-logics-field-desktop-map.webp");
-    expect(html).toContain("The app UI is unchanged");
-    expect(html).not.toContain("Oliver Residence");
-    expect(signatureCaptures).toHaveLength(2);
-    for (const capture of signatureCaptures) {
-      expect(capture.alt).toContain("actual Landscape Logics");
-      expect(capture.width / capture.height).toBeCloseTo(16 / 9, 5);
-      expect(capture.src).toMatch(/^\/product-captures\/landscape-logics-/);
-      expect(capture.original).toMatch(/^\/product-captures\/landscape-logics-/);
-    }
-    for (const name of [
-      "landscape-logics-studio-glamour",
-      "landscape-logics-field-glamour",
-    ]) {
-      const bytes = readFileSync(
-        resolve(root, `client/public/product-captures/${name}.webp`)
-      );
-      expect(bytes.toString("ascii", 0, 4)).toBe("RIFF");
-      expect(bytes.toString("ascii", 8, 12)).toBe("WEBP");
-      expect(bytes.length).toBeGreaterThan(50000);
-    }
-  });
-
-  it("places the featured showcase above the raw capture gallery", () => {
-    const home = readFileSync(
-      resolve(root, "client/src/pages/Home.tsx"),
-      "utf8"
-    );
-    const showcase = readFileSync(
-      resolve(root, "client/src/components/SignatureShowcase.css"),
-      "utf8"
-    );
-    expect(home).toContain("<SignatureShowcase />");
+    expect(html).toContain("/product-captures/landscape-logics-studio-split.webp");
+    expect(html).toContain("/product-captures/landscape-logics-field-phone-notes.webp");
+    expect(html).toContain('class="browser-frame signature-browser"');
+    const home = read("client/src/pages/Home.tsx");
     expect(home.indexOf("<SignatureShowcase />")).toBeLessThan(
       home.indexOf("<DesktopPreview />")
     );
-    expect(home).toContain("the interfaces inside them are");
-    expect(showcase).not.toMatch(/font-weight:\s*[1-7]00/);
-    expect(showcase).toContain("var(--foreground");
+    expect(home).toContain("the interfaces");
+    expect(home).toContain("inside them are untouched");
   });
 
-  it("removes obsolete screenshot blockers and keeps theme-aware heavy gallery typography", () => {
-    const home = readFileSync(
-      resolve(root, "client/src/pages/Home.tsx"),
-      "utf8"
+  it("keeps heavy typography and never filters the screenshots", () => {
+    for (const path of [
+      "client/src/components/ProductPreview.css",
+      "client/src/components/SignatureShowcase.css",
+    ]) {
+      const css = read(path);
+      expect(css).not.toMatch(/font-weight:\s*[1-7]00/);
+      expect(css).not.toMatch(/filter:/);
+    }
+    expect(read("client/src/components/ProductPreview.css")).toContain(
+      "var(--primary-foreground"
     );
-    const css = readFileSync(
-      resolve(root, "client/src/components/ProductPreview.css"),
-      "utf8"
+  });
+});
+
+describe("how each platform is offered", () => {
+  const home = read("client/src/pages/Home.tsx");
+
+  it("marks iPhone and Mac as invite-only through TestFlight, with no download", () => {
+    expect(home).toContain("Invite only · TestFlight");
+    expect(home).toContain("Request a TestFlight invite");
+    expect(home).toMatch(/name: "Mac"/);
+    expect(home).not.toMatch(/apps\.apple\.com|testflight\.apple\.com/);
+  });
+
+  it("says the web app is live and links to it", () => {
+    expect(home).toContain("Live · invite-only beta");
+    expect(home).toContain("Open Studio");
+    expect(home).not.toContain("public web app are linked yet");
+    expect(read("client/src/lib/brand.ts")).not.toContain(
+      "public web release yet"
     );
-    expect(home).not.toContain("will be added when repository access");
-    expect(home).toMatch(/not native\s+iOS or Android/);
-    expect(css).toContain("var(--foreground");
-    expect(css).toContain("var(--primary-foreground");
-    expect(css).not.toMatch(/font-weight:\s*[1-7]00/);
-    expect(css).not.toMatch(/filter:/);
   });
 });

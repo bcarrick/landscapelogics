@@ -37,7 +37,7 @@ Requests carry an App Check token from the app's reCAPTCHA Enterprise key, so th
 
 - `client/src/lib/brand.ts`: company and product names, the free/$1 setting, the GitHub link, the hero image and the FAQ.
 - `client/src/pages/Home.tsx`: page sections and platform cards.
-- `client/src/components/ProductPreview.tsx` and `SignatureShowcase.tsx`: the screenshot gallery and the two presentation images, served from `client/public/product-captures/`. PNG masters are in `docs/stakeholder-review/assets/`. See `SOURCES.md` and `PRODUCT_CAPTURES.json`.
+- `client/src/components/ProductPreview.tsx` and `SignatureShowcase.tsx`: the screenshot gallery and the featured Studio + Field view, served from `client/public/product-captures/`. Retake the screenshots with the "Landing page · Product captures" workflow. See `SOURCES.md` and `PRODUCT_CAPTURES.json`.
 - `client/public/hero-garden.svg`: the hero illustration.
 - Appearance: `ThemeContext.tsx`, `lib/theme.ts`, `ThemeToggle.tsx` and `theme.css`. The choice persists under the localStorage key `theme`, and the inline script in `client/index.html` avoids a flash on first paint.
 - `client/src/components/RoiCalculator.tsx` with the arithmetic in `shared/roi.ts`: a user-controlled estimate of time value, not measured savings. Nothing entered there is sent anywhere.

@@ -76,7 +76,7 @@ jobs:
           convert() { # name width
             if [ -f "$src/$1.png" ]; then cwebp -quiet -q 82 -m 6 -resize "$2" 0 "$src/$1.png" -o "$dst/landscape-logics-$1.webp"; fi
           }
-          for n in studio-split studio-3d studio-plan studio-projects studio-pipeline field-desktop-home field-desktop-map field-desktop-notes; do
+          for n in studio-split studio-3d studio-plan studio-projects studio-projects-saved studio-pipeline field-desktop-home field-desktop-map field-desktop-notes; do
             convert "$n" 2400
           done
           for n in field-phone-home field-phone-map field-phone-notes; do convert "$n" 860; done
@@ -104,22 +104,21 @@ jobs:
           pnpm check
           pnpm test
           pnpm build
-          nohup pnpm preview --host 127.0.0.1 --port 4173 --strictPort > ../e2e/artifacts/website-preview.log 2>&1 &
+          nohup python3 -m http.server 4173 --bind 127.0.0.1 --directory dist/public > ../e2e/artifacts/website-preview.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:4173/ > /dev/null && break; sleep 1; done
           mkdir -p .previews
           cd ../e2e
           npx playwright screenshot --viewport-size=1440,900 --full-page --wait-for-timeout=2500 http://127.0.0.1:4173/ ../website/.previews/desktop.png
           npx playwright screenshot --device="iPhone 14" --full-page --wait-for-timeout=2500 http://127.0.0.1:4173/ ../website/.previews/phone.png
 
-      - name: Commit the previews to the branch
+      - name: Upload the previews
         if: always() && steps.preview.outcome != 'skipped'
-        run: |
-          set -euo pipefail
-          git add website/.previews 2>/dev/null || true
-          if git diff --cached --quiet; then echo "No previews."; exit 0; fi
-          git commit -m "Landing page previews (run ${{ github.run_id }}, delete before merging)"
-          git pull --rebase origin ${{ github.head_ref || github.ref_name }}
-          git push origin HEAD:${{ github.head_ref || github.ref_name }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: landing-previews
+          path: website/.previews/
+          retention-days: 3
+          if-no-files-found: ignore
 
       - name: Logs
         if: always()

@@ -18,7 +18,7 @@ export function Brand({
         <LogoMark />
       </span>
       <span>
-        landscape logics<span className="brand-period">.</span>
+        Landscape Logics
       </span>
     </a>
   );

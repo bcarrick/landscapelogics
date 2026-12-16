@@ -176,7 +176,7 @@ describe("safe theme initialization and switching", () => {
     ]) {
       expect(markup).toContain(`id="${id}"`);
     }
-    expect(markup).toContain("Actual Field browser capture");
+    expect(markup).toContain("Actual Field capture");
   });
 });
 

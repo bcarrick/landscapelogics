@@ -7,7 +7,7 @@ export const brand = {
   appUrl: "https://app.landscapelogics.com",
   githubUrl: "https://github.com/bcarrick",
   githubLabel: "Find us on GitHub",
-  // Replace with verified public release URLs when the apps launch.
+  // iPhone and Mac are invite-only through TestFlight, so they have no public link.
   releases: { ios: null, android: null, web: null } as Record<
     string,
     string | null
@@ -29,7 +29,7 @@ export const faqs = [
   {
     question: "Can I use it on my phone and my computer?",
     answer:
-      "Landscape Logics pairs the web-based Studio with a Field companion for iOS, Android, and browser. Access on this page is currently upcoming; it does not link to an App Store, Google Play, or public web release yet. Choose your preferred platform when you join the list.",
+      "Yes. Studio runs in the browser at app.landscapelogics.com, and Field is the companion for the site visit. The iPhone and Mac apps are invite-only through TestFlight, Android is an invite-only beta, and Windows has beta builds. There's no App Store or Google Play listing yet.",
   },
   {
     question: "Is it just for lawn-care businesses?",
@@ -39,7 +39,7 @@ export const faqs = [
   {
     question: "Can I try it or download it today?",
     answer:
-      "We're gathering interest ahead of launch. Join the launch list to register for access; a confirmed release date and download links aren't available on this page yet. The gallery shows real locally compiled browser builds with built-in sample data, not mockups or proof of an app-store release.",
+      "Studio is live in an invite-only beta at app.landscapelogics.com. For iPhone or Mac, request a TestFlight invite; there's no public download for either. The screenshots on this page are real captures of the current builds with built-in sample data, not mockups.",
   },
   {
     question: "How can I help shape Landscape Logics?",

@@ -1,63 +1,126 @@
-import { useState } from "react";
-import { ArrowUpRight, Camera, Check } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { ArrowUpRight } from "lucide-react";
+
+// Real captures of the current Studio and Field builds with their built-in sample data, retaken by
+// .github/workflows/landing-captures.yml. See SOURCES.md and PRODUCT_CAPTURES.json.
+export const capture = (name: string) =>
+  `/product-captures/landscape-logics-${name}.webp`;
 
 export const productCaptures = [
   {
     id: "studio",
     label: "Studio design",
-    title: "From a site plan to the bigger picture.",
-    description: "Landscape Logics Studio · Browser build · Built-in Sample Backyard",
-    src: "/product-captures/landscape-logics-studio-sample-backyard.webp",
-    alt: "Actual Landscape Logics Studio browser interface showing the built-in Sample Backyard in a split 2D site plan and 3D landscape editor.",
-    width: 1440,
-    height: 900,
+    product: "Landscape Logics Studio",
+    title: "Plan and 3D, side by side.",
+    description:
+      "Studio's split site plan and live 3D view of the built-in Sample Backyard.",
+    src: capture("studio-split"),
+    alt: "Actual Landscape Logics Studio interface showing the built-in Sample Backyard as a 2D site plan beside a live 3D view.",
+    width: 2400,
+    height: 1500,
+  },
+  {
+    id: "studio-3d",
+    label: "3D view",
+    product: "Landscape Logics Studio",
+    title: "Walk the client through it.",
+    description: "The same Sample Backyard in Studio's full 3D view.",
+    src: capture("studio-3d"),
+    alt: "Actual Landscape Logics Studio interface showing the built-in Sample Backyard in its full 3D view.",
+    width: 2400,
+    height: 1500,
+  },
+  {
+    id: "projects",
+    label: "Projects",
+    product: "Landscape Logics Studio",
+    title: "See where every project stands.",
+    description:
+      "Studio's projects home with pipeline totals and the sample project.",
+    src: capture("studio-projects"),
+    alt: "Actual Landscape Logics Studio projects home with pipeline totals, stage filters and the Sample Backyard project.",
+    width: 2400,
+    height: 1500,
   },
   {
     id: "field-map",
     label: "Field map",
-    title: "A real place for the details you find outside.",
-    description: "Landscape Logics Field · Browser build · Fictional practice visit",
-    src: "/product-captures/landscape-logics-field-desktop-map.webp",
-    alt: "Actual Landscape Logics Field browser interface showing a fictional practice property's site map, lawn and planting-bed zones, and field mapping tools.",
-    width: 1600,
-    height: 1000,
+    product: "Landscape Logics Field",
+    title: "Map the site while you're on it.",
+    description:
+      "Field's site map, zones and tools on its built-in practice property.",
+    src: capture("field-desktop-map"),
+    alt: "Actual Landscape Logics Field interface showing the practice property's site map, lawn and planting-bed zones, and mapping tools.",
+    width: 2400,
+    height: 1500,
   },
   {
     id: "field-notes",
     label: "Visit notes",
-    title: "Keep the observation. Keep the context.",
+    product: "Landscape Logics Field",
+    title: "Keep the note with the place.",
     description:
-      "Landscape Logics Field · Browser build · Practice visit notes and checklist",
-    src: "/product-captures/landscape-logics-field-desktop-notes.webp",
-    alt: "Actual Landscape Logics Field browser interface with visit notes, a zone selector, record-memo control, and a proposal checklist on a fictional practice visit.",
-    width: 1600,
-    height: 1000,
-  },
-  {
-    id: "pipeline",
-    label: "Project pipeline",
-    title: "See where the next project stands.",
-    description:
-      "Landscape Logics Studio · Browser build · Empty local project workspace",
-    src: "/product-captures/landscape-logics-studio-projects.webp",
-    alt: "Actual Landscape Logics Studio browser home screen with its project pipeline, client directory navigation, property capture, sample design, and project-file controls.",
-    width: 1600,
-    height: 1000,
+      "A note pinned to a zone and the proposal checklist on the practice visit.",
+    src: capture("field-desktop-notes"),
+    alt: "Actual Landscape Logics Field interface with a note pinned to the Back lawn zone and the proposal checklist on the practice visit.",
+    width: 2400,
+    height: 1500,
   },
 ] as const;
 
-export function PhonePreview() {
+export const phoneCaptures = {
+  map: {
+    src: capture("field-phone-map"),
+    alt: "Actual Landscape Logics Field practice-visit site map at phone size, with Back lawn and Entry bed zones.",
+  },
+  notes: {
+    src: capture("field-phone-notes"),
+    alt: "Actual Landscape Logics Field visit notes at phone size, with a note pinned to the Back lawn zone.",
+  },
+} as const;
+
+/** A plain window frame around a real capture. The capture inside is shown whole and unedited. */
+export function BrowserFrame({
+  title,
+  children,
+  className = "",
+}: {
+  title: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={`browser-frame ${className}`.trim()}>
+      <div className="browser-bar" aria-hidden="true">
+        <span className="browser-dots">
+          <i />
+          <i />
+          <i />
+        </span>
+        <span className="browser-title">{title}</span>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+export function PhonePreview({
+  view = "map",
+}: {
+  view?: keyof typeof phoneCaptures;
+}) {
+  const shot = phoneCaptures[view];
   return (
     <div
       className="phone-device real-phone-preview"
-      aria-label="Actual Landscape Logics Field browser screenshot at phone size, using a fictional practice visit"
+      aria-label="Actual Landscape Logics Field screenshot at phone size, using the built-in practice visit"
     >
       <img
         className="phone-capture"
-        src="/product-captures/landscape-logics-field-practice-map.webp"
+        src={shot.src}
         width={860}
         height={1864}
-        alt="Real Landscape Logics Field practice-map screen captured from the compiled browser app, with Back lawn and Entry bed zones."
+        alt={shot.alt}
         decoding="async"
       />
     </div>
@@ -67,46 +130,39 @@ export function PhonePreview() {
 export function DesktopPreview() {
   const [activeId, setActiveId] = useState<string>(productCaptures[0].id);
   const active =
-    productCaptures.find(capture => capture.id === activeId) ??
-    productCaptures[0];
+    productCaptures.find(item => item.id === activeId) ?? productCaptures[0];
   return (
-    <div className="desktop-preview screenshot-gallery">
-      <div className="capture-toolbar">
-        <span>
-          <Camera size={14} aria-hidden="true" /> ACTUAL APP CAPTURES
-        </span>
-        <span className="capture-source-status">
-          <Check size={13} aria-hidden="true" /> Built from source
-        </span>
-      </div>
+    <div className="screenshot-gallery">
       <div
         className="capture-navigation"
         role="group"
         aria-label="Choose a real product screenshot"
       >
-        {productCaptures.map(capture => (
+        {productCaptures.map(item => (
           <button
             type="button"
-            key={capture.id}
-            aria-pressed={active.id === capture.id}
+            key={item.id}
+            aria-pressed={active.id === item.id}
             aria-controls="product-capture-image"
-            onClick={() => setActiveId(capture.id)}
+            onClick={() => setActiveId(item.id)}
           >
-            {capture.label}
+            {item.label}
           </button>
         ))}
       </div>
       <figure className="capture-figure">
-        <img
-          id="product-capture-image"
-          key={active.id}
-          src={active.src}
-          width={active.width}
-          height={active.height}
-          alt={active.alt}
-          loading="lazy"
-          decoding="async"
-        />
+        <BrowserFrame title={active.product}>
+          <img
+            id="product-capture-image"
+            key={active.id}
+            src={active.src}
+            width={active.width}
+            height={active.height}
+            alt={active.alt}
+            loading="lazy"
+            decoding="async"
+          />
+        </BrowserFrame>
         <figcaption className="capture-caption">
           <div aria-live="polite" aria-atomic="true">
             <h3>{active.title}</h3>
