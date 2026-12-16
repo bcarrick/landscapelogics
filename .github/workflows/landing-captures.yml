@@ -1,0 +1,129 @@
+name: Landing page · Product captures
+
+# Retakes the landing page's product screenshots from the real apps and commits them to the pull request's branch:
+# Studio (web dev server against the Firebase emulators, emulator-only account, built-in Sample Backyard) and Field
+# (browser build, built-in practice visit). No secrets and no real Firebase data are used. It also builds the
+# landing page and commits full-page previews to website/.previews/ for review; delete those before merging.
+# Runs only when the capture script changes, or by hand. Ubuntu runner minutes only.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'e2e/capture/**'
+      - 'e2e/capture.config.ts'
+      - '.github/workflows/landing-captures.yml'
+      - 'website/**'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: landing-captures-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+env:
+  E2E_EMAIL: studio-demo@example.com
+
+jobs:
+  capture:
+    name: Capture Studio and Field
+    # Same-repository branches only: the job pushes the images back to the branch.
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm ci --prefix e2e
+          npx --prefix e2e playwright install --with-deps chromium
+          sudo apt-get install -y -qq webp > /dev/null
+
+      - name: Start the Firebase emulators and Studio
+        run: bash e2e/scripts/start-backend.sh
+
+      - name: Start Field's browser build
+        run: |
+          VITE_FIREBASE_EMULATORS=127.0.0.1 nohup npm run dev -w @landscapelogics/field -- --host 127.0.0.1 --port 5180 --strictPort \
+            > e2e/artifacts/field-dev.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:5180/field/ > /dev/null && exit 0; sleep 2; done
+          tail -40 e2e/artifacts/field-dev.log; exit 1
+
+      - name: Capture
+        working-directory: e2e
+        run: npx playwright test -c capture.config.ts || echo "::warning::Some captures failed; see the log above."
+
+      - name: Convert to WebP for the landing page
+        run: |
+          set -euo pipefail
+          src=e2e/artifacts/captures
+          dst=website/client/public/product-captures
+          ls -la "$src"
+          convert() { # name width
+            if [ -f "$src/$1.png" ]; then cwebp -quiet -q 82 -m 6 -resize "$2" 0 "$src/$1.png" -o "$dst/landscape-logics-$1.webp"; fi
+          }
+          for n in studio-split studio-3d studio-plan studio-projects studio-pipeline field-desktop-home field-desktop-map field-desktop-notes; do
+            convert "$n" 2400
+          done
+          for n in field-phone-home field-phone-map field-phone-notes; do convert "$n" 860; done
+          node e2e/capture/manifest.mjs "$dst" > website/PRODUCT_CAPTURES.json
+
+      - name: Commit the captures to the branch
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898299+github-actions[bot]@users.noreply.github.com'
+          git add website/client/public/product-captures website/PRODUCT_CAPTURES.json
+          if git diff --cached --quiet; then echo "No changes."; exit 0; fi
+          git commit -m "Retake landing page product captures (run ${{ github.run_id }})"
+          git pull --rebase origin ${{ github.head_ref || github.ref_name }}
+          git push origin HEAD:${{ github.head_ref || github.ref_name }}
+
+      - name: Build the landing page and take previews
+        id: preview
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          corepack enable
+          cd website
+          pnpm install --frozen-lockfile
+          pnpm check
+          pnpm test
+          pnpm build
+          nohup pnpm preview --host 127.0.0.1 --port 4173 --strictPort > ../e2e/artifacts/website-preview.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:4173/ > /dev/null && break; sleep 1; done
+          mkdir -p .previews
+          cd ../e2e
+          npx playwright screenshot --viewport-size=1440,900 --full-page --wait-for-timeout=2500 http://127.0.0.1:4173/ ../website/.previews/desktop.png
+          npx playwright screenshot --device="iPhone 14" --full-page --wait-for-timeout=2500 http://127.0.0.1:4173/ ../website/.previews/phone.png
+
+      - name: Commit the previews to the branch
+        if: always() && steps.preview.outcome != 'skipped'
+        run: |
+          set -euo pipefail
+          git add website/.previews 2>/dev/null || true
+          if git diff --cached --quiet; then echo "No previews."; exit 0; fi
+          git commit -m "Landing page previews (run ${{ github.run_id }}, delete before merging)"
+          git pull --rebase origin ${{ github.head_ref || github.ref_name }}
+          git push origin HEAD:${{ github.head_ref || github.ref_name }}
+
+      - name: Logs
+        if: always()
+        run: |
+          for f in e2e/artifacts/emulators.log e2e/artifacts/studio-dev.log e2e/artifacts/field-dev.log e2e/artifacts/website-preview.log; do
+            echo "::group::$f"; tail -80 "$f" 2>/dev/null; echo "::endgroup::"
+          done
