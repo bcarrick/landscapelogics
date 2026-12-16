@@ -472,6 +472,38 @@ final class CRMStore {
         }
     }
 
+    /// A project as it is now: its open window's copy, or the file on disk.
+    func loadProject(_ summary: ProjectSummary) -> Project? {
+        if let handle = editorHandle(for: summary) { return handle.project() }
+        guard let url = summary.url, let data = try? Data(contentsOf: url) else { return nil }
+        return try? Project.decode(data)
+    }
+
+    /// Adds homeowner-link feedback to each option's activity log, once per entry (addProjectActivityOnce on the web):
+    /// entries already there change nothing, so the project isn't marked changed again.
+    func logShareFeedback(_ entries: [(projectID: String, activity: ActivityEntry)]) {
+        for (projectID, group) in Dictionary(grouping: entries, by: { $0.projectID }) {
+            guard let summary = projects.first(where: { $0.projectID == projectID }), let current = loadProject(summary) else { continue }
+            let have = Set(current.crm?.activities.map(\.id) ?? [])
+            let missing = group.map { $0.activity }.filter { !have.contains($0.id) }
+            guard !missing.isEmpty else { continue }
+            mutateProject(summary, actionName: "Homeowner Feedback") { p in
+                var crm = p.crm ?? ProjectCRM()
+                let present = Set(crm.activities.map(\.id))
+                for entry in missing where !present.contains(entry.id) { crm.activities.append(entry) }
+                crm.activities.sort { $0.timestamp > $1.timestamp }
+                p.crm = crm
+            }
+        }
+    }
+
+    private func editorHandle(for summary: ProjectSummary) -> EditorHandle? {
+        EditorRegistry.shared.all.first(where: {
+            let u = ($0.window?.windowController?.document as? NSDocument)?.fileURL?.standardizedFileURL.path
+            return (summary.url != nil && u == summary.url?.standardizedFileURL.path) || $0.project().id == summary.projectID
+        })
+    }
+
     /// Updates either the open Editor window or the `.gwnative` file on disk, then refreshes summaries.
     private func mutateProject(_ summary: ProjectSummary, actionName: String, change: @escaping (inout Project) -> Void) {
         if let handle = EditorRegistry.shared.all.first(where: {

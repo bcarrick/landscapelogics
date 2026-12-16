@@ -64,6 +64,7 @@ struct EditorView: View {
     @State private var showPanorama = false
     @State private var showPathTrace = false
     @State private var showVideo = false
+    @State private var showMedia = false
     @State private var showConstruction = false
     @State private var showAR = false
     @State private var showExport3D = false
@@ -122,7 +123,8 @@ struct EditorView: View {
                 showPathTrace: $showPathTrace,
                 showVideo: $showVideo,
                 showAR: $showAR,
-                showProposal: $showProposal
+                showProposal: $showProposal,
+                showMedia: $showMedia
             )
         }
     }
@@ -208,6 +210,7 @@ struct EditorView: View {
         .sheet(isPresented: $showPathTrace) { PathTraceSheet(project: project, camera: model.camera) }
         .sheet(isPresented: $showVideo) { VideoSheet(project: project, camera: model.camera, edit: edit) }
         .sheet(isPresented: $showAR) { ARSheet(project: project) }
+        .sheet(isPresented: $showMedia) { ProjectMediaSheet(projectID: project.id, projectName: project.name) }
         .sheet(isPresented: $showExport3D) { Export3DSheet(project: project) }
         .sheet(isPresented: $showConstruction) { ConstructionView(project: project, camera: model.camera, edit: edit) }
         .sheet(isPresented: $showSmartPlanting) { SmartPlantingSheet(project: project, initialBedID: model.selection, edit: edit) }
@@ -615,7 +618,7 @@ struct EditorView: View {
     private func closeFeatures(_ off: [StudioFeature]) {
         for f in off {
             switch f {
-            case .presentation: showPhoto = false; showPhotoDesign = false; showPanorama = false; showPathTrace = false; showVideo = false; showAR = false
+            case .presentation: showPhoto = false; showPhotoDesign = false; showPanorama = false; showPathTrace = false; showVideo = false; showAR = false; showMedia = false
             case .estimates: showData = false; showProposal = false
             case .construction: showConstruction = false
             case .analysis:

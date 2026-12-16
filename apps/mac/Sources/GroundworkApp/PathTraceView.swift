@@ -243,6 +243,7 @@ struct PathTraceSheet: View {
             defer { task = nil }
             do {
                 try await PathTraceExport.write(project, camera: view, size: size, samples: samples, panorama: panorama, blender: blender, to: url) { status = $0 }
+                ProjectMediaStore.shared.add(projectId: project.id, copying: url, kind: .photo, width: Int(size.width), height: Int(size.height))
                 status = "Saved " + url.lastPathComponent
             } catch is CancellationError {
                 status = "Render canceled."

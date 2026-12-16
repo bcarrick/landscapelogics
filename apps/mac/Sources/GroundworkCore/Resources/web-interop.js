@@ -36099,6 +36099,57 @@ How to work
 			r: rank(im)
 		})).filter((e) => e.r !== void 0).sort((a, b) => a.r - b.r || a.i - b.i).slice(0, 19).map((e) => e.im);
 	}
+	// src/share/shareModel.ts
+	/**
+	* The copy of a design a homeowner gets: what the 3D view needs, without the contractor's CRM log, internal
+	* notes, unit prices, construction pages or the client's own contact details.
+	*/
+	function trimProjectForShare(p) {
+		const copy = JSON.parse(JSON.stringify(p));
+		delete copy.crm;
+		delete copy.fieldVisit;
+		delete copy.customEstimateItems;
+		delete copy.designLibraries;
+		copy.prices = {};
+		copy.pages = [];
+		copy.layers = [];
+		copy.info = {
+			...copy.info,
+			clientPhone: "",
+			clientEmail: "",
+			notes: ""
+		};
+		return copy;
+	}
+	/** The largest few estimate lines, quantities only (prices stay with the option total). */
+	function shareHighlights$1(lines, max = 5) {
+		return [...lines].filter((l) => l.total > 0 && l.qty > 0).sort((a, b) => b.total - a.total).slice(0, max).map((l) => ({
+			label: l.label,
+			qty: Math.round(l.qty * 10) / 10,
+			unit: l.unit
+		}));
+	}
+	/**
+	* Highlights for several options side by side: lines that differ between the options come first (they're what
+	* the homeowner is choosing between), then the biggest shared lines fill up to `max`.
+	*/
+	function compareHighlights(perOption, max = 5) {
+		const qtyIn = (lines, key) => lines.filter((l) => l.key === key).reduce((s, l) => s + l.qty, 0);
+		return perOption.map((lines, i) => {
+			if (perOption.length < 2) return shareHighlights$1(lines, max);
+			const others = perOption.filter((_, j) => j !== i);
+			const differs = (l) => others.some((o) => Math.abs(qtyIn(o, l.key) - l.qty) > Math.max(.05, l.qty * .02));
+			const usable = lines.filter((l) => l.total > 0 && l.qty > 0);
+			const distinct = shareHighlights$1(usable.filter(differs), max);
+			return distinct.length >= max ? distinct : [...distinct, ...shareHighlights$1(usable.filter((l) => !differs(l)), max - distinct.length)];
+		});
+	}
+	/** The text a feedback entry adds to the option's CRM activity log. */
+	function feedbackActivityText(f, optionLabel) {
+		const who = f.name || "Homeowner";
+		if (f.kind === "favorite") return `${who} picked ${optionLabel(f.optionId)} as their favorite on the proposal link${f.text ? `: “${f.text}”` : ""}`;
+		return `${who} commented on the proposal link${f.optionId ? ` (${optionLabel(f.optionId)})` : ""}: “${f.text}”`;
+	}
 	// scripts/native-interop-entry.ts
 	/** A shared file in this app's shape, as this app opens one: converted, then migrated (missing fields get their
 	* defaults, as for Landscape Logics Field's slimmer designs). Unlike opening a file here, the project keeps its id. */
@@ -36115,6 +36166,13 @@ How to work
 			materials: MATERIALS,
 			items: ITEMS
 		}, zone);
+	}
+	function shareHighlights(perOption, max) {
+		return compareHighlights(perOption, max);
+	}
+	/** The activity-log line for a homeowner's feedback; `labels` maps option ids to the names the link shows. */
+	function shareFeedbackText(f, labels) {
+		return feedbackActivityText(f, (id) => labels[id] ?? "an option");
 	}
 	exports.BATCH_SCHEMA = BATCH_SCHEMA;
 	exports.BUILD_MODEL = BUILD_MODEL;
@@ -36148,6 +36206,9 @@ How to work
 	exports.priceList = priceList;
 	exports.retrySeconds = retrySeconds;
 	exports.reviewPromptText = reviewPromptText;
+	exports.shareFeedbackText = shareFeedbackText;
+	exports.shareHighlights = shareHighlights;
 	exports.toSharedFile = toSharedFile;
+	exports.trimProjectForShare = trimProjectForShare;
 	return exports;
 })({});

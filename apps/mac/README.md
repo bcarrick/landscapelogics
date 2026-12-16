@@ -151,6 +151,8 @@ To download it, open this repository on GitHub, select **Releases** in the right
 - The Site inspector shows an Apple satellite map for located projects, with the property address and closed property lines at the plan's rotation and scale
 - Six native Studio appearances in **Settings → Appearance**; the choice is stored per account, syncs in the background, and remains available offline without changing a design's plan style
 - Signed-in account projects stay in sync with Studio; with **Field visits** enabled, new visit revisions import automatically in the background, and account projects refresh periodically and when the app becomes active without replacing an open document underneath you
+- **Share with Homeowner…** in the Client Directory makes the same proposal link as the web app (one per client, at `https://landscape-logics.web.app/p/…`): pick the designs and their names, a message and whether prices show, then copy, open or email the link, turn it off or on, and read the homeowner's favorite and comments, which are copied into each option's activity log. Deleting a client turns their link off
+- **Present → Project Media…** lists a project's photos, renders and videos. Photos, 360° panoramas, path-traced renders and videos you save are added to it, and while signed in they sync with the account's media in Firebase Storage (`users/{uid}/media/{projectId}/…`), so they show on the web and in Windows, and theirs show here. Deleting an account project deletes its media too
 - Signing out or switching accounts closes only that account's project editors, using the normal Save/Cancel/Don't Save flow before account data disappears; local projects in Documents or Desktop stay open
 
 ## Design with ChatGPT

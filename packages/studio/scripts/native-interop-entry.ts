@@ -66,3 +66,16 @@ export {
   buildCapturePrompt as captureBuildPrompt,
   startImages as captureStartImages,
 } from '../src/gis/captureReport';
+
+// Homeowner proposal links (src/share/shareModel.ts), so a link published from the Mac carries exactly what the web
+// app's would: the same trimmed design, the same side-by-side highlights and the same activity-log wording.
+import { compareHighlights as compareShareHighlights, feedbackActivityText, trimProjectForShare, type FeedbackEntry } from '../src/share/shareModel';
+import type { EstimateLine } from '../src/data/types';
+export { trimProjectForShare };
+export function shareHighlights(perOption: EstimateLine[][], max?: number) {
+  return compareShareHighlights(perOption, max);
+}
+/** The activity-log line for a homeowner's feedback; `labels` maps option ids to the names the link shows. */
+export function shareFeedbackText(f: FeedbackEntry, labels: Record<string, string>) {
+  return feedbackActivityText(f, (id) => labels[id] ?? 'an option');
+}
