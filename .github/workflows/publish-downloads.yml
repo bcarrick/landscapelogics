@@ -371,10 +371,13 @@ jobs:
             echo "${GITHUB_SHA::7} on main: $(git log -1 --format=%s)"
             echo "Run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           } > "$notes"
+          # firebase-tools prints a signed, one-hour download link for the APK. This repository's logs are public,
+          # so that line is hidden: the APK reaches people only through App Distribution invites.
           npx --yes firebase-tools@15 appdistribution:distribute "$apk" \
             --app "$app_id" \
             --groups "$FIREBASE_TESTER_GROUPS" \
-            --release-notes-file "$notes"
+            --release-notes-file "$notes" 2>&1 \
+            | sed -E 's#https://firebaseappdistribution\.googleapis\.com/[^[:space:]]*#[download link hidden]#g'
           rm -f "$apk"
 
   landing:
