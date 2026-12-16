@@ -479,7 +479,7 @@ final class FieldCaptures: ObservableObject {
     private func filesOnDisk(_ id: String) -> [(path: String, size: Int, stamp: String)] {
         let base = folder(id)
         guard let items = FileManager.default.enumerator(at: base, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey]) else { return [] }
-        var out: [(String, Int, String)] = []
+        var out: [(path: String, size: Int, stamp: String)] = []
         let prefix = base.standardizedFileURL.path + "/"
         for case let url as URL in items {
             guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey]),
@@ -488,7 +488,7 @@ final class FieldCaptures: ObservableObject {
             guard full.hasPrefix(prefix) else { continue }
             let size = values.fileSize ?? 0
             let stamp = "\(size)-\(Int((values.contentModificationDate?.timeIntervalSince1970 ?? 0) * 1000))"
-            out.append((String(full.dropFirst(prefix.count)), size, stamp))
+            out.append((path: String(full.dropFirst(prefix.count)), size: size, stamp: stamp))
         }
         return out
     }
@@ -511,7 +511,7 @@ final class FieldCaptures: ObservableObject {
             defer { syncing.remove(id) }
             let files = filesOnDisk(id)
             let metadata = (try? String(contentsOf: fileURL(id, "metadata.json"), encoding: .utf8)) ?? ""
-            func plan(uploaded: Int, complete: Bool, only: Set<String>? = nil) async -> [String: Any]? {
+            @MainActor func plan(uploaded: Int, complete: Bool, only: Set<String>? = nil) async -> [String: Any]? {
                 let list = files.filter { only?.contains($0.path) ?? true }.map { ["path": $0.path, "size": $0.size] as [String: Any] }
                 let request: [String: Any] = [
                     "uid": uid, "captureId": id, "address": c.address, "createdAt": Int(c.created),

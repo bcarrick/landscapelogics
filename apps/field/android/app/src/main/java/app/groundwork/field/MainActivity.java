@@ -2177,7 +2177,7 @@ public class MainActivity extends AppCompatActivity {
         }
         JSONArray pt = candidate.optJSONArray("point");
         String address = candidate.optString("label");
-        String source = candidate.isNull("gps") ? "address" : "gps";
+        String source = candidate.isNull("gps") ? "Field address search" : "Phone GPS";
         if (FieldCrm.cloudUserId(this) == null) {
             // Without a sign-in there's no Google key, so the capture skips Google's 3D views and Street View.
             launchCapture(address, lat(pt), lon(pt), source, null);
