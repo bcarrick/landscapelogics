@@ -1,7 +1,7 @@
 {
   "capturedAt": "2026-12-16",
   "method": "GitHub Actions (.github/workflows/landing-captures.yml): Studio web dev server against the Firebase emulators with an emulator-only account and the built-in Sample Backyard; Field browser build with its built-in practice visit and one fictional note typed in. Headless Chromium, software WebGL.",
-  "commit": "6389748aa26b677c2553f376cffa030ca242326d",
+  "commit": "142730f07483a1088902e63a91414caef0f01192",
   "images": [
     {
       "file": "client/public/product-captures/landscape-logics-field-desktop-map.webp",
@@ -13,7 +13,7 @@
       "file": "client/public/product-captures/landscape-logics-field-desktop-notes.webp",
       "width": 2400,
       "height": 1500,
-      "sha256": "22c8f8f84297518f470057a3bb8bc3b2b96821e70eaf5078a0d2c2f6589ca48a"
+      "sha256": "2661e4b2c75c0cbfed6f8aa44675d723895722e7ec5189359a7ab6f4fc326e83"
     },
     {
       "file": "client/public/product-captures/landscape-logics-field-phone-map.webp",
@@ -25,25 +25,25 @@
       "file": "client/public/product-captures/landscape-logics-field-phone-notes.webp",
       "width": 860,
       "height": 1864,
-      "sha256": "41f53758c51d7dd4916b316a3d863d769c040d6da6e355de876c8fe753e404f9"
+      "sha256": "5839c7e282118be8ad0c29fadcb22d404880ad480220bb4987ae8920db15588f"
     },
     {
       "file": "client/public/product-captures/landscape-logics-studio-3d.webp",
       "width": 2400,
       "height": 1500,
-      "sha256": "2986c12fc2a8b58f77d53365f4e93f41d0f9c5055f480975d05eae6434889a80"
+      "sha256": "521d2230c708a45db51dd3bcae7737bd76dd235b3a8820a8ae2901fded7576d1"
     },
     {
       "file": "client/public/product-captures/landscape-logics-studio-pipeline.webp",
       "width": 2400,
       "height": 1500,
-      "sha256": "b735dab8540ddfc5f8c3c1a4afabfcf0f9fa3589a63723515167b28b0282b83c"
+      "sha256": "8a5425ccb177b69a24089dbf1e7eb7cc497828880bb5b001217475ce5df12332"
     },
     {
       "file": "client/public/product-captures/landscape-logics-studio-split.webp",
       "width": 2400,
       "height": 1500,
-      "sha256": "df9dfec0a64ca00bcfb7e62b7f7b75078bba29dbb2fbbda7c46f827d7d02d9b1"
+      "sha256": "09e59653e8eed1a3a9713774c833b98d7fe09de7c2e0973482a3aeeeb887c62c"
     }
   ]
 }
