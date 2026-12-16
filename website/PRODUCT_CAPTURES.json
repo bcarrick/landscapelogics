@@ -1,7 +1,7 @@
 {
   "capturedAt": "2026-12-16",
   "method": "GitHub Actions (.github/workflows/landing-captures.yml): Studio web dev server against the Firebase emulators with an emulator-only account and the built-in Sample Backyard; Field browser build with its built-in practice visit and one fictional note typed in. Headless Chromium, software WebGL.",
-  "commit": "08cfbbb6a9174528568d6358553e55d1a8001490",
+  "commit": "fedabaeb2f55740b9bd06b17562bd9a83a857227",
   "images": [
     {
       "file": "client/public/product-captures/landscape-logics-field-desktop-home.webp",
@@ -19,13 +19,7 @@
       "file": "client/public/product-captures/landscape-logics-field-desktop-notes.webp",
       "width": 2400,
       "height": 1500,
-      "sha256": "1857c3a45361674326d8fa8108592064c0899273a3a730c41c0c2e3d4a1c84bf"
-    },
-    {
-      "file": "client/public/product-captures/landscape-logics-field-glamour.webp",
-      "width": 2560,
-      "height": 1440,
-      "sha256": "d227705bfe61f1ecd357b6cc1152d42e762c666ee7776288c551d9ad9eec4efb"
+      "sha256": "ba6e74a2d46913119aadf8b5a240a634a7d708a55369fa97f1f5ab523fa13a9c"
     },
     {
       "file": "client/public/product-captures/landscape-logics-field-phone-home.webp",
@@ -43,55 +37,43 @@
       "file": "client/public/product-captures/landscape-logics-field-phone-notes.webp",
       "width": 860,
       "height": 1864,
-      "sha256": "14521bfce36a985a5f0739dfd563414282f94f624f0b6c25cac671035c0a1043"
-    },
-    {
-      "file": "client/public/product-captures/landscape-logics-field-practice-map.webp",
-      "width": 860,
-      "height": 1864,
-      "sha256": "f466f816f64bea0e043a72e6d13bdfa874e9c6f76305f5ca2772803eb19b90da"
-    },
-    {
-      "file": "client/public/product-captures/landscape-logics-field-practice-notes.webp",
-      "width": 860,
-      "height": 1864,
-      "sha256": "24a71d9bdea6da02eca7bb1c5af15e0dc69123f2e1095f3e36aa2cfab0a03c02"
+      "sha256": "ef54d0eec6c50f6928d6127c38711f1f1bde6af6e312a208e8d5a9a675ecfdaf"
     },
     {
       "file": "client/public/product-captures/landscape-logics-studio-3d.webp",
       "width": 2400,
       "height": 1500,
-      "sha256": "bbcb83b81997fe1e264ab820120cbed9b2dc2b59d2340f1c90d91373ce8e8020"
+      "sha256": "5e07d2bd9e36498be28ad5b6fe875da4d64dc232f1829ef2826b1c2663fa0ca8"
     },
     {
-      "file": "client/public/product-captures/landscape-logics-studio-glamour.webp",
-      "width": 2560,
-      "height": 1440,
-      "sha256": "cc1f5cddb1f48a74f72f6cf385090bbabc45bc2f1e32675e029bbd1533558416"
+      "file": "client/public/product-captures/landscape-logics-studio-pipeline.webp",
+      "width": 2400,
+      "height": 1500,
+      "sha256": "b735dab8540ddfc5f8c3c1a4afabfcf0f9fa3589a63723515167b28b0282b83c"
     },
     {
       "file": "client/public/product-captures/landscape-logics-studio-plan.webp",
       "width": 2400,
       "height": 1500,
-      "sha256": "5c9233257ab18dce1831911b8e15acb26952735527a7828d17049311c779a137"
+      "sha256": "5388f5f83377f2d2f70b25fa65f23cdf3bf99e73795e78c2a1428bffba91b4da"
+    },
+    {
+      "file": "client/public/product-captures/landscape-logics-studio-projects-saved.webp",
+      "width": 2400,
+      "height": 1500,
+      "sha256": "d550700fd05c3dfccf95f030126fcd0c627f2ec02ef878dd96baed57a090e0ce"
     },
     {
       "file": "client/public/product-captures/landscape-logics-studio-projects.webp",
-      "width": 1600,
-      "height": 1000,
-      "sha256": "7e80b40c36b226c68e56be94b61d3f07439e5051452cc6a752b26c5d93672529"
-    },
-    {
-      "file": "client/public/product-captures/landscape-logics-studio-sample-backyard.webp",
-      "width": 1440,
-      "height": 900,
-      "sha256": "24b8c805f0f8f4d30edd84f831447286cd7f417f5803043ca9edaf27b69b2338"
+      "width": 2400,
+      "height": 1500,
+      "sha256": "3061e1c04cac957d64822e8475056001b363ee8461e0bfa7979fdca6c4f1eaa8"
     },
     {
       "file": "client/public/product-captures/landscape-logics-studio-split.webp",
       "width": 2400,
       "height": 1500,
-      "sha256": "0a8037cc986959b375057493db88ef8af4dfd64a53f92e800ce3ba7bf804ae37"
+      "sha256": "a660103477d8f109ebe64f1fe0040e21750992062ba606c463839b4e94a4b0e0"
     }
   ]
 }
