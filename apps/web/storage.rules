@@ -5,7 +5,11 @@ rules_version = '2';
 //                                                    inside, listed by the Firestore document
 //                                                    users/{uid}/fieldVisits/{visitId} (see firestore.rules)
 //   users/{uid}/media/{projectId}/{mediaId}         a project's saved render, video or field photo (the account's
-//                                                    copy of the media viewer, packages/studio/src/cloud/mediaSync.ts) Same access model as
+//                                                    copy of the media viewer, packages/studio/src/cloud/mediaSync.ts)
+//   users/{uid}/captures/{propertyId}/{captureId}/{fileName}
+//                                                    one file of a saved Property Capture (images, context.md, prompts,
+//                                                    capture-manifest.json), listed by the Firestore document
+//                                                    users/{uid}/captures/{captureId} (cloud/captureArchive.ts). Same access model as
 // Firestore: a verified Google account that is the owner or on the access list, and only its own folder.
 service firebase.storage {
   match /b/{bucket}/o {
@@ -40,6 +44,18 @@ service firebase.storage {
         && projectId.matches('^[A-Za-z0-9._-]{1,200}$')
         && mediaId.matches('^[A-Za-z0-9._-]{1,200}$')
         && request.resource.size <= 500 * 1024 * 1024;
+      allow delete: if isMe(userId);
+    }
+
+    match /users/{userId}/captures/{propertyId}/{captureId}/{fileName} {
+      allow read: if isMe(userId);
+      // One file of a capture folder (subfolders are flattened into the name); capped at 50 MB.
+      allow create, update: if isMe(userId)
+        && propertyId.matches('^[A-Za-z0-9._-]{1,200}$')
+        && captureId.matches('^[A-Za-z0-9._-]{1,200}$')
+        && fileName.matches('^[A-Za-z0-9._-]{1,200}$')
+        && fileName != '.' && fileName != '..'
+        && request.resource.size <= 50 * 1024 * 1024;
       allow delete: if isMe(userId);
     }
 

@@ -10,6 +10,7 @@ import { listProjects, openAndKeep, type ProjectMeta } from '../app/persistence'
 import { Button, Row, Segmented, Toggle } from '../ui/kit';
 import {
   captureFolderFileCount,
+  captureFolderFiles,
   defaultCaptureFolder,
   discardCaptureFolder,
   downloadCaptureFolder,
@@ -38,6 +39,8 @@ import { CaptureProgressView, type CaptureThumb } from './CaptureProgressView';
 import { advanceStage, captureImageTitle, galleryGroupOf, plannedStages, type CaptureStageId } from './captureProgress';
 import { fetchMapsKey, forgetStoredMapsKey } from '../cloud/functions';
 import { useAuth } from '../cloud/auth';
+import { saveCaptureToAccount } from '../cloud/captureArchive';
+import { CaptureSaveStatus } from '../ui/CaptureDataPanel';
 import { addressCoordinates, addressKey, canSuggestAddresses, findNysAddresses, matchesAddress, suggestNysAddresses,
   type AddressLocation, type AddressSuggestion } from './addressLookup';
 
@@ -121,6 +124,8 @@ export function PropertyCaptureDialog({
   const [loadingLot, setLoadingLot] = useState(false);
   const [zipping, setZipping] = useState(false);
   const [copiedPrompt, setCopiedPrompt] = useState<'survey' | 'build' | null>(null);
+  /** The finished capture being saved to the account (Site tab → Capture data lists it). */
+  const [savedCaptureId, setSavedCaptureId] = useState<string | null>(null);
   // Landscape Logics for Windows saves captures into a folder on disk; the web keeps them in memory for a ZIP download.
   const [baseFolder, setBaseFolder] = useState(() => {
     try {
@@ -276,6 +281,9 @@ export function PropertyCaptureDialog({
     setDesign(null);
     setErrorMsg('');
     setLidarStatus(undefined);
+    setSavedCaptureId(null);
+    // The project open when the capture starts lists the capture too (Load Lot into Editor fills this one in).
+    const startProjectId = store.get().project.id;
 
     try {
       const targetBase = baseFolder || (await defaultCaptureFolder());
@@ -321,6 +329,23 @@ export function PropertyCaptureDialog({
       setDesign(res.design ?? null);
       setEndedAt(Date.now());
       setPhase('finished');
+      // Keep the capture with the property: its files are only in this browser's memory until the window closes.
+      const files = signedIn ? captureFolderFiles(res.folder) : null;
+      if (files?.length) {
+        const label = address.trim() || selectedMatch.label;
+        setSavedCaptureId(saveCaptureToAccount({
+          files,
+          report: res.report,
+          address: label,
+          propertyId: res.design?.id,
+          linkedProjectIds: [startProjectId],
+          onFinished: (job) => {
+            if (job.state === 'complete') store.toast(`Capture saved to your account: ${label}`, 'success');
+            else if (job.state === 'partial') store.toast(`Capture saved, but ${job.progress.failed} files didn't upload: ${label}`, 'info');
+            else store.toast(`Could not save the capture to your account: ${job.error ?? 'unknown error'}`, 'error');
+          },
+        }));
+      }
       if (store.get().capture?.minimized) {
         store.toast(`Property capture finished: ${address.trim() || selectedMatch.label}`, 'success', { label: 'Show', run: () => onMinimize?.(false) });
       }
@@ -742,6 +767,7 @@ export function PropertyCaptureDialog({
                   {captureFolderFileCount(outputFolder)} files ready to download as <code>{outputFolder}.zip</code>
                 </div>
               )}
+              {savedCaptureId && <CaptureSaveStatus captureId={savedCaptureId} />}
 
             </CaptureProgressView>
           )}

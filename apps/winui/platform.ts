@@ -309,6 +309,11 @@ export async function downloadCaptureFolder(_folder: string): Promise<boolean> {
 
 export function discardCaptureFolder(_folder: string): void {}
 
+/** Captures are already kept in a folder on disk here; saving them to the account is web-only for now. */
+export function captureFolderFiles(_folder: string): { path: string; bytes: Uint8Array }[] | null {
+  return null;
+}
+
 /** Where Google's sign-in page redirected to (OAuthLoopback.cs). */
 export interface OAuthRedirect {
   redirect_uri: string;
