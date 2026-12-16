@@ -43,10 +43,14 @@ test('Studio: Sample Backyard and projects', async ({ browser }) => {
   page.on('dialog', (dialog) => dialog.accept().catch(() => undefined));
   const gl = await page.evaluate(() => Boolean(document.createElement('canvas').getContext('webgl2'))).catch(() => false);
   console.log(`WebGL2 available: ${gl}`);
+  // Rename the emulator account before it is created, so the name is right everywhere Studio reads it.
   await page.route('**/accounts:signInWithIdp**', async (route) => {
-    const response = await route.fetch();
-    const body = (await response.text()).replaceAll('Field E2E', DEMO_NAME);
-    await route.fulfill({ response, body });
+    const body = (route.request().postData() ?? '')
+      .replaceAll('Field E2E', DEMO_NAME)
+      .replaceAll('Field%20E2E', encodeURIComponent(DEMO_NAME))
+      .replaceAll('Field+E2E', DEMO_NAME.replaceAll(' ', '+'))
+      .replaceAll('Field%2520E2E', encodeURIComponent(encodeURIComponent(DEMO_NAME)));
+    await route.continue({ postData: body });
   });
   try {
     await page.goto(STUDIO + '/');

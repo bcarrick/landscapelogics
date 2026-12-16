@@ -12,7 +12,7 @@ The gallery, the featured view and the hero phone show real captures of the curr
 | ------------------------------------------ | ----------- | -------------------------------------------------------- |
 | `landscape-logics-studio-split.webp`       | 2400 × 1500 | Studio's split site plan and 3D view, Sample Backyard    |
 | `landscape-logics-studio-3d.webp`          | 2400 × 1500 | Studio's full 3D view of the Sample Backyard             |
-| `landscape-logics-studio-projects.webp`    | 2400 × 1500 | Studio's projects home                                   |
+| `landscape-logics-studio-pipeline.webp`    | 2400 × 1500 | Studio's project pipeline with the sample project        |
 | `landscape-logics-field-desktop-map.webp`  | 2400 × 1500 | Field's practice-visit site map, zones and tools         |
 | `landscape-logics-field-desktop-notes.webp`| 2400 × 1500 | A note pinned to a zone and the proposal checklist       |
 | `landscape-logics-field-phone-map.webp`    | 860 × 1864  | Field's practice map at phone size, 2× density           |
