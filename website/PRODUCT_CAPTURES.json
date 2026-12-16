@@ -1,7 +1,7 @@
 {
   "capturedAt": "2026-12-16",
   "method": "GitHub Actions (.github/workflows/landing-captures.yml): Studio web dev server against the Firebase emulators with an emulator-only account and the built-in Sample Backyard; Field browser build with its built-in practice visit and one fictional note typed in. Headless Chromium, software WebGL.",
-  "commit": "c0d5b65a1b878b19c40f5009b624c13bfd16d660",
+  "commit": "b38ce02bf9cfd14057508915b0884bda254a8d88",
   "images": [
     {
       "file": "client/public/product-captures/landscape-logics-field-desktop-map.webp",
@@ -13,37 +13,37 @@
       "file": "client/public/product-captures/landscape-logics-field-desktop-notes.webp",
       "width": 2400,
       "height": 1500,
-      "sha256": "08458cccb9f54f71bceedc70714924d90086e335de95a5ff55539d01656f53b7"
+      "sha256": "3f6e7e4c3bbebb80d8d2a02c2beff27836c355961f3dcf548d0997f64e29a725"
     },
     {
       "file": "client/public/product-captures/landscape-logics-field-phone-map.webp",
       "width": 860,
       "height": 1864,
-      "sha256": "996c7901b634219d9176269fb8c9364d0cfe219a3e31788fc68b5476b116c4ed"
+      "sha256": "fbb73bd76187ed70931b3e00304fe75aa46e16bd228fd61ab2fd6dde634c84b0"
     },
     {
       "file": "client/public/product-captures/landscape-logics-field-phone-notes.webp",
       "width": 860,
       "height": 1864,
-      "sha256": "1363d7c6365bee35a9f7b5a05d5bc121d27381435cc4d198654d491b25e0865a"
+      "sha256": "31802519b67950b359c23c5a7b4a1847fa00a0d9dfec6a57576d53eb52d768e3"
     },
     {
       "file": "client/public/product-captures/landscape-logics-studio-3d.webp",
       "width": 2400,
       "height": 1500,
-      "sha256": "9b1a0b9720a11dc7daaa151b21735ea373a2f3385a84a80dbfd31217757dc9bc"
+      "sha256": "b07858615cfab92b8e5d6d86ed2af9963678932893ce1f2683387ad2c7eafcca"
     },
     {
       "file": "client/public/product-captures/landscape-logics-studio-pipeline.webp",
       "width": 2400,
       "height": 1500,
-      "sha256": "a5b38a081592b24d0a5cabff26796acfee3f30714063a2a4e8e61a39d28522d1"
+      "sha256": "ca975ab7e4e76ec8fc9894bb95f1ecb9ee6e7b0e301f0d8abe8d3b141a763521"
     },
     {
       "file": "client/public/product-captures/landscape-logics-studio-split.webp",
       "width": 2400,
       "height": 1500,
-      "sha256": "a86b900832b079a7ed8c649091c0bb07a564a18c736d2affc6e78b8010659d3f"
+      "sha256": "b4e4834b86b07bd603a4b25fc7306f25c5ad6cdb4ffe724e07a87fc2ab00b6b7"
     }
   ]
 }
