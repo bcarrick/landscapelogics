@@ -1,7 +1,7 @@
 // The homeowner's proposal page (/p/{shareId}): no account. Spin around each design option in 3D, compare them,
 // pick a favorite and send comments to the contractor. Data: shareCloud.ts. The 3D view is Studio's own viewport
 // in view-only mode, fed from the shared store with the downloaded design.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Box, Eye, Camera, Sun, Sunset, Moon, Heart, Send, Check, Loader2, MessageSquare, RotateCw } from 'lucide-react';
 import { store, useStore } from '../app/store';
 import { Viewport3D, setViewport, viewport } from '../three/Viewport3D';
@@ -41,7 +41,55 @@ export function HomeownerView({ shareId }: { shareId: string }) {
   if (load.state === 'missing')
     return <Centered>This proposal link isn’t available any more. Ask your landscape designer for a new one.</Centered>;
   if (load.state === 'error') return <Centered>Couldn’t open this proposal: {load.message}</Centered>;
-  return <Proposal shareId={shareId} share={load.share} />;
+  return (
+    <ProposalBoundary shareId={shareId}>
+      <Proposal shareId={shareId} share={load.share} />
+    </ProposalBoundary>
+  );
+}
+
+/** Forget what this browser saved for a link (favorite, sent comments), so a bad saved value can't break the page. */
+function clearSaved(shareId: string) {
+  try {
+    const prefix = localKey(shareId, '');
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (k?.startsWith(prefix)) localStorage.removeItem(k);
+    }
+  } catch {
+    /* private mode */
+  }
+}
+
+/** Keeps a crash in the proposal from leaving the homeowner a blank page. */
+class ProposalBoundary extends Component<{ shareId: string; children: ReactNode }, { error: Error | null }> {
+  state: { error: Error | null } = { error: null };
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  componentDidCatch(error: Error) {
+    console.error('Homeowner proposal crashed', error);
+  }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <div className="ho-center ho-problem" role="alert">
+        <div>
+          <p>Something went wrong showing this proposal.</p>
+          <button
+            className="ho-send"
+            onClick={() => {
+              clearSaved(this.props.shareId);
+              location.reload();
+            }}
+          >
+            Reload the page
+          </button>
+          <p className="ho-problem-detail">{this.state.error.message}</p>
+        </div>
+      </div>
+    );
+  }
 }
 
 function Centered({ children }: { children: React.ReactNode }) {
@@ -272,7 +320,10 @@ function FeedbackBox({ shareId, share, activeId }: { shareId: string; share: Sha
   const sentKey = localKey(shareId, 'sent');
   const [sent, setSent] = useState<{ text: string; about: string; at: number }[]>(() => {
     try {
-      return JSON.parse(readLocal(sentKey) || '[]');
+      const saved: unknown = JSON.parse(readLocal(sentKey) || '[]');
+      return Array.isArray(saved)
+        ? saved.filter((s): s is { text: string; about: string; at: number } => !!s && typeof s.text === 'string' && typeof s.about === 'string')
+        : [];
     } catch {
       return [];
     }
