@@ -8,7 +8,8 @@
 # windows|android records that side (version, commit, date, run id) and leaves the other
 # side as it was. A short-lived tag is the lock, so a Windows publish and an Android
 # publish cannot rewrite the file at the same time. The tag is not a release tag and
-# matches none of the release workflows.
+# matches none of the release workflows. A missing lock is an HTTP 404 whose JSON body
+# gh prints on stdout; that body is not a lock.
 #
 # Required environment: GH_TOKEN, GITHUB_REPOSITORY, RELEASE_TAG, and for windows|android
 # also VERSION, COMMIT and RUN_ID. ensure also uses COMMIT as the tag target.
@@ -17,6 +18,26 @@
 # URLs from `gh release upload` themselves; the manifest upload below does too.
 
 set -euo pipefail
+
+# gh api writes the error JSON to stdout on a 404, and --jq does not filter it.
+# A missing lock must look absent. Only a 40-hex object id counts as held.
+sha_or_empty() {
+  local body="$1"
+  if [[ "$body" =~ ^[0-9a-f]{40}$ ]]; then
+    printf '%s\n' "$body"
+  fi
+}
+
+if [[ "${1:-}" == "--self-test" ]]; then
+  missing='{"message":"Not Found","status":"404"}'
+  [[ -z "$(sha_or_empty "$missing")" ]]
+  [[ -z "$(sha_or_empty "")" ]]
+  [[ -z "$(sha_or_empty "null")" ]]
+  [[ -z "$(sha_or_empty "0123456789abcdef0123456789abcdef0123456")" ]]
+  [[ "$(sha_or_empty "0123456789abcdef0123456789abcdef01234567")" == "0123456789abcdef0123456789abcdef01234567" ]]
+  echo "lock sha checks passed"
+  exit 0
+fi
 
 side="${1:-}"
 if [[ "$side" != "ensure" && "$side" != "windows" && "$side" != "android" ]]; then
@@ -59,9 +80,15 @@ ensure_release() {
     || gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
 }
 
+read_lock_sha() {
+  local body
+  body="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/${LOCK_TAG}" --jq .object.sha 2>/dev/null || true)"
+  sha_or_empty "$body"
+}
+
 release_lock() {
   local existing message
-  existing="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/${LOCK_TAG}" --jq .object.sha 2>/dev/null || true)"
+  existing="$(read_lock_sha)"
   [[ -n "$existing" ]] || return 0
   message="$(gh api "repos/$GITHUB_REPOSITORY/git/tags/${existing}" --jq .message 2>/dev/null || true)"
   if [[ "$message" == *" ${LOCK_OWNER}" ]]; then
@@ -96,7 +123,7 @@ acquire_lock() {
   local now existing message lock_time
   for _ in $(seq 1 40); do
     now="$(date -u +%s)"
-    existing="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/${LOCK_TAG}" --jq .object.sha 2>/dev/null || true)"
+    existing="$(read_lock_sha)"
     if [[ -z "$existing" ]]; then
       if create_lock "$now"; then
         return 0
