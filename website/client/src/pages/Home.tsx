@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ClipboardList,
   Code2,
+  Download,
   Feather,
   Github,
   Globe,
@@ -32,6 +33,7 @@ import LaunchDialog from "@/components/LaunchDialog";
 import RoiCalculator from "@/components/RoiCalculator";
 import ThemeToggle from "@/components/ThemeToggle";
 import { brand, faqs } from "@/lib/brand";
+import { formatBuildDate, type Downloads } from "@/lib/downloads";
 
 type Platform = "ios" | "android" | "web";
 const navigation = [
@@ -42,7 +44,13 @@ const navigation = [
   { label: "FAQ", href: "#faq" },
 ];
 
-export default function Home() {
+export default function Home({
+  downloads = null,
+}: {
+  downloads?: Downloads | null;
+}) {
+  const windows = downloads?.windows ?? null;
+  const androidBetaUrl = downloads?.android.url ?? "/android-beta";
   const [menuOpen, setMenuOpen] = useState(false);
   const [launchOpen, setLaunchOpen] = useState(false);
   const [platform, setPlatform] = useState<Platform>("web");
@@ -184,7 +192,7 @@ export default function Home() {
                 <Monitor size={17} />
               </div>
               <span>
-                Built for iOS, Android & Web
+                Built for iOS, Android, Windows & Web
                 <span className="coming-soon-dot"> · </span>
                 <a href="#platforms">Coming soon</a>
               </span>
@@ -365,7 +373,8 @@ export default function Home() {
               <span>Or on your desktop.</span>
             </h2>
             <p>
-              Landscape Logics is being built for iOS, Android, and Web.
+              Landscape Logics is being built for iOS, Android, Windows, and
+              Web.
               <br />
               One practical idea. On the platform that works for you.
             </p>
@@ -380,14 +389,6 @@ export default function Home() {
                   description:
                     "A mobile home for your jobs and customers, wherever the day takes you.",
                   icon: <AppleIcon size={32} />,
-                },
-                {
-                  id: "android",
-                  name: "Android",
-                  title: "Your work. Your kind of phone.",
-                  description:
-                    "Lightweight field-service tools, built with Android operators in mind.",
-                  icon: <Smartphone size={30} strokeWidth={1.6} />,
                 },
                 {
                   id: "web",
@@ -415,10 +416,69 @@ export default function Home() {
                 </button>
               </article>
             ))}
+            <article className="platform-card" id="android">
+              <div className="platform-card-top">
+                <span className="platform-card-icon">
+                  <Smartphone size={30} strokeWidth={1.6} />
+                </span>
+                <span className="status-pill">
+                  <i />
+                  Invite-only beta
+                </span>
+              </div>
+              <h3>Android</h3>
+              <h4>Your work. Your kind of phone.</h4>
+              <p>
+                Lightweight field-service tools, built with Android operators in
+                mind.
+              </p>
+              <a className="platform-card-link" href={androidBetaUrl}>
+                Request the Android beta <ArrowUpRight size={17} />
+              </a>
+            </article>
+            <article className="platform-card" id="windows">
+              <div className="platform-card-top">
+                <span className="platform-card-icon">
+                  <Monitor size={32} strokeWidth={1.6} />
+                </span>
+                <span className="status-pill">
+                  <i />
+                  {windows ? "Beta download" : "Coming soon"}
+                </span>
+              </div>
+              <h3>Windows</h3>
+              <h4>The full studio on your PC.</h4>
+              <p>
+                {windows && downloads
+                  ? `Version ${downloads.version}, built ${formatBuildDate(downloads.date)} from our latest code.`
+                  : "The first Windows build is on its way. Check back soon."}
+              </p>
+              {windows && (
+                <div className="platform-downloads">
+                  <a className="platform-card-link" href={windows.x64} download>
+                    Download for Windows (x64) <Download size={17} />
+                  </a>
+                  <a className="platform-card-link" href={windows.arm64} download>
+                    Windows on Arm (arm64) <Download size={17} />
+                  </a>
+                  <small>
+                    No-install zip:{" "}
+                    <a href={windows.x64Portable} download>
+                      x64
+                    </a>{" "}
+                    ·{" "}
+                    <a href={windows.arm64Portable} download>
+                      Arm64
+                    </a>
+                    . Unsigned beta, so Windows may warn before it opens.
+                  </small>
+                </div>
+              )}
+            </article>
           </div>
           <p className="platform-note">
-            No app-store releases or public web app are linked yet. Register
-            your interest to be part of what's next.
+            Windows beta builds update automatically. Android is invite-only for
+            now, and no app-store releases are linked yet.
           </p>
         </section>
         <section id="philosophy" className="philosophy-section section-width">

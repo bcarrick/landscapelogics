@@ -108,3 +108,4 @@ temp/
 
 # Firebase CLI cache
 .firebase/
+client/public/downloads.json
