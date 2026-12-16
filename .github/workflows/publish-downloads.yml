@@ -1,0 +1,469 @@
+name: Publish downloads
+
+# Keeps the landing page's download links on the newest main builds with no manual steps:
+#
+# - Windows: reuses the installers and portable zips that "Release · Windows (WinUI)" already builds on every
+#   main push (this workflow never builds Windows itself, so no extra Windows minutes). They're uploaded under fixed
+#   names to the rolling prerelease `downloads-latest` with `gh release upload --clobber`, so the URLs never change:
+#   https://github.com/bcarrick/landscapelogics/releases/download/downloads-latest/LandscapeLogics-Setup-x64.exe
+#   It's a prerelease, so GitHub's /releases/latest stays on the Mac build.
+# - Android: builds the Field APK from main (debug-signed with the stable key, like a manual "Release · Field" run)
+#   and sends it to Firebase App Distribution. It's never published as a release asset or a run artifact: this
+#   repository is public, and the landing page sends Android people to the invite-gated /android-beta page instead.
+# - Landing page: writes website/client/public/downloads.json, builds website/ with pnpm, and deploys Firebase
+#   Hosting target `landing` (site landscapelogics-home) only. Never Firestore or Storage rules, never the Studio site.
+#
+# "Release · Field" stays manual (tags and Run workflow only), and its iOS job (macOS, 10x minutes) never runs here.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'apps/winui/**'
+      - 'packages/studio/**'
+      - 'apps/field/**'
+      - 'website/**'
+      - 'package-lock.json'
+      - '.github/workflows/publish-downloads.yml'
+  # A finished Windows build on main publishes its installers straight away.
+  workflow_run:
+    workflows:
+      - 'Release · Windows (WinUI)'
+    types:
+      - completed
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      android:
+        description: Build the Android APK and send it to testers
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_TAG: downloads-latest
+  # The same keyless Workload Identity Federation provider "Release · Field" and the live tests use.
+  WIF_PROVIDER: projects/604835957340/locations/global/workloadIdentityPools/github/providers/github-actions
+
+jobs:
+  plan:
+    name: Decide what to publish
+    # Only main is ever published, whatever branch a manual run is started from.
+    if: >-
+      github.repository == 'bcarrick/landscapelogics' && github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_run' || (
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        contains(fromJSON('["push","workflow_dispatch"]'), github.event.workflow_run.event)))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      windows: ${{ steps.windows.outputs.publish }}
+      winui_run_id: ${{ steps.windows.outputs.run_id }}
+      winui_sha: ${{ steps.windows.outputs.sha }}
+      android: ${{ steps.changes.outputs.android }}
+      website: ${{ steps.changes.outputs.website }}
+    steps:
+      - name: Check which parts changed
+        id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          ANDROID_INPUT: ${{ inputs.android }}
+        run: |
+          set -euo pipefail
+          android=false
+          website=false
+          case "$EVENT" in
+            workflow_dispatch)
+              website=true
+              [[ "$ANDROID_INPUT" == true ]] && android=true
+              ;;
+            push)
+              files=""
+              if [[ -n "$BEFORE" && ! "$BEFORE" =~ ^0+$ ]]; then
+                files="$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$GITHUB_SHA" \
+                  --jq 'if (.files | length) >= 300 then "ALL" else .files[].filename end' 2>/dev/null || echo ALL)"
+              else
+                files=ALL
+              fi
+              if [[ "$files" == *ALL* ]]; then
+                android=true
+                website=true
+              else
+                grep -qE '^(apps/field/|packages/studio/|package-lock\.json$|\.github/workflows/publish-downloads\.yml$)' \
+                  <<< "$files" && android=true
+                grep -qE '^(website/|\.github/workflows/publish-downloads\.yml$)' <<< "$files" && website=true
+              fi
+              ;;
+          esac
+          echo "Android build: $android. Landing page: $website."
+          {
+            echo "android=$android"
+            echo "website=$website"
+          } >> "$GITHUB_OUTPUT"
+
+      # The Windows build to publish: the one that just finished, or (on a push or manual run) the newest successful
+      # main build. It's published only when it's newer than what downloads-latest already carries.
+      - name: Find the Windows build to publish
+        id: windows
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          TRIGGER_RUN_ID: ${{ github.event.workflow_run.id }}
+          TRIGGER_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT" == workflow_run ]]; then
+            run_id="$TRIGGER_RUN_ID"
+            sha="$TRIGGER_SHA"
+          else
+            read -r run_id sha < <(gh api \
+              "repos/$GITHUB_REPOSITORY/actions/workflows/release-winui.yml/runs?branch=main&status=success&per_page=20" \
+              --jq '[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch")
+                | select(.head_repository.full_name == "'"$GITHUB_REPOSITORY"'")][0] // empty
+                | "\(.id) \(.head_sha)"') || true
+          fi
+          if [[ -z "${run_id:-}" ]]; then
+            echo "::notice::No successful Windows build on main yet; leaving the Windows downloads as they are."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          artifacts="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/artifacts" \
+            --jq '[.artifacts[] | select(.expired | not) | .name] | map(select(. == "LandscapeLogics-WinUI-x64"
+              or . == "LandscapeLogics-WinUI-arm64")) | length')"
+          if [[ "$artifacts" != 2 ]]; then
+            echo "::warning::Windows run $run_id no longer has both installer artifacts; leaving the Windows downloads as they are."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          published_run=0
+          if gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" -p downloads-manifest.json \
+            -O "$RUNNER_TEMP/manifest.json" 2>/dev/null; then
+            published_run="$(jq -r '.runId // 0' "$RUNNER_TEMP/manifest.json")"
+          fi
+          publish=false
+          if (( run_id > published_run )); then publish=true; fi
+          echo "Windows run $run_id (${sha::7}); downloads-latest has run $published_run. Publish: $publish."
+          {
+            echo "publish=$publish"
+            echo "run_id=$run_id"
+            echo "sha=$sha"
+          } >> "$GITHUB_OUTPUT"
+
+  windows:
+    name: Publish Windows downloads
+    needs: plan
+    if: needs.plan.outputs.windows == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+    concurrency:
+      group: publish-downloads-windows
+      cancel-in-progress: false
+    steps:
+      - name: Download the Windows build's installers
+        uses: actions/download-artifact@v4
+        with:
+          pattern: LandscapeLogics-WinUI-*
+          merge-multiple: true
+          path: winui
+          run-id: ${{ needs.plan.outputs.winui_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Give the files fixed names
+        id: files
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          mkdir -p downloads
+          version=""
+          for arch in x64 arm64; do
+            installers=(winui/LandscapeLogics-Setup-*-"$arch".exe)
+            if [[ "${#installers[@]}" -ne 1 ]]; then
+              echo "Expected one $arch installer; found ${#installers[@]}." >&2
+              exit 1
+            fi
+            name="$(basename "${installers[0]}")"
+            arch_version="${name#LandscapeLogics-Setup-}"
+            arch_version="${arch_version%-$arch.exe}"
+            if [[ ! "$arch_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
+              echo "Unexpected installer version in $name." >&2
+              exit 1
+            fi
+            if [[ -n "$version" && "$version" != "$arch_version" ]]; then
+              echo "The x64 and arm64 installers have different versions." >&2
+              exit 1
+            fi
+            version="$arch_version"
+            cp "${installers[0]}" "downloads/LandscapeLogics-Setup-$arch.exe"
+            test -s "winui/LandscapeLogics-win-$arch-portable.zip"
+            cp "winui/LandscapeLogics-win-$arch-portable.zip" "downloads/LandscapeLogics-win-$arch-portable.zip"
+          done
+          ls -l downloads
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Upload to the downloads-latest prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.files.outputs.version }}
+          RUN_ID: ${{ needs.plan.outputs.winui_run_id }}
+          SHA: ${{ needs.plan.outputs.winui_sha }}
+        run: |
+          set -euo pipefail
+          # Another publish may have finished while this one waited for the concurrency group.
+          published_run=0
+          if gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" -p downloads-manifest.json \
+            -O "$RUNNER_TEMP/current.json" 2>/dev/null; then
+            published_run="$(jq -r '.runId // 0' "$RUNNER_TEMP/current.json")"
+          fi
+          if (( RUN_ID <= published_run )); then
+            echo "downloads-latest already has run $published_run; nothing to do."
+            exit 0
+          fi
+
+          notes="Newest builds from main, updated automatically by the Publish downloads workflow.
+
+          Windows $VERSION from ${SHA::7} (Release · Windows run $RUN_ID). The installers are unsigned beta builds.
+          Fixed download names: LandscapeLogics-Setup-x64.exe, LandscapeLogics-Setup-arm64.exe and the portable zips."
+          notes="$(sed 's/^ *//' <<< "$notes")"
+          if ! gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+              --prerelease \
+              --latest=false \
+              --target "$SHA" \
+              --title "Landscape Logics downloads (latest main build)" \
+              --notes "$notes"
+          fi
+
+          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --clobber downloads/*
+          # The manifest goes last, so it never names a build whose files aren't all up yet.
+          jq -n --arg version "$VERSION" --arg commit "$SHA" --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --argjson runId "$RUN_ID" '{version: $version, commit: $commit, date: $date, runId: $runId}' \
+            > "$RUNNER_TEMP/downloads-manifest.json"
+          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --clobber "$RUNNER_TEMP/downloads-manifest.json"
+          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --prerelease --notes "$notes"
+          echo "Published Windows $VERSION (${SHA::7}) to $RELEASE_TAG."
+
+  # Mirrors the debug-signed path of "Release · Field" (validate + android + distribute-android), without iOS, the
+  # GitHub release or any run artifact. The upload-signing secrets aren't set, so this is the stable debug key.
+  android:
+    name: Build Android and send it to testers
+    needs: plan
+    if: needs.plan.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: publish-downloads-android
+      cancel-in-progress: true
+    defaults:
+      run:
+        working-directory: apps/field
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Check the Android secrets are set
+        env:
+          GW_ANDROID_MAPS_API_KEY: ${{ secrets.GW_ANDROID_MAPS_API_KEY }}
+          GW_ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.GW_ANDROID_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          for name in GW_ANDROID_MAPS_API_KEY GW_ANDROID_DEBUG_KEYSTORE_BASE64; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Repository secret $name is not configured."
+              exit 1
+            fi
+          done
+
+      - name: Install dependencies
+        working-directory: .
+        run: npm ci
+
+      - name: Install Android SDK 36
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            'platforms;android-36' \
+            'build-tools;36.0.0'
+
+      - name: Build the native web app
+        run: |
+          npm run field:assets
+          npm run build:native
+
+      - name: Sync Capacitor Android project
+        run: npx cap sync android
+
+      - name: Build debug-signed Android APK
+        id: apk
+        working-directory: apps/field/android
+        env:
+          GW_ANDROID_MAPS_API_KEY: ${{ secrets.GW_ANDROID_MAPS_API_KEY }}
+          # The stable, Firebase-registered debug key: a runner-generated key would break Google sign-in.
+          GW_ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.GW_ANDROID_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          android_home_dir="${ANDROID_USER_HOME:-$HOME/.android}"
+          mkdir -p "$android_home_dir"
+          printf '%s' "$GW_ANDROID_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$android_home_dir/debug.keystore"
+          ./gradlew --no-daemon :app:assembleDebug
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          test -s "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" | grep -E 'SHA-1|SHA-256'
+          version="$(sed -nE 's/^[[:space:]]*versionName[[:space:]]+"([^"]+)".*/\1/p' app/build.gradle | head -1)"
+          mkdir -p "$RUNNER_TEMP/android"
+          cp "$apk" "$RUNNER_TEMP/android/LandscapeLogics-Field-${version}-debug.apk"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Remove the debug keystore
+        if: always()
+        run: rm -f "${ANDROID_USER_HOME:-$HOME/.android}/debug.keystore"
+
+      # Exports GOOGLE_APPLICATION_CREDENTIALS for the next step.
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: field-app-distribution@landscape-logics.iam.gserviceaccount.com
+
+      - name: Send the APK to Firebase App Distribution
+        env:
+          # Comma-separated tester group aliases from the App Distribution Testers & Groups page.
+          FIREBASE_TESTER_GROUPS: ${{ vars.FIREBASE_TESTER_GROUPS || 'field-testers' }}
+          VERSION: ${{ steps.apk.outputs.version }}
+        run: |
+          set -euo pipefail
+          apk="$(find "$RUNNER_TEMP/android" -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          app_id="$(jq -er '.client[] | select(.client_info.android_client_info.package_name == "app.groundwork.field")
+            | .client_info.mobilesdk_app_id' android/app/google-services.json)"
+          notes="$RUNNER_TEMP/release-notes.txt"
+          {
+            echo "Landscape Logics Field $VERSION ($(basename "$apk"))"
+            echo "${GITHUB_SHA::7} on main: $(git log -1 --format=%s)"
+            echo "Run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } > "$notes"
+          npx --yes firebase-tools@15 appdistribution:distribute "$apk" \
+            --app "$app_id" \
+            --groups "$FIREBASE_TESTER_GROUPS" \
+            --release-notes-file "$notes"
+          rm -f "$apk"
+
+  landing:
+    name: Build and deploy the landing page
+    needs:
+      - plan
+      - windows
+    # Runs after the Windows publish (or when it was skipped) whenever the links or the site changed.
+    if: >-
+      always() && needs.plan.result == 'success' && needs.windows.result != 'failure' &&
+      (needs.plan.outputs.website == 'true' || needs.windows.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    # One deploy at a time. Each one reads downloads-latest when it runs, so the newest one always wins.
+    concurrency:
+      group: publish-downloads-landing
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # website/ is a standalone pnpm project; corepack installs the pnpm version its packageManager field names.
+      - name: Install dependencies with pnpm
+        run: |
+          corepack enable
+          pnpm --version
+          pnpm install --frozen-lockfile
+
+      - name: Write downloads.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          manifest="$RUNNER_TEMP/downloads-manifest.json"
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" -p downloads-manifest.json \
+            -O "$manifest" 2>/dev/null || rm -f "$manifest"
+          pnpm exec tsx scripts/write-downloads.ts "$manifest"
+          cat client/public/downloads.json
+
+      - name: Test and build
+        run: |
+          pnpm check
+          pnpm test
+          pnpm build
+          test -s dist/public/index.html
+          test -s dist/public/android-beta.html
+          test -s dist/public/downloads.json
+          if grep -rIl --include='*.html' -E '\.apk([^a-z]|$)' dist/public; then
+            echo "The built site links an APK; Android must go to /android-beta." >&2
+            exit 1
+          fi
+
+      # Hosting only, and only the landing site: refuse to deploy if website/ ever gains another target or product.
+      - name: Check the deploy reaches landscapelogics-home only
+        run: |
+          set -euo pipefail
+          jq -e '(keys == ["hosting"]) and (.hosting | type == "object") and (.hosting.target == "landing")' firebase.json
+          jq -e '.targets == {"landscape-logics": {"hosting": {"landing": ["landscapelogics-home"]}}}' .firebaserc
+
+      - name: Deploy is off until the service account is set up
+        if: vars.LANDING_DEPLOY_SERVICE_ACCOUNT == ''
+        run: |
+          echo "::warning::Built the landing page but didn't deploy it: set the repository variable LANDING_DEPLOY_SERVICE_ACCOUNT once a Workload Identity service account with Firebase Hosting access exists (see the pull request that added this workflow)."
+
+      - name: Authenticate to Google Cloud
+        if: vars.LANDING_DEPLOY_SERVICE_ACCOUNT != ''
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ vars.LANDING_DEPLOY_SERVICE_ACCOUNT }}
+
+      - name: Deploy to Firebase Hosting (landscapelogics-home)
+        if: vars.LANDING_DEPLOY_SERVICE_ACCOUNT != ''
+        run: |
+          npx --yes firebase-tools@15 deploy \
+            --only hosting:landing \
+            --project landscape-logics \
+            --non-interactive \
+            --message "Publish downloads: ${GITHUB_SHA::7} (run $GITHUB_RUN_ID)"
