@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import {
-  ANDROID_BETA_PATH,
+  ANDROID_ASSET,
   RELEASE_DOWNLOAD_BASE,
   WINDOWS_ASSETS,
   parseDownloads,
@@ -14,12 +16,19 @@ const windows = Object.fromEntries(
     RELEASE_DOWNLOAD_BASE + file,
   ])
 );
+const androidUrl = RELEASE_DOWNLOAD_BASE + ANDROID_ASSET;
+const android = {
+  url: androidUrl,
+  version: "0.2.2",
+  date: "2026-12-16T18:00:00Z",
+  commit: "a50a58eaa01a8833b7008436934dc271967e7a38",
+};
 const valid = {
   version: "0.3.1",
   date: "2026-12-16T02:55:00Z",
   commit: "9289e46aabbccddeeff00112233445566778899a",
   windows,
-  android: { url: ANDROID_BETA_PATH },
+  android,
 };
 
 async function renderHome(downloads: unknown) {
@@ -40,12 +49,35 @@ describe("downloads.json", () => {
   });
 
   it("uses fixed URLs on the downloads-latest prerelease, never /releases/latest", () => {
-    for (const url of Object.values(windows)) {
+    for (const url of [...Object.values(windows), androidUrl]) {
       expect(url).toMatch(
         /^https:\/\/github\.com\/bcarrick\/landscapelogics\/releases\/download\/downloads-latest\/LandscapeLogics-/
       );
       expect(url).not.toContain("/releases/latest");
+      expect(url).not.toContain("?");
     }
+    expect(androidUrl).toBe(
+      "https://github.com/bcarrick/landscapelogics/releases/download/downloads-latest/LandscapeLogics-Field-android.apk"
+    );
+  });
+
+  it("uses the same Android asset name as the publish workflow", () => {
+    const root = resolve(import.meta.dirname, "../..");
+    const workflow = readFileSync(
+      resolve(root, ".github/workflows/publish-downloads.yml"),
+      "utf8"
+    );
+    const script = readFileSync(
+      resolve(root, ".github/scripts/update-downloads-manifest.sh"),
+      "utf8"
+    );
+    expect(workflow).toContain(ANDROID_ASSET);
+    expect(script).toContain(`ASSET="${ANDROID_ASSET}"`);
+    const app = readFileSync(
+      resolve(import.meta.dirname, "../client/src/App.tsx"),
+      "utf8"
+    );
+    expect(app).not.toContain("android-beta");
   });
 
   it.each([
@@ -61,13 +93,32 @@ describe("downloads.json", () => {
     expect(parseDownloads(input)?.windows).toBeNull();
   });
 
-  it("always sends Android to the invite-gated page, whatever the file says", () => {
-    expect(
-      parseDownloads({
+  it.each([
+    [
+      "a link to another site",
+      { ...valid, android: { ...android, url: "https://example.com/app.apk" } },
+    ],
+    [
+      "a signed query string",
+      {
         ...valid,
-        android: { url: "https://example.com/app.apk" },
-      })?.android.url
-    ).toBe("/android-beta");
+        android: { ...android, url: `${androidUrl}?token=secret` },
+      },
+    ],
+    [
+      "the old invite page",
+      { ...valid, android: { ...android, url: "/android-beta" } },
+    ],
+    ["a bad version", { ...valid, android: { ...android, version: "<script>" } }],
+    ["no Android build", { ...valid, android: null }],
+  ])("drops the Android link for %s", (_, input) => {
+    expect(parseDownloads(input)?.android).toBeNull();
+  });
+
+  it("keeps a valid Android link when the Windows block is unusable", () => {
+    const parsed = parseDownloads({ ...valid, windows: null });
+    expect(parsed?.windows).toBeNull();
+    expect(parsed?.android).toEqual(android);
   });
 
   it("treats a missing or broken file as no downloads", () => {
@@ -92,43 +143,31 @@ describe("the download cards", () => {
     expect(html).not.toContain("downloads-latest");
   });
 
-  it("never links an APK: Android goes to the beta page", async () => {
-    for (const downloads of [valid, null]) {
-      const html = await renderHome(downloads);
-      expect(html).toContain('href="/android-beta"');
-      expect(html).not.toMatch(/\.apk/i);
-    }
+  it("points Android at the fixed APK and nowhere else", async () => {
+    const html = await renderHome(valid);
+    expect(html).toContain(`href="${androidUrl}"`);
+    expect(html).toContain("Download for Android");
+    expect(html).toContain("Version 0.2.2, built Dec 16, 2026");
+    expect(html).not.toContain("android-beta");
+    expect(html).not.toContain("Request the Android beta");
+    expect(html).not.toContain("firebaseappdistribution");
+  });
+
+  it("says the Android build is on its way when none is published", async () => {
+    const html = await renderHome(null);
+    expect(html).toContain("The first Android build is on its way.");
+    expect(html).not.toContain(".apk");
+    expect(html).not.toContain("android-beta");
   });
 });
 
-describe("the Android beta page", () => {
-  it("asks for an email and links no download", async () => {
-    const { default: AndroidBeta } = await import(
-      "../client/src/pages/AndroidBeta"
-    );
-    const { ThemeProvider } = await import(
-      "../client/src/contexts/ThemeContext"
-    );
-    const html = renderToStaticMarkup(
-      createElement(
-        ThemeProvider,
-        { defaultTheme: "light", switchable: true },
-        createElement(AndroidBeta)
-      )
-    );
-    expect(html).toContain("Request an invite");
-    expect(html).toContain('type="email"');
-    expect(html).not.toMatch(/\.apk|releases\/download/i);
-  });
-
-  it("puts requests on the launch list as Android", async () => {
-    const { readFileSync } = await import("node:fs");
-    const { resolve } = await import("node:path");
+describe("the launch list", () => {
+  it("does not offer Android as an email-gated platform", () => {
     const source = readFileSync(
-      resolve(import.meta.dirname, "../client/src/pages/AndroidBeta.tsx"),
+      resolve(import.meta.dirname, "../client/src/components/LaunchDialog.tsx"),
       "utf8"
     );
-    expect(source).toContain('platform: "android"');
-    expect(source).not.toMatch(/^import .*firebase/m);
+    expect(source).not.toContain('value="android"');
+    expect(source).not.toContain("android-beta");
   });
 });

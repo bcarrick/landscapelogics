@@ -98,8 +98,8 @@ export default function LaunchDialog({
                 : "You're on the Landscape Logics launch list. Thanks for helping us build something useful for the real world."}
             </DialogDescription>
             <p className="signup-note">
-              Your interest is saved. Download links and a launch date haven't
-              been announced yet.
+              Your interest is saved. iOS and the web app don't have a launch
+              date yet.
             </p>
             <button
               className="button button-primary"
@@ -139,7 +139,6 @@ export default function LaunchDialog({
               >
                 <option value="web">Web / desktop</option>
                 <option value="ios">iPhone / iOS</option>
-                <option value="android">Android</option>
               </select>
               <div className="honeypot" aria-hidden="true">
                 <label htmlFor="company-site">Leave this empty</label>

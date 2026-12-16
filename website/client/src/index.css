@@ -1745,39 +1745,6 @@ h2 > span {
 .spin {
   animation: spin 1s linear infinite;
 }
-.beta-page {
-  min-height: 100vh;
-}
-.beta-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 28px 0;
-}
-.beta-main {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 24px 0 72px;
-}
-.beta-card {
-  width: 100%;
-}
-.beta-title {
-  font-size: 26px;
-  line-height: 1.25;
-  letter-spacing: -1px;
-  margin: 5px 0 1px;
-}
-.beta-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 24px;
-  font-size: 11px;
-  color: #5d7c4e;
-  text-decoration: none;
-}
 @keyframes spin {
   to {
     transform: rotate(360deg);

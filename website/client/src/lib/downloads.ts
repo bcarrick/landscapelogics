@@ -1,13 +1,12 @@
 // The download links on the landing page. The Publish downloads workflow
 // (.github/workflows/publish-downloads.yml) writes client/public/downloads.json at build time with
-// scripts/write-downloads.mjs; the prerender inlines it into the page so the links are in the static HTML.
+// scripts/write-downloads.ts; the prerender inlines it into the page so the links are in the static HTML.
 //
-// Windows builds are assets on the rolling prerelease `downloads-latest`, uploaded under fixed names, so these URLs
-// never change. Android is never a direct APK link: it goes to the invite-gated /android-beta page.
+// Windows and Android builds are assets on the rolling prerelease `downloads-latest`, uploaded under fixed names,
+// so these URLs never change.
 
 export const RELEASE_DOWNLOAD_BASE =
   "https://github.com/bcarrick/landscapelogics/releases/download/downloads-latest/";
-export const ANDROID_BETA_PATH = "/android-beta";
 
 export const WINDOWS_ASSETS = {
   x64: "LandscapeLogics-Setup-x64.exe",
@@ -16,7 +15,16 @@ export const WINDOWS_ASSETS = {
   arm64Portable: "LandscapeLogics-win-arm64-portable.zip",
 } as const;
 
+export const ANDROID_ASSET = "LandscapeLogics-Field-android.apk";
+
 export type WindowsDownloads = Record<keyof typeof WINDOWS_ASSETS, string>;
+
+export type AndroidDownload = {
+  url: string;
+  version: string;
+  date: string;
+  commit: string;
+};
 
 export type Downloads = {
   /** Windows app version, from the installer's name. */
@@ -26,19 +34,14 @@ export type Downloads = {
   /** The main commit the Windows builds came from. */
   commit: string;
   windows: WindowsDownloads | null;
-  android: { url: string };
+  android: AndroidDownload | null;
 };
 
 const VERSION = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
 const COMMIT = /^[0-9a-f]{7,40}$/;
+const ANDROID_URL = RELEASE_DOWNLOAD_BASE + ANDROID_ASSET;
 
-/**
- * Reads downloads.json defensively: anything unexpected becomes "no Windows builds yet", and only links to the
- * downloads-latest release and the Android beta page are ever rendered, whatever the file says.
- */
-export function parseDownloads(value: unknown): Downloads | null {
-  if (!value || typeof value !== "object") return null;
-  const data = value as Record<string, unknown>;
+function buildIdentity(data: Record<string, unknown>) {
   const version =
     typeof data.version === "string" && VERSION.test(data.version)
       ? data.version
@@ -51,16 +54,22 @@ export function parseDownloads(value: unknown): Downloads | null {
     typeof data.date === "string" && !Number.isNaN(Date.parse(data.date))
       ? data.date
       : "";
+  if (!version || !commit || !date) return null;
+  return { version, commit, date };
+}
+
+/**
+ * Reads downloads.json defensively. Anything unexpected becomes "no build yet" for that platform.
+ * Only the fixed downloads-latest asset URLs are ever rendered, whatever the file says.
+ */
+export function parseDownloads(value: unknown): Downloads | null {
+  if (!value || typeof value !== "object") return null;
+  const data = value as Record<string, unknown>;
+  const windowsIdentity = buildIdentity(data);
 
   let windows: WindowsDownloads | null = null;
   const rawWindows = data.windows as Record<string, unknown> | null | undefined;
-  if (
-    version &&
-    commit &&
-    date &&
-    rawWindows &&
-    typeof rawWindows === "object"
-  ) {
+  if (windowsIdentity && rawWindows && typeof rawWindows === "object") {
     const entries = Object.entries(WINDOWS_ASSETS).map(([key, file]) => [
       key,
       rawWindows[key] === RELEASE_DOWNLOAD_BASE + file
@@ -71,12 +80,21 @@ export function parseDownloads(value: unknown): Downloads | null {
       windows = Object.fromEntries(entries) as WindowsDownloads;
   }
 
+  let android: AndroidDownload | null = null;
+  const rawAndroid = data.android as Record<string, unknown> | null | undefined;
+  if (rawAndroid && typeof rawAndroid === "object") {
+    const identity = buildIdentity(rawAndroid);
+    if (identity && rawAndroid.url === ANDROID_URL) {
+      android = { url: ANDROID_URL, ...identity };
+    }
+  }
+
   return {
-    version: windows ? version : "",
-    date: windows ? date : "",
-    commit: windows ? commit : "",
+    version: windows && windowsIdentity ? windowsIdentity.version : "",
+    date: windows && windowsIdentity ? windowsIdentity.date : "",
+    commit: windows && windowsIdentity ? windowsIdentity.commit : "",
     windows,
-    android: { url: ANDROID_BETA_PATH },
+    android,
   };
 }
 

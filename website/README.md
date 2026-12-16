@@ -27,9 +27,13 @@ firebase deploy --only hosting:landing --project landscape-logics             # 
 
 `website/` deploys Hosting only. It has no Firestore or Storage rules. Those rules live in `apps/web` (`firestore.rules`, `storage.rules`); never deploy rules from `website/`, or the app's rules would be replaced.
 
+## Downloads
+
+Windows and Android buttons on the page read `client/public/downloads.json`, which the Publish downloads workflow writes before `pnpm build` (`scripts/write-downloads.ts`). The links are fixed assets on the GitHub prerelease `downloads-latest`. The Android button is `https://github.com/bcarrick/landscapelogics/releases/download/downloads-latest/LandscapeLogics-Field-android.apk`. That APK is debug-signed until the upload-signing secrets are set. The app asks the person to sign in; the site does not collect an email before the download. A local build with no manifest shows that the builds are on the way.
+
 ## Launch list
 
-`client/src/components/LaunchDialog.tsx` saves signups to Firestore at `waitlist/{lowercase email}` with the email, chosen platform and the server's timestamp. `client/src/lib/waitlist.ts` validates the input; `client/src/lib/firebaseWaitlist.ts` does the write and loads only when someone submits, so Firebase isn't part of the page's first load. The rule that allows this is in `apps/web/firestore.rules`: anyone may add an entry with exactly those fields, and no browser may read, change or delete one. A repeat signup is refused by that rule, and the form tells the person they're already on the list. Read the list in the Firebase console (Firestore → `waitlist`).
+The launch list is for iOS and the web app. Android is a direct download, not a signup. `client/src/components/LaunchDialog.tsx` saves signups to Firestore at `waitlist/{lowercase email}` with the email, chosen platform and the server's timestamp. `client/src/lib/waitlist.ts` validates the input; `client/src/lib/firebaseWaitlist.ts` does the write and loads only when someone submits, so Firebase isn't part of the page's first load. The rule that allows this is in `apps/web/firestore.rules`: anyone may add an entry with exactly those fields, and no browser may read, change or delete one. A repeat signup is refused by that rule, and the form tells the person they're already on the list. Read the list in the Firebase console (Firestore → `waitlist`).
 
 Requests carry an App Check token from the app's reCAPTCHA Enterprise key, so the landing page's domains must be on that key's domain list. A hidden honeypot field quietly drops simple bots.
 
