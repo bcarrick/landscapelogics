@@ -4,7 +4,7 @@ import SwiftUI
 import UIKit
 
 enum FieldPage {
-    case visits, setup, workspace, settings, privacy, inbox
+    case visits, setup, workspace, settings, privacy, inbox, capture
 }
 
 enum WorkspaceTab: String, CaseIterable, Identifiable {
@@ -106,6 +106,10 @@ final class FieldStore: ObservableObject {
     private var views3DCancelled = false
 
     @Published var candidates: [ParcelCandidate] = []
+    /// The address page is picking a property to capture rather than to visit.
+    @Published var setupForCapture = false
+    /// Property Captures on this phone (FieldPropertyCapture.swift).
+    let captures: FieldCaptures
     @Published private(set) var addressResults: [AddressCandidate] = []
     @Published private(set) var addressSuggestions: [FieldGis.AddressSuggestion] = []
     @Published private(set) var addressStatus = ""
@@ -197,6 +201,7 @@ final class FieldStore: ObservableObject {
     }
 
     init() {
+        captures = FieldCaptures()
         #if DEBUG
         AppearanceMode.assertStudioThemeCases()
         FieldCrm.assertStudioThemeCases()
@@ -228,6 +233,7 @@ final class FieldStore: ObservableObject {
             .receive(on: RunLoop.main)
             .sink { [weak self] online in
                 if online {
+                    self?.captures.saveWaiting()
                     self?.triggerAutoSync()
                     self?.refreshCloudProjects()
                 }
@@ -1201,6 +1207,7 @@ final class FieldStore: ObservableObject {
         var accountStateChanged = false
 
         if let owner {
+            if accountChanged { captures.saveWaiting() }
             if legacyThemeMigrationUID == nil {
                 let migrationOwner = previousVerifiedOwner ?? owner
                 legacyThemeMigrationUID = migrationOwner

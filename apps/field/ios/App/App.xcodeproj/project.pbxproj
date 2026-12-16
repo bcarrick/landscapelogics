@@ -13,6 +13,7 @@
 		AA1200000000000000000007 /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = AA1200000000000000000006 /* FirebaseFirestore */; };
 		AA1200000000000000000009 /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = AA1200000000000000000008 /* GoogleSignIn */; };
 		AA1500000000000000000002 /* FieldStudioProjects.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1500000000000000000001 /* FieldStudioProjects.swift */; };
+		AA1700000000000000000002 /* FieldPropertyCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700000000000000000001 /* FieldPropertyCapture.swift */; };
 		AA1100000000000000000002 /* FieldNoteSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1100000000000000000001 /* FieldNoteSummary.swift */; };
 		AA1100000000000000000004 /* Firebase in Resources */ = {isa = PBXBuildFile; fileRef = AA1100000000000000000003 /* Firebase */; };
 		AA1100000000000000000006 /* FirebaseFunctions in Frameworks */ = {isa = PBXBuildFile; productRef = AA1100000000000000000009 /* FirebaseFunctions */; };
@@ -39,6 +40,7 @@
 		AA120000000000000000000C /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = "<group>"; };
 		AA1200000000000000000001 /* FieldCrm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FieldCrm.swift; sourceTree = "<group>"; };
 		AA1500000000000000000001 /* FieldStudioProjects.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FieldStudioProjects.swift; sourceTree = "<group>"; };
+		AA1700000000000000000001 /* FieldPropertyCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FieldPropertyCapture.swift; sourceTree = "<group>"; };
 		AA1100000000000000000001 /* FieldNoteSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FieldNoteSummary.swift; sourceTree = "<group>"; };
 		AA1100000000000000000003 /* Firebase */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Firebase; sourceTree = "<group>"; };
 		AA1100000000000000000005 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
@@ -101,6 +103,7 @@
 				AA120000000000000000000C /* Release.xcconfig */,
 				AA1200000000000000000001 /* FieldCrm.swift */,
 				AA1500000000000000000001 /* FieldStudioProjects.swift */,
+				AA1700000000000000000001 /* FieldPropertyCapture.swift */,
 				AA1100000000000000000001 /* FieldNoteSummary.swift */,
 				AA1100000000000000000003 /* Firebase */,
 				AA1100000000000000000005 /* App.entitlements */,
@@ -234,6 +237,7 @@
 			files = (
 				AA1200000000000000000002 /* FieldCrm.swift in Sources */,
 				AA1500000000000000000002 /* FieldStudioProjects.swift in Sources */,
+				AA1700000000000000000002 /* FieldPropertyCapture.swift in Sources */,
 				AA1100000000000000000002 /* FieldNoteSummary.swift in Sources */,
 				AA1000000000000000000002 /* GroundworkFieldApp.swift in Sources */,
 				AA1000000000000000000004 /* FieldModels.swift in Sources */,
@@ -306,7 +310,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				DEVELOPMENT_TEAM = G7Z6VGL633;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_FILE = App/Info.plist;
@@ -315,7 +319,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.2.2;
+				MARKETING_VERSION = 0.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = app.groundwork.field;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
@@ -331,7 +335,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				DEVELOPMENT_TEAM = G7Z6VGL633;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_FILE = App/Info.plist;
@@ -340,7 +344,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.2.2;
+				MARKETING_VERSION = 0.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = app.groundwork.field;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";

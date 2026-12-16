@@ -47,6 +47,14 @@ In a visit's **Job pack → 3D views**, the native apps take 3D views of the pro
 
 Keep the phone on the Job pack screen while the views are taken (a minute or two): the screen stays on, and the phone pauses a hidden web view.
 
+### Capture a property (iPhone and Android)
+
+**Capture a property** on the home screen runs Studio's Property Capture on the phone: pick the property by GPS, street address or coordinates and tap **Start capture**. It gathers the same aerials, maps and parcel, Street View and Google 3D views as Studio (`runPropertyCapture` in `packages/studio`), drawn in `google3d.html` (`src/field/capture/run.ts`), with the same stages on screen as Studio's capture dialog. Keep Field on the capture screen until it finishes (a few minutes); the screen stays on. Google's sources need the sign-in under **Field settings** (the `mapsKey` Cloud Function); without it the capture skips them.
+
+When it finishes, tap **Take on-site photo** to add photos of the yard as it is today. Each keeps the phone's GPS fix, compass heading and look-down angle, and its time and optional note. They go into the capture as `onsite/onsite_NN_hHHH.jpg`, first in `metadata.json` (source `field`, `onsite: true`) and under **On-site photos** in `context.md`, which tells the AI to trust them over the map sources.
+
+Signed in, each capture saves to the account in the same place as Studio's saved captures (`fieldArchivePlan` in `packages/studio/src/gis/fieldCapture.ts`): files under `users/{uid}/captures/{captureId}/{captureId}/` in Storage with `capture-manifest.json`, and the record at `users/{uid}/captures/{captureId}` in Firestore. Studio's **Capture data** panel finds it on any project at the same address. Adding or removing an on-site photo saves it again, uploading only what changed; a capture that couldn't be saved retries when the connection returns. Captures are kept on the phone (iPhone: Application Support/native-field/captures; Android: app files/captures) until **Remove from phone**.
+
 ### Sync visits to the Landscape Logics cloud
 
 Sign in to the same Google account as the Landscape Logics web app in **Field settings**. In a regular visit’s **Job pack → Handoff**, optionally choose **Link CRM project**, then tap **Finish & sync**. Use **Sync visit to Studio** to upload without closing the visit. A queued visit stays on the phone and retries when the connection returns or the app reopens. Only that account can upload a visit already queued for it. Practice visits can be exported for training.

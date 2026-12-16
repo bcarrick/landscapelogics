@@ -10,15 +10,20 @@
 // returns the package's text files (metadata.json, context.md, zones.geojson, the design, elevation.json) as
 // JSON, from the same code as this web app's export (src/field/files.ts visitPackageText), so the iPhone and
 // Android packages match the web one. The app adds the photos, memos and 3D views it lists.
+//
+// And it runs Property Capture on the phones: window.gwPropertyCapture (../capture/run.ts) runs the same engine
+// as Studio and posts every file, progress snapshot and the summary to the app the same way.
 
 import { captureGoogle3DViews } from '@landscapelogics/studio/gis/google3dStudio';
 import { visitPackageText, type PackagePack, type PackageVisit } from '../files';
 import { describeView3D, google3DNotes, planGoogle3D, type View3DRequest, type View3DMessage } from './plan';
+import { archivePlanJson, cancelPropertyCapture, onsiteTextFiles, startPropertyCapture, type PropertyCaptureMessage, type PropertyCaptureRequest } from '../capture/run';
 
 declare global {
   interface Window {
     gwGoogle3D?: { start: (req: View3DRequest) => void; cancel: () => void };
     gwFieldPackage?: (visit: string, pack: string | null) => string;
+    gwPropertyCapture?: { start: (req: PropertyCaptureRequest) => void; cancel: (captureId?: string) => void; onsite: (metadata: string, photos: string) => string; archive: (request: string, metadata: string) => string };
     webkit?: { messageHandlers?: { gw?: { postMessage: (m: unknown) => void } } };
     GWAndroid?: { post: (json: string) => void };
   }
@@ -27,7 +32,7 @@ declare global {
 const preview = document.getElementById('preview') as HTMLImageElement | null;
 const status = document.getElementById('status');
 
-function post(m: View3DMessage) {
+function post(m: View3DMessage | PropertyCaptureMessage) {
   if (m.type === 'status' && status) status.textContent = m.message;
   if (window.webkit?.messageHandlers?.gw) window.webkit.messageHandlers.gw.postMessage(m);
   else if (window.GWAndroid) window.GWAndroid.post(JSON.stringify(m));
@@ -109,5 +114,21 @@ window.gwFieldPackage = (visit, pack) => {
   } catch (e) {
     return JSON.stringify({ error: `Couldn't write the visit package: ${e instanceof Error ? e.message : String(e)}` });
   }
+};
+window.gwPropertyCapture = {
+  start: (req) =>
+    void startPropertyCapture(
+      req,
+      (m) => {
+        if (m.type === 'capture.progress' && status) status.textContent = m.progress.message;
+        post(m);
+      },
+      (dataUrl) => {
+        if (preview) preview.src = dataUrl;
+      },
+    ),
+  cancel: (captureId) => cancelPropertyCapture(captureId),
+  onsite: (metadata, photos) => onsiteTextFiles(metadata, photos),
+  archive: (request, metadata) => archivePlanJson(request, metadata),
 };
 post({ type: 'ready' });

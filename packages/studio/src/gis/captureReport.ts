@@ -36,6 +36,15 @@ export interface CapturedImage {
   walls?: number[];
   /** Data credit to show with the image (Google 3D tiles). */
   attribution?: string;
+  /** Taken at the property with Landscape Logics Field (source FIELD_SOURCE, kind street, under onsite/). */
+  onsite?: boolean;
+  /** Where the phone was: [lat, lon] from its GPS, with the fix's accuracy in meters. */
+  gps?: [number, number];
+  gpsAccuracyM?: number;
+  /** When the photo was taken (ISO time). */
+  takenAt?: string;
+  /** What the crew wrote about the photo. */
+  note?: string;
 }
 
 export interface FootprintStats {
@@ -306,7 +315,8 @@ export function yardDescription(
 export const SURVEY_PROMPT_FILE = 'prompt-1-survey.txt';
 export const BUILD_PROMPT_FILE = 'prompt-2-build.txt';
 
-const FIELD_SOURCE = 'Landscape Logics Field';
+/** The source of photos taken at the property with Landscape Logics Field. They outrank every map source. */
+export const FIELD_SOURCE = 'Landscape Logics Field';
 
 function captureSurveyYear(survey: string): number | undefined {
   const years = (survey.match(/(?:19|20)\d{2}/g) ?? []).map(Number).filter((y) => y >= 1995 && y <= 2100);
@@ -512,6 +522,28 @@ const quote = (text: string) => text.split('\n').map((l) => (l ? `> ${l}` : '>')
  * context.md: only what helps the assistant build the model, landscape first. Everything else the
  * capture found, including each photo's camera, stays in metadata.json.
  */
+/** One on-site photo for context.md: file, when, where from (meters from the house center), facing and the crew's note. */
+export function onsitePhotoLine(report: Pick<PropertyReport, 'lat' | 'lon'>, im: CapturedImage): string {
+  const parts: string[] = [];
+  if (im.takenAt) {
+    const d = new Date(im.takenAt);
+    if (!Number.isNaN(d.getTime())) parts.push(`taken ${d.toISOString().slice(0, 16).replace('T', ' ')} UTC`);
+  }
+  if (im.gps) {
+    const [lat, lon] = im.gps;
+    const x = (lon - report.lon) * 111320 * Math.cos((report.lat * Math.PI) / 180);
+    const y = (lat - report.lat) * 111320;
+    const acc = im.gpsAccuracyM != null ? ` ±${Math.round(im.gpsAccuracyM)} m` : '';
+    parts.push(`from (${x.toFixed(1)}, ${y.toFixed(1)}) m${acc}, ${lat.toFixed(6)}, ${lon.toFixed(6)}`);
+  } else {
+    parts.push('no GPS fix');
+  }
+  if (im.headingDeg != null) parts.push(`facing ${Math.round(((im.headingDeg % 360) + 360) % 360)}° ${compass(im.headingDeg)}`);
+  if (im.lookDownDeg != null && Math.abs(im.lookDownDeg) >= 5) parts.push(im.lookDownDeg > 0 ? `tilted ${Math.round(im.lookDownDeg)}° down` : `tilted ${Math.round(-im.lookDownDeg)}° up`);
+  const note = im.note ? `: "${inlineText(im.note, 280)}"` : '';
+  return `\`${im.file}\`, ${parts.join(', ')}${note}`;
+}
+
 export function renderContextMarkdown(report: PropertyReport): string {
   const f = (v: number, digits = 1) => v.toFixed(digits);
   const md: string[] = [];
@@ -570,6 +602,18 @@ export function renderContextMarkdown(report: PropertyReport): string {
     md.push('In this order: the landscape first, then the yard, then the house.');
     md.push('');
     for (const im of keys) md.push(`- \`${im.file}\`: ${im.description}`);
+    md.push('');
+  }
+
+  const onsite = report.images.filter((im) => im.onsite);
+  if (onsite.length) {
+    md.push('## On-site photos');
+    md.push('');
+    md.push(
+      `${onsite.length} photo${onsite.length === 1 ? ' was' : 's were'} taken at the property with Landscape Logics Field. They show the landscape as it is today, so trust them over the map sources where they disagree, and name plants from them. Each has the phone's GPS position, the way the camera faced (compass heading, from the phone's sensors) and the time; positions are meters from the house center when the GPS fix is there.`,
+    );
+    md.push('');
+    for (const im of onsite) md.push(`- ${onsitePhotoLine(report, im)}`);
     md.push('');
   }
 

@@ -338,6 +338,12 @@ enum FieldCrm {
     }
     #endif
 
+    /// Writes a saved Property Capture's record (users/{uid}/captures/{id}; firestore.rules validCaptureRecord).
+    static func saveCaptureRecord(uid: String, id: String, data: [String: Any]) async throws {
+        guard cloudUserID == uid else { throw LoadError.signedOut }
+        try await database.collection("users").document(uid).collection("captures").document(id).setData(data)
+    }
+
     static var cloudUserID: String? {
         guard FirebaseApp.app() != nil, let user = Auth.auth().currentUser, user.isEmailVerified else { return nil }
         return user.uid

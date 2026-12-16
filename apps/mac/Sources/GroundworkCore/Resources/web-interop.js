@@ -35655,7 +35655,7 @@ How to work
 			deg: r.street.bearingDeg,
 			from: "map"
 		};
-		const cams = (r.images ?? []).filter((im) => im.kind === "street" && im.source !== FIELD_SOURCE && im.camera).map((im) => im.camera).filter(([x, y]) => Math.hypot(x, y) > 3);
+		const cams = (r.images ?? []).filter((im) => im.kind === "street" && im.source !== "Landscape Logics Field" && im.camera).map((im) => im.camera).filter(([x, y]) => Math.hypot(x, y) > 3);
 		if (!cams.length) return void 0;
 		let sx = 0;
 		let sy = 0;
@@ -35710,6 +35710,7 @@ How to work
 	}
 	const SURVEY_PROMPT_FILE = "prompt-1-survey.txt";
 	const BUILD_PROMPT_FILE = "prompt-2-build.txt";
+	/** The source of photos taken at the property with Landscape Logics Field. They outrank every map source. */
 	const FIELD_SOURCE = "Landscape Logics Field";
 	function captureSurveyYear(survey) {
 		const years = (survey.match(/(?:19|20)\d{2}/g) ?? []).map(Number).filter((y) => y >= 1995 && y <= 2100);
@@ -35735,7 +35736,7 @@ How to work
 			/** Photos taken on site with Landscape Logics Field. */
 			field: im.some((i) => i.source === FIELD_SOURCE),
 			/** Street-level photos from a map source (Street View, Look Around). */
-			street: im.some((i) => i.kind === "street" && i.source !== FIELD_SOURCE),
+			street: im.some((i) => i.kind === "street" && i.source !== "Landscape Logics Field"),
 			/** Google Photorealistic 3D views (3d-orbit/orbit_*). */
 			google3d: im.some((i) => i.kind === "orbit" && i.source.startsWith("Google")),
 			/** Apple Flyover 3D views (Mac). */
@@ -35873,6 +35874,25 @@ How to work
 	* context.md: only what helps the assistant build the model, landscape first. Everything else the
 	* capture found, including each photo's camera, stays in metadata.json.
 	*/
+	/** One on-site photo for context.md: file, when, where from (meters from the house center), facing and the crew's note. */
+	function onsitePhotoLine(report, im) {
+		const parts = [];
+		if (im.takenAt) {
+			const d = new Date(im.takenAt);
+			if (!Number.isNaN(d.getTime())) parts.push(`taken ${d.toISOString().slice(0, 16).replace("T", " ")} UTC`);
+		}
+		if (im.gps) {
+			const [lat, lon] = im.gps;
+			const x = (lon - report.lon) * 111320 * Math.cos(report.lat * Math.PI / 180);
+			const y = (lat - report.lat) * 111320;
+			const acc = im.gpsAccuracyM != null ? ` ±${Math.round(im.gpsAccuracyM)} m` : "";
+			parts.push(`from (${x.toFixed(1)}, ${y.toFixed(1)}) m${acc}, ${lat.toFixed(6)}, ${lon.toFixed(6)}`);
+		} else parts.push("no GPS fix");
+		if (im.headingDeg != null) parts.push(`facing ${Math.round((im.headingDeg % 360 + 360) % 360)}° ${compass(im.headingDeg)}`);
+		if (im.lookDownDeg != null && Math.abs(im.lookDownDeg) >= 5) parts.push(im.lookDownDeg > 0 ? `tilted ${Math.round(im.lookDownDeg)}° down` : `tilted ${Math.round(-im.lookDownDeg)}° up`);
+		const note = im.note ? `: "${inlineText(im.note, 280)}"` : "";
+		return `\`${im.file}\`, ${parts.join(", ")}${note}`;
+	}
 	function renderContextMarkdown(report) {
 		const f = (v, digits = 1) => v.toFixed(digits);
 		const md = [];
@@ -35916,6 +35936,15 @@ How to work
 			md.push("In this order: the landscape first, then the yard, then the house.");
 			md.push("");
 			for (const im of keys) md.push(`- \`${im.file}\`: ${im.description}`);
+			md.push("");
+		}
+		const onsite = report.images.filter((im) => im.onsite);
+		if (onsite.length) {
+			md.push("## On-site photos");
+			md.push("");
+			md.push(`${onsite.length} photo${onsite.length === 1 ? " was" : "s were"} taken at the property with Landscape Logics Field. They show the landscape as it is today, so trust them over the map sources where they disagree, and name plants from them. Each has the phone's GPS position, the way the camera faced (compass heading, from the phone's sensors) and the time; positions are meters from the house center when the GPS fix is there.`);
+			md.push("");
+			for (const im of onsite) md.push(`- ${onsitePhotoLine(report, im)}`);
 			md.push("");
 		}
 		const has = captureSources(report);
@@ -36079,7 +36108,7 @@ How to work
 			const file = im.file;
 			if (file === "aerial/plants_numbered.jpg") return 0;
 			if (!plants && im.kind === "aerial" && im.key && file.includes("annotated")) return 0;
-			if (im.source === FIELD_SOURCE) return 1;
+			if (im.source === "Landscape Logics Field") return 1;
 			if (im.kind === "board") return 2;
 			if (file.includes("/trees/") && file.endsWith("_whole.jpg")) return 3;
 			if (file.includes("/closeups/") && file.endsWith("_front_ruler.jpg")) return 4;

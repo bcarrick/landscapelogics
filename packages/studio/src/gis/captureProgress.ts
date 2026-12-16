@@ -78,9 +78,10 @@ export function stageStates(
   return out;
 }
 
-export type GalleryGroup = 'aerial' | 'street' | 'orbit' | 'boards' | 'other';
+export type GalleryGroup = 'onsite' | 'aerial' | 'street' | 'orbit' | 'boards' | 'other';
 
 export const GALLERY_GROUPS: ReadonlyArray<{ id: GalleryGroup; label: string }> = [
+  { id: 'onsite', label: 'On site' },
   { id: 'aerial', label: 'Aerial & maps' },
   { id: 'street', label: 'Street level' },
   { id: 'orbit', label: '3D views' },
@@ -91,6 +92,7 @@ export const GALLERY_GROUPS: ReadonlyArray<{ id: GalleryGroup; label: string }> 
 /** The gallery group of a saved file, from its folder in the capture. */
 export function galleryGroupOf(file: string): GalleryGroup {
   const f = file.replace(/\\/g, '/');
+  if (/^onsite\//.test(f)) return 'onsite';
   if (/^(aerial|maps)\//.test(f)) return 'aerial';
   if (/^street-level\//.test(f)) return 'street';
   if (/^3d-orbit\//.test(f)) return 'orbit';
@@ -110,6 +112,8 @@ export function captureImageTitle(file: string): string {
     // The camera sits opposite its heading: a camera looking north stands south of the house.
     return `${ring} view from the ${compass(Number(orbit[3]) + 180)}`;
   }
+  const onsite = /^onsite_(\d+)(?:_h(\d+))?/.exec(name);
+  if (onsite) return `On-site photo ${Number(onsite[1])}${onsite[2] ? ` facing ${compass(Number(onsite[2]))}` : ''}`;
   const street = /^streetview_(\d+)_h(\d+)/.exec(name);
   if (street) return `Street View ${Number(street[1])} facing ${compass(Number(street[2]))}`;
   const sheet = /^contact_sheet_(.+)$/.exec(name);

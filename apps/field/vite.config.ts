@@ -46,9 +46,12 @@ const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 // The same page also writes the phones' visit packages with the shared code (src/field/files.ts), which reaches
 // the capture modules; they need a platform layer, and a WebView is a browser.
 export default defineConfig(({ mode }) => mode === 'google3d' ? {
+  // The page also runs Property Capture, which writes this build into each capture; the app adds its own name.
+  define: buildStamp('Landscape Logics Field', here('./package.json')),
   resolve: {
     alias: {
-      '@landscapelogics/platform': here('../web/platform.ts'),
+      // The web app's browser layer, with capture files sent to the app (src/field/capture/platform.ts).
+      '@landscapelogics/platform': here('./src/field/capture/platform.ts'),
       '@landscapelogics/studio': here('../../packages/studio/src'),
     },
   },
