@@ -35,7 +35,7 @@ async function settle(page: Page, ms: number) {
 }
 
 test('Studio: Sample Backyard and projects', async ({ browser }) => {
-  test.setTimeout(360_000);
+  test.setTimeout(720_000); // software WebGL on a CI runner can take minutes per 3D view
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   const page = await context.newPage();
   logPage(page);

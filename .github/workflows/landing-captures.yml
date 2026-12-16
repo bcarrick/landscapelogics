@@ -120,6 +120,7 @@ jobs:
           name: landing-previews
           path: website/.previews/
           retention-days: 3
+          include-hidden-files: true
           if-no-files-found: ignore
 
       - name: Logs
