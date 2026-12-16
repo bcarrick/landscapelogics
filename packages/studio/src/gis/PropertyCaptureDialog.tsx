@@ -4,7 +4,7 @@
 // built in memory and downloaded as a ZIP; the captured design can be opened straight into the editor.
 
 import { useEffect, useRef, useState } from 'react';
-import { Camera, Download, FileText, FolderOpen, MapPin, Search, X, CheckCircle2, Layers, AlertTriangle, Minus, Maximize2, Copy, Check, Radio } from 'lucide-react';
+import { Camera, Download, FileText, FolderOpen, MapPin, Search, X, CheckCircle2, Layers, AlertTriangle, Minus, Maximize2, Copy, Check } from 'lucide-react';
 import { store, addObjects, useStore } from '../app/store';
 import { listProjects, openAndKeep, type ProjectMeta } from '../app/persistence';
 import { Button, Row, Segmented, Toggle } from '../ui/kit';
@@ -34,6 +34,8 @@ import { appBuild } from '../app/buildInfo';
 import type { Project } from '../model/types';
 import { loadGis } from './gis';
 import { CaptureTargetPicker } from './CaptureTargetPicker';
+import { CaptureProgressView, type CaptureThumb } from './CaptureProgressView';
+import { advanceStage, captureImageTitle, galleryGroupOf, plannedStages, type CaptureStageId } from './captureProgress';
 import { fetchMapsKey, forgetStoredMapsKey } from '../cloud/functions';
 import { useAuth } from '../cloud/auth';
 import { addressCoordinates, addressKey, canSuggestAddresses, findNysAddresses, matchesAddress, suggestNysAddresses,
@@ -42,11 +44,8 @@ import { addressCoordinates, addressKey, canSuggestAddresses, findNysAddresses, 
 // Google Street View, Static Maps and 3D tiles use a key that the mapsKey Cloud Function hands to a signed-in member
 // for one capture. It is kept in memory only: never typed, saved in this browser, or built into the app.
 
-interface Thumb {
-  id: string;
-  src: string;
-  label: string;
-}
+/** How many previews the gallery keeps; the captured files themselves are all kept for the ZIP. */
+const MAX_THUMBS = 240;
 
 /**
  * Keeps Property Capture mounted outside the single dialog slot: any 'property-capture' dialog request opens (or
@@ -111,7 +110,11 @@ export function PropertyCaptureDialog({
   const [design, setDesign] = useState<Project | null>(null);
   const [total, setTotal] = useState(1);
   const [statusMsg, setStatusMsg] = useState('');
-  const [thumbs, setThumbs] = useState<Thumb[]>([]);
+  const [thumbs, setThumbs] = useState<CaptureThumb[]>([]);
+  const [stage, setStage] = useState<CaptureStageId | null>(null);
+  const [planned, setPlanned] = useState<Set<CaptureStageId>>(() => new Set());
+  const [startedAt, setStartedAt] = useState<number | null>(null);
+  const [endedAt, setEndedAt] = useState<number | null>(null);
   const [outputFolder, setOutputFolder] = useState<string | null>(null);
   const [lastReport, setLastReport] = useState<PropertyReport | null>(null);
   const [health, setHealth] = useState<ReturnType<typeof healthHeadline> | null>(null);
@@ -261,6 +264,10 @@ export function PropertyCaptureDialog({
     setTotal(1);
     setStatusMsg('Starting…');
     setThumbs([]);
+    setStage(null);
+    setPlanned(plannedStages(options, signedIn));
+    setStartedAt(Date.now());
+    setEndedAt(null);
     if (folderRef.current) discardCaptureFolder(folderRef.current);
     folderRef.current = null;
     setOutputFolder(null);
@@ -296,8 +303,15 @@ export function PropertyCaptureDialog({
           setTotal(Math.max(1, ev.total));
           setStatusMsg(ev.message);
           setLidarStatus(ev.background);
+          setStage((current) => advanceStage(current, ev.message));
           if (ev.previewDataUrl) {
-            setThumbs((prev) => [{ id: `${ev.file ?? prev.length}-${Date.now()}`, src: ev.previewDataUrl!, label: ev.file ?? '' }, ...prev].slice(0, 48));
+            const file = ev.file ?? '';
+            setThumbs((prev) =>
+              [
+                { id: `${file || prev.length}-${Date.now()}`, src: ev.previewDataUrl!, file, title: file ? captureImageTitle(file) : ev.message, group: galleryGroupOf(file) },
+                ...prev,
+              ].slice(0, MAX_THUMBS),
+            );
           }
         },
       });
@@ -305,11 +319,13 @@ export function PropertyCaptureDialog({
       setLastReport(res.report);
       setHealth(healthHeadline(res.log));
       setDesign(res.design ?? null);
+      setEndedAt(Date.now());
       setPhase('finished');
       if (store.get().capture?.minimized) {
         store.toast(`Property capture finished: ${address.trim() || selectedMatch.label}`, 'success', { label: 'Show', run: () => onMinimize?.(false) });
       }
     } catch (e) {
+      setEndedAt(Date.now());
       if ((e as Error)?.name === 'AbortError') {
         setPhase('cancelled');
       } else {
@@ -410,7 +426,7 @@ export function PropertyCaptureDialog({
 
   return (
     <div className="modal-back" onPointerDown={(e) => e.target === e.currentTarget && phase !== 'running' && onClose()}>
-      <div className="modal wide" style={{ maxWidth: 680 }}>
+      <div className={'modal wide' + (phase === 'setup' ? '' : ' capture-modal')} style={{ maxWidth: phase === 'setup' ? 680 : 900 }}>
         <div className="modal-head">
           <Camera size={16} />
           <span className="grow">Capture Property from Address</span>
@@ -620,32 +636,27 @@ export function PropertyCaptureDialog({
               )}
             </>
           ) : (
-            <>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                {phase === 'finished' && <CheckCircle2 size={18} color="#2f9e44" />}
-                <strong style={{ fontSize: 13 }}>
-                  {phase === 'running'
-                    ? statusMsg
-                    : phase === 'finished'
-                      ? `Captured ${lastReport?.images.length ?? thumbs.length} images${design ? ' and a Landscape Logics design' : ''}`
-                      : phase === 'cancelled'
-                        ? 'Capture cancelled — you can still download what was collected'
-                        : `Capture failed: ${errorMsg}`}
-                </strong>
-              </div>
-
-              <div className="progress">
-                <div style={{ width: `${phase === 'finished' ? 100 : progressPct}%` }} />
-              </div>
-
-              {lidarStatus && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, opacity: 0.85 }}>
-                  <Radio size={13} />
-                  <span>LiDAR: {lidarStatus}</span>
-                </div>
-              )}
-
-
+            <CaptureProgressView
+              phase={phase}
+              address={address.trim() || selectedMatch?.label || ''}
+              statusMsg={
+                phase === 'running'
+                  ? statusMsg
+                  : phase === 'finished'
+                    ? `Captured ${lastReport?.images.length ?? thumbs.length} images${design ? ' and a Landscape Logics design' : ''}`
+                    : phase === 'cancelled'
+                      ? 'Capture cancelled. You can still download what was collected.'
+                      : `Capture failed: ${errorMsg}`
+              }
+              done={done}
+              total={total}
+              thumbs={thumbs}
+              stage={stage}
+              planned={planned}
+              startedAt={startedAt}
+              endedAt={endedAt}
+              lidarStatus={lidarStatus}
+            >
               {phase === 'finished' && check && (
                 <div
                   style={{
@@ -722,29 +733,17 @@ export function PropertyCaptureDialog({
               )}
 
               {outputFolder && isTauri() && (
-                <div style={{ fontSize: 12, opacity: 0.8, wordBreak: 'break-all' }}>
+                <div className="cap-files">
                   Folder: <code>{outputFolder}</code>
                 </div>
               )}
               {outputFolder && phase !== 'running' && captureFolderFileCount(outputFolder) > 0 && (
-                <div style={{ fontSize: 12, opacity: 0.8, wordBreak: 'break-all' }}>
+                <div className="cap-files">
                   {captureFolderFileCount(outputFolder)} files ready to download as <code>{outputFolder}.zip</code>
                 </div>
               )}
 
-              {thumbs.length > 0 && (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, maxHeight: 280, overflowY: 'auto' }}>
-                  {thumbs.map((t) => (
-                    <div key={t.id} style={{ border: '1px solid var(--border)', borderRadius: 4, overflow: 'hidden', background: '#111' }}>
-                      <img src={t.src} alt={t.label} style={{ width: '100%', height: 90, objectFit: 'cover', display: 'block' }} />
-                      <div style={{ fontSize: 10, padding: '2px 4px', color: '#ddd', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {t.label.split('/').pop()}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </>
+            </CaptureProgressView>
           )}
         </div>
 
