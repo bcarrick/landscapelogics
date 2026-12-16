@@ -20,6 +20,9 @@ const { receive } = await server.ssrLoadModule('/src/field/sync.ts');
 const { shareZipWithDependencies } = await server.ssrLoadModule('/src/field/native.ts');
 const { themeChoices } = await server.ssrLoadModule('/src/field/themeChoices.ts');
 const { practiceVisit } = await server.ssrLoadModule('/src/field/practice.ts');
+const { boundsContain, packBoundsWithTiles, reusableTiles, withTileBounds } = await server.ssrLoadModule('/src/field/model.ts');
+const { downloadPack } = await server.ssrLoadModule('/src/field/gis.ts');
+const { createFieldStorage, getPack, savePack } = await server.ssrLoadModule('/src/field/storage.ts');
 const read = async (name) => new Uint8Array(await readFile(new URL(name, fixtures)));
 
 function fakeOpfs() {
@@ -240,7 +243,138 @@ test('job-pack maps must be present, referenced, safely named and correctly boun
   has(editJob((job) => { job.tiles[0].file = 'maps/../nys-0.png'; }), 'safe maps/... PNG, JPEG or WebP name');
   has(editJob((job) => { job.tiles[0].file = 'maps/nys-0.exe'; }), 'safe maps/... PNG, JPEG or WebP name');
   has(editJob((job) => { job.bounds = [job.bounds[2], job.bounds[1], job.bounds[0], job.bounds[3]]; }), 'needs bounds');
-  has(editJob((job) => { job.tiles[0].bounds = [job.bounds[0] - 1, job.bounds[1], job.bounds[2], job.bounds[3]]; }), 'inside the job pack bounds');
+  has(editJob((job) => { job.tiles[0].bounds = [job.bounds[2] + 0.01, job.bounds[1], job.bounds[2] + 0.02, job.bounds[3]]; }), 'overlap the job pack bounds');
+});
+
+// The NYS 2023 imagery service answers a request for a box that is square on the ground with an extent that is
+// square in degrees, so each tile reaches 12–20 m past the pack's south (bottom row) or north (top row) edge.
+const METER = 1 / 111_320;
+const png = () => new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' });
+function nysTiles(bounds, overhangs = [12, 15, 18, 20]) {
+  const [w, s, e, n] = bounds;
+  return overhangs.map((meters, i) => {
+    const column = i % 2, row = Math.floor(i / 2);
+    const stretch = meters * METER;
+    return {
+      id: `nys-${i}`, blob: png(),
+      bounds: [w + column / 2 * (e - w), s + row / 2 * (n - s) - stretch, w + (column + 1) / 2 * (e - w), s + (row + 1) / 2 * (n - s) + stretch],
+    };
+  });
+}
+async function packaged(visit, pack) {
+  const entries = unzipSync(new Uint8Array(await (await exportVisit(visit, pack)).arrayBuffer()));
+  const root = Object.keys(entries).find((name) => name.endsWith('/metadata.json')).slice(0, -'metadata.json'.length);
+  return { entries, job: JSON.parse(strFromU8(entries[root + 'job-pack.json'])) };
+}
+
+test('a pack whose NYS tiles stick out 12–20 m north and south packages, and its bounds contain every tile', async () => {
+  const { visit, pack } = practiceVisit();
+  const tiles = nysTiles(pack.bounds);
+  assert.ok(tiles.some((tile) => !boundsContain(pack.bounds, tile.bounds)), 'the tiles stick out past the requested box');
+  // As the download now saves it: the pack bounds are the union of the visit's box and every tile.
+  const saved = { ...pack, bounds: packBoundsWithTiles(pack.bounds, tiles), tiles };
+  for (const tile of tiles) assert.ok(boundsContain(saved.bounds, tile.bounds), `${tile.id} inside the pack`);
+  assert.ok(boundsContain(saved.bounds, pack.bounds), 'the pack still covers the visit');
+  assert.equal(saved.bounds[0], pack.bounds[0], 'west is unchanged');
+  assert.equal(saved.bounds[2], pack.bounds[2], 'east is unchanged');
+  assert.ok(Math.abs((pack.bounds[1] - saved.bounds[1]) / METER - 15) < 1e-6, 'south widened by the bottom row overhang');
+  assert.ok(Math.abs((saved.bounds[3] - pack.bounds[3]) / METER - 20) < 1e-6, 'north widened by the top row overhang');
+  assert.equal(withTileBounds(saved), saved, 'widening a widened pack changes nothing');
+  const { entries, job } = await packaged(visit, saved);
+  assert.deepEqual(job.bounds, saved.bounds);
+  for (const tile of job.tiles) assert.ok(boundsContain(job.bounds, tile.bounds), `${tile.id} inside job-pack.json bounds`);
+  assert.deepEqual(checkVisitPackage(zipSync(entries)), []);
+});
+
+test('the job pack download keeps covering tiles and saves bounds that contain them', async () => {
+  const { visit, pack } = practiceVisit();
+  const previous = { ...pack, tiles: nysTiles(pack.bounds) };
+  // Terrain, footprints and tiles all come from the saved pack, so nothing is fetched.
+  const saved = await downloadPack(visit, previous, () => {});
+  assert.deepEqual(saved.tiles, previous.tiles);
+  for (const tile of saved.tiles) assert.ok(boundsContain(saved.bounds, tile.bounds), `${tile.id} inside the pack`);
+  assert.deepEqual(saved.bounds, packBoundsWithTiles(pack.bounds, previous.tiles));
+});
+
+test('a new download keeps saved tiles only while they cover the visit', () => {
+  const { pack } = practiceVisit();
+  const tiles = nysTiles(pack.bounds);
+  assert.deepEqual(reusableTiles(tiles, pack.bounds), { tiles, covers: true });
+  assert.deepEqual(reusableTiles(undefined, pack.bounds), { tiles: [], covers: false });
+  // The parcel moved 300 m north: none of the old tiles overlap the new box.
+  const moved = [pack.bounds[0], pack.bounds[1] + 300 * METER, pack.bounds[2], pack.bounds[3] + 300 * METER];
+  assert.deepEqual(reusableTiles(tiles, moved), { tiles: [], covers: false });
+  // The parcel grew east: the old tiles still overlap, but no longer cover it, so the imagery is downloaded again.
+  const wider = [pack.bounds[0], pack.bounds[1], pack.bounds[2] + (pack.bounds[2] - pack.bounds[0]), pack.bounds[3]];
+  assert.deepEqual(reusableTiles(tiles, wider), { tiles, covers: false });
+  // A tile that no longer overlaps is dropped; one with broken bounds is never kept.
+  const shifted = [pack.bounds[0], pack.bounds[1] + (pack.bounds[3] - pack.bounds[1]) * 0.75, pack.bounds[2], pack.bounds[3] + 60 * METER];
+  const kept = reusableTiles([...tiles, { id: 'bad', bounds: [NaN, 0, 1, 1] }], shifted);
+  assert.deepEqual(kept.tiles.map((tile) => tile.id), ['nys-2', 'nys-3']);
+  assert.equal(kept.covers, false);
+});
+
+test('a pack saved by 0.2.1 (tiles outside its bounds) is widened when packaged', async () => {
+  const { visit, pack } = practiceVisit();
+  const old = { ...pack, tiles: nysTiles(pack.bounds) };
+  const { entries, job } = await packaged(visit, old);
+  assert.deepEqual(job.bounds, packBoundsWithTiles(pack.bounds, old.tiles));
+  for (const tile of job.tiles) assert.ok(boundsContain(job.bounds, tile.bounds), `${tile.id} inside job-pack.json bounds`);
+  assert.deepEqual(checkVisitPackage(zipSync(entries)), []);
+  // The phones hand the writer their stored JSON (no blobs, tiles named by file).
+  const phonePack = { ...old, tiles: old.tiles.map(({ blob: _blob, ...tile }) => ({ ...tile, file: `maps/${tile.id}.png` })) };
+  const phone = visitPackageText(JSON.parse(JSON.stringify({ ...visit, photos: [], notes: [] })), JSON.parse(JSON.stringify(phonePack)));
+  assert.deepEqual(JSON.parse(phone.files['job-pack.json']).bounds, job.bounds);
+});
+
+test('a pack saved on this device by 0.2.1 gets corrected bounds once, kept in storage, and then syncs', async () => {
+  const values = new Map();
+  let writes = 0;
+  const store = {
+    entries: async () => [...values.entries()],
+    get: async (key) => values.get(key),
+    set: async (key, value) => { writes++; values.set(key, value); },
+    update: async (key, change) => { writes++; values.set(key, change(values.get(key))); },
+  };
+  const storage = createFieldStorage('account-a', { open: () => store });
+  const { visit, pack } = practiceVisit();
+  await savePack(storage, visit.id, { ...pack, tiles: nysTiles(pack.bounds) });
+  const before = values.get(visit.id).bounds;
+  assert.deepEqual(before, pack.bounds, 'saved as 0.2.1 did, with tiles outside its bounds');
+  writes = 0;
+  const loaded = await getPack(storage, visit.id);
+  for (const tile of loaded.tiles) assert.ok(boundsContain(loaded.bounds, tile.bounds), `${tile.id} inside the loaded pack`);
+  assert.equal(writes, 1, 'the corrected bounds are written back');
+  assert.deepEqual(values.get(visit.id).bounds, loaded.bounds);
+  assert.ok(values.get(visit.id).tiles[0].blob.bytes, 'tile images are kept as they were stored');
+  writes = 0;
+  assert.deepEqual((await getPack(storage, visit.id)).bounds, loaded.bounds);
+  assert.equal(writes, 0, 'a corrected pack is not written again');
+  const { entries } = await packaged(visit, loaded);
+  assert.deepEqual(checkVisitPackage(zipSync(entries)), []);
+});
+
+test('the writer and Studio still reject tile bounds that are NaN, inverted or empty', async () => {
+  const { visit, pack } = practiceVisit();
+  const [w, s, e, n] = pack.bounds;
+  for (const bounds of [[NaN, s, e, n], [w, s, Infinity, n], [e, s, w, n], [w, n, e, s], [w, s, w, n], [w, s, e, s], [w, s, e], 'nope']) {
+    assert.throws(() => visitPackageText(visit, { ...pack, tiles: [{ id: 'nys-0', file: 'maps/nys-0.png', bounds }] }), /tile 1 has invalid bounds/, JSON.stringify(bounds));
+  }
+  const { entries } = await packaged(visit, { ...pack, tiles: nysTiles(pack.bounds) });
+  const root = Object.keys(entries).find((name) => name.endsWith('/metadata.json')).slice(0, -'metadata.json'.length);
+  const check = (edit) => {
+    const job = JSON.parse(strFromU8(entries[root + 'job-pack.json']));
+    edit(job);
+    return checkVisitPackage(zipSync({ ...entries, [root + 'job-pack.json']: strToU8(JSON.stringify(job)) }));
+  };
+  // A 0.2.1 package: tiles that stick out past the pack bounds but overlap them are accepted.
+  assert.deepEqual(check((job) => { job.bounds = pack.bounds; }), []);
+  const needsBounds = (problems) => assert.ok(problems.some((p) => p.includes('tiles[0] needs bounds')), JSON.stringify(problems));
+  needsBounds(check((job) => { job.tiles[0].bounds = [null, s, e, n]; })); // NaN is written as null in JSON
+  needsBounds(check((job) => { job.tiles[0].bounds = [e, s, w, n]; }));
+  needsBounds(check((job) => { job.tiles[0].bounds = [w, n, e, s]; }));
+  needsBounds(check((job) => { job.tiles[0].bounds = [w, s, w, n]; }));
+  needsBounds(check((job) => { job.tiles[0].bounds = []; }));
 });
 
 test('duplicate ZIP paths are rejected', async () => {

@@ -66,6 +66,40 @@ export const validBounds = (bounds: unknown): bounds is Bounds => Array.isArray(
 export const boundsContain = (outer: Bounds, inner: Bounds, epsilon = 1e-9) =>
   inner[0] >= outer[0] - epsilon && inner[1] >= outer[1] - epsilon &&
   inner[2] <= outer[2] + epsilon && inner[3] <= outer[3] + epsilon;
+export const unionBounds = (a: Bounds, b: Bounds): Bounds =>
+  [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])];
+/** True when the two boxes share more than an edge. */
+export const boundsOverlap = (a: Bounds, b: Bounds) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+/**
+ * The job pack bounds widened to cover every tile with valid bounds. The NYS imagery service returns each tile's
+ * extent stretched north and south (square in degrees, not on the ground), so tiles stick out past the box the pack
+ * asked for. A pack's bounds are this union, so they always contain its tiles. Tiles with invalid bounds are left
+ * out here and rejected by the package writer and checker. Field for Android (FieldPackBounds.java) and Field for
+ * iOS (FieldPackBounds in FieldModels.swift) do the same.
+ */
+export function packBoundsWithTiles(bounds: Bounds, tiles: readonly { bounds: unknown }[]): Bounds {
+  let out = bounds;
+  for (const tile of tiles) if (validBounds(tile?.bounds) && !boundsContain(out, tile.bounds, 0)) out = unionBounds(out, tile.bounds);
+  return out;
+}
+/** A pack with its bounds widened to its tiles. Returns the same object when nothing changes, so it is idempotent. */
+export function withTileBounds<P extends { bounds: Bounds; tiles: readonly { bounds: unknown }[] }>(pack: P): P {
+  if (!validBounds(pack.bounds) || !Array.isArray(pack.tiles)) return pack;
+  const bounds = packBoundsWithTiles(pack.bounds, pack.tiles);
+  return bounds === pack.bounds ? pack : { ...pack, bounds };
+}
+/** How far (degrees, about 0.1 m) saved tiles may fall short of the visit's bounds and still cover them. */
+export const COVER_TOLERANCE = 1e-6;
+/**
+ * Saved tiles a new download of the pack can keep: those that still overlap the visit's bounds (the parcel may have
+ * changed since). `covers` says whether all of them do and together they cover those bounds, so the download can
+ * keep them and skip the imagery; otherwise it downloads the imagery again.
+ */
+export function reusableTiles<T extends { bounds: unknown }>(tiles: readonly T[] | undefined, bounds: Bounds) {
+  const kept = (tiles ?? []).filter((tile) => validBounds(tile.bounds) && boundsOverlap(tile.bounds as Bounds, bounds));
+  const covered = kept.length ? kept.map((tile) => tile.bounds as Bounds).reduce(unionBounds) : null;
+  return { tiles: kept, covers: kept.length === (tiles?.length ?? 0) && !!covered && boundsContain(covered, bounds, COVER_TOLERANCE) };
+}
 export function openRing(points: Position[]): Position[] {
   const first = points[0], last = points.at(-1);
   return points.length > 1 && first[0] === last?.[0] && first[1] === last[1] ? points.slice(0, -1) : points;

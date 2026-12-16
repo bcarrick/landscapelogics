@@ -10,7 +10,7 @@ import type { Project, SavedCamera } from '@landscapelogics/studio/model/types';
 import { projectFileText } from '@landscapelogics/studio/app/interop';
 import { encodeF32 } from '@landscapelogics/studio/terrain/terrain';
 import { buildingsOnSite } from './gis';
-import { boundsContain, closedRing, dimensions, distance, kinds, openRing, projectPoint, terrainAt, validBounds, validPosition, type Bounds, type FieldNote, type FieldPhoto, type JobPack, type Position, type TerrainPatch, type Visit, type Zone } from './model';
+import { boundsContain, closedRing, dimensions, distance, kinds, openRing, projectPoint, terrainAt, validBounds, validPosition, withTileBounds, type Bounds, type FieldNote, type FieldPhoto, type JobPack, type Position, type TerrainPatch, type Visit, type Zone } from './model';
 import { MAX_EXPANDED_BYTES, MAX_PACKAGE_BYTES } from './packageSpec';
 
 export const archiveLimit = MAX_PACKAGE_BYTES;
@@ -53,8 +53,12 @@ function validTerrain(terrain: TerrainPatch | null | undefined) {
     terrain.values.length === terrain.size ** 2 && terrain.values.every(Number.isFinite));
 }
 
-function jobPackAssets(pack: PackagePack) {
-  if (!validBounds(pack.bounds)) throw new Error('The job pack has invalid bounds.');
+function jobPackAssets(saved: PackagePack) {
+  if (!validBounds(saved.bounds)) throw new Error('The job pack has invalid bounds.');
+  if (!Array.isArray(saved.tiles)) throw new Error('The job pack has no valid tile list.');
+  // Packs saved before 0.2.2 kept the requested box as their bounds while the NYS tiles stick out past it. Widen
+  // them to their tiles (as the phones and this app now do when they save a pack) before checking containment.
+  const pack = withTileBounds(saved);
   if (typeof pack.imagery !== 'string' || (pack.buildings !== null && !Array.isArray(pack.buildings))) {
     throw new Error('The job pack metadata is incomplete.');
   }

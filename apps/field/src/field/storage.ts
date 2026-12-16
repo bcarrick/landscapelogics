@@ -1,5 +1,5 @@
 import { createStore, entries, get, set, update, type UseStore } from 'idb-keyval';
-import type { FieldNote, FieldPhoto, JobPack, Visit } from './model';
+import { withTileBounds, type FieldNote, type FieldPhoto, type JobPack, type Visit } from './model';
 
 // Store byte arrays rather than file-backed Blobs. Some WebKit environments abort transactions
 // containing media Blobs. Objects returned to the capture UI still use a Blob for playback/export.
@@ -138,11 +138,22 @@ export async function saveVisit(storage: FieldStorage, visit: Visit) {
 
 async function readPack(storage: FieldStorage, id: string): Promise<JobPack | undefined> {
   let pack = await storage.packs.get(id) as StoredPack | undefined;
+  const primary = !!pack;
   if (!pack && storage.legacy) pack = await storage.legacy.packs.get(id) as StoredPack | undefined;
   if (!pack) return undefined;
+  // Packs saved before 0.2.2 kept the requested box as their bounds while their NYS tiles stick out past it, which
+  // the package writer rejects. Widen them to their tiles, and keep the corrected bounds so this happens once.
+  const widened = withTileBounds(pack);
+  if (widened !== pack && primary) {
+    try {
+      await storage.packs.update(id, (value) => value ? withTileBounds(value as StoredPack) : value);
+    } catch {
+      // This read still uses the corrected bounds; a later read saves them.
+    }
+  }
   return {
-    ...pack,
-    tiles: pack.tiles.map((tile) => ({ id: tile.id, bounds: tile.bounds, blob: toBlob('blob' in tile ? tile.blob : tile) })),
+    ...widened,
+    tiles: widened.tiles.map((tile) => ({ id: tile.id, bounds: tile.bounds, blob: toBlob('blob' in tile ? tile.blob : tile) })),
   };
 }
 

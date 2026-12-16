@@ -405,8 +405,13 @@ final class FieldStore: ObservableObject {
 
     func loadPack(visitId: String) -> JobPack? {
         let url = rootDir.appendingPathComponent(visitId, isDirectory: true).appendingPathComponent("pack.json")
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode(JobPack.self, from: data)
+        guard let data = try? Data(contentsOf: url),
+              let saved = try? JSONDecoder().decode(JobPack.self, from: data) else { return nil }
+        // Packs saved before 0.2.2 kept the requested box as their bounds while their NYS tiles stick out past it,
+        // which the package writer rejects. Widen them to their tiles and keep the corrected bounds.
+        let pack = saved.withTileBounds()
+        if pack != saved { savePack(visitId: visitId, pack: pack) }
+        return pack
     }
 
     func savePack(visitId: String, pack: JobPack) {

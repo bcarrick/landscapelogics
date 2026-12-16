@@ -171,8 +171,10 @@ final class FieldGis {
         double dLon = dLat / Math.cos(Math.toRadians(lat(center)));
         int gridSize = Math.min(361, (int) Math.ceil(span) + 1);
 
-        JSONArray tiles = previous != null && items(previous, "tiles").length() > 0
-                ? items(previous, "tiles") : null;
+        // Keep the saved imagery while it still covers the visit. If the parcel changed and it no longer does,
+        // download it again rather than keep tiles that fall outside the new visit area.
+        FieldPackBounds.Reuse reuse = FieldPackBounds.reusable(previous == null ? null : previous.optJSONArray("tiles"), b);
+        JSONArray tiles = reuse.covers ? reuse.tiles : null;
         if (tiles == null) {
             if (progress != null) progress.onStatus("Downloading NYS 2023 orthoimagery…");
             try {
@@ -219,7 +221,8 @@ final class FieldGis {
         }
 
         JSONObject pack = obj(
-                "bounds", b,
+                // NYS returns each tile's extent stretched north/south, so the pack covers the visit and every tile.
+                "bounds", FieldPackBounds.withTiles(b, tiles),
                 "imagery", NYS_CREDIT,
                 "tiles", tiles,
                 "buildings", buildings,
@@ -250,7 +253,9 @@ final class FieldGis {
             byte[] img = httpBytes(base + "&f=image", 30_000);
             JSONObject desc = new JSONObject(httpText(base + "&f=json", 20_000));
             JSONObject ext = desc.optJSONObject("extent");
-            if (ext == null) throw new IOException("NYS imagery has no usable map extent.");
+            JSONArray tileBounds = ext == null ? null
+                    : arr(ext.opt("xmin"), ext.opt("ymin"), ext.opt("xmax"), ext.opt("ymax"));
+            if (!FieldPackBounds.valid(tileBounds)) throw new IOException("NYS imagery has no usable map extent.");
             String rel = "maps/nys-" + i + ".png";
             File file = data.media(visitId, rel);
             try (FileOutputStream fos = new FileOutputStream(file)) {
@@ -259,7 +264,7 @@ final class FieldGis {
             result.put(obj(
                     "id", "nys-" + i,
                     "file", rel,
-                    "bounds", arr(ext.optDouble("xmin"), ext.optDouble("ymin"), ext.optDouble("xmax"), ext.optDouble("ymax"))
+                    "bounds", tileBounds
             ));
         }
         return result;
