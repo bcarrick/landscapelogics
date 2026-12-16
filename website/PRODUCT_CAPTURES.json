@@ -1,24 +1,49 @@
 {
-  "capturedAt": "2026-12-06",
-  "method": "Actual local compiled browser apps, built-in fictional practice/sample data",
-  "repositories": {
-    "landscapelogics": "01400a1f4f9b3fcbb37cac2ddd792cc83ea4d5c3",
-    "landscapelogics-field (since retired)": "24ba45b60d3ee38e7a5b953168dceb885b4971fc",
-    "landscapelogics-mac (since retired)": "50c0ab84dd114b13f0c5e6f44d3857db69733178",
-    "landscapelogics-windows (since retired)": "912df398f832d9fd836b05c991a1f660bd38c5b7"
-  },
+  "capturedAt": "2026-12-16",
+  "method": "GitHub Actions (.github/workflows/landing-captures.yml): Studio web dev server against the Firebase emulators with an emulator-only account and the built-in Sample Backyard; Field browser build with its built-in practice visit and one fictional note typed in. Headless Chromium, software WebGL.",
+  "commit": "08cfbbb6a9174528568d6358553e55d1a8001490",
   "images": [
     {
+      "file": "client/public/product-captures/landscape-logics-field-desktop-home.webp",
+      "width": 2400,
+      "height": 1500,
+      "sha256": "ca44263d20bc05367c407c900cf50e06e127fc26947cd162ef28125c2ce06c58"
+    },
+    {
       "file": "client/public/product-captures/landscape-logics-field-desktop-map.webp",
-      "width": 1600,
-      "height": 1000,
-      "sha256": "c1a7d39b10d38543c10406869e7fa63b735b2217c84fef0ecf8a471a37e814d0"
+      "width": 2400,
+      "height": 1500,
+      "sha256": "85ac70b3577ac0a692646bcddd372e8385a72096e91b2e3981bb6a4584d67788"
     },
     {
       "file": "client/public/product-captures/landscape-logics-field-desktop-notes.webp",
-      "width": 1600,
-      "height": 1000,
-      "sha256": "6f3c8ff6584d81c1f05475a95f99d9472fe66c4b09fd00a8777fd1107a2e48a7"
+      "width": 2400,
+      "height": 1500,
+      "sha256": "1857c3a45361674326d8fa8108592064c0899273a3a730c41c0c2e3d4a1c84bf"
+    },
+    {
+      "file": "client/public/product-captures/landscape-logics-field-glamour.webp",
+      "width": 2560,
+      "height": 1440,
+      "sha256": "d227705bfe61f1ecd357b6cc1152d42e762c666ee7776288c551d9ad9eec4efb"
+    },
+    {
+      "file": "client/public/product-captures/landscape-logics-field-phone-home.webp",
+      "width": 860,
+      "height": 1864,
+      "sha256": "e9b43adf38084fa37892eaf8b520064d6730af7908393302d58c914aa589a105"
+    },
+    {
+      "file": "client/public/product-captures/landscape-logics-field-phone-map.webp",
+      "width": 860,
+      "height": 1864,
+      "sha256": "996c7901b634219d9176269fb8c9364d0cfe219a3e31788fc68b5476b116c4ed"
+    },
+    {
+      "file": "client/public/product-captures/landscape-logics-field-phone-notes.webp",
+      "width": 860,
+      "height": 1864,
+      "sha256": "14521bfce36a985a5f0739dfd563414282f94f624f0b6c25cac671035c0a1043"
     },
     {
       "file": "client/public/product-captures/landscape-logics-field-practice-map.webp",
@@ -33,6 +58,24 @@
       "sha256": "24a71d9bdea6da02eca7bb1c5af15e0dc69123f2e1095f3e36aa2cfab0a03c02"
     },
     {
+      "file": "client/public/product-captures/landscape-logics-studio-3d.webp",
+      "width": 2400,
+      "height": 1500,
+      "sha256": "bbcb83b81997fe1e264ab820120cbed9b2dc2b59d2340f1c90d91373ce8e8020"
+    },
+    {
+      "file": "client/public/product-captures/landscape-logics-studio-glamour.webp",
+      "width": 2560,
+      "height": 1440,
+      "sha256": "cc1f5cddb1f48a74f72f6cf385090bbabc45bc2f1e32675e029bbd1533558416"
+    },
+    {
+      "file": "client/public/product-captures/landscape-logics-studio-plan.webp",
+      "width": 2400,
+      "height": 1500,
+      "sha256": "5c9233257ab18dce1831911b8e15acb26952735527a7828d17049311c779a137"
+    },
+    {
       "file": "client/public/product-captures/landscape-logics-studio-projects.webp",
       "width": 1600,
       "height": 1000,
@@ -45,24 +88,10 @@
       "sha256": "24b8c805f0f8f4d30edd84f831447286cd7f417f5803043ca9edaf27b69b2338"
     },
     {
-      "file": "client/public/product-captures/landscape-logics-studio-glamour.webp",
-      "width": 2560,
-      "height": 1440,
-      "sha256": "cc1f5cddb1f48a74f72f6cf385090bbabc45bc2f1e32675e029bbd1533558416",
-      "presentationFrame": true,
-      "original": "landscape-logics-studio-sample-backyard.webp",
-      "sourcePng": "docs/stakeholder-review/assets/landscape-logics-studio-glamour.png",
-      "method": "Generated outer frame only; actual captured screenshot inserted unchanged, proportionally fitted without cropping."
-    },
-    {
-      "file": "client/public/product-captures/landscape-logics-field-glamour.webp",
-      "width": 2560,
-      "height": 1440,
-      "sha256": "d227705bfe61f1ecd357b6cc1152d42e762c666ee7776288c551d9ad9eec4efb",
-      "presentationFrame": true,
-      "original": "landscape-logics-field-desktop-map.webp",
-      "sourcePng": "docs/stakeholder-review/assets/landscape-logics-field-glamour.png",
-      "method": "Generated outer frame only; actual captured screenshot inserted unchanged, proportionally fitted without cropping."
+      "file": "client/public/product-captures/landscape-logics-studio-split.webp",
+      "width": 2400,
+      "height": 1500,
+      "sha256": "0a8037cc986959b375057493db88ef8af4dfd64a53f92e800ce3ba7bf804ae37"
     }
   ]
 }
