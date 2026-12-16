@@ -208,6 +208,60 @@ struct JobPack: Codable, Equatable {
     var buildings: [BuildingRecord]?
     var terrain: TerrainPatch?
     var savedAt: Double?
+
+    /// This pack with its bounds widened to its tiles. Unchanged when they already contain every tile (idempotent).
+    func withTileBounds() -> JobPack {
+        guard FieldPackBounds.valid(bounds) else { return self }
+        var pack = self
+        pack.bounds = FieldPackBounds.withTiles(bounds, tiles: tiles)
+        return pack
+    }
+}
+
+/// Job pack bounds, as apps/field src/field/model.ts (packBoundsWithTiles, withTileBounds, reusableTiles) and
+/// Field for Android (FieldPackBounds.java) have them. The NYS imagery service returns each tile's extent stretched
+/// north and south (square in degrees, not on the ground), so tiles stick out past the box the pack asked for.
+/// A pack's bounds are the union of that box and every tile, so the shared package writer and Studio's checker find
+/// every tile inside them. Bounds are [west, south, east, north].
+enum FieldPackBounds {
+    /// How far (degrees, about 0.1 m) saved tiles may fall short of the visit's bounds and still cover them.
+    static let coverTolerance = 1e-6
+
+    /// Finite, inside the globe, west < east and south < north.
+    static func valid(_ b: Bounds) -> Bool {
+        b.count == 4 && b.allSatisfy(\.isFinite) && b[0] >= -180 && b[2] <= 180 && b[1] >= -90 && b[3] <= 90
+            && b[0] < b[2] && b[1] < b[3]
+    }
+
+    static func contains(_ outer: Bounds, _ inner: Bounds, tolerance: Double = 0) -> Bool {
+        inner[0] >= outer[0] - tolerance && inner[1] >= outer[1] - tolerance
+            && inner[2] <= outer[2] + tolerance && inner[3] <= outer[3] + tolerance
+    }
+
+    /// True when the two boxes share more than an edge.
+    static func overlaps(_ a: Bounds, _ b: Bounds) -> Bool {
+        a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
+    }
+
+    static func union(_ a: Bounds, _ b: Bounds) -> Bounds {
+        [min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])]
+    }
+
+    /// The bounds widened to every tile with valid bounds.
+    static func withTiles(_ bounds: Bounds, tiles: [RasterTile]) -> Bounds {
+        tiles.reduce(bounds) { out, tile in
+            valid(tile.bounds) && !contains(out, tile.bounds) ? union(out, tile.bounds) : out
+        }
+    }
+
+    /// The saved tiles that still overlap the visit's bounds (the parcel may have changed since), and whether all
+    /// of them do and together cover those bounds, so a new download can keep them and skip the imagery.
+    static func reusable(_ tiles: [RasterTile], bounds: Bounds) -> (tiles: [RasterTile], covers: Bool) {
+        let kept = tiles.filter { valid($0.bounds) && overlaps($0.bounds, bounds) }
+        guard let first = kept.first else { return ([], false) }
+        let covered = kept.dropFirst().reduce(first.bounds) { union($0, $1.bounds) }
+        return (kept, kept.count == tiles.count && contains(covered, bounds, tolerance: coverTolerance))
+    }
 }
 
 struct Visit: Codable, Identifiable, Equatable {

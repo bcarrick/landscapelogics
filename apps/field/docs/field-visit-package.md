@@ -117,7 +117,7 @@ When a visit has a downloaded offline job pack, `job-pack.json` preserves its co
 }
 ```
 
-Pack and tile bounds are geographic `[west, south, east, north]`, have finite coordinates, and every tile must be inside the pack bounds. Map names contain no traversal, absolute path, backslash, URL encoding or duplicate file reference. The referenced file is included under `maps/`; downloaded tiles are stored, not placeholder URLs.
+Pack and tile bounds are geographic `[west, south, east, north]`, have finite coordinates with west < east and south < north. Writers save pack bounds that contain every tile: the NYS imagery service returns each tile's extent stretched north and south of the box it was asked for, so the pack bounds are the union of the visit's box and every tile (Field 0.2.2 and later; packs saved earlier are widened when they are next read or packaged). Readers accept a tile that sticks out past the pack bounds as long as it overlaps them, because packages from Field 0.2.1 and earlier have such tiles. Map names contain no traversal, absolute path, backslash, URL encoding or duplicate file reference. The referenced file is included under `maps/`; downloaded tiles are stored, not placeholder URLs.
 
 ## Cloud sync
 

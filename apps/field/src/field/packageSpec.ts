@@ -2,7 +2,7 @@
 // this checks a ZIP against it and lists every problem, so a package from any writer (this web app, Field for iOS,
 // Field for Android) can be tested and opened with the same constraints.
 import { unzipSync, strFromU8 } from 'fflate';
-import { boundsContain, kinds, tags, validBounds } from './model';
+import { boundsOverlap, kinds, tags, validBounds } from './model';
 
 export const PACKAGE_VERSION = 1;
 /** Largest package the phones upload and Studio opens. */
@@ -160,8 +160,11 @@ function checkJobPack(value: unknown, files: Map<string, Uint8Array>, referenced
     if (typeof tile.id !== 'string' || !tile.id) problem(`${at} needs an id.`);
     else if (tileIds.has(tile.id)) problem(`${at} repeats id "${tile.id}".`);
     else tileIds.add(tile.id);
+    // Writers from 0.2.2 save pack bounds that contain every tile. Packages from Field 0.2.1 and earlier have NYS
+    // tiles that stick out 10–30 m past the pack's north and south edges (the service stretches each tile's extent),
+    // so the pack is read as the union of its bounds and tiles: a tile only has to overlap the pack.
     if (!validBounds(tile.bounds)) problem(`${at} needs bounds [west, south, east, north].`);
-    else if (validBounds(value.bounds) && !boundsContain(value.bounds, tile.bounds)) problem(`${at} bounds must be inside the job pack bounds.`);
+    else if (validBounds(value.bounds) && !boundsOverlap(value.bounds, tile.bounds)) problem(`${at} bounds must overlap the job pack bounds.`);
     if (typeof tile.file !== 'string' || !MAP_TILE.test(tile.file)) problem(`${at} file must be a safe maps/... PNG, JPEG or WebP name.`);
     else {
       if (mapFiles.has(tile.file)) problem(`${at} repeats map file "${tile.file}".`);

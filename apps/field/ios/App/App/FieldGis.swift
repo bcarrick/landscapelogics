@@ -158,8 +158,11 @@ enum FieldGis {
         let dLon = dLat / cos(center[1] * .pi / 180.0)
         let gridSize = min(361, Int(ceil(span)) + 1)
 
-        var tiles = previous?.tiles ?? []
-        if tiles.isEmpty {
+        // Keep the saved imagery while it still covers the visit. If the parcel changed and it no longer does,
+        // download it again rather than keep tiles that fall outside the new visit area.
+        let reuse = FieldPackBounds.reusable(previous?.tiles ?? [], bounds: b)
+        var tiles = reuse.covers ? reuse.tiles : []
+        if !reuse.covers {
             progress("Downloading NYS 2023 orthoimagery…")
             tiles = (try? await fetchNysTiles(bounds: b, widthM: widthM, heightM: heightM, mediaURL: mediaURL)) ?? []
         }
@@ -187,7 +190,9 @@ enum FieldGis {
             }
         }
 
-        var pack = JobPack(bounds: b, tiles: tiles, imagery: nysCredit, buildings: buildings, terrain: terrain, savedAt: nil)
+        // NYS returns each tile's extent stretched north/south, so the pack covers the visit and every tile.
+        var pack = JobPack(bounds: FieldPackBounds.withTiles(b, tiles: tiles), tiles: tiles, imagery: nysCredit,
+                           buildings: buildings, terrain: terrain, savedAt: nil)
         if !tiles.isEmpty && terrain != nil && buildings != nil && visit.parcel != nil {
             pack.savedAt = Date().timeIntervalSince1970 * 1000.0
         }
@@ -228,7 +233,8 @@ enum FieldGis {
             guard let desc = try JSONSerialization.jsonObject(with: descBytes) as? [String: Any],
                   let ext = desc["extent"] as? [String: Any],
                   let xmin = ext["xmin"] as? Double, let ymin = ext["ymin"] as? Double,
-                  let xmax = ext["xmax"] as? Double, let ymax = ext["ymax"] as? Double else { continue }
+                  let xmax = ext["xmax"] as? Double, let ymax = ext["ymax"] as? Double,
+                  FieldPackBounds.valid([xmin, ymin, xmax, ymax]) else { continue }
             let rel = "maps/nys-\(i).png"
             let dest = try mediaURL(rel)
             try bytes.write(to: dest, options: .atomic)

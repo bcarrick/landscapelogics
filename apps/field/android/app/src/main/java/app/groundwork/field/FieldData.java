@@ -305,13 +305,32 @@ final class FieldData {
     }
 
     JSONObject loadPack(String visitId) {
+        JSONObject pack;
         try {
             File f = new File(visitDir(visitId), "pack.json");
             if (!f.isFile()) return null;
-            return new JSONObject(new String(readBytes(f), StandardCharsets.UTF_8));
+            pack = new JSONObject(new String(readBytes(f), StandardCharsets.UTF_8));
         } catch (Exception ignored) {
             return null;
         }
+        // Packs saved before 0.2.2 kept the requested box as their bounds while their NYS tiles stick out past it,
+        // which the package writer rejects. Widen them to their tiles and keep the corrected bounds.
+        if (FieldPackBounds.widen(pack)) {
+            try {
+                saveWidenedPack(visitId);
+            } catch (Exception ignored) {
+                // This load still uses the corrected bounds; a later load saves them.
+            }
+        }
+        return pack;
+    }
+
+    /** Reads pack.json again under the lock, so a pack saved meanwhile isn't replaced by the older one. */
+    private synchronized void saveWidenedPack(String visitId) throws IOException, JSONException {
+        File f = new File(visitDir(visitId), "pack.json");
+        if (!f.isFile()) return;
+        JSONObject current = new JSONObject(new String(readBytes(f), StandardCharsets.UTF_8));
+        if (FieldPackBounds.widen(current)) savePack(visitId, current);
     }
 
     synchronized void savePack(String visitId, JSONObject pack) throws IOException {

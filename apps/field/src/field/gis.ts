@@ -2,7 +2,7 @@ import { nativeFetchBytes, nativeFetchText } from '@landscapelogics/platform';
 import { fetchBuildings, IMAGERY_SOURCES } from '@landscapelogics/studio/gis/gis';
 import { fetch3DEP } from '@landscapelogics/studio/gis/lidar';
 import { fetchUSAStructuresNear, MONROE_COUNTY_PARCELS_URL, parcelRecordFromFeature, queryArcGIS } from '@landscapelogics/studio/gis/publicRecords';
-import { contains, distance, inParcel, openRing, projectPoint, validPosition, type Bounds, type JobPack, type Parcel, type Position, type RasterTile, type Visit } from './model';
+import { contains, distance, inParcel, openRing, packBoundsWithTiles, projectPoint, reusableTiles, validBounds, validPosition, type Bounds, type JobPack, type Parcel, type Position, type RasterTile, type Visit } from './model';
 
 const NYS = 'https://orthos.its.ny.gov/arcgis/rest/services/wms/2023/MapServer';
 export const NYS_CREDIT = 'NYS ITS Geospatial Services · 2023 orthoimagery';
@@ -58,8 +58,9 @@ export async function fetchNysTiles(bounds: Bounds): Promise<RasterTile[]> {
     if (response.status !== 200 || !response.contentType.startsWith('image/')) throw new Error('NYS orthoimagery is unavailable.');
     const blob = new Blob([response.bytes.buffer as ArrayBuffer], { type: response.contentType });
     const { extent } = JSON.parse(extentReply.text) as { extent?: { xmin: number; ymin: number; xmax: number; ymax: number } };
-    if (!extent || ![extent.xmin, extent.ymin, extent.xmax, extent.ymax].every(Number.isFinite)) throw new Error('NYS imagery has no usable map extent.');
-    return { id: `nys-${i}`, bounds: [extent.xmin, extent.ymin, extent.xmax, extent.ymax], blob };
+    const tileBounds = extent ? [extent.xmin, extent.ymin, extent.xmax, extent.ymax] : null;
+    if (!validBounds(tileBounds)) throw new Error('NYS imagery has no usable map extent.');
+    return { id: `nys-${i}`, bounds: tileBounds, blob };
   }));
 }
 
@@ -106,18 +107,22 @@ export async function downloadPack(visit: Visit, previous: JobPack | undefined, 
       return osmBuildings(lat, lon, radius);
     }
   };
+  // Keep the saved imagery while it still covers the visit. If the parcel changed and it no longer does, download
+  // it again rather than keep tiles that fall outside the new visit area.
+  const reused = reusableTiles(previous?.tiles, bounds);
   progress('Downloading imagery, terrain and footprints…');
   const [imagery, elevation, structures] = await Promise.allSettled([
-    previous?.tiles.length ? previous.tiles : fetchNysTiles(bounds),
+    reused.covers ? reused.tiles : fetchNysTiles(bounds),
     previous?.terrain ?? fetch3DEP(center[1], center[0], span, size).then((grid) => grid ? {
       bounds: [center[0] - dLon, center[1] - dLat, center[0] + dLon, center[1] + dLat] as Bounds,
       size, values: Array.from(grid),
     } : null),
     previous?.buildings ?? buildings(),
   ]);
+  const tiles = imagery.status === 'fulfilled' ? imagery.value : [];
   const pack: JobPack = {
-    bounds, imagery: NYS_CREDIT,
-    tiles: imagery.status === 'fulfilled' ? imagery.value : [],
+    // NYS returns each tile's extent stretched north/south, so the pack covers the visit and every tile.
+    bounds: packBoundsWithTiles(bounds, tiles), imagery: NYS_CREDIT, tiles,
     buildings: structures.status === 'fulfilled' ? structures.value : null,
     terrain: elevation.status === 'fulfilled' ? elevation.value : null,
   };
