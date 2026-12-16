@@ -14,6 +14,8 @@ on:
       - 'apps/web/firestore.rules'
       - 'apps/web/storage.rules'
       - 'e2e/**'
+      - '!e2e/capture/**'
+      - '!e2e/capture.config.ts'
       - '.github/workflows/e2e.yml'
   push:
     branches: [main]
@@ -25,6 +27,8 @@ on:
       - 'apps/web/firestore.rules'
       - 'apps/web/storage.rules'
       - 'e2e/**'
+      - '!e2e/capture/**'
+      - '!e2e/capture.config.ts'
       - '.github/workflows/e2e.yml'
 
 permissions:

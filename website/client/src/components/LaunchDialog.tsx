@@ -98,8 +98,8 @@ export default function LaunchDialog({
                 : "You're on the Landscape Logics launch list. Thanks for helping us build something useful for the real world."}
             </DialogDescription>
             <p className="signup-note">
-              Your interest is saved. iOS and the web app don't have a launch
-              date yet.
+              Your request is saved. Invites go out in small batches: iPhone
+              and Mac through TestFlight, and Studio on the web by email.
             </p>
             <button
               className="button button-primary"
@@ -113,8 +113,9 @@ export default function LaunchDialog({
             <span className="eyebrow">A LITTLE LESS BUSYWORK</span>
             <DialogTitle>Get in on the ground floor.</DialogTitle>
             <DialogDescription id="launch-description">
-              Join the free launch list. Tell us where you'd like to use
-              Landscape Logics, and help shape what comes next.
+              Join the free launch list and ask for an invite. Tell us where
+              you'd like to use Landscape Logics, and help shape what comes
+              next.
             </DialogDescription>
             <form onSubmit={submit} className="launch-form">
               <label htmlFor="launch-email">Your email</label>
@@ -137,8 +138,8 @@ export default function LaunchDialog({
                 onChange={e => setPreferred(e.target.value as Platform)}
                 disabled={pending}
               >
-                <option value="web">Web / desktop</option>
-                <option value="ios">iPhone / iOS</option>
+                <option value="web">Web (Studio beta)</option>
+                <option value="ios">iPhone or Mac (TestFlight invite)</option>
               </select>
               <div className="honeypot" aria-hidden="true">
                 <label htmlFor="company-site">Leave this empty</label>

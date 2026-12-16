@@ -7,7 +7,7 @@ export const brand = {
   appUrl: "https://app.landscapelogics.com",
   githubUrl: "https://github.com/bcarrick",
   githubLabel: "Find us on GitHub",
-  // Replace with verified public release URLs when the apps launch.
+  // iPhone and Mac are invite-only through TestFlight, so they have no public link.
   releases: { ios: null, android: null, web: null } as Record<
     string,
     string | null
@@ -29,7 +29,7 @@ export const faqs = [
   {
     question: "Can I use it on my phone and my computer?",
     answer:
-      "Landscape Logics pairs the web-based Studio with a Field companion for iOS, Android, and browser. This page links a Windows beta and an Android beta. The Android app asks you to sign in. iOS and the web app are still on the way, and nothing here links to the App Store or Google Play.",
+      "Yes. Studio runs in the browser at app.landscapelogics.com, and Field is the companion for the site visit. Windows and Android beta builds are on this page, and the Android app asks you to sign in. The iPhone and Mac apps are invite-only through TestFlight, and nothing here links to the App Store or Google Play.",
   },
   {
     question: "Is it just for lawn-care businesses?",
@@ -39,7 +39,7 @@ export const faqs = [
   {
     question: "Can I try it or download it today?",
     answer:
-      "Windows and Android beta builds are on this page. The Android app requires a sign-in. iOS and the web app are still gathering a launch list. The gallery shows real locally compiled browser builds with built-in sample data, not mockups or proof of an app-store release.",
+      "Yes. Studio is live in an invite-only beta at app.landscapelogics.com, and Windows and Android beta builds are on this page; the Android app requires a sign-in. For iPhone or Mac, request a TestFlight invite, since there's no public download for either. The screenshots on this page are real captures of the current builds with built-in sample data, not mockups.",
   },
   {
     question: "How can I help shape Landscape Logics?",

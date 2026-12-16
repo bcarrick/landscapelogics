@@ -1,93 +1,70 @@
-import { ArrowUpRight } from "lucide-react";
+import { ClipboardList, Layers3, Route } from "lucide-react";
+import { BrowserFrame, PhonePreview, productCaptures } from "./ProductPreview";
 
-const signatures = [
+const studio = productCaptures[0];
+
+const highlights = [
   {
-    id: "studio",
-    index: "01",
-    product: "Landscape Logics Studio",
-    title: "See the whole picture.",
-    description:
-      "A split 2D site plan and 3D landscape view of the built-in Sample Backyard.",
-    src: "/product-captures/landscape-logics-studio-glamour.webp",
-    original:
-      "/product-captures/landscape-logics-studio-sample-backyard.webp",
-    alt: "Glamorized presentation of the actual Landscape Logics Studio browser editor, showing the Sample Backyard's 2D site plan and 3D landscape view inside a dark forest-green frame.",
-    width: 2560,
-    height: 1440,
+    icon: <Layers3 size={20} strokeWidth={1.8} />,
+    title: "Studio at the desk",
+    text: "Site plan and 3D together, with estimates and proposals beside the design.",
   },
   {
-    id: "field",
-    index: "02",
-    product: "Landscape Logics Field",
-    title: "Bring the site into focus.",
-    description:
-      "Mapped zones, pins, and field tools on a fictional practice property.",
-    src: "/product-captures/landscape-logics-field-glamour.webp",
-    original:
-      "/product-captures/landscape-logics-field-desktop-map.webp",
-    alt: "Glamorized presentation of the actual Landscape Logics Field browser map, showing the practice property's lawn and entry-bed zones inside an ivory and sage frame.",
-    width: 2560,
-    height: 1440,
+    icon: <ClipboardList size={20} strokeWidth={1.8} />,
+    title: "Field at the property",
+    text: "Zones, pins, photos and notes, kept with the place you found them.",
   },
-] as const;
+  {
+    icon: <Route size={20} strokeWidth={1.8} />,
+    title: "One handoff",
+    text: "Bring the visit into Studio and start the design from what you saw.",
+  },
+];
 
-export const signatureCaptures = signatures;
-
+/** The featured view: Studio's editor with Field on a phone in front of it. Both are real, unedited captures. */
 export default function SignatureShowcase() {
   return (
     <div className="signature-showcase" aria-labelledby="signature-heading">
       <div className="signature-intro">
-        <span className="eyebrow">SIGNATURE VIEWS</span>
+        <span className="eyebrow">STUDIO + FIELD</span>
         <h3 id="signature-heading">
-          The work,
+          Plan it at the desk.
           <br />
-          in focus.
+          Walk it on site.
         </h3>
         <p>
-          Two views of the same idea: plan the whole property, then walk it with
-          the details in hand.
+          Two apps, one project: design the whole property in Studio, then take
+          the details in hand with Field.
         </p>
       </div>
-      <div className="signature-list">
-        {signatures.map(item => (
-          <figure className="signature-card" key={item.id}>
-            <div className="signature-label">
-              <span>
-                {item.index} / {item.product}
-              </span>
-              <span>Actual browser capture</span>
-            </div>
-            <img
-              src={item.src}
-              width={item.width}
-              height={item.height}
-              alt={item.alt}
-              loading="lazy"
-              decoding="async"
-            />
-            <figcaption>
-              <div className="signature-copy">
-                <h4>{item.title}</h4>
-                <p>{item.description}</p>
-              </div>
-              <div className="signature-meta">
-                <span>
-                  Presentation frame added around the interface. The app UI is
-                  unchanged.
-                </span>
-                <a
-                  href={item.original}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={`Open the untouched ${item.product} browser capture in a new tab`}
-                >
-                  Untouched capture <ArrowUpRight size={14} aria-hidden="true" />
-                </a>
-              </div>
-            </figcaption>
-          </figure>
-        ))}
+      <div className="signature-stage">
+        <BrowserFrame title={studio.product} className="signature-browser">
+          <img
+            src={studio.src}
+            width={studio.width}
+            height={studio.height}
+            alt={studio.alt}
+            loading="lazy"
+            decoding="async"
+          />
+        </BrowserFrame>
+        <div className="signature-phone">
+          <PhonePreview view="notes" />
+        </div>
       </div>
+      <ul className="signature-highlights">
+        {highlights.map(item => (
+          <li key={item.title}>
+            <span className="signature-icon" aria-hidden="true">
+              {item.icon}
+            </span>
+            <div>
+              <h4>{item.title}</h4>
+              <p>{item.text}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

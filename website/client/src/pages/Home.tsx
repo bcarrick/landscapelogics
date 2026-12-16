@@ -13,6 +13,7 @@ import {
   Github,
   Globe,
   Hammer,
+  Laptop,
   Leaf,
   Menu,
   Monitor,
@@ -194,7 +195,7 @@ export default function Home({
               <span>
                 Built for iOS, Android, Windows & Web
                 <span className="coming-soon-dot"> · </span>
-                <a href="#platforms">Coming soon</a>
+                <a href="#platforms">Studio is live · apps by invite</a>
               </span>
             </div>
           </div>
@@ -213,7 +214,7 @@ export default function Home({
               <PhonePreview />
             </div>
             <span className="hero-preview-label">
-              Actual Field browser capture · Practice visit
+              Actual Field capture · Practice visit
             </span>
           </div>
         </section>
@@ -333,21 +334,20 @@ export default function Home({
             <SignatureShowcase />
             <div className="raw-captures-head">
               <div>
-                <span className="eyebrow">THE RAW CAPTURES</span>
+                <span className="eyebrow">EVERY VIEW</span>
                 <h3>Every pixel, straight from the build.</h3>
               </div>
               <p>
-                Open any view at full size. These are the unstyled browser
-                captures behind the frames above.
+                Step through Studio and Field, or open any view at full size.
+                Each one is a real capture of the current build.
               </p>
             </div>
             <DesktopPreview />
             <p className="showcase-disclaimer">
-              Captured from locally compiled source, not mockups. Presentation
-              frames are art direction; the interfaces inside them are
-              untouched. Studio shows the built-in Sample Backyard; Field shows
-              a fictional practice visit. These are browser builds, not native
-              iOS or Android screenshots or app-store release claims.
+              Real captures of the current Studio and Field builds, not mockups.
+              The window and phone frames are presentation only; the interfaces
+              inside them are untouched. Studio shows its built-in Sample
+              Backyard, and Field shows a fictional practice visit.
             </p>
             <div className="product-bottom">
               <span>
@@ -373,46 +373,66 @@ export default function Home({
               <span>Or on your desktop.</span>
             </h2>
             <p>
-              Landscape Logics is being built for iOS, Android, Windows, and
-              Web.
+              Studio runs in your browser today. The iPhone and Mac apps are
+              invite-only through TestFlight.
               <br />
               One practical idea. On the platform that works for you.
             </p>
           </div>
           <div className="platform-grid">
+            <article className="platform-card platform-card-live" id="web">
+              <div className="platform-card-top">
+                <span className="platform-card-icon">
+                  <Globe size={32} strokeWidth={1.6} />
+                </span>
+                <span className="status-pill status-pill-live">
+                  <i />
+                  Live · invite-only beta
+                </span>
+              </div>
+              <h3>Web</h3>
+              <h4>The full studio in your browser.</h4>
+              <p>
+                Design, estimate and send proposals at app.landscapelogics.com.
+                Sign in with an invited Google account.
+              </p>
+              <a className="platform-card-link" href={brand.appUrl}>
+                Open Studio <ArrowUpRight size={17} />
+              </a>
+            </article>
             {(
               [
                 {
                   id: "ios",
-                  name: "iOS",
-                  title: "For the iPhone in your pocket.",
+                  name: "iPhone",
+                  title: "Field, in your pocket.",
                   description:
-                    "A mobile home for your jobs and customers, wherever the day takes you.",
+                    "Field for iPhone is invite-only through Apple's TestFlight. There's no App Store download.",
                   icon: <AppleIcon size={32} />,
                 },
                 {
-                  id: "web",
-                  name: "Web",
-                  title: "A little more room to see it all.",
+                  id: "mac",
+                  name: "Mac",
+                  title: "Studio, on your Mac.",
                   description:
-                    "For the desk, the kitchen table, and the bigger picture of your business.",
-                  icon: <Monitor size={32} strokeWidth={1.6} />,
+                    "Studio for Mac is invite-only through TestFlight too. There's no public download.",
+                  icon: <Laptop size={32} strokeWidth={1.6} />,
                 },
               ] as const
             ).map(item => (
-              <article className="platform-card" key={item.id}>
+              <article className="platform-card" key={item.id} id={item.id}>
                 <div className="platform-card-top">
                   <span className="platform-card-icon">{item.icon}</span>
                   <span className="status-pill">
                     <i />
-                    Coming soon
+                    Invite only · TestFlight
                   </span>
                 </div>
                 <h3>{item.name}</h3>
                 <h4>{item.title}</h4>
                 <p>{item.description}</p>
-                <button onClick={() => launch(item.id)}>
-                  Join the {item.name} launch list <ArrowUpRight size={17} />
+                <button onClick={() => launch("ios")}>
+                  Request a TestFlight invite <ArrowUpRight size={17} />
                 </button>
               </article>
             ))}
@@ -486,9 +506,10 @@ export default function Home({
             </article>
           </div>
           <p className="platform-note">
-            Windows and Android beta builds follow the latest main build. iOS
-            and the web app are still on the way, and no app-store releases are
-            linked yet.
+            Studio is live at app.landscapelogics.com for invited accounts.
+            iPhone and Mac are invite-only through TestFlight, so there's no App
+            Store or Mac download link. Windows and Android beta builds follow
+            the latest main build.
           </p>
         </section>
         <section id="philosophy" className="philosophy-section section-width">

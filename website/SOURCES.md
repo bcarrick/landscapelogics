@@ -2,26 +2,23 @@
 
 ## Product facts
 
-Landscape Logics is a multi-platform product from PRIME Prototypes for small property-care businesses, field technicians and solo operators. Target platforms: iOS, Android and Web. A free launch is the working default, with a possible $1 launch and no pricing tiers. GitHub account: `bcarrick`. There is no public backend repository, so none is linked.
+Landscape Logics is a product from PRIME Prototypes for small property-care businesses, field technicians and solo operators. Studio runs in the browser at app.landscapelogics.com in an invite-only beta. The iPhone (Field) and Mac (Studio) apps are invite-only through TestFlight, with no public download; Android is an invite-only beta and Windows has beta builds. A free launch is the working default, with a possible $1 launch and no pricing tiers. GitHub account: `bcarrick`.
 
 ## Screenshots
 
-The gallery and the hero phone show real captures of the compiled Landscape Logics Studio and Field **browser** builds, using their built-in fictional sample and practice data. They are not native iOS, Android or Mac screenshots and don't show released app-store downloads. Studio's editor capture comes from the Studio snapshot included with Field; the newest Studio sits behind Google sign-in, which wasn't bypassed. Repository versions, dimensions and hashes are in `PRODUCT_CAPTURES.json`.
+The gallery, the featured view and the hero phone show real captures of the current Landscape Logics Studio and Field builds from this repository, using their built-in fictional data (Studio's Sample Backyard and Field's practice visit). `.github/workflows/landing-captures.yml` retakes them: it starts the Firebase emulators, signs Studio in to the Auth emulator as a demo user, opens both apps in headless Chromium with WebGL, captures them with Playwright and converts them to WebP. Run it from the Actions tab after a visible UI change. Commit, dimensions and hashes are in `PRODUCT_CAPTURES.json`.
 
-| File (`client/public/product-captures/`)       | Size        | Shows                                                         |
-| ---------------------------------------------- | ----------- | ------------------------------------------------------------- |
-| `landscape-logics-studio-sample-backyard.webp` | 1440 × 900  | Studio's split 2D/3D editor with the built-in Sample Backyard |
-| `landscape-logics-studio-projects.webp`        | 1600 × 1000 | Studio's home and project pipeline, empty workspace           |
-| `landscape-logics-field-desktop-map.webp`      | 1600 × 1000 | Field's practice map, zone list and tools                     |
-| `landscape-logics-field-desktop-notes.webp`    | 1600 × 1000 | Field's notes and proposal checklist, fictional visit         |
-| `landscape-logics-field-practice-map.webp`     | 860 × 1864  | The same Field practice map at phone size, 2× density         |
-| `landscape-logics-field-practice-notes.webp`   | 860 × 1864  | Field's notes at phone size, 2× density                       |
+| File (`client/public/product-captures/`)   | Size        | Shows                                                    |
+| ------------------------------------------ | ----------- | -------------------------------------------------------- |
+| `landscape-logics-studio-split.webp`       | 2400 × 1500 | Studio's split site plan and 3D view, Sample Backyard    |
+| `landscape-logics-studio-3d.webp`          | 2400 × 1500 | Studio's full 3D view of the Sample Backyard             |
+| `landscape-logics-studio-pipeline.webp`    | 2400 × 1500 | Studio's project pipeline with the sample project        |
+| `landscape-logics-field-desktop-map.webp`  | 2400 × 1500 | Field's practice-visit site map, zones and tools         |
+| `landscape-logics-field-desktop-notes.webp`| 2400 × 1500 | A note pinned to a zone and the proposal checklist       |
+| `landscape-logics-field-phone-map.webp`    | 860 × 1864  | Field's practice map at phone size, 2× density           |
+| `landscape-logics-field-phone-notes.webp`  | 860 × 1864  | Field's visit notes at phone size, 2× density            |
 
-These captures predate the rename and still show the old name inside the app's own interface; retake them from the current apps when convenient. The hero image (`client/public/hero-garden.svg`) is an illustration, not a product screenshot.
-
-### Presentation images
-
-Two 2560 × 1440 presentation images frame the Studio Sample Backyard capture and the Field practice map. Only the outer frame, type and lighting were designed; the captured interface sits inside unchanged and uncropped. The page serves WebP copies (`landscape-logics-studio-glamour.webp`, `landscape-logics-field-glamour.webp`) and links each to its untouched capture; the PNG masters are in `docs/stakeholder-review/assets/`.
+The window bar and phone frame around each capture are page styling; the captured interface is unchanged and uncropped. The hero image (`client/public/hero-garden.svg`) is an illustration, not a product screenshot.
 
 ## Feature scope
 
