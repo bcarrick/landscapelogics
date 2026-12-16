@@ -49,6 +49,7 @@ import { fmtTime } from './Editor';
 import type { Surroundings } from '../model/types';
 import { projectPropertyOutline } from '../gis/propertyMap';
 import { PropertyMap } from './PropertyMap';
+import { CaptureDataSection } from './CaptureDataPanel';
 
 type InspectorTab = 'site' | 'env' | 'analysis' | 'details';
 const TAB_KEY = 'groundwork.inspectorTab.v1';
@@ -319,6 +320,8 @@ function SiteTab() {
         </Row>
         </More>
       </Section>
+
+      <CaptureDataSection />
 
       <Section id="site-import" title="Bring in site data" summary={bg ? 'Overlay loaded' : undefined}>
         <div className="tile-grid">

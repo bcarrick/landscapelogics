@@ -5887,3 +5887,27 @@ button.cap-chip:hover {
   }
   .cap-scan { display: none; }
 }
+
+/* Saved Property Captures: Site tab → Capture data (CaptureDataPanel.tsx). */
+.capture-data-list { display: flex; flex-direction: column; gap: 8px; }
+.capture-data-item { display: flex; gap: 10px; align-items: flex-start; padding: 8px; border: 1px solid var(--border); border-radius: 8px; }
+.capture-data-cover { flex: 0 0 64px; height: 64px; border-radius: 6px; overflow: hidden; background: var(--border); display: flex; align-items: center; justify-content: center; }
+.capture-data-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.capture-data-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.capture-data-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.capture-data-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.capture-data-bar { height: 4px; border-radius: 2px; background: var(--border); overflow: hidden; }
+.capture-data-bar > span { display: block; height: 100%; background: var(--accent, #2f9e44); transition: width 0.3s; }
+.capture-data-status { font-size: 12px; opacity: 0.85; display: flex; flex-direction: column; gap: 4px; }
+.capture-data-status.failed { color: #e03131; opacity: 1; }
+.modal.capture-data-viewer { width: min(900px, calc(100vw - 32px)); }
+.capture-data-viewer .modal-body { overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+.capture-data-heading { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; margin-bottom: 6px; }
+.capture-data-context pre { max-height: 220px; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: 11px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; margin: 0 0 6px; }
+.capture-data-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px; }
+.capture-data-thumb { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: #111; color: #ddd; text-decoration: none; min-height: 100px; }
+.capture-data-thumb img { width: 100%; height: 90px; object-fit: cover; display: block; }
+.capture-data-thumb > .muted { height: 90px; display: flex; align-items: center; justify-content: center; }
+.capture-data-name { font-size: 10px; padding: 2px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.capture-data-files { margin: 0; padding-left: 18px; font-size: 12px; display: flex; flex-direction: column; gap: 2px; }
+.capture-data-item .muted, .capture-data-viewer .muted, .capture-data-status .muted { opacity: 0.7; }
