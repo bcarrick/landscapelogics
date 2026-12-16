@@ -29,7 +29,7 @@ export const faqs = [
   {
     question: "Can I use it on my phone and my computer?",
     answer:
-      "Landscape Logics pairs the web-based Studio with a Field companion for iOS, Android, and browser. Access on this page is currently upcoming; it does not link to an App Store, Google Play, or public web release yet. Choose your preferred platform when you join the list.",
+      "Landscape Logics pairs the web-based Studio with a Field companion for iOS, Android, and browser. This page links a Windows beta and an Android beta. The Android app asks you to sign in. iOS and the web app are still on the way, and nothing here links to the App Store or Google Play.",
   },
   {
     question: "Is it just for lawn-care businesses?",
@@ -39,7 +39,7 @@ export const faqs = [
   {
     question: "Can I try it or download it today?",
     answer:
-      "We're gathering interest ahead of launch. Join the launch list to register for access; a confirmed release date and download links aren't available on this page yet. The gallery shows real locally compiled browser builds with built-in sample data, not mockups or proof of an app-store release.",
+      "Windows and Android beta builds are on this page. The Android app requires a sign-in. iOS and the web app are still gathering a launch list. The gallery shows real locally compiled browser builds with built-in sample data, not mockups or proof of an app-store release.",
   },
   {
     question: "How can I help shape Landscape Logics?",

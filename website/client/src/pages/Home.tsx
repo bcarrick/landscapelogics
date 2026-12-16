@@ -35,7 +35,7 @@ import ThemeToggle from "@/components/ThemeToggle";
 import { brand, faqs } from "@/lib/brand";
 import { formatBuildDate, type Downloads } from "@/lib/downloads";
 
-type Platform = "ios" | "android" | "web";
+type Platform = "ios" | "web";
 const navigation = [
   { label: "The product", href: "#product" },
   { label: "Features", href: "#features" },
@@ -50,7 +50,7 @@ export default function Home({
   downloads?: Downloads | null;
 }) {
   const windows = downloads?.windows ?? null;
-  const androidBetaUrl = downloads?.android.url ?? "/android-beta";
+  const android = downloads?.android ?? null;
   const [menuOpen, setMenuOpen] = useState(false);
   const [launchOpen, setLaunchOpen] = useState(false);
   const [platform, setPlatform] = useState<Platform>("web");
@@ -423,18 +423,27 @@ export default function Home({
                 </span>
                 <span className="status-pill">
                   <i />
-                  Invite-only beta
+                  {android ? "Beta download" : "Coming soon"}
                 </span>
               </div>
               <h3>Android</h3>
               <h4>Your work. Your kind of phone.</h4>
               <p>
-                Lightweight field-service tools, built with Android operators in
-                mind.
+                {android
+                  ? `Version ${android.version}, built ${formatBuildDate(android.date)} from our latest code.`
+                  : "The first Android build is on its way. Check back soon."}
               </p>
-              <a className="platform-card-link" href={androidBetaUrl}>
-                Request the Android beta <ArrowUpRight size={17} />
-              </a>
+              {android && (
+                <div className="platform-downloads">
+                  <a className="platform-card-link" href={android.url} download>
+                    Download for Android <Download size={17} />
+                  </a>
+                  <small>
+                    Debug-signed beta, so Android may ask before it installs.
+                    The app asks you to sign in.
+                  </small>
+                </div>
+              )}
             </article>
             <article className="platform-card" id="windows">
               <div className="platform-card-top">
@@ -477,8 +486,9 @@ export default function Home({
             </article>
           </div>
           <p className="platform-note">
-            Windows beta builds update automatically. Android is invite-only for
-            now, and no app-store releases are linked yet.
+            Windows and Android beta builds follow the latest main build. iOS
+            and the web app are still on the way, and no app-store releases are
+            linked yet.
           </p>
         </section>
         <section id="philosophy" className="philosophy-section section-width">
