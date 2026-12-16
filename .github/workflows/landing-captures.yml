@@ -113,15 +113,15 @@ jobs:
           npx playwright screenshot -b chromium --viewport-size=390,844 --full-page --wait-for-timeout=2500 http://127.0.0.1:4173/ "$out/phone.png"
           ls -la "$out"
 
-      - name: Upload the previews
+      - name: Commit the previews to the branch (temporary)
         if: always() && steps.preview.outcome != 'skipped'
-        uses: actions/upload-artifact@v4
-        with:
-          name: landing-previews
-          path: website/.previews/
-          retention-days: 3
-          include-hidden-files: true
-          if-no-files-found: ignore
+        run: |
+          set -euo pipefail
+          git add -f website/.previews 2>/dev/null || true
+          if git diff --cached --quiet; then echo "No previews."; exit 0; fi
+          git commit -m "Landing page previews (run ${{ github.run_id }}, delete before merging)"
+          git pull --rebase origin ${{ github.head_ref || github.ref_name }}
+          git push origin HEAD:${{ github.head_ref || github.ref_name }}
 
       - name: Logs
         if: always()
