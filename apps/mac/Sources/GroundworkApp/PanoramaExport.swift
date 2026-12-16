@@ -152,6 +152,7 @@ struct PanoramaSheet: View {
             defer { task = nil }
             do {
                 try await PanoramaExport.write(project, eye: eye, width: width, to: url) { progress = $0 }
+                ProjectMediaStore.shared.add(projectId: project.id, copying: url, kind: .photo, width: width, height: width / 2)
                 message = "Saved " + url.lastPathComponent
             } catch is CancellationError {
                 message = "Export canceled."

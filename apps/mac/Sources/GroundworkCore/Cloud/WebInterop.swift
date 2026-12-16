@@ -47,6 +47,11 @@ public final class WebInterop: @unchecked Sendable {
         return (try JSONSerialization.jsonObject(with: data) as? [[String: Any]]) ?? []
     }
 
+    /// The copy of a design a homeowner link carries (the web app's trimProjectForShare), as JSON in its shape.
+    public func shareDesign(ofWebProject json: Data) throws -> Data {
+        try call("trimProjectForShare", json)
+    }
+
     public func meta(ofWebProject json: Data) throws -> [String: Any] {
         let data = try call("metaFromProject", json)
         guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw InteropError.script("bad summary") }

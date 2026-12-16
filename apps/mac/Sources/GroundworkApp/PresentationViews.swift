@@ -36,6 +36,7 @@ struct PresentMenu: View {
     @Binding var showVideo: Bool
     @Binding var showAR: Bool
     @Binding var showProposal: Bool
+    @Binding var showMedia: Bool
 
     var body: some View {
         Menu {
@@ -70,6 +71,9 @@ struct PresentMenu: View {
             Button { showPhoto = true } label: { Label("Take Photo…", systemImage: "camera") }
             Button { showVideo = true } label: { Label("Video Storyboard…", systemImage: "film") }
             Button { showAR = true } label: { Label("View in AR…", systemImage: "arkit") }
+            Divider()
+            Button { showMedia = true } label: { Label("Project Media…", systemImage: "photo.stack") }
+                .help("Photos, renders and videos for this project, shared with the web app and Landscape Logics for Windows")
             Button { BlenderExport.run(project) } label: { Label("Export for Blender…", systemImage: "cube.transparent") }
                 .help("A ZIP with the design, cameras, sun, lights and aerial, plus a script that builds an organized .blend file")
         } label: {
@@ -349,6 +353,7 @@ struct PhotoSheet: View {
                 throw CocoaError(.fileWriteUnknown)
             }
             try data.write(to: url, options: .atomic)
+            ProjectMediaStore.shared.add(projectId: project.id, copying: url, kind: .photo, width: w, height: h)
             dismiss()
         } catch is CancellationError {
             return
@@ -709,6 +714,7 @@ struct VideoSheet: View {
             do {
                 try await VideoExport.render(p, to: url, cycles: cycles ? (blender, cyclesSamples) : nil, progress: { pr in progress = pr.fraction; status = pr.message }, cancelled: { cancel })
                 status = String(format: "Saved %@ (%.0f s to render)", url.lastPathComponent, Date().timeIntervalSince(started))
+                ProjectMediaStore.shared.add(projectId: p.id, copying: url, kind: .video)
             } catch is CancellationError {
                 status = "Render cancelled."
             } catch {

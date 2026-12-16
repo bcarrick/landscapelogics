@@ -157,6 +157,7 @@ private struct ClientDetailPane: View {
 
     @State private var draft: ClientRecord
     @State private var confirmDelete = false
+    @State private var showShare = false
 
     init(client: ClientRecord, store: CRMStore, onNewOption: @escaping (ProjectSummary?) -> Void, onDeleted: @escaping () -> Void) {
         self.client = client
@@ -198,6 +199,10 @@ private struct ClientDetailPane: View {
                             Label("Email", systemImage: "envelope")
                         }
                     }
+                    Button { showShare = true } label: {
+                        Label("Share with Homeowner…", systemImage: "link")
+                    }
+                    .help("A link where the homeowner spins each design around in 3D, picks a favorite and sends comments")
                     Button { onNewOption(nil) } label: {
                         Label("New Option…", systemImage: "plus")
                     }
@@ -323,6 +328,7 @@ private struct ClientDetailPane: View {
             .padding(20)
         }
         .onChange(of: client) { draft = client }
+        .sheet(isPresented: $showShare) { HomeownerShareSheet(client: client) }
         .confirmationDialog("Delete \(client.name)?", isPresented: $confirmDelete) {
             Button("Delete Client", role: .destructive) {
                 store.deleteClient(id: client.id)
@@ -330,7 +336,7 @@ private struct ClientDetailPane: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Project files on disk are not deleted; only the client directory record is removed.")
+            Text("Project files on disk are not deleted; only the client directory record is removed. If they have a homeowner link, it stops working.")
         }
     }
 

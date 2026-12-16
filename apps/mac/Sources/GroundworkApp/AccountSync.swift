@@ -412,6 +412,8 @@ final class AccountSync {
         uploads[projectID] = nil
         newerInCloud.remove(projectID)
         AccountPendingDeletes.add(projectID, uid: lease.uid, kind: .project)
+        // Its renders, videos and photos go too, here and in the account (removeProject on the web).
+        ProjectMediaStore.shared.projectDeleted(projectID, uid: lease.uid)
         Task { [weak self, lease] in
             do {
                 let session = try await AccountStore.shared.validSession()
@@ -487,6 +489,11 @@ final class AccountSync {
         clientUploadGenerations[id, default: 0] &+= 1
         clientDeletionGenerations[id, default: 0] &+= 1
         AccountPendingDeletes.add(id, uid: lease.uid, kind: .client)
+        // Their homeowner link stops working too, as when a client is deleted on the web.
+        Task { [lease] in
+            guard let session = try? await AccountStore.shared.validSession(), session.uid == lease.uid else { return }
+            try? await HomeownerShares.revokeLink(ownerUID: lease.uid, clientID: id, idToken: session.idToken, http: AccountStore.shared.http)
+        }
         Task { [weak self, lease] in
             if let pendingUpload { await pendingUpload.value }
             do {
