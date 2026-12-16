@@ -8,10 +8,13 @@ name: Publish downloads
 #   https://github.com/bcarrick/landscapelogics/releases/download/downloads-latest/LandscapeLogics-Setup-x64.exe
 #   It's a prerelease, so GitHub's /releases/latest stays on the Mac build.
 # - Android: builds the Field APK from main (debug-signed with the stable key, like a manual "Release · Field" run)
-#   and sends it to Firebase App Distribution. It's never published as a release asset or a run artifact: this
-#   repository is public, and the landing page sends Android people to the invite-gated /android-beta page instead.
+#   and uploads it under a fixed name on that same prerelease, the same way as the Windows files:
+#   https://github.com/bcarrick/landscapelogics/releases/download/downloads-latest/LandscapeLogics-Field-android.apk
+#   It is not uploaded as a run artifact. A copy is still sent to Firebase App Distribution. Logs never print the
+#   signed, one-hour App Distribution link (this repository's logs are public).
 # - Landing page: writes website/client/public/downloads.json, builds website/ with pnpm, and deploys Firebase
 #   Hosting target `landing` (site landscapelogics-home) only. Never Firestore or Storage rules, never the Studio site.
+#   The Android button is that fixed release URL. There is no invite page.
 #
 # "Release · Field" stays manual (tags and Run workflow only), and its iOS job (macOS, 10x minutes) never runs here.
 
@@ -37,7 +40,7 @@ on:
   workflow_dispatch:
     inputs:
       android:
-        description: Build the Android APK and send it to testers
+        description: Build the Android APK, publish it, and send it to testers
         type: boolean
         default: true
 
@@ -170,10 +173,19 @@ jobs:
     permissions:
       contents: write
       actions: read
+    outputs:
+      published: ${{ steps.upload.outputs.published }}
+      version: ${{ steps.files.outputs.version }}
     concurrency:
       group: publish-downloads-windows
       cancel-in-progress: false
     steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
       - name: Download the Windows build's installers
         uses: actions/download-artifact@v4
         with:
@@ -216,11 +228,12 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Upload to the downloads-latest prerelease
+        id: upload
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.files.outputs.version }}
           RUN_ID: ${{ needs.plan.outputs.winui_run_id }}
-          SHA: ${{ needs.plan.outputs.winui_sha }}
+          COMMIT: ${{ needs.plan.outputs.winui_sha }}
         run: |
           set -euo pipefail
           # Another publish may have finished while this one waited for the concurrency group.
@@ -230,44 +243,37 @@ jobs:
             published_run="$(jq -r '.runId // 0' "$RUNNER_TEMP/current.json")"
           fi
           if (( RUN_ID <= published_run )); then
-            echo "downloads-latest already has run $published_run; nothing to do."
+            echo "downloads-latest already has Windows run $published_run; nothing to do."
+            echo "published=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
-          notes="Newest builds from main, updated automatically by the Publish downloads workflow.
+          bash .github/scripts/update-downloads-manifest.sh ensure
+          # Hide a temporary uploads.github.com URL if gh prints one. Do not print the asset URLs.
+          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --clobber downloads/* 2>&1 \
+            | sed -E \
+              -e 's#https://uploads\.github\.com/[^[:space:]]*#[download link hidden]#g' \
+              -e 's#https://[^[:space:]]*(X-Goog-Signature|X-Goog-Algorithm|GoogleAccessId|X-Amz-Signature|X-Amz-Credential|token=)[^[:space:]]*#[download link hidden]#g'
+          # The manifest is last, after the installers are uploaded, and it keeps any Android entry.
+          bash .github/scripts/update-downloads-manifest.sh windows
+          echo "published=true" >> "$GITHUB_OUTPUT"
+          echo "Published Windows $VERSION (${COMMIT::7}) to $RELEASE_TAG."
 
-          Windows $VERSION from ${SHA::7} (Release · Windows run $RUN_ID). The installers are unsigned beta builds.
-          Fixed download names: LandscapeLogics-Setup-x64.exe, LandscapeLogics-Setup-arm64.exe and the portable zips."
-          notes="$(sed 's/^ *//' <<< "$notes")"
-          if ! gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
-              --prerelease \
-              --latest=false \
-              --target "$SHA" \
-              --title "Landscape Logics downloads (latest main build)" \
-              --notes "$notes"
-          fi
-
-          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --clobber downloads/*
-          # The manifest goes last, so it never names a build whose files aren't all up yet.
-          jq -n --arg version "$VERSION" --arg commit "$SHA" --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            --argjson runId "$RUN_ID" '{version: $version, commit: $commit, date: $date, runId: $runId}' \
-            > "$RUNNER_TEMP/downloads-manifest.json"
-          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --clobber "$RUNNER_TEMP/downloads-manifest.json"
-          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --prerelease --notes "$notes"
-          echo "Published Windows $VERSION (${SHA::7}) to $RELEASE_TAG."
-
-  # Mirrors the debug-signed path of "Release · Field" (validate + android + distribute-android), without iOS, the
-  # GitHub release or any run artifact. The upload-signing secrets aren't set, so this is the stable debug key.
+  # Mirrors the debug-signed path of "Release · Field" (validate + android + distribute-android), without iOS.
+  # The upload-signing secrets aren't set, so this is the stable debug key. The APK is uploaded to downloads-latest
+  # under a fixed name (not as a run artifact) and a copy is sent to App Distribution.
   android:
-    name: Build Android and send it to testers
+    name: Build and publish the Android download
     needs: plan
     if: needs.plan.outputs.android == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
-      contents: read
+      contents: write
       id-token: write
+    outputs:
+      published: ${{ steps.upload.outputs.published }}
+      version: ${{ steps.apk.outputs.version }}
     concurrency:
       group: publish-downloads-android
       cancel-in-progress: true
@@ -340,13 +346,39 @@ jobs:
           test -s "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" | grep -E 'SHA-1|SHA-256'
           version="$(sed -nE 's/^[[:space:]]*versionName[[:space:]]+"([^"]+)".*/\1/p' app/build.gradle | head -1)"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
+            echo "Unexpected Android versionName." >&2
+            exit 1
+          fi
           mkdir -p "$RUNNER_TEMP/android"
-          cp "$apk" "$RUNNER_TEMP/android/LandscapeLogics-Field-${version}-debug.apk"
+          cp "$apk" "$RUNNER_TEMP/android/LandscapeLogics-Field-android.apk"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Remove the debug keystore
         if: always()
         run: rm -f "${ANDROID_USER_HOME:-$HOME/.android}/debug.keystore"
+
+      - name: Upload the APK to the downloads-latest prerelease
+        id: upload
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.apk.outputs.version }}
+          COMMIT: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          apk="$RUNNER_TEMP/android/LandscapeLogics-Field-android.apk"
+          test -s "$apk"
+          bash .github/scripts/update-downloads-manifest.sh ensure
+          # Hide a temporary uploads.github.com URL if gh prints one. The public URL is fixed and is not logged here.
+          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --clobber "$apk" 2>&1 \
+            | sed -E \
+              -e 's#https://uploads\.github\.com/[^[:space:]]*#[download link hidden]#g' \
+              -e 's#https://[^[:space:]]*(X-Goog-Signature|X-Goog-Algorithm|GoogleAccessId|X-Amz-Signature|X-Amz-Credential|token=)[^[:space:]]*#[download link hidden]#g'
+          bash .github/scripts/update-downloads-manifest.sh android
+          echo "published=true" >> "$GITHUB_OUTPUT"
+          echo "Published the Field APK for ${COMMIT::7}."
 
       # Exports GOOGLE_APPLICATION_CREDENTIALS for the next step.
       - name: Authenticate to Google Cloud
@@ -362,22 +394,25 @@ jobs:
           VERSION: ${{ steps.apk.outputs.version }}
         run: |
           set -euo pipefail
-          apk="$(find "$RUNNER_TEMP/android" -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          apk="$RUNNER_TEMP/android/LandscapeLogics-Field-android.apk"
+          test -s "$apk"
           app_id="$(jq -er '.client[] | select(.client_info.android_client_info.package_name == "app.groundwork.field")
             | .client_info.mobilesdk_app_id' android/app/google-services.json)"
           notes="$RUNNER_TEMP/release-notes.txt"
           {
-            echo "Landscape Logics Field $VERSION ($(basename "$apk"))"
+            echo "Landscape Logics Field $VERSION"
             echo "${GITHUB_SHA::7} on main: $(git log -1 --format=%s)"
             echo "Run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           } > "$notes"
-          # firebase-tools prints a signed, one-hour download link for the APK. This repository's logs are public,
-          # so that line is hidden: the APK reaches people only through App Distribution invites.
+          # firebase-tools prints a signed, one-hour download link. This repository's logs are public, so that
+          # link is hidden. The public download is the fixed downloads-latest asset; this step does not print it.
           npx --yes firebase-tools@15 appdistribution:distribute "$apk" \
             --app "$app_id" \
             --groups "$FIREBASE_TESTER_GROUPS" \
             --release-notes-file "$notes" 2>&1 \
-            | sed -E 's#https://firebaseappdistribution\.googleapis\.com/[^[:space:]]*#[download link hidden]#g'
+            | sed -E \
+              -e 's#https://[^[:space:]]*firebaseappdistribution[^[:space:]]*#[download link hidden]#g' \
+              -e 's#https://[^[:space:]]*(X-Goog-Signature|X-Goog-Algorithm|GoogleAccessId|X-Amz-Signature|X-Amz-Credential|token=)[^[:space:]]*#[download link hidden]#g'
           rm -f "$apk"
 
   landing:
@@ -385,10 +420,12 @@ jobs:
     needs:
       - plan
       - windows
-    # Runs after the Windows publish (or when it was skipped) whenever the links or the site changed.
+      - android
+    # Runs after the publishes (or when they were skipped) whenever the links or the site changed.
     if: >-
-      always() && needs.plan.result == 'success' && needs.windows.result != 'failure' &&
-      (needs.plan.outputs.website == 'true' || needs.windows.result == 'success')
+      always() && needs.plan.result == 'success' &&
+      needs.windows.result != 'cancelled' && needs.android.result != 'cancelled' &&
+      (needs.plan.outputs.website == 'true' || needs.windows.outputs.published == 'true' || needs.android.outputs.published == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -428,7 +465,8 @@ jobs:
           gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" -p downloads-manifest.json \
             -O "$manifest" 2>/dev/null || rm -f "$manifest"
           pnpm exec tsx scripts/write-downloads.ts "$manifest"
-          cat client/public/downloads.json
+          # Versions only. The file's URLs are the fixed public assets; don't log them.
+          jq '{version, date, commit, hasWindows: (.windows != null), android: (if .android == null then null else {version: .android.version, date: .android.date, commit: .android.commit} end)}' client/public/downloads.json
 
       - name: Test and build
         run: |
@@ -436,11 +474,25 @@ jobs:
           pnpm test
           pnpm build
           test -s dist/public/index.html
-          test -s dist/public/android-beta.html
+          test ! -e dist/public/android-beta.html
           test -s dist/public/downloads.json
-          if grep -rIl --include='*.html' -E '\.apk([^a-z]|$)' dist/public; then
-            echo "The built site links an APK; Android must go to /android-beta." >&2
+          if grep -R -q -E 'android-beta|firebaseappdistribution|X-Goog-Signature|GoogleAccessId|X-Amz-Signature' dist/public; then
+            echo "The built site still has an Android invite page or a signed download URL." >&2
             exit 1
+          fi
+          stable="https://github.com/bcarrick/landscapelogics/releases/download/downloads-latest/LandscapeLogics-Field-android.apk"
+          while IFS= read -r link; do
+            [[ -z "$link" ]] && continue
+            if [[ "$link" != "$stable" ]]; then
+              echo "The built site links an APK other than the fixed downloads-latest asset." >&2
+              exit 1
+            fi
+          done < <(grep -RhoE 'https://[^"[:space:]]+\.apk[^"[:space:]]*' dist/public || true)
+          if jq -e '.android.url' client/public/downloads.json >/dev/null; then
+            if ! grep -q -F "$stable" dist/public/index.html; then
+              echo "The Android download button is missing from the built page." >&2
+              exit 1
+            fi
           fi
 
       # Hosting only, and only the landing site: refuse to deploy if website/ ever gains another target or product.

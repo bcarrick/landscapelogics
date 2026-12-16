@@ -29,7 +29,7 @@ export const faqs = [
   {
     question: "Can I use it on my phone and my computer?",
     answer:
-      "Yes. Studio runs in the browser at app.landscapelogics.com, and Field is the companion for the site visit. The iPhone and Mac apps are invite-only through TestFlight, Android is an invite-only beta, and Windows has beta builds. There's no App Store or Google Play listing yet.",
+      "Yes. Studio runs in the browser at app.landscapelogics.com, and Field is the companion for the site visit. Windows and Android beta builds are on this page, and the Android app asks you to sign in. The iPhone and Mac apps are invite-only through TestFlight, and nothing here links to the App Store or Google Play.",
   },
   {
     question: "Is it just for lawn-care businesses?",
@@ -39,7 +39,7 @@ export const faqs = [
   {
     question: "Can I try it or download it today?",
     answer:
-      "Studio is live in an invite-only beta at app.landscapelogics.com. For iPhone or Mac, request a TestFlight invite; there's no public download for either. The screenshots on this page are real captures of the current builds with built-in sample data, not mockups.",
+      "Yes. Studio is live in an invite-only beta at app.landscapelogics.com, and Windows and Android beta builds are on this page; the Android app requires a sign-in. For iPhone or Mac, request a TestFlight invite, since there's no public download for either. The screenshots on this page are real captures of the current builds with built-in sample data, not mockups.",
   },
   {
     question: "How can I help shape Landscape Logics?",

@@ -140,7 +140,6 @@ export default function LaunchDialog({
               >
                 <option value="web">Web (Studio beta)</option>
                 <option value="ios">iPhone or Mac (TestFlight invite)</option>
-                <option value="android">Android</option>
               </select>
               <div className="honeypot" aria-hidden="true">
                 <label htmlFor="company-site">Leave this empty</label>

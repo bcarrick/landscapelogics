@@ -5,7 +5,6 @@ import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import Home from "./pages/Home";
-import AndroidBeta from "./pages/AndroidBeta";
 import type { Downloads } from "./lib/downloads";
 
 function Router({ downloads }: { downloads: Downloads | null }) {
@@ -13,9 +12,6 @@ function Router({ downloads }: { downloads: Downloads | null }) {
     <Switch>
       <Route path={"/"}>
         <Home downloads={downloads} />
-      </Route>
-      <Route path={"/android-beta"}>
-        <AndroidBeta />
       </Route>
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}
