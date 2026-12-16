@@ -105,6 +105,6 @@ jobs:
       - name: Logs
         if: always()
         run: |
-          for f in e2e/artifacts/emulators.log e2e/artifacts/studio-dev.log e2e/artifacts/field-dev.log e2e/artifacts/website-preview.log; do
-            echo "::group::$f"; tail -80 "$f" 2>/dev/null; echo "::endgroup::"
+          for f in e2e/artifacts/emulators.log e2e/artifacts/studio-dev.log e2e/artifacts/field-dev.log; do
+            echo "::group::$f"; tail -80 "$f" 2>/dev/null || true; echo "::endgroup::"
           done
