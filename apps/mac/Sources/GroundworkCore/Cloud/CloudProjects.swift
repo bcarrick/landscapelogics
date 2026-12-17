@@ -46,6 +46,12 @@ public enum CloudProjects {
         }
     }
 
+    /// One project's record, read fresh (nil when the account has none): checked right before an upload replaces it.
+    public static func project(uid: String, projectID: String, idToken: String, http: CloudHTTP) async throws -> CloudProjectRecord? {
+        guard let fields = try await getDocument("users/\(uid)/projects/\(projectID)", idToken: idToken, http: http) else { return nil }
+        return projectRecord(id: projectID, fields: fields)
+    }
+
     /// The project's JSON (web app shape) for a record, or nil if a chunk is missing (a newer upload replaced it).
     public static func download(uid: String, record: CloudProjectRecord, idToken: String, http: CloudHTTP) async throws -> Data? {
         var text = ""

@@ -9,7 +9,7 @@
 import Foundation
 
 public enum DesignVersionReason: String, Codable, CaseIterable, Sendable {
-    case manual, proposal, share, restore
+    case manual, proposal, share, restore, conflict
 
     public var label: String {
         switch self {
@@ -17,6 +17,7 @@ public enum DesignVersionReason: String, Codable, CaseIterable, Sendable {
         case .proposal: "Client proposal made"
         case .share: "Homeowner link published"
         case .restore: "Before a restore"
+        case .conflict: "Kept from a two-device clash"
         }
     }
 }

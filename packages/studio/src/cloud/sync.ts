@@ -7,6 +7,11 @@
 //   clients/{clientId}                   { rec, modified, deleted }
 // A project record is written only after all chunks of its new version exist, so readers never mix versions.
 // Deletes leave a small tombstone so another device doesn't upload the project again.
+//
+// Each device remembers, per design, the cloud record's `modified` its copy was last synced with (its sync base, in
+// LocalStore). When the design changed both here and in the account since then, neither copy silently wins: the
+// account's copy is put in place (other devices may already have it) and this device's copy is kept as a version in
+// Version history (or, if that can't be saved, as a "conflicted copy" design), and the person is told and can pick.
 import { collection, doc, getDoc, getDocFromCache, getDocs, onSnapshot, setDoc, writeBatch } from 'firebase/firestore';
 import { useSyncExternalStore } from 'react';
 import { db } from './firebase';
@@ -23,9 +28,16 @@ import {
   parseCloudClient,
   type CloudClient,
 } from './clientSync';
+import { currentUser } from './auth';
+import { saveVersionToAccount } from './versions';
+import type { DesignVersion } from './versionsModel';
+import { copiedProjectCrm } from '../crm/types';
+import { uid as newId } from '../lib/random';
 import {
+  conflictedCopyName,
   parseCloudProject,
   projectSyncDecision,
+  projectUploadAllowed,
   projectUploadRevisionMatches,
   syncSessionIsCurrent,
   type CloudProject,
@@ -137,6 +149,30 @@ function errText(e: unknown) {
   return e instanceof Error ? e.message : String(e);
 }
 
+async function syncBase(session: SyncSession, id: string): Promise<number | null> {
+  return (await session.local.getSyncBase?.(id).catch(() => null)) ?? null;
+}
+
+async function setSyncBase(session: SyncSession, id: string, modified: number | null): Promise<void> {
+  if (!sessionCurrent(session)) return;
+  await session.local.setSyncBase?.(id, modified, sessionGuard(session)).catch(() => undefined);
+}
+
+/** Best effort: the chunks of an upload whose record was never written (a clash was found at the last moment). */
+async function removeChunkVersion(session: SyncSession, id: string, version: number, chunks: number) {
+  if (!sessionCurrent(session)) return;
+  const b = writeBatch(db);
+  for (let i = 0; i < chunks; i++) b.delete(doc(chunksCol(session.uid, id), `${version}_${i}`));
+  await b.commit().catch(() => undefined);
+}
+
+/** The account's record for a design: from the server when it can be reached, else the local cache. */
+async function freshCloudProject(session: SyncSession, id: string): Promise<CloudProject | null> {
+  const ref = projectDoc(session.uid, id);
+  const snap = await getDoc(ref).catch(() => getDocFromCache(ref).catch(() => null));
+  return snap?.exists() ? parseCloudProject(id, snap.data()) : null;
+}
+
 async function uploadProject(session: SyncSession, id: string): Promise<void> {
   if (!sessionCurrent(session)) return;
   const p = await session.local.getProject(id);
@@ -150,7 +186,14 @@ async function uploadProject(session: SyncSession, id: string): Promise<void> {
   const current = await getDocFromCache(projectDoc(session.uid, id)).catch(() => null);
   if (!sessionCurrent(session)) return;
   const cloud = current ? parseCloudProject(current.id, current.data()) : null;
-  if (cloud && cloud.modified >= meta.modified) return;
+  const base = await syncBase(session, id);
+  if (!sessionCurrent(session)) return;
+  const verdict = projectUploadAllowed(meta.modified, cloud, base);
+  if (verdict === 'conflict' && cloud) {
+    void queueRemoteProject(session, id, cloud);
+    return;
+  }
+  if (verdict !== 'upload') return;
   const json = JSON.stringify(p);
   const written = await writeChunks(session, id, json);
   if (!written) return;
@@ -169,8 +212,18 @@ async function uploadProject(session: SyncSession, id: string): Promise<void> {
   }
   const rec: CloudProject = { meta, modified: meta.modified, version, chunks: n, deleted: false };
   if (!sessionCurrent(session)) return;
+  // Look again right before the record is replaced: another device may have saved while the chunks went up.
+  const latestCloud = await freshCloudProject(session, id);
+  if (!sessionCurrent(session)) return;
+  const finalVerdict = projectUploadAllowed(meta.modified, latestCloud, base);
+  if (finalVerdict !== 'upload') {
+    await removeChunkVersion(session, id, version, n);
+    if (finalVerdict === 'conflict' && latestCloud) void queueRemoteProject(session, id, latestCloud);
+    return;
+  }
   await setDoc(projectDoc(session.uid, id), rec);
   if (!sessionCurrent(session)) return;
+  await setSyncBase(session, id, meta.modified);
   await removeOldChunks(session, id, version);
 }
 
@@ -291,6 +344,7 @@ export async function deleteCloudProject(id: string, accountId?: string) {
     await setDoc(projectDoc(session.uid, id), tomb);
     if (!sessionCurrent(session)) return;
     session.cloudTombstones.add(id);
+    await setSyncBase(session, id, null);
     await removeOldChunks(session, id, modified);
   } catch (e) {
     if (sessionCurrent(session)) setStatus('error', errText(e));
@@ -345,6 +399,7 @@ export async function trashCloudProject(
     await setDoc(ref, tomb);
     if (!sessionCurrent(session)) return null;
     session.cloudTombstones.add(id);
+    await setSyncBase(session, id, null);
     await removeOldChunks(session, id, kept.version);
     return kept;
   } catch (e) {
@@ -381,25 +436,37 @@ async function localProjectMeta(session: SyncSession, id: string): Promise<Proje
   return list.find((m) => m.id === id) ?? null;
 }
 
+function editorDirtyOn(id: string): boolean {
+  const s = store.get();
+  return s.screen === 'editor' && s.project.id === id && s.dirty;
+}
+
 async function applyRemoteProject(session: SyncSession, id: string, rec: CloudProject): Promise<void> {
   if (!sessionCurrent(session)) return;
-  const active = store.get();
-  const activeDirty = active.screen === 'editor' && active.project.id === id && active.dirty;
+  const activeDirty = editorDirtyOn(id);
   const mine = await localProjectMeta(session, id);
   if (!sessionCurrent(session)) return;
-  const decision = projectSyncDecision(mine?.modified ?? null, rec, activeDirty);
+  const base = await syncBase(session, id);
+  if (!sessionCurrent(session)) return;
+  const decision = projectSyncDecision(mine?.modified ?? null, rec, activeDirty, base);
+  if (decision === 'conflict') return resolveProjectClash(session, id, rec);
   if (decision === 'upload') return scheduleSessionProjectUpload(session, id);
-  if (decision === 'keep') return;
+  if (decision === 'keep') {
+    if (mine && !rec.deleted && mine.modified === rec.modified && base !== rec.modified) await setSyncBase(session, id, rec.modified);
+    else if (activeDirty && mine && !rec.deleted && base !== null && rec.modified !== base) warnOpenClash(id, rec);
+    return;
+  }
   if (decision === 'remove') {
     const latest = await localProjectMeta(session, id);
     if (!sessionCurrent(session)) return;
-    const before = store.get();
-    const nowDirty = before.screen === 'editor' && before.project.id === id && before.dirty;
-    const latestDecision = projectSyncDecision(latest?.modified ?? null, rec, nowDirty);
+    const nowDirty = editorDirtyOn(id);
+    const latestDecision = projectSyncDecision(latest?.modified ?? null, rec, nowDirty, await syncBase(session, id));
+    if (!sessionCurrent(session)) return;
     if (latestDecision === 'upload') return scheduleSessionProjectUpload(session, id);
     if (latestDecision !== 'remove') return;
     await session.local.removeProject(id, sessionGuard(session));
     if (!sessionCurrent(session)) return;
+    await setSyncBase(session, id, null);
     const now = store.get();
     if (now.screen === 'editor' && now.project.id === id && !now.dirty) {
       store.set({ screen: 'home', selection: [], dialog: null });
@@ -412,15 +479,126 @@ async function applyRemoteProject(session: SyncSession, id: string, rec: CloudPr
   if (!p || !sessionCurrent(session)) return;
   const latest = await localProjectMeta(session, id);
   if (!sessionCurrent(session)) return;
-  const afterDownload = store.get();
-  const dirtyNow = afterDownload.screen === 'editor' && afterDownload.project.id === id && afterDownload.dirty;
-  const latestDecision = projectSyncDecision(latest?.modified ?? null, rec, dirtyNow);
+  const dirtyNow = editorDirtyOn(id);
+  const latestDecision = projectSyncDecision(latest?.modified ?? null, rec, dirtyNow, await syncBase(session, id));
+  if (!sessionCurrent(session)) return;
+  if (latestDecision === 'conflict') return resolveProjectClash(session, id, rec);
   if (latestDecision === 'upload') return scheduleSessionProjectUpload(session, id);
   if (latestDecision !== 'download') return;
   await session.local.putProject(p, rec.meta, sessionGuard(session));
   if (!sessionCurrent(session)) return;
+  await setSyncBase(session, id, rec.modified);
   const after = store.get();
   if (after.screen === 'editor' && after.project.id === id && !after.dirty) store.loadProject(p);
+}
+
+const warnedClashes = new Set<string>();
+
+/** The open design has unsaved edits and another device just saved it: say so once; the next save keeps both. */
+function warnOpenClash(id: string, rec: CloudProject) {
+  const key = `${id}@${rec.modified}`;
+  if (warnedClashes.has(key)) return;
+  warnedClashes.add(key);
+  store.toast('This design was just changed on another device too. When your edits save, both copies are kept and you can pick.', 'info');
+}
+
+/** What a sync clash kept of this device's copy, shown in the Changed on two devices dialog. */
+export type SyncClashKept =
+  | { kind: 'version'; version: DesignVersion }
+  | { kind: 'copy'; projectId: string; name: string };
+
+export interface SyncClash {
+  projectId: string;
+  projectName: string;
+  /** When this device's copy was last saved, and when the account's copy (now in place) was. */
+  mineModified: number;
+  theirsModified: number;
+  kept: SyncClashKept;
+}
+
+/** Keeps this device's copy of a clashed design: a version in the account, or failing that a new "conflicted copy" design. */
+async function keepLocalCopy(session: SyncSession, mine: Project): Promise<SyncClashKept | null> {
+  if (currentUser()?.uid === session.uid) {
+    try {
+      const when = new Date(mine.modified).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+      const version = await saveVersionToAccount({ project: mine, reason: 'conflict', label: `Edits on this device, saved ${when}` });
+      if (version) return { kind: 'version', version };
+    } catch {
+      // Falls back to a conflicted copy below.
+    }
+  }
+  if (!sessionCurrent(session) || !session.local.saveNewProject) return null;
+  const now = Date.now();
+  const copy: Project = JSON.parse(JSON.stringify(mine));
+  copy.id = newId('prj');
+  copy.name = conflictedCopyName(mine.name, now);
+  copy.created = now;
+  copy.modified = now;
+  if (mine.crm) {
+    copy.crm = {
+      ...copiedProjectCrm(mine.crm, copy.id),
+      optionTier: '',
+      optionLabel: '',
+      activities: [{ id: newId('act'), date: now, kind: 'note', text: `Kept from "${mine.name}" when it was changed on two devices` }],
+    };
+  }
+  try {
+    await session.local.saveNewProject(copy);
+    return { kind: 'copy', projectId: copy.id, name: copy.name };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The design changed both here and in the account since this device last synced it. Keep this device's copy (as a
+ * version, or a conflicted copy), then put the account's copy in place and tell the person, who can switch back.
+ * Nothing is replaced unless this device's copy was kept first.
+ */
+async function resolveProjectClash(session: SyncSession, id: string, rec: CloudProject): Promise<void> {
+  if (!sessionCurrent(session) || rec.deleted) return;
+  const timer = session.timers.get(id);
+  if (timer) clearTimeout(timer);
+  session.timers.delete(id);
+  session.again.delete(id);
+  await session.running.get(id)?.catch(() => undefined);
+  if (!sessionCurrent(session)) return;
+  const mine = await session.local.getProject(id);
+  const mineMeta = await localProjectMeta(session, id);
+  if (!sessionCurrent(session) || !mine || !mineMeta || mine.modified !== mineMeta.modified) return;
+  const base = await syncBase(session, id);
+  if (!sessionCurrent(session) || projectSyncDecision(mineMeta.modified, rec, editorDirtyOn(id), base) !== 'conflict') return;
+
+  const theirs = await downloadProject(session, id, rec);
+  if (!theirs || !sessionCurrent(session)) return;
+  const kept = await keepLocalCopy(session, mine);
+  if (!sessionCurrent(session)) return;
+  if (!kept) {
+    refreshStatus(session);
+    store.toast(`"${mine.name}" was changed on another device too, and your copy couldn't be kept safely, so nothing was replaced. It will try again.`, 'error');
+    return;
+  }
+  // Edited again here while that ran: leave it; the next upload meets the clash again with the newer edits.
+  const latest = await localProjectMeta(session, id);
+  if (!sessionCurrent(session) || latest?.modified !== mineMeta.modified || editorDirtyOn(id)) return;
+  await session.local.putProject(theirs, rec.meta, sessionGuard(session));
+  if (!sessionCurrent(session)) return;
+  await setSyncBase(session, id, rec.modified);
+  const open = store.get();
+  if (open.screen === 'editor' && open.project.id === id && !open.dirty) store.loadProject(theirs);
+  showSyncClash({ projectId: id, projectName: theirs.name || mine.name, mineModified: mine.modified, theirsModified: rec.modified, kept });
+}
+
+/** Tells the person about a clash: the Changed on two devices dialog, or a toast when another dialog is open. */
+function showSyncClash(clash: SyncClash) {
+  if (!store.get().dialog) {
+    store.set({ dialog: { kind: 'sync-clash', data: clash } });
+    return;
+  }
+  store.toast(`"${clash.projectName}" was changed on another device too. Both copies are kept.`, 'info', {
+    label: 'Show',
+    run: () => store.set({ dialog: { kind: 'sync-clash', data: clash } }),
+  });
 }
 
 function queueRemoteProject(session: SyncSession, id: string, rec: CloudProject): Promise<boolean> {

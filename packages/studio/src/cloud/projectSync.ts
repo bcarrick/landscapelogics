@@ -9,7 +9,7 @@ export interface CloudProject {
   deleted: boolean;
 }
 
-export type ProjectSyncDecision = 'download' | 'remove' | 'upload' | 'keep';
+export type ProjectSyncDecision = 'download' | 'remove' | 'upload' | 'keep' | 'conflict';
 const MAX_MILLISECOND_TIMESTAMP = 8_640_000_000_000_000;
 
 export interface SyncSessionIdentity {
@@ -149,10 +149,36 @@ export function parseCloudProject(id: string, data: Record<string, unknown> | un
 }
 
 /**
- * Last-write-wins decision for a cloud project record. Equal timestamps deliberately keep the existing cloud
- * record, and an actively edited local project is never replaced by a remote write or tombstone.
+ * Whether a design was changed both here and in the account since this device last synced it. `base` is the cloud
+ * record's `modified` that this device's copy was last downloaded from or uploaded as (null when it isn't known yet:
+ * a device that synced before this check existed, or a design new to this device). Comparing against the base, not
+ * clock against clock, means two devices whose clocks disagree still spot a clash.
  */
-export function projectSyncDecision(localModified: number | null, rec: CloudProject, activeDirty = false): ProjectSyncDecision {
+export function projectSyncClash(localModified: number | null, rec: Pick<CloudProject, 'modified'>, base: number | null): boolean {
+  return base !== null
+    && localModified !== null
+    && localModified !== base
+    && rec.modified !== base
+    && localModified !== rec.modified;
+}
+
+/**
+ * The decision for a cloud project record. When both sides changed since the last sync (projectSyncClash), it is a
+ * 'conflict' (both copies are kept, see resolveProjectClash in sync.ts), or 'keep' while the design is open with
+ * unsaved edits (its next save meets the clash at upload); a design edited here but deleted elsewhere is uploaded
+ * again, so the edits aren't thrown away. Otherwise last write wins: equal timestamps deliberately keep the existing
+ * cloud record, and an actively edited local project is never replaced by a remote write or tombstone.
+ */
+export function projectSyncDecision(
+  localModified: number | null,
+  rec: CloudProject,
+  activeDirty = false,
+  base: number | null = null,
+): ProjectSyncDecision {
+  if (projectSyncClash(localModified, rec, base)) {
+    if (rec.deleted) return 'upload';
+    return activeDirty ? 'keep' : 'conflict';
+  }
   if (activeDirty && (localModified === null || localModified <= rec.modified)) return 'keep';
   if (rec.deleted) {
     if (localModified === null) return 'keep';
@@ -161,4 +187,25 @@ export function projectSyncDecision(localModified: number | null, rec: CloudProj
   if (localModified === null || rec.modified > localModified) return 'download';
   if (localModified > rec.modified) return 'upload';
   return 'keep';
+}
+
+/**
+ * At upload time: may this device's copy replace the account's record? No when the account changed since this copy's
+ * last sync and this copy changed too (a clash: keep both), or, with no base known, when the account copy is as new or
+ * newer (last write wins, as before).
+ */
+export function projectUploadAllowed(
+  localModified: number,
+  cloud: Pick<CloudProject, 'modified' | 'deleted'> | null,
+  base: number | null,
+): 'upload' | 'skip' | 'conflict' {
+  if (!cloud) return 'upload';
+  if (projectSyncClash(localModified, cloud, base)) return cloud.deleted ? 'upload' : 'conflict';
+  return cloud.modified >= localModified ? 'skip' : 'upload';
+}
+
+/** The name of the copy kept when a clash's other copy can't be saved as a version: "Backyard (conflicted copy, Dec 17)". */
+export function conflictedCopyName(name: string, now: number): string {
+  const day = new Date(now).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return `${name || 'Project'} (conflicted copy, ${day})`.slice(0, 1000);
 }

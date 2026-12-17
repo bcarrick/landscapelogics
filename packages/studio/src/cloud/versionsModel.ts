@@ -1,6 +1,7 @@
 // Saved versions of a design, kept in the account so "the version I showed the client on Tuesday" can be found and
 // restored on any device. A version is taken by itself when a client proposal PDF is made or a homeowner link is
-// created or updated, before a restore, and whenever the designer clicks Save version. Pure (no Firebase or browser
+// created or updated, before a restore, whenever the designer clicks Save version, and when cloud sync finds a design
+// changed on two devices (the copy that doesn't stay in place is kept as a version). Pure (no Firebase or browser
 // APIs), so it's unit tested; cloud/versions.ts does the uploads.
 //
 // Storage:   users/{uid}/versions/{projectId}/{versionId}   the design (the same JSON cloud sync keeps, application/json)
@@ -14,7 +15,7 @@ export const SAFE_ID = /^[A-Za-z0-9._-]{1,200}$/;
 /** Same cap as storage.rules and firestore.rules. */
 export const MAX_VERSION_BYTES = 50 * 1024 * 1024;
 
-export const VERSION_REASONS = ['manual', 'proposal', 'share', 'restore'] as const;
+export const VERSION_REASONS = ['manual', 'proposal', 'share', 'restore', 'conflict'] as const;
 export type VersionReason = (typeof VERSION_REASONS)[number];
 
 const REASON_LABELS: Record<VersionReason, string> = {
@@ -22,6 +23,7 @@ const REASON_LABELS: Record<VersionReason, string> = {
   proposal: 'Client proposal made',
   share: 'Homeowner link published',
   restore: 'Before a restore',
+  conflict: 'Kept from a two-device clash',
 };
 
 export function versionReasonLabel(reason: VersionReason): string {

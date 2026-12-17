@@ -19,6 +19,7 @@ import { newPropertyLine } from '../model/defaults';
 import { importDXF } from '../construction/dxf';
 import { keepSiteFile } from './SiteFilesPanel';
 import { VersionHistoryDialog } from './VersionHistory';
+import { SyncClashDialog } from './SyncClashDialog';
 import { bearingsFileName } from '../cloud/siteFilesModel';
 import { pickFile, readFileAsDataURL, startAutosave } from '../app/persistence';
 import { tipsEnabled, setTipsEnabled, resetTips } from './tips';
@@ -82,6 +83,8 @@ export function Dialogs() {
       return edition.AccessDialog ? <edition.AccessDialog onClose={close} /> : null;
     case 'versions':
       return <VersionHistoryDialog onClose={close} />;
+    case 'sync-clash':
+      return <SyncClashDialog clash={d.data} onClose={close} />;
     case 'unsaved-changes':
       return <UnsavedChangesDialog onClose={close} data={d.data} />;
   }

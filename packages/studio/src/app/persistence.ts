@@ -126,6 +126,17 @@ export class UserStorage implements LocalStore {
     await removeClientLocal(id, this.databases.clients, deletedAt, () => stillCurrent(this, guard));
   }
 
+  async getSyncBase(id: string): Promise<number | null> {
+    const v = await get<unknown>(syncBaseKey(id), this.databases.meta);
+    return typeof v === 'number' && Number.isFinite(v) ? v : null;
+  }
+
+  async setSyncBase(id: string, modified: number | null, guard?: StorageGuard): Promise<void> {
+    if (!stillCurrent(this, guard)) return;
+    if (modified === null) await del(syncBaseKey(id), this.databases.meta);
+    else await set(syncBaseKey(id), modified, this.databases.meta);
+  }
+
   saveNewProject(p: Project, signal?: AbortSignal): Promise<void> {
     return saveNewProjectForStorage(this, p, signal);
   }
@@ -237,7 +248,18 @@ export interface LocalStore {
   getClient(id: string): Promise<ClientRecord | null>;
   putClient(c: ClientRecord, guard?: StorageGuard): Promise<void>;
   removeClient(id: string, deletedAt?: number, guard?: StorageGuard): Promise<void>;
+  /**
+   * The cloud record's `modified` this device's copy of a design was last synced with (downloaded from or uploaded
+   * as), so cloud sync can tell when a design changed on two devices since then. Null when not known.
+   */
+  getSyncBase?(id: string): Promise<number | null>;
+  setSyncBase?(id: string, modified: number | null, guard?: StorageGuard): Promise<void>;
+  /** Keep a brand new design locally (and upload it): the conflicted copy a sync clash may make. */
+  saveNewProject?(p: Project): Promise<void>;
 }
+
+/** Where a design's sync base lives in the account's meta database (next to the project index). */
+const syncBaseKey = (id: string) => `syncBase:${id}`;
 
 export const localStore: LocalStore = {
   listProjects: () => listProjects(),
@@ -709,6 +731,8 @@ async function removeProjectFrom(id: string, databases: StorageDatabases, guard?
   await del(id, databases.projects);
   if (guard && !guard()) return;
   await del(id, databases.autosave);
+  if (guard && !guard()) return;
+  await del(syncBaseKey(id), databases.meta);
   if (guard && !guard()) return;
   await update(
     'index',
