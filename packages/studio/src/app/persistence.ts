@@ -636,7 +636,75 @@ export async function deleteProject(id: string, opts: { cloud?: boolean } = {}) 
   if (!handle || handle.isCurrent()) emitProjectListChange();
 }
 
-async function removeProjectFrom(id: string, databases: StorageDatabases, guard?: StorageGuard) {
+// ------------------------------------------------------------------ trash (app/trash.ts)
+/** The signed-in account these databases belong to, or null before sign-in (the shared legacy databases). */
+export function storageAccountId(): string | null {
+  return activeUserStorage?.userId ?? null;
+}
+
+/** The current account's databases, with the shared ones before sign-in. */
+function currentDatabases(): StorageDatabases {
+  return activeUserStorage?.databases ?? { projects: projectsDB, meta: metaDB, media: mediaDB, autosave: autosaveDB, clients: clientsStore() };
+}
+
+/** A saved project and its list entry, read together (for moving it to the Trash). */
+export async function readProjectForTrash(id: string): Promise<{ project: Project; meta: ProjectMeta } | null> {
+  const databases = currentDatabases();
+  const project = await getProjectFrom(id, databases.projects);
+  if (!project) return null;
+  const meta = (await listProjectsFrom(databases.meta)).find((m) => m.id === id) ?? metaFromProject(project);
+  return { project, meta };
+}
+
+/**
+ * Take a project off this device for the Trash: its design, backups and list entry go, but its media stays so a
+ * restore brings the photos and renders back. Nothing changes in the account (app/trash.ts does that).
+ */
+export async function removeProjectForTrash(id: string): Promise<void> {
+  const handle = activeUserStorage;
+  await removeProjectFrom(id, currentDatabases(), undefined, { keepMedia: true });
+  if (!handle || handle.isCurrent()) emitProjectListChange();
+}
+
+/**
+ * Put a project from the Trash back in the list and upload it. Refuses (false) when a project with its id is
+ * already saved here. `thumb` is the card picture it had.
+ */
+export async function restoreProjectFromTrash(p: Project, thumb?: string): Promise<boolean> {
+  const handle = activeUserStorage;
+  const databases = currentDatabases();
+  const scope = handle?.userId ?? 'legacy';
+  let inserted = false;
+  await withNewProjectLock(scope, p.id, async () => {
+    await update(p.id, (existing) => {
+      if (existing !== undefined) return existing;
+      inserted = true;
+      return p;
+    }, databases.projects);
+    if (!inserted) return;
+    await writeIndexRecord(metaFromProject(p, thumb), databases.meta);
+  });
+  if (!inserted) return false;
+  if (!handle || handle.isCurrent()) emitProjectListChange();
+  edition.cloud?.scheduleProjectUpload(p.id, handle?.userId);
+  return true;
+}
+
+/**
+ * Drop a project's media from this device, for a project emptied from the Trash. `onlyUploaded` keeps items that
+ * never reached the account. With `cloud`, the account's copies go too.
+ */
+export async function removeProjectMedia(id: string, opts: { onlyUploaded?: boolean; cloud?: boolean } = {}): Promise<void> {
+  const database = currentDatabases().media;
+  const cloud = mediaCloud;
+  for (const k of await keys(database)) {
+    const m = await get<StoredMediaItem>(k, database);
+    if (m && m.projectId === id && (!opts.onlyUploaded || m.uploaded)) await del(k, database);
+  }
+  if (opts.cloud && cloud) await cloud.removeProject(id);
+}
+
+async function removeProjectFrom(id: string, databases: StorageDatabases, guard?: StorageGuard, opts: { keepMedia?: boolean } = {}) {
   if (guard && !guard()) return;
   await del(id, databases.projects);
   if (guard && !guard()) return;
@@ -648,6 +716,7 @@ async function removeProjectFrom(id: string, databases: StorageDatabases, guard?
     databases.meta,
   );
   if (guard && !guard()) return;
+  if (opts.keepMedia) return;
   for (const k of await keys(databases.media)) {
     if (guard && !guard()) return;
     const m = await get<StoredMediaItem>(k, databases.media);

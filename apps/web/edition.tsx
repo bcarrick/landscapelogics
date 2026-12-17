@@ -5,7 +5,16 @@ import type { Edition } from '@landscapelogics/studio/app/editionTypes';
 import { useAuth, currentUser } from '@landscapelogics/studio/cloud/auth';
 import { startUserSession } from '@landscapelogics/studio/cloud/session';
 import { useFeature } from '@landscapelogics/studio/app/featureState';
-import { scheduleProjectUpload, deleteCloudProject, uploadClient, deleteCloudClient, useSyncStatus } from '@landscapelogics/studio/cloud/sync';
+import {
+  scheduleProjectUpload,
+  deleteCloudProject,
+  trashCloudProject,
+  downloadTrashedProject,
+  purgeCloudProject,
+  uploadClient,
+  deleteCloudClient,
+  useSyncStatus,
+} from '@landscapelogics/studio/cloud/sync';
 import { automaticFieldVisitImportReady } from '@landscapelogics/studio/cloud/projectSync';
 import { useFieldVisits } from '@landscapelogics/studio/cloud/fieldVisits';
 import { SignIn, SignInBusy } from '@landscapelogics/studio/ui/SignIn';
@@ -72,6 +81,9 @@ export const edition: Edition = {
   cloud: {
     scheduleProjectUpload,
     deleteCloudProject,
+    trashCloudProject,
+    downloadTrashedProject,
+    purgeCloudProject,
     uploadClient,
     deleteCloudClient,
     saveStudioTheme: saveStudioPreference,

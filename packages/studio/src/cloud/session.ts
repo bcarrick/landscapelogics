@@ -3,6 +3,8 @@
 import type { User } from 'firebase/auth';
 import { useUserStorage, adoptLegacyData, flushSave, setMediaCloud } from '../app/persistence';
 import { createMediaCloud } from './mediaSync';
+import { createTrashCloud } from './trashSync';
+import { setTrashCloud } from '../app/trash';
 import { startSync, stopSync, flushUploads } from './sync';
 import { flushUploadsForSignOut } from './projectSync';
 import { signOut } from './auth';
@@ -12,6 +14,7 @@ import { flushAccountSettings, startAccountSettings, stopAccountSettings } from 
 
 export async function startUserSession(user: User, onProgress: (msg: string) => void): Promise<void> {
   stopSync();
+  setTrashCloud(null);
   startStudioPreferences(user.uid);
   startAccountSettings(user.uid);
   setMediaCloud(createMediaCloud(user.uid));
@@ -21,6 +24,8 @@ export async function startUserSession(user: User, onProgress: (msg: string) => 
   if (moved) onProgress(`Moving ${moved} project${moved === 1 ? '' : 's'} into your account…`);
   if (!storage.isCurrent()) return;
   await startSync(user.uid, storage, onProgress);
+  // After the first project merge, so the Trash compares against this account's own list.
+  if (storage.isCurrent()) setTrashCloud(createTrashCloud(user.uid));
 }
 
 export async function endUserSession(): Promise<void> {
@@ -33,6 +38,7 @@ export async function endUserSession(): Promise<void> {
     ]).then(() => undefined));
   } finally {
     stopSync();
+    setTrashCloud(null);
     stopStudioPreferences();
     stopAccountSettings();
     setMediaCloud(null);
