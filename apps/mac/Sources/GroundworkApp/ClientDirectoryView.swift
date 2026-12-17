@@ -311,6 +311,13 @@ private struct ClientDetailPane: View {
                     }
                 }
 
+                // Saved proposals and PDFs (kept in the account with their quote numbers)
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("Saved Proposals & PDFs", systemImage: "doc.richtext")
+                        .font(.headline)
+                    SavedDocumentsList(projectIds: linked.map(\.projectID), clientId: client.id, showsProject: true)
+                }
+
                 // Linked Property Captures
                 if !captures.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {

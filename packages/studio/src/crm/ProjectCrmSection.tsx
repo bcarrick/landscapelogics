@@ -35,6 +35,7 @@ import {
 import { listClients, onClientListChange, saveClient } from './clients';
 import { readAiBrief, readAiPlan, requirementsFor } from './requirements';
 import { saveOpenProjectRequirements } from './requirementsActions';
+import { SavedDocumentsSection } from './SavedDocuments';
 import {
   CRM_EXPORT_PLATFORMS,
   exportProjectForPlatform,
@@ -362,6 +363,8 @@ export function ProjectCrmSection() {
           </Button>
         </div>
       </Section>
+
+      <SavedDocumentsSection />
 
       <RequirementsSection crm={crm} client={clients.find((c) => c.id === crm.clientId)} onSaved={() => void listClients().then(setClients)} />
 

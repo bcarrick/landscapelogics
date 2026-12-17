@@ -43,7 +43,16 @@ struct ProjectCRMDetailsSection: View {
         clientLinkSection
         followUpSection
         revisionsSection
+        savedDocumentsSection
         activityLogSection
+    }
+
+    // MARK: - Saved documents (proposal and crew PDFs kept in the account with their quote numbers)
+
+    private var savedDocumentsSection: some View {
+        InspectorSection("Saved Documents", id: "crm-saved-documents", open: false) {
+            SavedDocumentsList(projectIds: [project.id], clientId: nil)
+        }
     }
 
     // MARK: - 1. Pipeline & Proposal Quick Actions

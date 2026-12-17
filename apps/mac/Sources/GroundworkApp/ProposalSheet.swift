@@ -426,6 +426,8 @@ struct ProposalSheet: View {
             do {
                 try data.write(to: url, options: .atomic)
                 let quoteNum = settings.quoteNumber
+                SavedDocumentsStore.shared.keep(project: project, kind: .proposal, data: data, fileName: url.lastPathComponent,
+                                                total: grandTotal, quoteNumber: quoteNum)
                 let shouldMarkSent = markAsSentOnExport
                 let currentSettings = settings
                 edit("Export Client Proposal") { p in
@@ -456,6 +458,8 @@ struct ProposalSheet: View {
         let data = renderer.renderPDF()
         do {
             try data.write(to: url, options: .atomic)
+            SavedDocumentsStore.shared.keep(project: project, kind: .tearSheet, data: data, fileName: url.lastPathComponent,
+                                            quoteNumber: settings.quoteNumber)
             NSWorkspace.shared.open(url)
         } catch {
             errorMessage = error.localizedDescription

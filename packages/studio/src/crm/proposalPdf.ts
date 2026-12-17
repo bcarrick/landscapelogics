@@ -196,7 +196,7 @@ function addImageSafe(doc: jsPDF, dataUrl: string, x: number, y: number, w: numb
 }
 
 /** Generate and download a complete, client-ready branded proposal PDF. */
-export async function generateProposalPDF(project: Project, site: SiteModel, opts: ProposalPdfOptions): Promise<void> {
+export async function generateProposalPDF(project: Project, site: SiteModel, opts: ProposalPdfOptions): Promise<{ blob: Blob; fileName: string }> {
   const cfg = store.get().config;
   const crm = { ...defaultProjectCrm(project.id), ...(project.crm ?? {}) };
   const company = project.info.company || cfg.company || 'Landscape Logics Landscape Studio';
@@ -956,5 +956,7 @@ export async function generateProposalPDF(project: Project, site: SiteModel, opt
 
   opts.onProgress?.('Saving PDF…');
   const filename = `${safeName(project.name)}-Proposal-${safeName(quoteNo)}.pdf`;
-  downloadBlob(doc.output('blob'), filename);
+  const blob = doc.output('blob');
+  downloadBlob(blob, filename);
+  return { blob, fileName: filename };
 }

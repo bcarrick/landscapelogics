@@ -5,6 +5,7 @@ import { store, useStore } from '../app/store';
 import { uid } from '../lib/random';
 import { defaultProjectCrm, DEFAULT_FINANCING, monthlyPayment, type ProposalAddOn } from './types';
 import { generateProposalPDF } from './proposalPdf';
+import { keepPdfInAccount } from './SavedDocuments';
 import { launchEmailProposal } from './exports';
 import { computeEstimate } from '../data/smartData';
 import { fmtMoney } from '../lib/units';
@@ -52,7 +53,7 @@ export function ProposalDialog({ onClose }: { onClose: () => void }) {
     if (busy) return;
     setBusy('Preparing proposal…');
     try {
-      await generateProposalPDF(project, store.site(), {
+      const pdf = await generateProposalPDF(project, store.site(), {
         includeSitePlan,
         includeGallery,
         includePlants,
@@ -61,6 +62,7 @@ export function ProposalDialog({ onClose }: { onClose: () => void }) {
         includeFieldChecklist,
         onProgress: setBusy,
       });
+      keepPdfInAccount(project, 'proposal', pdf, subtotal);
       store.update((d) => {
         const c = ensureCrm(d);
         if (markSent && c.status !== 'approved' && c.status !== 'in-construction' && c.status !== 'completed') {
