@@ -37,6 +37,8 @@ struct RootFieldView: View {
             if store.page == .workspace, let visit = store.activeVisit {
                 VisitWorkspaceView(visit: visit, palette: palette)
                     .id(visit.id)
+            } else if store.page == .capture {
+                PropertyCaptureScreen(captures: store.captures, palette: palette)
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
@@ -47,7 +49,7 @@ struct RootFieldView: View {
                         case .settings: FieldSettingsView(palette: palette)
                         case .privacy: PrivacyView(palette: palette)
                         case .inbox: SyncInboxView(palette: palette)
-                        case .workspace: EmptyView()
+                        case .workspace, .capture: EmptyView()
                         }
                     }
                     .padding(.horizontal, 14)
@@ -228,7 +230,7 @@ private struct BannerView: View {
     }
 }
 
-private struct FieldCard<Content: View>: View {
+struct FieldCard<Content: View>: View {
     let palette: FieldPalette
     @ViewBuilder let content: Content
 
@@ -244,7 +246,7 @@ private struct FieldCard<Content: View>: View {
     }
 }
 
-private struct PillBadge: View {
+struct PillBadge: View {
     let text: String
     let palette: FieldPalette
 
@@ -280,17 +282,34 @@ private struct VisitsHomeView: View {
                 Text("Walk the property, map the work, and bring your site notes into the design.")
                     .font(.subheadline)
                     .foregroundColor(palette.heroMuted)
-                Button {
-                    store.candidates = []
-                    store.go(.setup)
-                } label: {
-                    Label("New visit", systemImage: "plus")
-                        .font(.subheadline.bold())
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 11)
-                        .background(palette.primaryBg)
-                        .foregroundColor(palette.primaryInk)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                HStack(spacing: 8) {
+                    Button {
+                        store.candidates = []
+                        store.setupForCapture = false
+                        store.go(.setup)
+                    } label: {
+                        Label("New visit", systemImage: "plus")
+                            .font(.subheadline.bold())
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 11)
+                            .background(palette.primaryBg)
+                            .foregroundColor(palette.primaryInk)
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                    }
+                    // Start a Property Capture right away, for a property the crew was just called to.
+                    Button {
+                        store.candidates = []
+                        store.setupForCapture = true
+                        store.go(.setup)
+                    } label: {
+                        Label("Capture a property", systemImage: "camera.viewfinder")
+                            .font(.subheadline.bold())
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 11)
+                            .background(palette.secondaryBg)
+                            .foregroundColor(palette.secondaryInk)
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                    }
                 }
                 .padding(.top, 4)
             }
@@ -298,6 +317,8 @@ private struct VisitsHomeView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(palette.hero)
             .clipShape(RoundedRectangle(cornerRadius: 16))
+
+            PropertyCapturesCard(captures: store.captures, palette: palette)
 
             FieldCard(palette: palette) {
                 HStack {
@@ -470,8 +491,10 @@ private struct NewVisitSetupView: View {
             Button("← My visits") { store.go(.visits) }
                 .font(.subheadline.bold())
                 .foregroundColor(palette.ink)
-            Text("New visit").font(.title2.bold()).foregroundColor(palette.ink)
-            Text("Find the property by GPS, street address, or coordinates.")
+            Text(store.setupForCapture ? "Capture a property" : "New visit").font(.title2.bold()).foregroundColor(palette.ink)
+            Text(store.setupForCapture
+                 ? "Find the property by GPS, street address, or coordinates. Field gathers its aerials, maps and parcel, street views and 3D views, then you can add on-site photos."
+                 : "Find the property by GPS, street address, or coordinates.")
                 .font(.caption).foregroundColor(palette.muted)
 
             FieldCard(palette: palette) {
@@ -569,8 +592,10 @@ private struct CandidateRow: View {
             let detail = (candidate.parcel.map { "Monroe County parcel \($0.record.parcelID ?? $0.id)" } ?? "Parcel unavailable")
                 + (candidate.gps.map { " · GPS ±\(Int($0.rounded())) m" } ?? "")
             Text(detail).font(.caption).foregroundColor(palette.muted)
-            Button { store.startVisit(from: candidate) } label: {
-                Text(candidate.parcel != nil ? "Start visit" : "Continue")
+            Button {
+                if store.setupForCapture { store.startPropertyCapture(from: candidate) } else { store.startVisit(from: candidate) }
+            } label: {
+                Text(store.setupForCapture ? "Start capture" : candidate.parcel != nil ? "Start visit" : "Continue")
                     .font(.caption.bold())
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)

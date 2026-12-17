@@ -88,7 +88,7 @@ export function CaptureProgressView({
   const layers = { prev: layer.cur?.id === hero?.id ? layer.prev : layer.cur, cur: hero };
 
   const counts = useMemo(() => {
-    const c: Record<GalleryGroup, number> = { aerial: 0, street: 0, orbit: 0, boards: 0, other: 0 };
+    const c: Record<GalleryGroup, number> = { onsite: 0, aerial: 0, street: 0, orbit: 0, boards: 0, other: 0 };
     for (const t of thumbs) c[t.group]++;
     return c;
   }, [thumbs]);

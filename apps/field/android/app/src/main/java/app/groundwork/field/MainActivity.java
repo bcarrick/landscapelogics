@@ -16,6 +16,7 @@ import android.text.TextWatcher;
 import android.view.*;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
+import android.webkit.WebView;
 import android.widget.*;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.result.ActivityResultLauncher;
@@ -39,7 +40,7 @@ import java.util.concurrent.*;
 import static app.groundwork.field.FieldData.*;
 
 public class MainActivity extends AppCompatActivity {
-    private enum Page { VISITS, SETUP, WORKSPACE, SETTINGS, PRIVACY, INBOX }
+    private enum Page { VISITS, SETUP, WORKSPACE, SETTINGS, PRIVACY, INBOX, CAPTURE }
     private enum Tab { MAP, PHOTOS, NOTES, PACK }
 
     private FieldData data;
@@ -101,6 +102,11 @@ public class MainActivity extends AppCompatActivity {
     private boolean views3DCancelled;
     private boolean views3DKeyPending;
     private final List<Object[]> views3DTaken = new ArrayList<>();
+    // Property Capture (FieldPropertyCaptures): the same capture Studio runs, plus on-site photos.
+    private FieldPropertyCaptures captures;
+    private boolean captureSetup;
+    private boolean captureKeyPending;
+    private String captureNote = "";
     private final List<JSONObject> inboxEntries = new ArrayList<>();
     private final List<FieldCrm.Project> studioProjects = new ArrayList<>();
     private boolean studioProjectsLoading;
@@ -173,6 +179,9 @@ public class MainActivity extends AppCompatActivity {
             legacyTheme = data.reconcileVerifiedAccount(cloudAccountId);
         } catch (IOException ignored) {
         }
+        captures = new FieldPropertyCaptures(this, () -> {
+            if (page == Page.CAPTURE || page == Page.VISITS) render();
+        });
         studioPreferences = new FieldStudioPreferences(this, this::onStudioThemeChanged);
         studioPreferences.start(cloudAccountId, legacyTheme);
         applyAppearance(FieldTheme.currentId());
@@ -221,6 +230,7 @@ public class MainActivity extends AppCompatActivity {
         if (studioDesignDialog != null) studioDesignDialog.dismiss();
         if (noteSummaryDialog != null) noteSummaryDialog.dismiss();
         if (google3D != null) google3D.destroy();
+        if (captures != null) captures.destroy();
         if (mapView != null) mapView.shutdown();
         super.onDestroy();
         if (connectivityManager != null && networkCallback != null) {
@@ -260,6 +270,7 @@ public class MainActivity extends AppCompatActivity {
             } catch (IOException ignored) {
             }
             if (studioPreferences != null) studioPreferences.start(nextAccountId, legacyTheme);
+            if (captures != null) captures.saveWaiting();
             studioProjects.clear();
             studioProjectsOwner = "";
             studioProjectStatus = "";
@@ -373,7 +384,7 @@ public class MainActivity extends AppCompatActivity {
         online = caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
         networkCallback = new ConnectivityManager.NetworkCallback() {
             @Override public void onAvailable(@NonNull Network network) {
-                ui.post(() -> { online = true; render(); triggerAutoSync(); refreshStudioProjects(); });
+                ui.post(() -> { online = true; render(); triggerAutoSync(); refreshStudioProjects(); captures.saveWaiting(); });
             }
             @Override public void onLost(@NonNull Network network) {
                 ui.post(() -> { online = false; render(); });
@@ -569,6 +580,7 @@ public class MainActivity extends AppCompatActivity {
             case SETTINGS: renderSettings(content); break;
             case PRIVACY: renderPrivacy(content); break;
             case INBOX: renderInbox(content); break;
+            case CAPTURE: renderCapture(content); break;
         }
     }
 
@@ -645,10 +657,21 @@ public class MainActivity extends AppCompatActivity {
         newBtn.setOnClickListener(v -> {
             cancelAddressLookup();
             searchQuery = "";
+            captureSetup = false;
             go(Page.SETUP);
         });
         hero.addView(newBtn);
+        Button captureBtn = styledButton("Capture a property", color(R.color.gw_secondary_bg), color(R.color.gw_secondary_ink));
+        addTopMargin(captureBtn, 8);
+        captureBtn.setOnClickListener(v -> {
+            cancelAddressLookup();
+            searchQuery = "";
+            captureSetup = true;
+            go(Page.SETUP);
+        });
+        hero.addView(captureBtn);
         root.addView(hero);
+        renderCaptureList(root);
 
         if (!candidates.isEmpty()) {
             LinearLayout card = cardView();
@@ -796,8 +819,10 @@ public class MainActivity extends AppCompatActivity {
         back.setOnClickListener(v -> go(Page.VISITS));
         root.addView(back);
 
-        root.addView(label("New visit", 22, color(R.color.gw_ink), true));
-        root.addView(label("Find the property by GPS, street address, or coordinates.", 13, color(R.color.gw_muted), false));
+        root.addView(label(captureSetup ? "Capture a property" : "New visit", 22, color(R.color.gw_ink), true));
+        root.addView(label(captureSetup
+                ? "Pick the property by GPS, street address, or coordinates. Field gathers the same aerials, maps, Street View and 3D views as Studio, then you can add photos on site."
+                : "Find the property by GPS, street address, or coordinates.", 13, color(R.color.gw_muted), false));
 
         LinearLayout card = cardView();
         addTopMargin(card, 10);
@@ -880,9 +905,13 @@ public class MainActivity extends AppCompatActivity {
                 : "Parcel unavailable";
         if (!candidate.isNull("gps")) detail += " · GPS ±" + Math.round(candidate.optDouble("gps")) + " m";
         box.addView(label(detail, 12, color(R.color.gw_muted), false));
-        Button start = styledButton(parcel != null ? "Start visit" : "Continue", color(R.color.gw_primary_bg), color(R.color.gw_primary_ink));
+        boolean capture = captureSetup && page == Page.SETUP;
+        Button start = styledButton(capture ? "Start capture" : parcel != null ? "Start visit" : "Continue",
+                color(R.color.gw_primary_bg), color(R.color.gw_primary_ink));
         addTopMargin(start, 8);
-        start.setOnClickListener(v -> startVisitFromCandidate(candidate));
+        start.setOnClickListener(v -> {
+            if (capture) startPropertyCapture(candidate); else startVisitFromCandidate(candidate);
+        });
         box.addView(start);
         return box;
     }
@@ -1790,6 +1819,11 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void go(Page next) {
+        if (page == Page.CAPTURE && next != Page.CAPTURE && captures.running()) {
+            // WebView only draws an on-screen page, so the capture needs this screen until it finishes.
+            setBanner("Keep this screen open until the capture finishes, or stop it.", true);
+            return;
+        }
         if (page == Page.SETUP && next != Page.SETUP) leaveAddressSetup();
         page = next;
         if (next == Page.VISITS) {
@@ -2087,6 +2121,376 @@ public class MainActivity extends AppCompatActivity {
                 });
             }
         });
+    }
+
+    // ------------------------------------------------------------------ Property Capture
+
+    private String appVersion() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private String captureTitle(JSONObject c) {
+        String resolved = c.optString("resolvedAddress");
+        return resolved.isEmpty() || resolved.equals("null") ? c.optString("address", "Property") : resolved;
+    }
+
+    /** The home page's list of captures. */
+    private void renderCaptureList(LinearLayout root) {
+        if (captures.list.isEmpty()) return;
+        LinearLayout card = cardView();
+        card.addView(label("Property captures", 16, color(R.color.gw_ink), true));
+        SimpleDateFormat df = new SimpleDateFormat("MMM d, h:mm a", Locale.US);
+        int shown = 0;
+        for (JSONObject c : captures.list) {
+            if (shown++ >= 6) break;
+            LinearLayout box = innerBox();
+            box.addView(label(captureTitle(c), 15, color(R.color.gw_ink), true));
+            String id = c.optString("id");
+            box.addView(label(FieldPropertyCaptures.statusLine(c, id.equals(captures.activeId),
+                    df.format(new Date(c.optLong("created")))), 12, color(R.color.gw_muted), false));
+            box.setOnClickListener(v -> {
+                captures.openId = id;
+                captures.notice = "";
+                captureNote = "";
+                go(Page.CAPTURE);
+            });
+            box.setContentDescription("Open property capture " + captureTitle(c));
+            card.addView(box);
+        }
+        root.addView(card);
+    }
+
+    private void startPropertyCapture(JSONObject candidate) {
+        if (captures.running()) {
+            captures.openId = captures.activeId;
+            go(Page.CAPTURE);
+            return;
+        }
+        if (captureKeyPending) return;
+        if (!online) {
+            setBanner("A property capture needs a connection.", true);
+            return;
+        }
+        JSONArray pt = candidate.optJSONArray("point");
+        String address = candidate.optString("label");
+        String source = candidate.isNull("gps") ? "Field address search" : "Phone GPS";
+        if (FieldCrm.cloudUserId(this) == null) {
+            // Without a sign-in there's no Google key, so the capture skips Google's 3D views and Street View.
+            launchCapture(address, lat(pt), lon(pt), source, null);
+            return;
+        }
+        // The Google Maps key comes from Landscape Logics for this one capture, after it checks the sign-in.
+        captureKeyPending = true;
+        busyText = "Getting Google access…";
+        render();
+        FieldFunctions.mapsKey().addOnCompleteListener(this, task -> {
+            captureKeyPending = false;
+            busyText = "";
+            if (isFinishing()) return;
+            if (!task.isSuccessful()) {
+                setBanner(FieldNoteSummary.errorMessage(task.getException(), "Property capture",
+                        "Couldn’t get Google access, so this capture skips Google’s 3D views and Street View."), true);
+            }
+            launchCapture(address, lat(pt), lon(pt), source, task.isSuccessful() ? task.getResult() : null);
+        });
+    }
+
+    private void launchCapture(String address, double lat, double lon, String source, String key) {
+        leaveAddressSetup();
+        captureSetup = false;
+        captureNote = "";
+        captures.notice = "";
+        captures.start(address, lat, lon, source, key, appVersion());
+        page = Page.CAPTURE;
+        bannerText = "";
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        render();
+    }
+
+    private void renderCapture(LinearLayout root) {
+        JSONObject c = captures.open();
+        boolean active = c != null && c.optString("id").equals(captures.activeId);
+        if (!captures.running()) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
+        LinearLayout top = row();
+        Button back = styledButton("← My visits", Color.TRANSPARENT, color(R.color.gw_ink));
+        back.setEnabled(!active);
+        back.setOnClickListener(v -> go(Page.VISITS));
+        back.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        top.addView(back);
+        if (c != null) top.addView(pill(active ? "Capturing" : captureBadge(c)));
+        root.addView(top);
+
+        if (c == null) {
+            root.addView(label("This capture is no longer on this phone.", 14, color(R.color.gw_muted), false));
+            return;
+        }
+        TextView title = label(captureTitle(c), 22, color(R.color.gw_ink), true);
+        title.setPadding(0, dp(4), 0, dp(4));
+        root.addView(title);
+        if (!captures.notice.isEmpty()) root.addView(label(captures.notice, 13, color(R.color.gw_warning_ink), false));
+        if (active) renderCaptureProgress(root);
+        else {
+            renderCaptureSummary(root, c);
+            renderCapturePhotos(root, c);
+        }
+    }
+
+    private String captureBadge(JSONObject c) {
+        switch (c.optString("status")) {
+            case "finished": return "complete".equals(c.optString("cloudStatus")) ? "Saved to account" : "Captured";
+            case "cancelled": return "Stopped";
+            default: return "Didn’t finish";
+        }
+    }
+
+    /** The live view and the same stages as Studio's capture dialog. */
+    private void renderCaptureProgress(LinearLayout root) {
+        WebView web = captures.engine();
+        ViewParent parent = web.getParent();
+        if (parent instanceof ViewGroup) ((ViewGroup) parent).removeView(web);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(220));
+        lp.topMargin = dp(8);
+        root.addView(web, lp);
+
+        JSONObject p = captures.progress == null ? new JSONObject() : captures.progress;
+        LinearLayout card = cardView();
+        addTopMargin(card, 10);
+        LinearLayout head = row();
+        TextView pct = label(Math.round(p.optDouble("percent", 0)) + "%", 20, color(R.color.gw_ink), true);
+        pct.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        head.addView(pct);
+        head.addView(label(p.optInt("images") + " images · " + elapsed(p.optDouble("elapsedMs", 0)), 12, color(R.color.gw_muted), false));
+        card.addView(head);
+        ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(100);
+        bar.setProgress((int) Math.max(0, Math.min(100, Math.round(p.optDouble("percent", 0)))));
+        addTopMargin(bar, 6);
+        card.addView(bar);
+        TextView message = label(p.optString("message", "Starting…"), 13, color(R.color.gw_ink), false);
+        message.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        addTopMargin(message, 6);
+        card.addView(message);
+        String background = p.optString("background", "");
+        if (!background.isEmpty() && !background.equals("null")) card.addView(label(background, 12, color(R.color.gw_muted), false));
+        JSONArray stages = p.optJSONArray("stages");
+        for (int i = 0; stages != null && i < stages.length(); i++) {
+            JSONObject stage = stages.optJSONObject(i);
+            if (stage == null) continue;
+            String state = stage.optString("state");
+            String mark = "done".equals(state) ? "✓" : "active".equals(state) ? "●" : "skipped".equals(state) ? "–" : "○";
+            boolean dim = "pending".equals(state) || "skipped".equals(state);
+            TextView line = label(mark + "  " + stage.optString("label"), 14, dim ? color(R.color.gw_muted) : color(R.color.gw_ink), true);
+            addTopMargin(line, 8);
+            card.addView(line);
+            String detail = stage.optString("detail", "");
+            if (!detail.isEmpty() && !detail.equals("null")) {
+                TextView d = label(detail, 12, color(R.color.gw_muted), false);
+                d.setPadding(dp(22), 0, 0, 0);
+                card.addView(d);
+            }
+        }
+        Button stop = styledButton("Stop capture", color(R.color.gw_secondary_bg), color(R.color.gw_secondary_ink));
+        addTopMargin(stop, 12);
+        stop.setOnClickListener(v -> captures.cancel());
+        card.addView(stop);
+        card.addView(label("Keep Field open on this screen until the capture finishes.", 12, color(R.color.gw_muted), false));
+        root.addView(card);
+    }
+
+    private static String elapsed(double ms) {
+        long s = Math.round(ms / 1000);
+        return s >= 60 ? (s / 60) + " min " + (s % 60) + " s" : s + " s";
+    }
+
+    private void renderCaptureSummary(LinearLayout root, JSONObject c) {
+        String id = c.optString("id");
+        LinearLayout card = cardView();
+        addTopMargin(card, 8);
+        SimpleDateFormat df = new SimpleDateFormat("MMM d, h:mm a", Locale.US);
+        card.addView(label(FieldPropertyCaptures.statusLine(c, false, df.format(new Date(c.optLong("created")))), 12, color(R.color.gw_muted), false));
+        String error = c.optString("error", "");
+        if (!error.isEmpty() && !error.equals("null")) card.addView(label(error, 13, color(R.color.gw_warning_ink), false));
+        JSONObject health = c.optJSONObject("health");
+        if (health != null) {
+            TextView h = label(health.optString("title"), 14, color(R.color.gw_ink), true);
+            addTopMargin(h, 6);
+            card.addView(h);
+            JSONArray lines = health.optJSONArray("lines");
+            for (int i = 0; lines != null && i < Math.min(4, lines.length()); i++) {
+                card.addView(label(lines.optString(i), 12, color(R.color.gw_muted), false));
+            }
+        }
+        if ("finished".equals(c.optString("status"))) {
+            TextView cloud;
+            if (captures.syncing.contains(id)) {
+                cloud = label("Saving to your account…", 13, color(R.color.gw_muted), false);
+            } else if (FieldCrm.cloudUserId(this) == null) {
+                cloud = label("Sign in under Settings to save this capture to your account, where Studio shows it on the property.", 13, color(R.color.gw_muted), false);
+            } else if ("complete".equals(c.optString("cloudStatus"))) {
+                cloud = label("Saved to your account. Studio shows it under Capture data on any project at this address.", 13, color(R.color.gw_muted), false);
+            } else {
+                String cloudError = c.optString("cloudError", "");
+                cloud = label(cloudError.isEmpty() || cloudError.equals("null") ? "Not saved to your account yet." : cloudError, 13, color(R.color.gw_warning_ink), false);
+                Button save = styledButton("Save to my account", color(R.color.gw_secondary_bg), color(R.color.gw_secondary_ink));
+                addTopMargin(save, 8);
+                save.setEnabled(online);
+                save.setOnClickListener(v -> captures.saveToAccount(id));
+                addTopMargin(cloud, 8);
+                card.addView(cloud);
+                card.addView(save);
+                cloud = null;
+            }
+            if (cloud != null) {
+                addTopMargin(cloud, 8);
+                card.addView(cloud);
+            }
+        }
+        LinearLayout actions = row();
+        addTopMargin(actions, 8);
+        File context = captures.file(id, "context.md");
+        if (context.exists()) {
+            Button share = styledButton("Share context.md", Color.TRANSPARENT, color(R.color.gw_secondary_ink));
+            share.setOnClickListener(v -> shareCaptureFile(context));
+            actions.addView(share);
+        }
+        View spacer = new View(this);
+        spacer.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
+        actions.addView(spacer);
+        Button remove = styledButton("Remove from phone", Color.TRANSPARENT, color(R.color.gw_warning_ink));
+        remove.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle("Remove this capture from the phone?")
+                .setMessage("complete".equals(c.optString("cloudStatus"))
+                        ? "The copy in your account stays; delete it from Studio’s Capture data."
+                        : "It hasn’t been saved to your account, so it will be gone.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Remove", (d, w) -> {
+                    captures.remove(id);
+                    go(Page.VISITS);
+                })
+                .show());
+        actions.addView(remove);
+        card.addView(actions);
+        root.addView(card);
+    }
+
+    private void shareCaptureFile(File file) {
+        try {
+            Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", file);
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("text/markdown");
+            send.putExtra(Intent.EXTRA_STREAM, uri);
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(send, "Share context.md"));
+        } catch (Exception e) {
+            setBanner("Couldn’t share the file: " + e.getMessage(), true);
+        }
+    }
+
+    private void renderCapturePhotos(LinearLayout root, JSONObject c) {
+        String id = c.optString("id");
+        LinearLayout card = cardView();
+        addTopMargin(card, 10);
+        card.addView(label("On-site photos", 16, color(R.color.gw_ink), true));
+        if ("finished".equals(c.optString("status"))) {
+            card.addView(label("Photos of the yard as it is today. Each keeps its GPS location, compass heading and time, and the AI is told to trust them over the map sources.", 12, color(R.color.gw_muted), false));
+            EditText note = input("Note for the next photo (optional)", captureNote, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+            note.setSingleLine(true);
+            note.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                @Override public void onTextChanged(CharSequence s, int start, int before, int count) { captureNote = s.toString(); }
+                @Override public void afterTextChanged(Editable s) {}
+            });
+            addTopMargin(note, 8);
+            card.addView(note);
+            Button take = styledButton("Take on-site photo", color(R.color.gw_primary_bg), color(R.color.gw_primary_ink));
+            addTopMargin(take, 8);
+            take.setOnClickListener(v -> openCaptureCamera(c));
+            card.addView(take);
+        } else {
+            card.addView(label("On-site photos can be added once a capture finishes.", 12, color(R.color.gw_muted), false));
+        }
+        JSONArray photos = c.optJSONArray("onsite");
+        SimpleDateFormat tf = new SimpleDateFormat("h:mm a", Locale.US);
+        for (int i = photos == null ? -1 : photos.length() - 1; i >= 0; i--) {
+            JSONObject photo = photos.optJSONObject(i);
+            if (photo == null) continue;
+            String path = photo.optString("file");
+            LinearLayout line = row();
+            addTopMargin(line, 8);
+            ImageView thumb = new ImageView(this);
+            thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inSampleSize = 8;
+            Bitmap bmp = BitmapFactory.decodeFile(captures.file(id, path).getAbsolutePath(), opts);
+            if (bmp != null) thumb.setImageBitmap(bmp);
+            thumb.setBackground(rounded(color(R.color.gw_secondary_bg), 6));
+            thumb.setLayoutParams(new LinearLayout.LayoutParams(dp(64), dp(48)));
+            line.addView(thumb);
+            LinearLayout text = new LinearLayout(this);
+            text.setOrientation(LinearLayout.VERTICAL);
+            text.setPadding(dp(10), 0, dp(6), 0);
+            text.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            String heading = photo.isNull("heading") ? "" : " facing " + compassPoint(photo.optDouble("heading"));
+            text.addView(label("Photo" + heading, 13, color(R.color.gw_ink), true));
+            List<String> detail = new ArrayList<>();
+            detail.add(tf.format(new Date(photo.optLong("created"))));
+            JSONObject fix = photo.optJSONObject("fix");
+            detail.add(fix == null ? "No GPS fix" : "GPS ±" + Math.round(fix.optDouble("accuracy")) + " m");
+            String n = photo.optString("note", "");
+            if (!n.isEmpty() && !n.equals("null")) detail.add(n);
+            text.addView(label(String.join(" · ", detail), 12, color(R.color.gw_muted), false));
+            line.addView(text);
+            Button remove = styledButton("Remove", Color.TRANSPARENT, color(R.color.gw_muted));
+            remove.setContentDescription("Remove photo");
+            remove.setOnClickListener(v -> captures.removeOnsitePhoto(id, path));
+            line.addView(remove);
+            card.addView(line);
+        }
+        root.addView(card);
+    }
+
+    private static String compassPoint(double heading) {
+        String[] names = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
+        int i = (int) Math.round((((heading % 360) + 360) % 360) / 45.0) % 8;
+        return names[i];
+    }
+
+    private void openCaptureCamera(JSONObject c) {
+        String id = c.optString("id");
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            permissionLauncher.launch(new String[]{Manifest.permission.CAMERA});
+            setBanner("Grant camera permission to take on-site photos.", true);
+            return;
+        }
+        File outFile = captures.newOnsitePhotoFile(id, null);
+        if (outFile == null) return;
+        try {
+            String note = captureNote;
+            CameraCaptureDialog dialog = new CameraCaptureDialog(this, this, captureTitle(c), latestLocation, outFile,
+                    new CameraCaptureDialog.Listener() {
+                        @Override
+                        public void onCaptured(File photoFile, JSONObject pose) {
+                            captureNote = "";
+                            captures.addOnsitePhoto(id, photoFile, currentFixJson(), pose, note);
+                        }
+                        @Override
+                        public void onAttachRequested() {
+                            setBanner("On-site photos are taken with the camera so each one has its location and heading.", false);
+                        }
+                    });
+            cameraCaptureDialog = dialog;
+            dialog.setOnDismissListener(ignored -> {
+                if (cameraCaptureDialog == dialog) cameraCaptureDialog = null;
+            });
+            dialog.show();
+        } catch (Exception e) {
+            setBanner(e.getMessage(), true);
+        }
     }
 
     private void startVisitFromCandidate(JSONObject candidate) {
