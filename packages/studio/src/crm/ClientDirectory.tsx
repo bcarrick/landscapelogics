@@ -153,6 +153,7 @@ export function ClientDirectory({
       leadSource: editing.leadSource ?? '',
       budgetRange: editing.budgetRange ?? '',
       notes: editing.notes ?? '',
+      requirements: editing.requirements ?? '',
     });
     setEditing(null);
     setSelectedId(saved.id);
@@ -331,6 +332,16 @@ export function ClientDirectory({
                 placeholder="Low-maintenance natives, outdoor kitchen, dog-friendly turf, HOA fence guidelines…"
               />
             </label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <span style={{ fontSize: 11.5, color: 'var(--text-2)' }}>Requirements (Design with AI starts from these)</span>
+              <textarea
+                className="input"
+                rows={4}
+                value={editing.requirements ?? ''}
+                onChange={(e) => setEditing({ ...editing, requirements: e.target.value })}
+                placeholder="How they use the yard, must-haves, style, plants they like or hate, kids and pets, problem areas, timeline…"
+              />
+            </label>
             <div className="btn-row" style={{ justifyContent: 'flex-end' }}>
               <button type="button" className="btn" onClick={() => setEditing(null)}>
                 Cancel
@@ -402,6 +413,11 @@ export function ClientDirectory({
             </div>
 
             {activeClient.notes && <div className="client-notes-box">{activeClient.notes}</div>}
+            {activeClient.requirements?.trim() && (
+              <div className="client-notes-box" style={{ whiteSpace: 'pre-wrap' }}>
+                <b>Requirements.</b> {activeClient.requirements.trim()}
+              </div>
+            )}
 
             {/* Good / Better / Best Side-by-Side Option Comparison */}
             <div className="home-section-label" style={{ marginTop: 14 }}>

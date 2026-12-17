@@ -1,6 +1,6 @@
 // Inspector CRM sections: Pipeline stage, Client Directory link, Follow-up reminders,
 // Revision / Change-Order checklist, Activity Log, Proposal PDF launcher, and CRM export.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   FileText,
   Mail,
@@ -32,7 +32,9 @@ import {
   type OptionTier,
   type ProjectStatus,
 } from './types';
-import { listClients, saveClient } from './clients';
+import { listClients, onClientListChange, saveClient } from './clients';
+import { readAiBrief, readAiPlan, requirementsFor } from './requirements';
+import { saveOpenProjectRequirements } from './requirementsActions';
 import {
   CRM_EXPORT_PLATFORMS,
   exportProjectForPlatform,
@@ -74,6 +76,60 @@ function activityIcon(kind: ActivityKind) {
   }
 }
 
+/**
+ * What the client asked for (shared with the client's other designs when it has a saved client), and the AI brief the
+ * Design with AI dialog drafted for this design or built it from.
+ */
+function RequirementsSection({ crm, client, onSaved }: { crm: ReturnType<typeof defaultProjectCrm>; client: ClientRecord | undefined; onSaved: () => void }) {
+  const saved = requirementsFor(crm, client ?? null);
+  const [draft, setDraft] = useState(saved);
+  const editing = useRef(false);
+  useEffect(() => {
+    if (!editing.current) setDraft(saved);
+  }, [saved]);
+  const brief = readAiBrief(crm);
+  const plan = readAiPlan(crm);
+  const save = async () => {
+    editing.current = false;
+    if (draft.trim() === saved) return;
+    try {
+      await saveOpenProjectRequirements(draft);
+      onSaved();
+    } catch {
+      store.toast('Couldn’t save the requirements. Try again.', 'error');
+    }
+  };
+  return (
+    <Section id="crm-requirements" title="Client Requirements" defaultOpen={false} summary={saved ? 'Saved' : undefined}>
+      <textarea
+        className="input"
+        rows={5}
+        style={{ width: '100%', resize: 'vertical' }}
+        value={draft}
+        placeholder="What the client asked for: how they use the yard, must-haves, style, plants they like or hate, kids and pets, problem areas, timeline…"
+        onFocus={() => (editing.current = true)}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => void save()}
+      />
+      <div className="crm-empty-mini">
+        {client ? `Saved on ${client.name}, so all of their designs share it.` : 'Saved on this design. Link a saved client to share it with their other designs.'} Design with AI starts from it.
+      </div>
+      {(brief || plan) && (
+        <div className="client-notes-box" style={{ whiteSpace: 'pre-wrap' }}>
+          <b>AI brief.</b> {(brief ?? plan)!.brief}
+          {brief && (
+            <>
+              {'\n'}
+              <b>Built from:</b> {brief.option.name} ({brief.option.tier}){brief.option.scope.length ? `\n${brief.option.scope.map((x) => `• ${x}`).join('\n')}` : ''}
+            </>
+          )}
+          {!brief && plan && `\n${plan.options.length} drafted option${plan.options.length === 1 ? '' : 's'}: ${plan.options.map((o) => o.name).join(', ')}`}
+        </div>
+      )}
+    </Section>
+  );
+}
+
 export function ProjectCrmSection() {
   const project = useStore((s) => s.project);
   const crm = { ...defaultProjectCrm(project.id), ...(project.crm ?? {}) };
@@ -87,6 +143,8 @@ export function ProjectCrmSection() {
   useEffect(() => {
     void listClients().then(setClients);
   }, [project.id]);
+  // Keep the saved clients current (requirements saved from Design with AI, edits from the directory or another device).
+  useEffect(() => onClientListChange(() => void listClients().then(setClients)), []);
 
   const stMeta = stageMeta(crm.status);
   const fuBadge = formatFollowUpBadge(crm.followUpDate);
@@ -304,6 +362,8 @@ export function ProjectCrmSection() {
           </Button>
         </div>
       </Section>
+
+      <RequirementsSection crm={crm} client={clients.find((c) => c.id === crm.clientId)} onSaved={() => void listClients().then(setClients)} />
 
       {/* Client Directory Link & Lead Info */}
       <Section id="crm-client-link" title="Client Directory Link" defaultOpen={false}>

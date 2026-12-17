@@ -1,4 +1,5 @@
 // Central Client Directory backed by IndexedDB (one database per signed-in account), synced to the cloud.
+import { cleanRequirements } from './requirements';
 import { SAMPLE_CLIENT } from '../demo/demo';
 import { createStore, get, set, del, keys } from 'idb-keyval';
 import type { ClientRecord } from './types';
@@ -84,6 +85,7 @@ export async function saveClient(
   const existing = input.id ? await getClient(input.id, accountStore) : null;
   if (accountStore !== clientsDB) throw new DOMException('The account session changed before the client was saved.', 'AbortError');
   const captureFolder = input.captureFolder ?? existing?.captureFolder;
+  const requirements = input.requirements ?? existing?.requirements;
   const rec: ClientRecord = {
     id: existing?.id ?? input.id ?? uid('cli'),
     name: input.name.trim() || 'Unnamed Client',
@@ -93,6 +95,7 @@ export async function saveClient(
     leadSource: input.leadSource ?? existing?.leadSource ?? '',
     budgetRange: input.budgetRange ?? existing?.budgetRange ?? '',
     notes: input.notes ?? existing?.notes ?? '',
+    ...(requirements !== undefined ? { requirements: cleanRequirements(requirements) } : {}),
     ...(captureFolder !== undefined ? { captureFolder } : {}),
     created: existing?.created ?? now,
     modified: nextClientModified(existing?.modified, now),

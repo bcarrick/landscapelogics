@@ -101,7 +101,7 @@ service cloud.firestore {
         function validClientRecord(rec, clientModified) {
           return rec.keys().hasOnly([
               'id', 'name', 'phone', 'email', 'address', 'leadSource', 'budgetRange', 'notes',
-              'captureFolder', 'created', 'modified'
+              'requirements', 'captureFolder', 'created', 'modified'
             ])
             && rec.keys().hasAll([
               'id', 'name', 'phone', 'email', 'address', 'leadSource', 'budgetRange', 'notes',
@@ -115,6 +115,8 @@ service cloud.firestore {
             && rec.leadSource is string && rec.leadSource.size() <= 100
             && rec.budgetRange is string && rec.budgetRange.size() <= 100
             && rec.notes is string && rec.notes.size() <= 100000
+            // requirements: what the client asked for (packages/studio src/crm/requirements.ts, REQUIREMENTS_MAX)
+            && (!rec.keys().hasAny(['requirements']) || (rec.requirements is string && rec.requirements.size() <= 20000))
             && (!rec.keys().hasAny(['captureFolder']) || (rec.captureFolder is string && rec.captureFolder.size() <= 1000))
             && rec.created is number && rec.created >= 0 && rec.created <= 8640000000000000
             && rec.modified is number && rec.modified >= 0 && rec.modified <= 8640000000000000

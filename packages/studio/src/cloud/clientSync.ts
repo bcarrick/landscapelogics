@@ -1,4 +1,5 @@
 import type { ClientRecord } from '../crm/types';
+import { REQUIREMENTS_MAX } from '../crm/requirements';
 
 export interface CloudClient {
   rec: ClientRecord | null;
@@ -22,6 +23,7 @@ export function clientRecordForCloud(client: ClientRecord): ClientRecord {
     leadSource: client.leadSource,
     budgetRange: client.budgetRange,
     notes: client.notes,
+    ...(client.requirements !== undefined ? { requirements: client.requirements } : {}),
     ...(client.captureFolder !== undefined ? { captureFolder: client.captureFolder } : {}),
     created: client.created,
     modified: client.modified,
@@ -38,6 +40,7 @@ const CLIENT_KEYS = new Set([
   'leadSource',
   'budgetRange',
   'notes',
+  'requirements',
   'captureFolder',
   'created',
   'modified',
@@ -52,7 +55,7 @@ const REQUIRED_CLIENT_STRING_KEYS = [
   'budgetRange',
   'notes',
 ] as const;
-const CLIENT_STRING_LIMITS: Record<typeof REQUIRED_CLIENT_STRING_KEYS[number] | 'captureFolder', number> = {
+const CLIENT_STRING_LIMITS: Record<typeof REQUIRED_CLIENT_STRING_KEYS[number] | 'captureFolder' | 'requirements', number> = {
   id: 200,
   name: 1000,
   phone: 200,
@@ -61,6 +64,7 @@ const CLIENT_STRING_LIMITS: Record<typeof REQUIRED_CLIENT_STRING_KEYS[number] | 
   leadSource: 100,
   budgetRange: 100,
   notes: 100000,
+  requirements: REQUIREMENTS_MAX,
   captureFolder: 1000,
 };
 
@@ -80,6 +84,8 @@ export function parseCloudClient(id: string, data: Record<string, unknown> | und
   for (const key of REQUIRED_CLIENT_STRING_KEYS) {
     if (typeof rec[key] !== 'string' || (rec[key] as string).length > CLIENT_STRING_LIMITS[key]) return null;
   }
+  if (rec.requirements !== undefined
+      && (typeof rec.requirements !== 'string' || rec.requirements.length > CLIENT_STRING_LIMITS.requirements)) return null;
   if (rec.captureFolder !== undefined
       && (typeof rec.captureFolder !== 'string' || rec.captureFolder.length > CLIENT_STRING_LIMITS.captureFolder)) return null;
   if (rec.id !== id) return null;

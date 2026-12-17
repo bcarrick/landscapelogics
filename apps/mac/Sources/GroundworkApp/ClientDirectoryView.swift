@@ -167,6 +167,14 @@ private struct ClientDetailPane: View {
         _draft = State(initialValue: client)
     }
 
+    /// The draft's requirements; left unset (as saved) until something is typed, so viewing a client changes nothing.
+    private var requirementsBinding: Binding<String> {
+        Binding(
+            get: { draft.requirements ?? "" },
+            set: { v in draft.requirements = v.isEmpty && client.requirements == nil ? nil : String(v.prefix(ClientRequirements.maxLength)) }
+        )
+    }
+
     var body: some View {
         let linked = store.projects(for: client)
         let captures = store.captureFolders(matching: client)
@@ -252,6 +260,15 @@ private struct ClientDetailPane: View {
                         TextEditor(text: $draft.notes)
                             .font(.callout)
                             .frame(minHeight: 56, maxHeight: 90)
+                            .padding(4)
+                            .background(GroundworkStyle.subtleSurface, in: RoundedRectangle(cornerRadius: 6))
+                            .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(GroundworkStyle.border) }
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Requirements (Design with AI starts from these)").font(.caption).foregroundStyle(.secondary)
+                        TextEditor(text: requirementsBinding)
+                            .font(.callout)
+                            .frame(minHeight: 70, maxHeight: 140)
                             .padding(4)
                             .background(GroundworkStyle.subtleSurface, in: RoundedRectangle(cornerRadius: 6))
                             .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(GroundworkStyle.border) }
@@ -452,6 +469,9 @@ struct NewClientSheet: View {
                     ForEach(ClientRecord.commonBudgetRanges, id: \.self) { Text($0).tag($0) }
                 }
                 TextField("Notes", text: $record.notes, axis: .vertical).lineLimit(2...4)
+                TextField("Requirements", text: Binding(get: { record.requirements ?? "" }, set: { record.requirements = $0.isEmpty ? nil : String($0.prefix(ClientRequirements.maxLength)) }),
+                          prompt: Text("What they asked for: must-haves, style, plants, pets…"), axis: .vertical)
+                    .lineLimit(2...5)
             }
             .formStyle(.grouped)
             Divider()
@@ -468,7 +488,7 @@ struct NewClientSheet: View {
             .padding(16)
             .background(GroundworkStyle.bar)
         }
-        .frame(width: 460, height: 470)
+        .frame(width: 460, height: 520)
     }
 }
 

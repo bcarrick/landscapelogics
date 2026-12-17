@@ -76,6 +76,9 @@ public struct ClientRecord: Codable, Equatable, Identifiable, Sendable {
     public var leadSource: String
     public var budgetRange: String
     public var notes: String
+    /// What the client asked for; Design with AI fills it in and starts from it (ClientRequirements). Optional, as
+    /// in the web app: clients saved before it existed have none.
+    public var requirements: String?
     public var created: Double
     public var modified: Double
 
@@ -88,6 +91,7 @@ public struct ClientRecord: Codable, Equatable, Identifiable, Sendable {
         leadSource: String = "Referral",
         budgetRange: String = "",
         notes: String = "",
+        requirements: String? = nil,
         created: Double = Date().timeIntervalSince1970 * 1000,
         modified: Double = Date().timeIntervalSince1970 * 1000
     ) {
@@ -99,6 +103,7 @@ public struct ClientRecord: Codable, Equatable, Identifiable, Sendable {
         self.leadSource = leadSource
         self.budgetRange = budgetRange
         self.notes = notes
+        self.requirements = requirements
         self.created = created
         self.modified = modified
     }
