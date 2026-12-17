@@ -215,8 +215,8 @@ export const clearApiKey = onCall(keySettings, async (req) => {
 
 /** Which email service sends feedback emails: resend, postmark or sendgrid (feedbackEmail.ts). */
 const EMAIL_PROVIDER = defineString('EMAIL_PROVIDER', { default: 'resend' });
-/** The sender. Its domain must be verified with the provider. */
-const EMAIL_FROM = defineString('EMAIL_FROM', { default: 'Landscape Logics <notifications@landscapelogics.com>' });
+/** The sender. Its domain (notifications.landscapelogics.com, a subdomain as Resend recommends) must be verified with the provider. */
+const EMAIL_FROM = defineString('EMAIL_FROM', { default: 'Landscape Logics <noreply@notifications.landscapelogics.com>' });
 /** The web app; the email links to it and to the proposal at {APP_URL}/p/{shareId}. */
 const APP_URL = defineString('APP_URL', { default: 'https://app.landscapelogics.com' });
 /** Secret Manager secret holding the provider's API key. Read at send time, so the function runs without it. */

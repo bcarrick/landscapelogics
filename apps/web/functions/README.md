@@ -27,7 +27,7 @@ proposal (`{APP_URL}/p/{shareId}`) and a link to the app. Addresses and feedback
   modified }`, set from Share with Homeowner → "Email me when a homeowner sends feedback" (web, Windows, Mac). No
   document means on.
 - **Provider.** `EMAIL_PROVIDER` (`resend` by default, or `postmark`, `sendgrid`) sends from `EMAIL_FROM`
-  (`Landscape Logics <notifications@landscapelogics.com>` by default; its domain must be verified with the provider).
+  (`Landscape Logics <noreply@notifications.landscapelogics.com>` by default; its domain must be verified with the provider).
   Override either in `functions/.env`.
 - **Key.** The provider's API key is the Secret Manager secret `EMAIL_API_KEY`, read when an email is sent (the
   service account's project-wide Secret Accessor from `setup.sh` covers it). Until it exists the function deploys and
