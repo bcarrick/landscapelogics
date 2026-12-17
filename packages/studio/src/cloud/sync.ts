@@ -152,17 +152,9 @@ async function uploadProject(session: SyncSession, id: string): Promise<void> {
   const cloud = current ? parseCloudProject(current.id, current.data()) : null;
   if (cloud && cloud.modified >= meta.modified) return;
   const json = JSON.stringify(p);
-  const version = Date.now();
-  const n = Math.max(1, Math.ceil(json.length / CHUNK));
-  for (let start = 0; start < n; start += CHUNKS_PER_BATCH) {
-    if (!sessionCurrent(session)) return;
-    const b = writeBatch(db);
-    for (let i = start; i < Math.min(n, start + CHUNKS_PER_BATCH); i++) {
-      b.set(doc(chunksCol(session.uid, id), `${version}_${i}`), { d: json.slice(i * CHUNK, (i + 1) * CHUNK) });
-    }
-    await b.commit();
-    if (!sessionCurrent(session)) return;
-  }
+  const written = await writeChunks(session, id, json);
+  if (!written) return;
+  const { version, chunks: n } = written;
   const latest = await session.local.getProject(id);
   if (!sessionCurrent(session)) return;
   const latestMeta = (await session.local.listProjects()).find((m) => m.id === id);
@@ -180,6 +172,22 @@ async function uploadProject(session: SyncSession, id: string): Promise<void> {
   await setDoc(projectDoc(session.uid, id), rec);
   if (!sessionCurrent(session)) return;
   await removeOldChunks(session, id, version);
+}
+
+/** Write a design's JSON as a new chunk version. Null when the account session changed part way. */
+async function writeChunks(session: SyncSession, id: string, json: string): Promise<{ version: number; chunks: number } | null> {
+  const version = Date.now();
+  const n = Math.max(1, Math.ceil(json.length / CHUNK));
+  for (let start = 0; start < n; start += CHUNKS_PER_BATCH) {
+    if (!sessionCurrent(session)) return null;
+    const b = writeBatch(db);
+    for (let i = start; i < Math.min(n, start + CHUNKS_PER_BATCH); i++) {
+      b.set(doc(chunksCol(session.uid, id), `${version}_${i}`), { d: json.slice(i * CHUNK, (i + 1) * CHUNK) });
+    }
+    await b.commit();
+    if (!sessionCurrent(session)) return null;
+  }
+  return { version, chunks: n };
 }
 
 async function removeOldChunks(session: SyncSession, id: string, keepVersion: number | null) {
@@ -287,6 +295,84 @@ export async function deleteCloudProject(id: string, accountId?: string) {
   } catch (e) {
     if (sessionCurrent(session)) setStatus('error', errText(e));
   }
+}
+
+/** Where a trashed project's design was kept in the cloud: its chunk version and count. */
+export interface KeptProjectChunks {
+  version: number;
+  chunks: number;
+}
+
+/**
+ * Move a project to the Trash in the account. Other devices see an ordinary delete (the same tombstone as
+ * deleteCloudProject, so every app and older version removes its copy), but the newest design chunks stay so the
+ * project can be restored from any device until the Trash is emptied (purgeCloudProject). `project` and `meta`
+ * are the copy this device trashed: uploaded first when the cloud copy is older. Returns the kept chunks; 'none'
+ * when a newer delete is already in the account (nothing to keep); null when it couldn't run (signed out, an error,
+ * or the account session changed), so the caller can try again later.
+ */
+export async function trashCloudProject(
+  id: string,
+  project: Project,
+  meta: ProjectMeta,
+  accountId?: string,
+): Promise<KeptProjectChunks | 'none' | null> {
+  const session = currentForAccount(accountId);
+  if (!session) return null;
+  const timer = session.timers.get(id);
+  if (timer) clearTimeout(timer);
+  session.timers.delete(id);
+  session.again.delete(id);
+  await session.running.get(id)?.catch(() => undefined);
+  try {
+    if (!sessionCurrent(session)) return null;
+    const ref = projectDoc(session.uid, id);
+    const snap = await getDoc(ref).catch(() => getDocFromCache(ref).catch(() => null));
+    if (!sessionCurrent(session)) return null;
+    const cloud = snap?.exists() ? parseCloudProject(id, snap.data()) : null;
+    // Deleted somewhere else after this copy was last saved: nothing newer to keep, and that delete stands.
+    if (cloud?.deleted && cloud.modified >= meta.modified) return 'none';
+    let kept: KeptProjectChunks | null;
+    if (cloud && !cloud.deleted && cloud.modified >= meta.modified) {
+      kept = { version: cloud.version, chunks: cloud.chunks };
+    } else {
+      kept = await writeChunks(session, id, JSON.stringify(project));
+      if (!kept) return null;
+    }
+    if (!sessionCurrent(session)) return null;
+    const modified = Math.max(Date.now(), (cloud?.modified ?? 0) + 1);
+    const tomb: CloudProject = { meta: { id, name: '', modified, objects: 0 }, modified, version: 0, chunks: 0, deleted: true };
+    await setDoc(ref, tomb);
+    if (!sessionCurrent(session)) return null;
+    session.cloudTombstones.add(id);
+    await removeOldChunks(session, id, kept.version);
+    return kept;
+  } catch (e) {
+    if (sessionCurrent(session)) setStatus('error', errText(e));
+    return null;
+  }
+}
+
+/** Read a trashed project's kept design. Null when it can't be read (offline, or the chunks are gone). */
+export async function downloadTrashedProject(id: string, kept: KeptProjectChunks, accountId?: string): Promise<Project | null> {
+  const session = currentForAccount(accountId);
+  if (!session) return null;
+  return downloadProject(session, id, { meta: { id, name: '', modified: 0, objects: 0 }, modified: 0, deleted: true, ...kept });
+}
+
+/**
+ * Empty a trashed project out of the account: its kept design chunks go. Only while the project is still deleted
+ * in the cloud, so a project restored or saved again on another device keeps its design.
+ */
+export async function purgeCloudProject(id: string, accountId?: string): Promise<boolean> {
+  const session = currentForAccount(accountId);
+  if (!session) return false;
+  const snap = await getDoc(projectDoc(session.uid, id));
+  if (!sessionCurrent(session)) return false;
+  const cloud = snap.exists() ? parseCloudProject(id, snap.data()) : null;
+  if (cloud && !cloud.deleted) return false;
+  await removeOldChunks(session, id, null);
+  return sessionCurrent(session);
 }
 
 async function localProjectMeta(session: SyncSession, id: string): Promise<ProjectMeta | null> {

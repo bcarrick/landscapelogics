@@ -6,6 +6,7 @@
 import type { ComponentType, ReactNode } from 'react';
 import type { ClientRecord } from '../crm/types';
 import type { ProjectMeta } from './persistence';
+import type { Project } from '../model/types';
 import type { StudioTheme } from './themes';
 
 export type SyncStatus = 'off' | 'syncing' | 'synced' | 'offline' | 'error';
@@ -16,6 +17,16 @@ export interface CloudSync {
   deleteCloudProject(id: string, accountId?: string): Promise<void>;
   uploadClient(c: ClientRecord, accountId?: string): Promise<void>;
   deleteCloudClient(id: string, accountId?: string, previousModified?: number): Promise<void>;
+  /**
+   * Trash (app/trash.ts): delete a project in the account but keep its newest design so another device can restore
+   * it. Returns the kept chunks, 'none' when a newer delete is already there, or null when it couldn't run.
+   * Editions without it fall back to deleteCloudProject (no restore from other devices).
+   */
+  trashCloudProject?(id: string, project: Project, meta: ProjectMeta, accountId?: string): Promise<{ version: number; chunks: number } | 'none' | null>;
+  /** Read a trashed project's kept design from the account (restore on a device that didn't trash it). */
+  downloadTrashedProject?(id: string, kept: { version: number; chunks: number }, accountId?: string): Promise<Project | null>;
+  /** Empty a trashed project's kept design out of the account; false when it's no longer deleted there. */
+  purgeCloudProject?(id: string, accountId?: string): Promise<boolean>;
   /** Account-owned Studio appearance; apps without a signed-in account can omit it. */
   saveStudioTheme?(theme: StudioTheme, accountId?: string): Promise<void>;
   /** A hook: where the account's copies stand. */

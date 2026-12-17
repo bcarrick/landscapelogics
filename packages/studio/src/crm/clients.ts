@@ -117,6 +117,24 @@ export async function deleteClient(id: string): Promise<void> {
 }
 
 /**
+ * Bring a client back from the Trash: saved again with a new timestamp, so it's newer than the delete everywhere
+ * and uploads. A client saved here since (same id) wins and is returned unchanged.
+ */
+export async function restoreClient(rec: ClientRecord): Promise<ClientRecord> {
+  const accountStore = clientsDB;
+  const accountId = clientStorageScope;
+  const existing = await getClient(rec.id, accountStore);
+  if (existing) return existing;
+  const restored: ClientRecord = { ...rec, modified: nextClientModified(rec.modified) };
+  await set(restored.id, restored, accountStore);
+  if (accountStore === clientsDB) {
+    emitClientListChange();
+    void edition.cloud?.uploadClient(restored, accountId ?? undefined);
+  }
+  return restored;
+}
+
+/**
  * Ensures a ClientRecord exists for a project when client info is filled in.
  * Matches by explicit `crm.clientId`, else case-insensitive email or name, or creates a new record.
  */

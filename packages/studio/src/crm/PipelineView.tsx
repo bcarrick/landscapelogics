@@ -28,7 +28,8 @@ import {
   type ClientRecord,
 } from './types';
 import { exportClientsAndPipeline, type CrmExportPlatform } from './exports';
-import { updateProjectCrmFromHome, deleteProject, renameProject, duplicateProject, exportSavedProject, type ProjectMeta } from '../app/persistence';
+import { updateProjectCrmFromHome, renameProject, duplicateProject, exportSavedProject, type ProjectMeta } from '../app/persistence';
+import { restoreTrashItem, trashKey, trashProject, TRASH_DAYS } from '../app/trash';
 import { store } from '../app/store';
 import { useMobileLayout } from '../ui/device';
 import { fmtMoney } from '../lib/units';
@@ -273,24 +274,33 @@ export function PipelineView({
     onRefresh();
   };
 
-  // Delete hides the card at once and offers Undo; the project is only removed once the toast is gone.
+  // Delete moves the project to the Trash (Home → Trash) for 30 days; Undo puts it straight back.
   const handleDelete = (m: ProjectMeta) => {
     setHidden((h) => new Set(h).add(m.id));
-    let undone = false;
-    store.toast(`Deleted "${m.name}"`, 'info', {
-      label: 'Undo',
-      run: () => {
-        undone = true;
-        setHidden((h) => {
-          const n = new Set(h);
-          n.delete(m.id);
-          return n;
+    const unhide = () => setHidden((h) => {
+      const n = new Set(h);
+      n.delete(m.id);
+      return n;
+    });
+    void trashProject(m.id).then(
+      (moved) => {
+        onRefresh();
+        unhide();
+        if (!moved) return;
+        store.toast(`Moved "${m.name}" to the Trash. It's kept for ${TRASH_DAYS} days.`, 'info', {
+          label: 'Undo',
+          run: () => {
+            void restoreTrashItem(trashKey('project', m.id))
+              .then(onRefresh)
+              .catch((e: unknown) => store.toast(e instanceof Error ? e.message : String(e), 'error'));
+          },
         });
       },
-    });
-    window.setTimeout(() => {
-      if (!undone) void deleteProject(m.id).then(onRefresh);
-    }, 10200);
+      () => {
+        unhide();
+        store.toast(`Couldn’t delete "${m.name}". Try again.`, 'error');
+      },
+    );
   };
   const handleDuplicate = async (m: ProjectMeta) => {
     const id = await duplicateProject(m.id);

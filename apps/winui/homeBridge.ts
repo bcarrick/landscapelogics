@@ -9,9 +9,18 @@ import {
   latestAutosave,
   renameProject,
   duplicateProject,
-  deleteProject,
   exportSavedProject,
 } from '@landscapelogics/studio/app/persistence';
+import {
+  TRASH_DAYS,
+  deleteTrashItemForever,
+  emptyTrash,
+  listTrash,
+  purgeExpiredTrash,
+  restoreTrashItem,
+  trashDaysLeft,
+  trashProject,
+} from '@landscapelogics/studio/app/trash';
 import { stageMeta } from '@landscapelogics/studio/crm/types';
 import { buildDemoProject } from '@landscapelogics/studio/demo/demo';
 import { desktopAppCheckToken } from '@landscapelogics/studio/cloud/appCheckToken';
@@ -33,6 +42,16 @@ export interface HomeProject {
   estimateTotal: number | null;
   objects: number;
   optionLabel: string | null;
+}
+
+/** A row of the native Home's Trash. */
+export interface HomeTrashItem {
+  key: string;
+  kind: 'project' | 'client';
+  name: string;
+  detail: string | null;
+  trashedAt: number;
+  daysLeft: number;
 }
 
 async function openSavedProject(id: string): Promise<void> {
@@ -81,8 +100,34 @@ const methods: Record<string, (args: any) => Promise<unknown>> = {
   async duplicateProject(a: { id: string }) {
     return duplicateProject(a.id);
   },
+  /** Delete moves the project to the Trash for 30 days (app/trash.ts). */
   async deleteProject(a: { id: string }) {
-    await deleteProject(a.id);
+    if (!(await trashProject(a.id))) throw new Error('That project is no longer on this computer.');
+  },
+  /** Home → Trash: what's there, newest first, and how many days each has left. */
+  async listTrash() {
+    await purgeExpiredTrash().catch(() => undefined);
+    const now = Date.now();
+    return (await listTrash()).map<HomeTrashItem>((t) => ({
+      key: t.key,
+      kind: t.kind,
+      name: t.name,
+      detail: t.detail || null,
+      trashedAt: t.trashedAt,
+      daysLeft: trashDaysLeft(t.expiresAt, now),
+    }));
+  },
+  async restoreTrashItem(a: { key: string }) {
+    await restoreTrashItem(String(a.key ?? ''));
+  },
+  async deleteTrashItemForever(a: { key: string }) {
+    await deleteTrashItemForever(String(a.key ?? ''));
+  },
+  async emptyTrash() {
+    await emptyTrash();
+  },
+  async trashDays() {
+    return TRASH_DAYS;
   },
   async exportProject(a: { id: string }) {
     await exportSavedProject(a.id);

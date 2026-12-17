@@ -25,7 +25,8 @@ import {
   type ClientRecord,
   type OptionTier,
 } from './types';
-import { saveClient, deleteClient } from './clients';
+import { saveClient } from './clients';
+import { restoreTrashItem, trashClient, trashKey, TRASH_DAYS } from '../app/trash';
 import { exportClientsAndPipeline, type CrmExportPlatform } from './exports';
 import { duplicateProjectAsOption, type ProjectMeta, openAndKeep } from '../app/persistence';
 import { store } from '../app/store';
@@ -160,7 +161,7 @@ export function ClientDirectory({
   };
 
   const handleDeleteClient = async (c: ClientRecord) => {
-    if (!confirm(`Remove "${c.name}" from Client Directory? Saved project designs will remain intact, and the client's homeowner link, if there is one, will be turned off.`)) return;
+    if (!confirm(`Move "${c.name}" to the Trash? You can restore the client from Home → Trash for ${TRASH_DAYS} days. Saved project designs stay as they are, and the client's homeowner link, if there is one, will be turned off.`)) return;
     // The link is reached only from the client's page, so turn it off now or nobody could later.
     const uid = currentUser()?.uid;
     if (uid) {
@@ -172,9 +173,17 @@ export function ClientDirectory({
         return;
       }
     }
-    await deleteClient(c.id);
+    await trashClient(c.id);
     setSelectedId(null);
     onRefresh();
+    store.toast(`Moved ${c.name} to the Trash`, 'info', {
+      label: 'Undo',
+      run: () => {
+        void restoreTrashItem(trashKey('client', c.id))
+          .then(onRefresh)
+          .catch((e: unknown) => store.toast(e instanceof Error ? e.message : String(e), 'error'));
+      },
+    });
   };
 
   return (

@@ -21,6 +21,7 @@ import {
   Users,
   Kanban,
   Smartphone,
+  Trash2,
 } from 'lucide-react';
 import { store } from '../app/store';
 import {
@@ -36,6 +37,8 @@ import { listClients, onClientListChange } from '../crm/clients';
 import type { ClientRecord } from '../crm/types';
 import { PipelineView } from '../crm/PipelineView';
 import { ClientDirectory } from '../crm/ClientDirectory';
+import { TrashView } from './TrashView';
+import { purgeExpiredTrash } from '../app/trash';
 import { importFlow, newProjectFlow } from '../app/commands';
 import {
   isTauri,
@@ -165,7 +168,7 @@ export function Home() {
   const dragDepth = useRef(0);
   const [clients, setClients] = useState<ClientRecord[]>([]);
   const [quickFolders, setQuickFolders] = useState<QuickFolder[]>([]);
-  const [chosenNav, setActiveNav] = useState<'recents' | 'clients' | 'field-visits' | string>('recents');
+  const [chosenNav, setActiveNav] = useState<'recents' | 'clients' | 'field-visits' | 'trash' | string>('recents');
   const capture = useFeature('propertyCapture');
   const estimates = useFeature('estimates');
   const fieldVisitsOn = useFeature('fieldVisits');
@@ -192,6 +195,11 @@ export function Home() {
     });
     void listClients().then(setClients);
   };
+
+  useEffect(() => {
+    // Anything in the Trash longer than 30 days goes for good (signed in, the account's Trash does this too).
+    void purgeExpiredTrash().catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     refreshAll();
@@ -308,7 +316,7 @@ export function Home() {
   );
 
   const activeFolderMeta = quickFolders.find((f) => f.id === activeNav);
-  const navTitle = activeNav === 'clients' ? 'Clients' : activeNav === 'field-visits' ? 'Field visits' : 'Projects';
+  const navTitle = activeNav === 'clients' ? 'Clients' : activeNav === 'field-visits' ? 'Field visits' : activeNav === 'trash' ? 'Trash' : 'Projects';
 
   return (
     <div
@@ -398,6 +406,19 @@ export function Home() {
           </button>
         )}
 
+        <button
+          className={cx('home-nav-item', activeNav === 'trash' && 'active')}
+          onClick={() => {
+            setActiveNav('trash');
+            setDirPath(null);
+            setSelectedPath(null);
+            setQuery('');
+          }}
+        >
+          <Trash2 size={15} />
+          <span className="grow" style={{ textAlign: 'left' }}>Trash</span>
+        </button>
+
         {quickFolders.length > 0 && (
           <>
             <div className="home-side-group">Locations</div>
@@ -464,6 +485,8 @@ export function Home() {
               <Users size={14} color="var(--accent-bright)" />
             ) : activeNav === 'field-visits' ? (
               <Smartphone size={14} color="var(--accent-bright)" />
+            ) : activeNav === 'trash' ? (
+              <Trash2 size={14} color="var(--accent-bright)" />
             ) : (
               <FolderOpen size={14} color="var(--accent-bright)" />
             )}
@@ -483,7 +506,7 @@ export function Home() {
           <div className="home-search">
             <Search size={14} color="var(--text-3)" />
             <input
-              placeholder={dirPath ? 'Filter folder…' : activeNav === 'clients' ? 'Search clients…' : activeNav === 'field-visits' ? 'Search visits…' : 'Search projects, clients, addresses…'}
+              placeholder={dirPath ? 'Filter folder…' : activeNav === 'clients' ? 'Search clients…' : activeNav === 'field-visits' ? 'Search visits…' : activeNav === 'trash' ? 'Search the Trash…' : 'Search projects, clients, addresses…'}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -565,6 +588,8 @@ export function Home() {
             </>
           ) : activeNav === 'field-visits' ? (
             fieldInbox?.render({ projects: recents, query, onOpenProject: (id) => void openRecent(id), onRefresh: refreshAll })
+          ) : activeNav === 'trash' ? (
+            <TrashView query={query} onRestored={refreshAll} />
           ) : activeNav === 'clients' ? (
             <ClientDirectory
               clients={clients}

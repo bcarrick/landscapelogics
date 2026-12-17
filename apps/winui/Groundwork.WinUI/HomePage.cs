@@ -12,7 +12,7 @@ namespace Groundwork;
 
 /// <summary>
 /// Landscape Logics' Home, in WinUI: the saved projects as cards (search, sort, open, rename, duplicate, save a copy,
-/// delete) and a browser for the folders that hold designs and Property Captures. Projects are stored by Studio in
+/// delete to the Trash, and the Trash itself) and a browser for the folders that hold designs and Property Captures. Projects are stored by Studio in
 /// the page, so the list and changes to it go through HostBridge.CallPageAsync (apps/winui/homeBridge.ts); folders
 /// are read here directly.
 /// </summary>
@@ -167,6 +167,7 @@ internal sealed class HomePage : Grid
         actions.Children.Add(ActionButton("New design", "", () => _window.RunCommand("file.new"), accent: true));
         actions.Children.Add(ActionButton("Capture property", "", () => _window.RunCommand("file.capture")));
         actions.Children.Add(ActionButton("Open file", "", () => _window.RunCommand("file.open")));
+        actions.Children.Add(ActionButton("Trash", "", () => _ = ShowTrashAsync()));
         Grid.SetColumn(actions, 1);
         header.Children.Add(actions);
         _projectsView.Children.Add(header);
@@ -347,10 +348,128 @@ internal sealed class HomePage : Grid
     private async Task DeleteAsync(string id, string name)
     {
         var dialog = Dialog($"Delete \"{name}\"?",
-            new TextBlock { Text = "It's removed from this computer and from your account. This can't be undone.", TextWrapping = TextWrapping.Wrap },
-            "Delete");
+            new TextBlock { Text = "It moves to the Trash on every device signed in to your account. You can restore it from Trash for 30 days, then it's deleted for good.", TextWrapping = TextWrapping.Wrap },
+            "Move to Trash");
         if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
-        await MutateAsync("deleteProject", id, $"Deleted \"{name}\"");
+        await MutateAsync("deleteProject", id, $"Moved \"{name}\" to the Trash");
+    }
+
+    // ------------------------------------------------------------------ trash
+
+    /// <summary>Projects and clients deleted in the last 30 days (homeBridge.ts listTrash), with Restore and Delete forever.</summary>
+    private async Task ShowTrashAsync()
+    {
+        var bridge = _bridge();
+        if (bridge == null) return;
+        List<JsonObject> rows;
+        try
+        {
+            rows = ((await bridge.CallPageAsync("listTrash")) as JsonArray)?.OfType<JsonObject>().ToList() ?? new List<JsonObject>();
+        }
+        catch (Exception e)
+        {
+            ShowNotice(InfoBarSeverity.Error, "Couldn't open the Trash", e.Message);
+            return;
+        }
+
+        var list = new StackPanel { Spacing = 6, MinWidth = 520 };
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = "Trash",
+            Content = new ScrollViewer { Content = list, MaxHeight = 460 },
+            CloseButtonText = "Close",
+            RequestedTheme = ActualTheme,
+        };
+        var restoredAny = false;
+
+        void Render()
+        {
+            list.Children.Clear();
+            dialog.SecondaryButtonText = rows.Count > 0 ? "Empty Trash" : "";
+            if (rows.Count == 0)
+            {
+                list.Children.Add(new TextBlock
+                {
+                    Text = "The Trash is empty. Deleted projects and clients stay here for 30 days, then they're deleted for good.",
+                    TextWrapping = TextWrapping.Wrap,
+                    Opacity = 0.75,
+                });
+                return;
+            }
+            foreach (var row in rows.ToList()) list.Children.Add(TrashRow(row));
+        }
+
+        FrameworkElement TrashRow(JsonObject row)
+        {
+            var key = Str(row, "key") ?? "";
+            var name = Str(row, "name") ?? "Untitled";
+            var kind = Str(row, "kind") == "client" ? "Client" : "Project";
+            var days = (int)Num(row, "daysLeft");
+            var grid = new Grid { ColumnSpacing = 8, Padding = new Thickness(0, 4, 0, 4) };
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var text = new StackPanel { Spacing = 2 };
+            text.Children.Add(new TextBlock { Text = name, Style = Res("BodyStrongTextBlockStyle"), TextTrimming = TextTrimming.CharacterEllipsis });
+            var detail = Str(row, "detail");
+            var left = days <= 1 ? "deleted for good within a day" : $"{days} days left";
+            text.Children.Add(new TextBlock
+            {
+                Text = $"{kind}{(string.IsNullOrWhiteSpace(detail) ? "" : " · " + detail)} · Deleted {FormatDate(Num(row, "trashedAt"))} · {left}",
+                Style = Res("CaptionTextBlockStyle"),
+                Opacity = 0.7,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            });
+            grid.Children.Add(text);
+
+            var restore = new Button { Content = "Restore", VerticalAlignment = VerticalAlignment.Center };
+            restore.Click += async (_, _) =>
+            {
+                restore.IsEnabled = false;
+                if (await CallAsync("restoreTrashItem", new JsonObject { ["key"] = key }))
+                {
+                    restoredAny = true;
+                    rows.Remove(row);
+                    Render();
+                }
+                else restore.IsEnabled = true;
+            };
+            Grid.SetColumn(restore, 1);
+            grid.Children.Add(restore);
+
+            var forever = new Button { Content = "Delete forever", VerticalAlignment = VerticalAlignment.Center };
+            var confirm = new Button { Content = "Delete forever", Style = Res("AccentButtonStyle") };
+            var flyoutBody = new StackPanel { Spacing = 10, MaxWidth = 280 };
+            flyoutBody.Children.Add(new TextBlock { Text = $"\"{name}\" can't be restored after this.", TextWrapping = TextWrapping.Wrap });
+            flyoutBody.Children.Add(confirm);
+            var flyout = new Flyout { Content = flyoutBody };
+            forever.Flyout = flyout;
+            confirm.Click += async (_, _) =>
+            {
+                flyout.Hide();
+                forever.IsEnabled = false;
+                if (await CallAsync("deleteTrashItemForever", new JsonObject { ["key"] = key }))
+                {
+                    rows.Remove(row);
+                    Render();
+                }
+                else forever.IsEnabled = true;
+            };
+            Grid.SetColumn(forever, 2);
+            grid.Children.Add(forever);
+            return grid;
+        }
+
+        Render();
+        var result = await dialog.ShowAsync();
+        if (restoredAny) await RefreshProjectsAsync();
+        if (result != ContentDialogResult.Secondary || rows.Count == 0) return;
+        var sure = Dialog("Empty the Trash?",
+            new TextBlock { Text = $"All {rows.Count} item{(rows.Count == 1 ? "" : "s")} in the Trash will be deleted for good. This can't be undone.", TextWrapping = TextWrapping.Wrap },
+            "Empty Trash");
+        if (await sure.ShowAsync() != ContentDialogResult.Primary) return;
+        if (await CallAsync("emptyTrash")) ShowNotice(InfoBarSeverity.Success, "Emptied the Trash", "");
     }
 
     private async Task MutateAsync(string method, string id, string done)
