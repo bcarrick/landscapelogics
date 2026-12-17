@@ -30,6 +30,7 @@ import {
 } from './clientSync';
 import { currentUser } from './auth';
 import { saveVersionToAccount } from './versions';
+import { noteDesignSynced, stopChangeHistory } from './changeHistory';
 import type { DesignVersion } from './versionsModel';
 import { copiedProjectCrm } from '../crm/types';
 import { uid as newId } from '../lib/random';
@@ -224,6 +225,8 @@ async function uploadProject(session: SyncSession, id: string): Promise<void> {
   await setDoc(projectDoc(session.uid, id), rec);
   if (!sessionCurrent(session)) return;
   await setSyncBase(session, id, meta.modified);
+  // Change history: this device made the edits, so it keeps the change (grouped, see changeHistory.ts).
+  noteDesignSynced({ uid: session.uid, projectId: id, load: () => session.local.getProject(id), stillCurrent: () => sessionCurrent(session) });
   await removeOldChunks(session, id, version);
 }
 
@@ -708,6 +711,7 @@ export async function deleteCloudClient(id: string, accountId?: string, previous
 function invalidateActiveSession() {
   const old = activeSession;
   generation++;
+  stopChangeHistory();
   if (!old) return;
   old.stopProjectSnapshots?.();
   old.stopProjectSnapshots = null;

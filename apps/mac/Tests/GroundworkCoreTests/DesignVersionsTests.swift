@@ -120,4 +120,70 @@ private final class VersionsHTTP: CloudHTTP, @unchecked Sendable {
         }
         #expect(http.requests.isEmpty)
     }
+
+    // MARK: Change history
+
+    private func entry(_ id: String, _ at: Double, _ reason: DesignVersionReason = .change, objects: Int = 1) -> DesignVersion {
+        DesignVersion(id: id, projectId: "prj_1", projectName: "Smith", clientId: "", client: "", reason: reason, label: "",
+                      quoteNumber: "", objects: objects, bytes: 100, modified: at, createdAt: at)
+    }
+
+    private static let day: Double = 24 * 60 * 60 * 1000
+    private static let t0: Double = 1_797_508_800_000   // 2026-12-17 12:00 UTC
+
+    private func utcDay(_ ms: Double) -> String {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "UTC")!
+        return DesignVersions.dayKey(ms, calendar: c)
+    }
+
+    @Test func changeRecordsParseAndGroupQuickEdits() {
+        let v = entry("ver_c", Self.t0)
+        let raw = DesignVersions.fields(v).mapValues(CloudProjects.firestoreValue)
+        #expect(DesignVersions.parse(id: "ver_c", fields: CloudProjects.plainFields(raw))?.reason == .change)
+        #expect(DesignVersions.changeDecision(lastRecordedAt: nil, now: Self.t0) == .now)
+        #expect(DesignVersions.changeDecision(lastRecordedAt: Self.t0, now: Self.t0 + 60_000) == .later(Self.t0 + DesignVersions.changeIntervalMS))
+        #expect(DesignVersions.changeDecision(lastRecordedAt: Self.t0, now: Self.t0 + DesignVersions.changeIntervalMS) == .now)
+        #expect(DesignVersions.changeDecision(lastRecordedAt: Self.t0, now: Self.t0 - 1000) == .now)
+        #expect(utcDay(Self.t0) == "2026-12-17")
+    }
+
+    @Test func historyGroupsByDayWithEndOfDayRestorePoint() {
+        let list = [
+            entry("a", Self.t0 - Self.day + 1000, objects: 3),
+            entry("b", Self.t0 - Self.day + 5000, .proposal, objects: 4),
+            entry("c", Self.t0 + 1000, objects: 4),
+            entry("d", Self.t0 + 2000, .conflict, objects: 9),
+            entry("e", Self.t0 + 3000, objects: 6),
+        ]
+        let days = DesignVersions.historyByDay(list, dayKey: utcDay)
+        #expect(days.map(\.key) == ["2026-12-17", "2026-12-16"])
+        #expect(days[0].entries.map(\.id) == ["e", "d", "c"])
+        #expect(days[0].summary == "2 changes · 1 saved version")
+        #expect(days[0].restorePoint?.id == "e")
+        #expect(days[1].restorePoint?.id == "b")
+        #expect(DesignVersions.historyByDay([entry("x", Self.t0, .conflict)], dayKey: utcDay)[0].restorePoint == nil)
+        let deltas = DesignVersions.objectDeltas(list)
+        #expect(deltas["e"] == 2)
+        #expect(deltas["c"] == 0)
+        #expect(deltas["b"] == 1)
+        #expect(deltas["a"] == nil)
+        #expect(deltas["d"] == nil)
+    }
+
+    @Test func agedOutChangesArePruned() {
+        let now = Self.t0
+        let list = [
+            entry("recent1", now - 1 * Self.day),
+            entry("recent2", now - 1 * Self.day + 60_000),
+            entry("old-early", now - 20 * Self.day - 3_600_000),
+            entry("old-late", now - 20 * Self.day),
+            entry("old-proposal", now - 20 * Self.day - 7_200_000, .proposal),
+            entry("ancient", now - 400 * Self.day),
+            entry("ancient-manual", now - 400 * Self.day, .manual),
+        ]
+        #expect(DesignVersions.changesToPrune(list, now: now, dayKey: utcDay).map(\.id).sorted() == ["ancient", "old-early"])
+        let straddle = [entry("in", now - 14 * Self.day + 1000), entry("out", now - 14 * Self.day - 1000)]
+        #expect(DesignVersions.changesToPrune(straddle, now: now, dayKey: { _ in "same-day" }).map(\.id) == ["out"])
+    }
 }

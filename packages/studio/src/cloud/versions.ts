@@ -1,7 +1,7 @@
 // Keeps saved versions of a design in the signed-in account (the design's JSON in Storage, a record in Firestore), and
 // reads them back for Version history. Paths and the pure helpers are in versionsModel.ts.
 import { useEffect, useState } from 'react';
-import { collection, deleteDoc, doc, onSnapshot, query, setDoc, where } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDocs, onSnapshot, query, setDoc, where } from 'firebase/firestore';
 import { deleteObject, getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import type { Project } from '../model/types';
 import { migrate } from '../app/projectFile';
@@ -40,7 +40,13 @@ export async function saveVersionToAccount(input: { project: Project; reason: Ve
     }),
     { attempts: 4, retryable: isRetryableStorageError },
   );
-  await withRetry(() => setDoc(doc(db, 'users', uid, 'versions', record.id), record), { attempts: 3, retryable: isRetryableStorageError });
+  try {
+    await withRetry(() => setDoc(doc(db, 'users', uid, 'versions', record.id), record), { attempts: 3, retryable: isRetryableStorageError });
+  } catch (e) {
+    // No record means nothing lists the copy, so don't leave it behind in Storage.
+    await deleteObject(ref(storage, versionPath(uid, record.projectId, record.id))).catch(() => undefined);
+    throw e;
+  }
   return record;
 }
 
@@ -70,6 +76,14 @@ export function useVersions(projectId: string): { versions: DesignVersion[]; loa
     );
   }, [uid, projectId]);
   return state;
+}
+
+/** The account's versions of a design, newest first, read once. */
+export async function listVersions(projectId: string): Promise<DesignVersion[]> {
+  const uid = currentUser()?.uid;
+  if (!uid || !SAFE_ID.test(projectId)) return [];
+  const snap = await getDocs(query(collection(db, 'users', uid, 'versions'), where('projectId', '==', projectId)));
+  return sortVersions(snap.docs.flatMap((d) => parseDesignVersion(d.id, d.data()) ?? []));
 }
 
 function requireUid(): string {

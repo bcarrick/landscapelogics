@@ -276,7 +276,8 @@ service cloud.firestore {
 
       // A saved version of a design (packages/studio src/cloud/versionsModel.ts; the Mac's DesignVersions.swift): taken
       // when a proposal PDF is made, a homeowner link is published, before a restore, on demand, or when cloud sync finds
-      // the design changed on two devices (the copy that isn't kept in place). The copy is in
+      // the design changed on two devices (the copy that isn't kept in place), and 'change' for change history (kept by
+      // itself as the designer works, thinned out by the app; packages/studio src/cloud/changeHistory.ts). The copy is in
       // Storage at users/{uid}/versions/{projectId}/{versionId}. A record never changes once written.
       function validVersion(d, versionId) {
         return d.keys().hasOnly([
@@ -294,7 +295,7 @@ service cloud.firestore {
           && d.projectName is string && d.projectName.size() <= 1000
           && d.clientId is string && (d.clientId == '' || d.clientId.matches('^[A-Za-z0-9._-]{1,200}$'))
           && d.client is string && d.client.size() <= 1000
-          && d.reason in ['manual', 'proposal', 'share', 'restore', 'conflict']
+          && d.reason in ['manual', 'proposal', 'share', 'restore', 'conflict', 'change']
           && d.label is string && d.label.size() <= 200
           && d.quoteNumber is string && d.quoteNumber.size() <= 200
           && d.objects is int && d.objects >= 0 && d.objects <= 1000000

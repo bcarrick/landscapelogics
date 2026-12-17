@@ -1,6 +1,7 @@
 // Saved versions of a design, kept in the account so an earlier state can be viewed and brought back on any device.
 // A version is taken automatically when a client proposal PDF is made or a homeowner link is published, and whenever
-// the designer saves one. Exactly the web app's layout (packages/studio src/cloud/versionsModel.ts there), so a
+// the designer saves one. Change history adds 'change': the design as account sync saved it, kept by itself as the
+// designer works (at most one per DesignVersions.changeInterval), listed by day and thinned out by changesToPrune. Exactly the web app's layout (packages/studio src/cloud/versionsModel.ts there), so a
 // version saved on the Mac shows on the web and in Landscape Logics for Windows, and theirs show here:
 //
 //   users/{uid}/versions/{projectId}/{versionId}   the design (Storage, the web project JSON, written once)
@@ -9,7 +10,7 @@
 import Foundation
 
 public enum DesignVersionReason: String, Codable, CaseIterable, Sendable {
-    case manual, proposal, share, restore, conflict
+    case manual, proposal, share, restore, conflict, change
 
     public var label: String {
         switch self {
@@ -18,6 +19,7 @@ public enum DesignVersionReason: String, Codable, CaseIterable, Sendable {
         case .share: "Homeowner link published"
         case .restore: "Before a restore"
         case .conflict: "Kept from a two-device clash"
+        case .change: "Changes saved"
         }
     }
 }
@@ -136,6 +138,106 @@ public enum DesignVersions {
     }
 }
 
+// MARK: - Change history (the same rules as versionsModel.ts on the web)
+
+/// One day of a design's history: every version taken that day, newest first.
+public struct DesignHistoryDay: Equatable, Identifiable, Sendable {
+    /// YYYY-MM-DD in the time zone of whoever's looking.
+    public var key: String
+    public var entries: [DesignVersion]
+    /// How many are recorded changes, and how many are other versions (proposal, link, by hand, before a restore, clash).
+    public var changes: Int
+    public var others: Int
+    /// The design as it was at the end of the day: the newest entry that isn't a two-device clash copy.
+    public var restorePoint: DesignVersion?
+    public var id: String { key }
+
+    /// "3 changes · 1 saved version".
+    public var summary: String {
+        var parts: [String] = []
+        if changes > 0 { parts.append(changes == 1 ? "1 change" : "\(changes) changes") }
+        if others > 0 { parts.append(others == 1 ? "1 saved version" : "\(others) saved versions") }
+        return parts.isEmpty ? "No changes" : parts.joined(separator: " · ")
+    }
+}
+
+public enum DesignChangeDecision: Equatable, Sendable {
+    /// Keep a change now.
+    case now
+    /// Keep one at this time (milliseconds since 1970), the design as it is then.
+    case later(Double)
+}
+
+extension DesignVersions {
+    /// Quick edits are grouped: at most one change per design in this window (CHANGE_INTERVAL_MS on the web).
+    public static let changeIntervalMS: Double = 10 * 60 * 1000
+    /// Every change is kept this long, then only the last change of each day until `keepDailyChangeDays`.
+    public static let keepEveryChangeDays: Double = 14
+    public static let keepDailyChangeDays: Double = 365
+    private static let dayMS: Double = 24 * 60 * 60 * 1000
+
+    /// When to keep a change after account sync saved the design (changeRecordDecision on the web).
+    public static func changeDecision(lastRecordedAt: Double?, now: Double) -> DesignChangeDecision {
+        guard let last = lastRecordedAt, now - last < changeIntervalMS, now >= last else { return .now }
+        return .later(last + changeIntervalMS)
+    }
+
+    /// The local calendar day of a time (milliseconds since 1970), as YYYY-MM-DD.
+    public static func dayKey(_ ms: Double, calendar: Calendar = .current) -> String {
+        let c = calendar.dateComponents([.year, .month, .day], from: Date(timeIntervalSince1970: ms / 1000))
+        return String(format: "%04ld-%02ld-%02ld", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
+
+    /// Versions grouped by local day, newest day first.
+    public static func historyByDay(_ list: [DesignVersion], dayKey key: (Double) -> String = { DesignVersions.dayKey($0) }) -> [DesignHistoryDay] {
+        var days: [DesignHistoryDay] = []
+        var index: [String: Int] = [:]
+        for v in sorted(list) {
+            let k = key(v.createdAt)
+            if let i = index[k] {
+                days[i].add(v)
+            } else {
+                var day = DesignHistoryDay(key: k, entries: [], changes: 0, others: 0, restorePoint: nil)
+                day.add(v)
+                index[k] = days.count
+                days.append(day)
+            }
+        }
+        return days
+    }
+
+    /// How many objects each version gained or lost against the one before it on the design's own line (clash copies
+    /// left out). The oldest has no entry.
+    public static func objectDeltas(_ list: [DesignVersion]) -> [String: Int] {
+        let line = sorted(list).filter { $0.reason != .conflict }
+        var out: [String: Int] = [:]
+        if line.count > 1 { for i in 0..<(line.count - 1) { out[line[i].id] = line[i].objects - line[i + 1].objects } }
+        return out
+    }
+
+    /// Recorded changes that have aged out (changesToPrune on the web). Only `.change` records are ever pruned.
+    public static func changesToPrune(_ list: [DesignVersion], now: Double, dayKey key: (Double) -> String = { DesignVersions.dayKey($0) }) -> [DesignVersion] {
+        let everyUntil = now - keepEveryChangeDays * dayMS
+        let dailyUntil = now - keepDailyChangeDays * dayMS
+        var seen = Set<String>()
+        var out: [DesignVersion] = []
+        for v in sorted(list) where v.reason == .change {
+            if v.createdAt >= everyUntil { seen.insert(key(v.createdAt)); continue }
+            if v.createdAt < dailyUntil { out.append(v); continue }
+            if !seen.insert(key(v.createdAt)).inserted { out.append(v) }
+        }
+        return out
+    }
+}
+
+extension DesignHistoryDay {
+    fileprivate mutating func add(_ v: DesignVersion) {
+        entries.append(v)
+        if v.reason == .change { changes += 1 } else { others += 1 }
+        if restorePoint == nil, v.reason != .conflict { restorePoint = v }
+    }
+}
+
 // MARK: - The account's copy (Storage + Firestore REST, as the web SDK uses them)
 
 public enum CloudDesignVersions {
@@ -170,7 +272,13 @@ public enum CloudDesignVersions {
         request.httpBody = body
         _ = try await http.json(request)
         let write = CloudProjects.update("users/\(uid)/versions/\(record.id)", DesignVersions.fields(record))
-        try await CloudProjects.commit([write], idToken: idToken, http: http)
+        do {
+            try await CloudProjects.commit([write], idToken: idToken, http: http)
+        } catch {
+            // No record means nothing lists the copy, so don't leave it behind in Storage.
+            _ = try? await http.json(authorized(CloudMedia.objectURL(path), idToken, scheme: "Firebase", method: "DELETE"))
+            throw error
+        }
         return record
     }
 

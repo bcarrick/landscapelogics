@@ -266,6 +266,7 @@ final class AccountSync {
     /// time, as long as the app runs, whether or not Projects & CRM is open. The web app stays live while open too.
     func startBackground(for uid: String) {
         loop?.cancel()
+        ChangeHistoryRecorder.shared.stop()
         uploads.values.forEach { $0.cancel() }
         uploads = [:]
         clientUploads.values.forEach { $0.cancel() }
@@ -309,6 +310,7 @@ final class AccountSync {
     func stop() {
         loop?.cancel()
         loop = nil
+        ChangeHistoryRecorder.shared.stop()
         leases.invalidate()
         syncing = nil
         uploads.values.forEach { $0.cancel() }
@@ -607,6 +609,13 @@ final class AccountSync {
                                        idToken: idToken, http: http)
         guard isCurrent(lease) else { return }
         AccountSyncBases.set(project.id, project.modified, uid: lease.uid)
+        // Change history: this Mac made the edits, so it keeps the change (grouped; see ChangeHistoryRecorder).
+        let id = project.id
+        ChangeHistoryRecorder.shared.synced(projectID: id, uid: lease.uid, load: {
+            guard let folder = AccountStore.shared.projectsFolder, let file = Self.localProjects(in: folder)[id],
+                  let data = try? Data(contentsOf: file.url) else { return nil }
+            return try? Project.decode(data)
+        }, isCurrent: { [weak self] in self?.isCurrent(lease) ?? false })
     }
 
     // MARK: - Two-device clashes
