@@ -353,6 +353,7 @@ export function formatBytes(n: number): string {
 }
 
 const PHASE_LABELS: Record<string, string> = {
+  onsite: 'On-site photos',
   aerial: 'Aerials',
   maps: 'Maps',
   map: 'Maps',
@@ -368,7 +369,8 @@ export function groupImages(files: ManifestFile[]): { label: string; files: Mani
   const groups = new Map<string, ManifestFile[]>();
   for (const f of files) {
     if (!isImagePath(f.path)) continue;
-    const key = f.kind ?? (f.path.includes('/') ? f.path.split('/')[0] : 'other');
+    // On-site photos from Landscape Logics Field are street-level views too, but they get their own group.
+    const key = f.path.startsWith('onsite/') ? 'onsite' : f.kind ?? (f.path.includes('/') ? f.path.split('/')[0] : 'other');
     const label = PHASE_LABELS[key] ?? key.replace(/[-_]/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
     groups.set(label, [...(groups.get(label) ?? []), f]);
   }
