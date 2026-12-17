@@ -211,7 +211,7 @@ function addFooters(doc: jsPDF, label: string) {
 // 1. WHOLESALE NURSERY ORDER / BID SHEET PDF (NO PRICING)
 // =========================================================================
 
-export async function generateNurseryOrderPDF(project: Project, site: SiteModel): Promise<void> {
+export async function generateNurseryOrderPDF(project: Project, site: SiteModel): Promise<{ blob: Blob; fileName: string }> {
   const smart = computeSmartData(project, site);
   const plantCat = smart.categories.find((c) => c.id === 'plants');
 
@@ -310,14 +310,16 @@ export async function generateNurseryOrderPDF(project: Project, site: SiteModel)
 
   addFooters(doc, `Nursery Bid Sheet — ${project.name}`);
   const blob = doc.output('blob');
-  downloadBlob(blob, `${safeName(project.name)}-nursery-order.pdf`);
+  const fileName = `${safeName(project.name)}-nursery-order.pdf`;
+  downloadBlob(blob, fileName);
+  return { blob, fileName };
 }
 
 // =========================================================================
 // 2. HARDSCAPE & STRUCTURES CREW BUILD SHEET PDF (NO PRICING)
 // =========================================================================
 
-export async function generateHardscapeCrewPDF(project: Project, site: SiteModel): Promise<void> {
+export async function generateHardscapeCrewPDF(project: Project, site: SiteModel): Promise<{ blob: Blob; fileName: string }> {
   const smart = computeSmartData(project, site);
   const crm = { ...defaultProjectCrm(project.id), ...(project.crm ?? {}) };
   const doc = new jsPDF({ orientation: 'portrait', unit: 'in', format: 'letter' });
@@ -413,14 +415,17 @@ export async function generateHardscapeCrewPDF(project: Project, site: SiteModel
   }
 
   addFooters(doc, `Crew Build Sheet — ${project.name}`);
-  downloadBlob(doc.output('blob'), `${safeName(project.name)}-crew-build-sheet.pdf`);
+  const blob = doc.output('blob');
+  const fileName = `${safeName(project.name)}-crew-build-sheet.pdf`;
+  downloadBlob(blob, fileName);
+  return { blob, fileName };
 }
 
 // =========================================================================
 // 3. LIGHTING & IRRIGATION FIELD SHEET PDF (WITH TRANSFORMER SIZING)
 // =========================================================================
 
-export async function generateLightingIrrigationPDF(project: Project, site: SiteModel): Promise<void> {
+export async function generateLightingIrrigationPDF(project: Project, site: SiteModel): Promise<{ blob: Blob; fileName: string }> {
   const smart = computeSmartData(project, site);
   const load = computeLightingLoad(project);
   const irrCat = smart.categories.find((c) => c.id === 'irrigation');
@@ -550,5 +555,8 @@ export async function generateLightingIrrigationPDF(project: Project, site: Site
   }
 
   addFooters(doc, `Lighting & Irrigation Field Sheet — ${project.name}`);
-  downloadBlob(doc.output('blob'), `${safeName(project.name)}-lighting-irrigation-sheet.pdf`);
+  const blob = doc.output('blob');
+  const fileName = `${safeName(project.name)}-lighting-irrigation-sheet.pdf`;
+  downloadBlob(blob, fileName);
+  return { blob, fileName };
 }

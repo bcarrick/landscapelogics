@@ -12,6 +12,7 @@ rules_version = '2';
 // Field visits (users/{uid}/fieldVisits) are validated on write; their packages are in Storage (storage.rules).
 // Saved Property Captures (users/{uid}/captures) are validated on write; their files are in Storage (storage.rules).
 // The Trash (users/{uid}/trash) holds deleted projects and clients for 30 days; see below.
+// Saved PDFs (users/{uid}/documents) list each proposal and crew sheet made; their files are in Storage (storage.rules).
 // Homeowner proposal links (shares/{shareId}) are where people without an account can read and write; see below.
 // The landing page's launch list (waitlist/{email}) is create-only for anyone; see below.
 service cloud.firestore {
@@ -192,6 +193,40 @@ service cloud.firestore {
         // The Storage folder a capture's files are in never changes.
         allow update: if isMe(userId) && validCaptureRecord(request.resource.data, captureId)
           && request.resource.data.propertyId == resource.data.propertyId;
+        allow delete: if isMe(userId);
+      }
+
+      // A saved PDF (packages/studio src/cloud/savedDocumentsModel.ts; the Mac's SavedDocuments.swift): the client proposal,
+      // nursery order, crew sheet, lighting and irrigation sheet or plan set made for a design, with its quote number.
+      // The PDF is in Storage at users/{uid}/documents/{projectId}/{docId}. A record never changes once written.
+      function validSavedDocument(d, docId) {
+        return d.keys().hasOnly([
+            'schemaVersion', 'id', 'projectId', 'projectName', 'clientId', 'client', 'kind', 'quoteNumber', 'fileName',
+            'bytes', 'total', 'createdAt'
+          ])
+          && d.keys().hasAll([
+            'schemaVersion', 'id', 'projectId', 'projectName', 'clientId', 'client', 'kind', 'quoteNumber', 'fileName',
+            'bytes', 'total', 'createdAt'
+          ])
+          && d.schemaVersion is int && d.schemaVersion == 1
+          && d.id == docId
+          && d.projectId is string && d.projectId.matches('^[A-Za-z0-9._-]{1,200}$')
+          && d.projectId != '.' && d.projectId != '..'
+          && d.projectName is string && d.projectName.size() <= 1000
+          && d.clientId is string && (d.clientId == '' || d.clientId.matches('^[A-Za-z0-9._-]{1,200}$'))
+          && d.client is string && d.client.size() <= 1000
+          && d.kind in ['proposal', 'nursery-order', 'crew-sheet', 'lighting-irrigation', 'tear-sheet', 'plans']
+          && d.quoteNumber is string && d.quoteNumber.size() <= 200
+          && d.fileName is string && d.fileName.size() >= 1 && d.fileName.size() <= 300
+          && d.bytes is int && d.bytes >= 0 && d.bytes <= 100 * 1024 * 1024
+          && d.total is number && d.total >= 0 && d.total <= 1000000000
+          && d.createdAt is number && d.createdAt >= 0 && d.createdAt <= 8640000000000000;
+      }
+      match /documents/{docId} {
+        allow read: if isMe(userId);
+        allow create: if isMe(userId) && docId.matches('^[A-Za-z0-9._-]{1,200}$') && docId != '.' && docId != '..'
+          && validSavedDocument(request.resource.data, docId);
+        allow update: if false;
         allow delete: if isMe(userId);
       }
 

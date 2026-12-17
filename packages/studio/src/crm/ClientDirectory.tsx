@@ -36,6 +36,7 @@ import { cx } from '../ui/kit';
 import { edition } from '@landscapelogics/edition';
 import { currentUser } from '../cloud/auth';
 import { findShareForClient, setShareRevoked } from '../share/shareCloud';
+import { ClientSavedDocuments } from './SavedDocuments';
 
 function clientProjects(c: ClientRecord, projects: ProjectMeta[]): ProjectMeta[] {
   const nl = c.name.trim().toLowerCase();
@@ -484,6 +485,8 @@ export function ClientDirectory({
                 </div>
               </>
             )}
+
+            <ClientSavedDocuments clientId={activeClient.id} projectIds={linkedOptions.map((o) => o.id)} />
           </div>
         ) : (
           <div className="empty" style={{ padding: 40 }}>

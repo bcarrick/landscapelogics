@@ -386,7 +386,7 @@ struct ConstructionView: View {
         return r
     }
 
-    private func save(_ name: String, _ type: UTType, _ data: @escaping () async -> Data?) {
+    private func save(_ name: String, _ type: UTType, keepAs kind: SavedDocumentKind? = nil, _ data: @escaping () async -> Data?) {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = name
         panel.allowedContentTypes = [type]
@@ -396,6 +396,7 @@ struct ConstructionView: View {
             do {
                 guard let d = await data() else { throw ToolError("Nothing to export.") }
                 try d.write(to: url)
+                if let kind { SavedDocumentsStore.shared.keep(project: project, kind: kind, data: d, fileName: url.lastPathComponent) }
                 status = "Saved \(url.lastPathComponent)"
             } catch {
                 status = "Export failed: \(error.localizedDescription)"
@@ -404,7 +405,7 @@ struct ConstructionView: View {
     }
 
     private func exportPDF() {
-        save("\(project.name) Plans.pdf", .pdf) { await renderer().pdf(pages) }
+        save("\(project.name) Plans.pdf", .pdf, keepAs: .plans) { await renderer().pdf(pages) }
     }
 
     private func exportPNG() {

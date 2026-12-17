@@ -12,6 +12,7 @@ import { getMaterialDef } from '../materials/catalog';
 import { CRM_EXPORT_PLATFORMS, exportProjectForPlatform, launchEmailProposal, type CrmExportPlatform } from '../crm/exports';
 import { computeBloomCalendar, MONTH_SHORT } from '../crm/bloomCalendar';
 import { computeLightingLoad, generateNurseryOrderPDF, generateHardscapeCrewPDF, generateLightingIrrigationPDF } from '../crm/tearSheets';
+import { keepPdfInAccount } from '../crm/SavedDocuments';
 import { DEFAULT_FINANCING, monthlyPayment } from '../crm/types';
 
 export function fmtValue(v: DataValue | undefined): string {
@@ -108,10 +109,13 @@ export function DataPanel() {
     if (tearBusy) return;
     setTearBusy(kind);
     try {
-      if (kind === 'nursery') await generateNurseryOrderPDF(project, store.site());
-      else if (kind === 'hardscape') await generateHardscapeCrewPDF(project, store.site());
-      else await generateLightingIrrigationPDF(project, store.site());
+      const pdf = kind === 'nursery'
+        ? await generateNurseryOrderPDF(project, store.site())
+        : kind === 'hardscape'
+          ? await generateHardscapeCrewPDF(project, store.site())
+          : await generateLightingIrrigationPDF(project, store.site());
       store.toast('Field tear-sheet PDF exported (pricing omitted)', 'success');
+      keepPdfInAccount(project, kind === 'nursery' ? 'nursery-order' : kind === 'hardscape' ? 'crew-sheet' : 'lighting-irrigation', pdf);
     } catch (e) {
       store.toast('PDF export failed: ' + (e as Error).message, 'error');
     } finally {

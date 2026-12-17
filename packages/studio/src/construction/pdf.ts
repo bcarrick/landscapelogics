@@ -4,6 +4,7 @@ import type { Page } from '../model/types';
 import { store } from '../app/store';
 import { pageCanvas, pageSize } from './pages';
 import { downloadBlob, safeName } from '../app/persistence';
+import { keepPdfInAccount } from '../crm/SavedDocuments';
 
 export async function exportPDF(pages: Page[], dpi = 200) {
   const project = store.get().project;
@@ -19,7 +20,12 @@ export async function exportPDF(pages: Page[], dpi = 200) {
     doc.addImage(img, 'JPEG', 0, 0, w, h);
     await new Promise((r) => setTimeout(r, 0));
   }
-  if (doc) downloadBlob(doc.output('blob'), `${safeName(project.name)}-plans.pdf`);
+  if (!doc) return;
+  const blob = doc.output('blob');
+  const fileName = `${safeName(project.name)}-plans.pdf`;
+  downloadBlob(blob, fileName);
+  // Kept in the account with the design's quote number, like the proposal and crew sheets.
+  keepPdfInAccount(project, 'plans', { blob, fileName });
 }
 
 export function exportPagePNG(page: Page, dpi = 200, type: 'png' | 'jpg' = 'png') {
