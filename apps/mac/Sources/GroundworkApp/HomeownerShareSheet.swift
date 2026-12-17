@@ -240,9 +240,11 @@ struct HomeownerShareSheet: View {
         do {
             var input: [(projectID: String, webJSON: Data, label: String, tier: String)] = []
             var firstProject: Project?
+            var published: [Project] = []
             for o in chosen.prefix(HomeownerShares.maxOptions) {
                 guard let p = store.loadProject(o) else { throw ShareError.message("Couldn’t open “\(o.name)”.") }
                 if firstProject == nil { firstProject = p }
+                published.append(p)
                 let shared = try p.encoded()
                 let label = (labels[o.projectID] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 let webJSON = try WebInterop.shared.webProject(fromSharedFile: shared)
@@ -267,6 +269,7 @@ struct HomeownerShareSheet: View {
                                                        idToken: session.idToken, http: account.http) { step in
                 Task { @MainActor in if !busy.isEmpty { busy = step } }
             }
+            for p in published { DesignVersionsStore.shared.keep(p, reason: .share) }
             if isNew { copy(HomeownerShares.url(for: id)) }
             await refresh()
         } catch {

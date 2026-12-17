@@ -10,6 +10,7 @@ import { optionTierLabel, type ClientRecord } from '../crm/types';
 import { currentUser } from '../cloud/auth';
 import { edition } from '@landscapelogics/edition';
 import { Toggle, cx } from '../ui/kit';
+import { keepVersion } from '../cloud/versions';
 import { findShareForClient, listFeedback, publishShare, setShareRevoked, shareUrl, type PublishOption } from './shareCloud';
 import { currentFavorite, feedbackActivityText, type FeedbackEntry, type ShareDoc } from './shareModel';
 
@@ -113,6 +114,8 @@ export function ShareDialog({ client, options, onClose, onRefresh }: { client: C
         setBusy,
       );
       store.toast(share ? 'Proposal link updated' : 'Proposal link created', 'success');
+      // Each design as the homeowner sees it goes in its Version history.
+      for (const o of opts) keepVersion(o.project, 'share');
       if (!share) void navigator.clipboard?.writeText(shareUrl(id)).catch(() => undefined);
       await refresh();
     } catch (e) {

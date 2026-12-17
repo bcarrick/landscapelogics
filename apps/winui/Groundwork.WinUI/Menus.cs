@@ -19,7 +19,7 @@ internal sealed class Menus
     /// <summary>Items that need an open design.</summary>
     private static readonly string[] EditorOnly =
     {
-        "file.save", "file.export", "file.loadLot",
+        "file.save", "file.export", "file.versions", "file.loadLot",
         "edit.cut", "edit.copy", "edit.paste", "edit.duplicate", "edit.delete", "edit.selectAll", "edit.selectMatching",
         "edit.group", "edit.ungroup", "edit.rotateLeft", "edit.rotateRight", "edit.mirrorX", "edit.mirrorY", "edit.unhideAll",
         "view.2d", "view.3d", "view.split", "view.fit", "view.grid", "view.snapGrid", "view.leftPanel", "view.rightPanel", "view.nativeInspector",
@@ -84,6 +84,7 @@ internal sealed class Menus
         file.Items.Add(new MenuFlyoutSeparator());
         Add(file, Item("file.save", "Save", "", "Ctrl+S"));
         Add(file, Item("file.export", "Save a copy as .gwnative…", ""));
+        Add(file, Item("file.versions", "Version history…", ""));
         file.Items.Add(new MenuFlyoutSeparator());
         Add(file, Item("file.capture", "Capture property from address…", ""));
         Add(file, Item("file.loadLot", "Load lot from address…", ""));

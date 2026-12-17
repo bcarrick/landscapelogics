@@ -858,6 +858,12 @@ export function startAutosave() {
   }, minutes * 60 * 1000);
 }
 
+/** The rolling backups this browser keeps of a design (every few minutes while it's being edited), newest first. */
+export async function listAutosaves(id: string): Promise<{ t: number; p: Project }[]> {
+  const revs = ((await get(id, autosaveDB)) as { t: number; p: Project }[] | undefined) ?? [];
+  return revs.filter((r) => r && typeof r.t === 'number' && r.p).map((r) => ({ t: r.t, p: migrate(r.p) }));
+}
+
 export async function latestAutosave(id: string): Promise<{ t: number; p: Project } | null> {
   const revs = ((await get(id, autosaveDB)) as { t: number; p: Project }[] | undefined) ?? [];
   return revs[0] ?? null;

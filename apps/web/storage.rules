@@ -14,7 +14,9 @@ rules_version = '2';
 //                                                    document users/{uid}/documents/{docId} (cloud/savedDocuments.ts).
 //   users/{uid}/siteFiles/{projectId}/{fileId}      an imported site file (plot plan, DXF, survey file, bearings), listed
 //                                                    by the Firestore document users/{uid}/siteFiles/{fileId}
-//                                                    (cloud/siteFiles.ts). Same access model as
+//                                                    (cloud/siteFiles.ts).
+//   users/{uid}/versions/{projectId}/{versionId}    a saved version of a design (JSON), listed by the Firestore document
+//                                                    users/{uid}/versions/{versionId} (cloud/versions.ts). Same access model as
 // Firestore: a verified Google account that is the owner or on the access list, and only its own folder.
 service firebase.storage {
   match /b/{bucket}/o {
@@ -88,6 +90,19 @@ service firebase.storage {
         && projectId != '.' && projectId != '..' && fileId != '.' && fileId != '..'
         && request.resource.contentType.matches('^(image/(png|jpeg|gif|webp|bmp|tiff|heic|heif)|application/pdf|text/plain|text/csv|text/tab-separated-values|application/dxf|application/vnd[.]openxmlformats-officedocument[.]spreadsheetml[.]sheet|application/octet-stream)$')
         && request.resource.size <= 100 * 1024 * 1024;
+      allow delete: if isMe(userId);
+    }
+
+    match /users/{userId}/versions/{projectId}/{versionId} {
+      allow read: if isMe(userId);
+      // A saved version of a design, written once (never replaced); JSON only, capped at 50 MB.
+      allow create: if isMe(userId)
+        && resource == null
+        && projectId.matches('^[A-Za-z0-9._-]{1,200}$')
+        && versionId.matches('^[A-Za-z0-9._-]{1,200}$')
+        && projectId != '.' && projectId != '..' && versionId != '.' && versionId != '..'
+        && request.resource.contentType == 'application/json'
+        && request.resource.size <= 50 * 1024 * 1024;
       allow delete: if isMe(userId);
     }
 

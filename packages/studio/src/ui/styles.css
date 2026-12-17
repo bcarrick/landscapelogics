@@ -5913,3 +5913,8 @@ button.cap-chip:hover {
 .capture-data-name { font-size: 10px; padding: 2px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .capture-data-files { margin: 0; padding-left: 18px; font-size: 12px; display: flex; flex-direction: column; gap: 2px; }
 .capture-data-item .muted, .capture-data-viewer .muted, .capture-data-status .muted { opacity: 0.7; }
+
+/* Version history (ui/VersionHistory.tsx) */
+.version-save-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+.version-save-row .input { flex: 1; }
+.version-list { margin-top: 10px; max-height: 52vh; overflow: auto; }

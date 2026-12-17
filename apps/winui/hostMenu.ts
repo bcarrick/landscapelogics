@@ -203,6 +203,9 @@ export function runHostCommand(id: string): void {
     case 'file.export':
       if (editor) exportFlow();
       return;
+    case 'file.versions':
+      if (editor) store.set({ dialog: { kind: 'versions' } });
+      return;
     case 'file.capture':
       store.set({ dialog: { kind: 'property-capture' } });
       return;

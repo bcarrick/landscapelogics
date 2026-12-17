@@ -18,6 +18,7 @@ import { defaultProjectCrm, type ClientRecord } from '../crm/types';
 import { newPropertyLine } from '../model/defaults';
 import { importDXF } from '../construction/dxf';
 import { keepSiteFile } from './SiteFilesPanel';
+import { VersionHistoryDialog } from './VersionHistory';
 import { bearingsFileName } from '../cloud/siteFilesModel';
 import { pickFile, readFileAsDataURL, startAutosave } from '../app/persistence';
 import { tipsEnabled, setTipsEnabled, resetTips } from './tips';
@@ -79,6 +80,8 @@ export function Dialogs() {
       return <SpaceAlongPathDialog objectId={d.data?.objectId} onClose={close} />;
     case 'access':
       return edition.AccessDialog ? <edition.AccessDialog onClose={close} /> : null;
+    case 'versions':
+      return <VersionHistoryDialog onClose={close} />;
     case 'unsaved-changes':
       return <UnsavedChangesDialog onClose={close} data={d.data} />;
   }

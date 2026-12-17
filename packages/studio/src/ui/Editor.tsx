@@ -49,6 +49,7 @@ import {
   ShieldAlert,
   Trees,
   Route,
+  History,
 } from 'lucide-react';
 import { store, useStore, setStage, select, getObj, selectedObjects, type ViewMode } from '../app/store';
 import type { StageId } from '../model/types';
@@ -456,6 +457,9 @@ function AppBar() {
           <Zap size={15} />
         </IconButton>
       )}
+      <IconButton label="Version history" onClick={() => store.set({ dialog: { kind: 'versions' } })}>
+        <History size={15} />
+      </IconButton>
       <IconButton label="Settings (F7)" onClick={() => store.set({ dialog: { kind: 'config' } })}>
         <Settings size={15} />
       </IconButton>
