@@ -73,7 +73,7 @@ test('records read back are checked', () => {
   assert.equal(parseDesignVersion('bad id', v), null);
   assert.equal(parseDesignVersion('ver_1', { ...v, createdAt: -1 }), null);
   assert.equal(parseDesignVersion('ver_1', null), null);
-  assert.deepEqual([...VERSION_REASONS], ['manual', 'proposal', 'share', 'restore']);
+  assert.deepEqual([...VERSION_REASONS], ['manual', 'proposal', 'share', 'restore', 'conflict']);
 });
 
 test('versions sort newest first and have readable titles', () => {

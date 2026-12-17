@@ -21,7 +21,7 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const when = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 /** Puts a saved copy of the open design in place, keeping its name and pipeline, as one undoable change. */
-async function restoreInto(version: Project, takenAt: number, before: VersionReason = 'restore'): Promise<void> {
+export async function restoreInto(version: Project, takenAt: number, before: VersionReason = 'restore'): Promise<void> {
   const current = store.get().project;
   // Keep what's there now first, so the restore itself can be taken back on any device.
   await saveVersionToAccount({ project: current, reason: before, label: `Before restoring the ${when(takenAt)} version` }).catch(() => null);

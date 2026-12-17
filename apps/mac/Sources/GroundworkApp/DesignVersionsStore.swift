@@ -175,6 +175,7 @@ struct VersionHistorySheet: View {
         case .proposal: "doc.text.image"
         case .share: "link"
         case .restore: "arrow.uturn.backward"
+        case .conflict: "arrow.triangle.branch"
         }
     }
 

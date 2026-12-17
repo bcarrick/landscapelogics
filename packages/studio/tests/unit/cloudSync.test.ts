@@ -6,8 +6,11 @@ import {
 import {
   automaticFieldVisitImportReady,
   flushUploadsForSignOut,
+  conflictedCopyName,
   parseCloudProject,
+  projectSyncClash,
   projectSyncDecision,
+  projectUploadAllowed,
   projectUploadRevisionMatches,
   syncSessionIsCurrent,
   type CloudProject,
@@ -306,6 +309,53 @@ describe('last-write-wins decisions', () => {
     assert.equal(projectSyncDecision(100, tomb), 'remove');
     assert.equal(projectSyncDecision(200, tomb), 'remove');
     assert.equal(projectSyncDecision(201, tomb), 'upload');
+  });
+});
+
+describe('two-device clashes', () => {
+  // The cloud record is at 200. This device last synced the design at `base`.
+  test('a clash needs changes on both sides since the last sync', () => {
+    const cloud = record();
+    assert.equal(projectSyncClash(150, cloud, 100), true);
+    assert.equal(projectSyncClash(250, cloud, 100), true, 'a later local clock still clashes');
+    assert.equal(projectSyncClash(100, cloud, 100), false, 'unchanged here: plain download');
+    assert.equal(projectSyncClash(250, cloud, 200), false, 'account unchanged: plain upload');
+    assert.equal(projectSyncClash(200, cloud, 100), false, 'the same save on both sides');
+    assert.equal(projectSyncClash(150, cloud, null), false, 'no base known: last write wins as before');
+    assert.equal(projectSyncClash(null, cloud, 100), false);
+  });
+
+  test('a clash is a conflict, held while the open design has unsaved edits', () => {
+    assert.equal(projectSyncDecision(250, record(), false, 100), 'conflict');
+    assert.equal(projectSyncDecision(150, record(), false, 100), 'conflict');
+    assert.equal(projectSyncDecision(250, record(), true, 100), 'keep');
+    assert.equal(projectSyncDecision(100, record(), false, 100), 'download');
+    assert.equal(projectSyncDecision(250, record(), false, 200), 'upload');
+    assert.equal(projectSyncDecision(200, record(), false, 200), 'keep');
+  });
+
+  test('edits here keep a design deleted elsewhere', () => {
+    const tomb = record({ meta: { id: 'prj-1', name: '', modified: 300, objects: 0 }, modified: 300, version: 0, chunks: 0, deleted: true });
+    assert.equal(projectSyncDecision(150, tomb, false, 100), 'upload');
+    assert.equal(projectSyncDecision(100, tomb, false, 100), 'remove', 'unchanged here: the delete stands');
+  });
+
+  test('an upload never replaces an account copy that changed since the last sync', () => {
+    assert.equal(projectUploadAllowed(300, null, null), 'upload');
+    assert.equal(projectUploadAllowed(300, { modified: 200, deleted: false }, 200), 'upload');
+    assert.equal(projectUploadAllowed(300, { modified: 250, deleted: false }, 200), 'conflict');
+    assert.equal(projectUploadAllowed(150, { modified: 250, deleted: false }, 100), 'conflict');
+    assert.equal(projectUploadAllowed(300, { modified: 250, deleted: true }, 200), 'upload');
+    assert.equal(projectUploadAllowed(300, { modified: 250, deleted: false }, null), 'upload', 'no base: newer local wins');
+    assert.equal(projectUploadAllowed(200, { modified: 250, deleted: false }, null), 'skip', 'no base: newer cloud wins');
+    assert.equal(projectUploadAllowed(250, { modified: 250, deleted: false }, 200), 'skip', 'already uploaded');
+  });
+
+  test('a conflicted copy is named after the design', () => {
+    const name = conflictedCopyName('Smith Backyard', Date.UTC(2026, 11, 17, 12));
+    assert.match(name, /^Smith Backyard \(conflicted copy, .+\)$/);
+    assert.match(conflictedCopyName('', 0), /^Project \(conflicted copy/);
+    assert.ok(conflictedCopyName('x'.repeat(2000), 0).length <= 1000);
   });
 });
 

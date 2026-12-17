@@ -59,6 +59,8 @@ test('a member saves, finds and deletes their own version records', async () => 
   await assertSucceeds(setDoc(vDoc(db, 'alice', 'ver-2'), record({ id: 'ver-2', reason: 'manual', label: 'Shown Tuesday' })));
   await assertSucceeds(setDoc(vDoc(db, 'alice', 'ver-3'), record({ id: 'ver-3', reason: 'share', clientId: '', client: '', quoteNumber: '' })));
   await assertSucceeds(setDoc(vDoc(db, 'alice', 'ver-4'), record({ id: 'ver-4', reason: 'restore', modified: 1234.5, createdAt: 1700000000000 })));
+  // The copy cloud sync keeps when a design was changed on two devices.
+  await assertSucceeds(setDoc(vDoc(db, 'alice', 'ver-5'), record({ id: 'ver-5', reason: 'conflict', label: 'Edits on this device, saved Dec 17, 2026, 9:00 AM' })));
   await assertSucceeds(getDoc(vDoc(db, 'alice')));
   await assertSucceeds(getDocs(query(collection(db, 'users', 'alice', 'versions'), where('projectId', '==', 'design-1'))));
   await assertSucceeds(deleteDoc(vDoc(db, 'alice', 'ver-2')));
