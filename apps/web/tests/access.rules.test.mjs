@@ -208,6 +208,22 @@ test('client records accept cross-app fractional timestamps but only strictly ne
   await assertSucceeds(setDoc(ref, cloudClient('c1', 200.5)));
 });
 
+test('client records keep the client\'s requirements as an optional string up to 20000 characters', async () => {
+  const db = as(MEMBER);
+  await assertSucceeds(setDoc(doc(db, 'users', MEMBER.uid, 'clients', 'req'), cloudClient('req', 10, {
+    rec: clientRecord('req', 10, { requirements: 'Low-maintenance natives, a patio for 8, dog-friendly.' }),
+  })));
+  await assertSucceeds(setDoc(doc(db, 'users', MEMBER.uid, 'clients', 'req-max'), cloudClient('req-max', 10, {
+    rec: clientRecord('req-max', 10, { requirements: 'x'.repeat(20000) }),
+  })));
+  await assertFails(setDoc(doc(db, 'users', MEMBER.uid, 'clients', 'req-long'), cloudClient('req-long', 10, {
+    rec: clientRecord('req-long', 10, { requirements: 'x'.repeat(20001) }),
+  })));
+  await assertFails(setDoc(doc(db, 'users', MEMBER.uid, 'clients', 'req-type'), cloudClient('req-type', 10, {
+    rec: clientRecord('req-type', 10, { requirements: ['patio'] }),
+  })));
+});
+
 test('client records reject invalid schemas and cross-user reads or writes', async () => {
   const db = as(MEMBER);
   const valid = cloudClient('valid', 10);

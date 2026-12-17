@@ -3,11 +3,17 @@
 //              option is built on its own copy of the "before" (the captured design stays untouched), live in
 //              the editor, saved as a linked design option for the same client.
 //   Edit:      a plain request ("move the patio 4 ft east, add a fire pit") applied to the open design.
+// The customer input is kept as the client's requirements, the drafted brief and options as the design's aiPlan (so
+// closing the dialog loses nothing and reopening needs no new AI call), and each built option keeps its brief
+// (crm/requirements.ts).
 import { useEffect, useRef, useState } from 'react';
-import { Sparkles, Square, Check, AlertTriangle, Wrench, FolderOpen } from 'lucide-react';
+import { Sparkles, Square, Check, AlertTriangle, Wrench, FolderOpen, History } from 'lucide-react';
 import { store, useStore } from '../app/store';
 import { flushSave, duplicateProjectAsOption, loadProject } from '../app/persistence';
 import { getClient } from '../crm/clients';
+import { aiDialogPrefill, makeAiBrief, makeAiPlan, readAiPlan } from '../crm/requirements';
+import { saveOpenProjectRequirements } from '../crm/requirementsActions';
+import { defaultProjectCrm } from '../crm/types';
 import { uid } from '../lib/random';
 import { Modal } from '../ui/Dialogs';
 import { Markdown } from './Markdown';
@@ -72,18 +78,16 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
   const nextId = useRef(1);
   const beforeName = useRef(project.name);
 
-  // Start from what the CRM already knows about the client.
+  const savedPlan = readAiPlan(project.crm);
+
+  // Start from the client's saved requirements, else what the CRM already knows about the client.
   useEffect(() => {
     let live = true;
     void (async () => {
       const crm = project.crm;
       const cli = crm?.clientId ? await getClient(crm.clientId) : null;
-      const lines = [
-        project.info.notes?.trim(),
-        cli?.notes?.trim() && cli.notes.trim() !== project.info.notes?.trim() ? cli.notes.trim() : '',
-        (crm?.revisions ?? []).filter((r) => !r.done).map((r) => `- ${r.text}`).join('\n'),
-      ].filter(Boolean);
-      if (live && lines.length) setInput((v) => v || lines.join('\n\n'));
+      const text = aiDialogPrefill(project.info.notes, crm, cli);
+      if (live && text) setInput((v) => v || text);
     })();
     return () => {
       live = false;
@@ -116,19 +120,42 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
     setPhase(back);
   };
 
+  /** Keep the drafted (or edited) plan on the open design, so it outlasts the dialog. */
+  const keepPlan = (p: ProposalPlan, customerInput: string) =>
+    store.update(
+      (d) => {
+        if (!d.crm) d.crm = defaultProjectCrm(d.id);
+        d.crm.aiPlan = makeAiPlan(p, customerInput);
+      },
+      { history: false },
+    );
+
   // ---- proposals: step 1, plan
   const makePlan = async () => {
     setError('');
     setPhase('planning');
     setStatus('Reading the property and the customer input…');
     try {
+      // The customer input is the client's requirements: keep it before the AI call, so it's saved even if that fails.
+      await saveOpenProjectRequirements(input).catch(() => null);
       const p = await planProposals({ customerInput: input, tiers: pickedTiers, budget, zone: project.site.zone ?? undefined });
+      keepPlan(p, input);
       setPlan(p);
       setInclude(p.options.map(() => true));
       setPhase('review');
     } catch (e) {
       fail(e, 'input');
     }
+  };
+
+  // ---- proposals: reopen the plan drafted earlier (no AI call)
+  const openSavedPlan = () => {
+    if (!savedPlan) return;
+    setError('');
+    if (savedPlan.input.trim()) setInput(savedPlan.input);
+    setPlan({ brief: savedPlan.brief, options: savedPlan.options });
+    setInclude(savedPlan.options.map(() => true));
+    setPhase('review');
   };
 
   // ---- proposals: step 2, build each option on a copy of the before
@@ -140,6 +167,7 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
     setPhase('building');
     const ctl = (abort.current = new AbortController());
     try {
+      keepPlan(plan, input); // with the designer's edits to names, budgets and scope
       await flushSave();
       const before = store.get().project;
       beforeName.current = before.name;
@@ -161,6 +189,7 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
           store.update(
             (d) => {
               if (!d.crm) return;
+              d.crm.aiBrief = makeAiBrief(plan, opt);
               d.crm.activities = [
                 { id: uid('act'), date: Date.now(), kind: 'revision', text: `AI (${lastModelUsed()}) built "${opt.name}" from "${before.name}". ${summary.slice(0, 400)}` },
                 ...(d.crm.activities ?? []),
@@ -288,11 +317,25 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
             />
             <div className="muted" style={{ fontSize: 12.5, lineHeight: 1.45 }}>
               {mode === 'proposals'
-                ? `Each option is built on its own copy of "${project.name}", so this design stays as the "before". The copies are saved as linked design options for the same client.`
+                ? `Each option is built on its own copy of "${project.name}", so this design stays as the "before". The copies are saved as linked design options for the same client. The customer input is saved as the client's requirements.`
                 : 'Gemini edits the open design with the same tools as the Claude connector. Every change is one undo step (⌘Z).'}
             </div>
+            {mode === 'proposals' && savedPlan && (
+              <div style={{ display: 'flex', gap: 10, alignItems: 'center', border: '1px solid var(--border, rgba(127,127,127,0.3))', borderRadius: 8, padding: '8px 10px', fontSize: 12.5 }}>
+                <History size={15} style={{ flexShrink: 0 }} />
+                <span className="grow" style={{ lineHeight: 1.4 }}>
+                  <b>Saved brief{savedPlan.created ? ` from ${new Date(savedPlan.created).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : ''}</b>
+                  {' · '}
+                  {savedPlan.options.length} option{savedPlan.options.length === 1 ? '' : 's'}.{' '}
+                  <span className="muted">{savedPlan.brief.length > 160 ? `${savedPlan.brief.slice(0, 160)}…` : savedPlan.brief}</span>
+                </span>
+                <Button small onClick={openSavedPlan}>
+                  Open saved options
+                </Button>
+              </div>
+            )}
             <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <span style={{ fontWeight: 600 }}>{mode === 'proposals' ? 'Customer input' : 'What should change?'}</span>
+              <span style={{ fontWeight: 600 }}>{mode === 'proposals' ? 'Customer input (client requirements)' : 'What should change?'}</span>
               <textarea
                 className="input"
                 rows={7}

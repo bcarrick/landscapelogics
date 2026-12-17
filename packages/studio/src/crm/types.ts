@@ -91,6 +91,12 @@ export interface ProjectCrm {
   fieldChecklist?: FieldChecklistItem[];
   activities?: ActivityEntry[];
   revisions?: RevisionItem[];
+  /** what the client asked for, when the design has no saved client (see crm/requirements.ts) */
+  requirements?: string;
+  /** the Design with AI dialog's drafted brief and options on the "before" design (crm/requirements.ts SavedAiPlan) */
+  aiPlan?: unknown;
+  /** on a design option the AI built: the brief and the option it came from (crm/requirements.ts SavedAiBrief) */
+  aiBrief?: unknown;
 }
 
 export interface ClientRecord {
@@ -102,6 +108,8 @@ export interface ClientRecord {
   leadSource: string;
   budgetRange: string;
   notes: string;
+  /** what the client asked for: the Design with AI dialog fills it in and starts from it (crm/requirements.ts) */
+  requirements?: string;
   captureFolder?: string;
   created: number;
   modified: number;
@@ -199,6 +207,8 @@ export function copiedProjectCrm(src: ProjectCrm | undefined, copyId: string): P
   if (!EARLY_STAGES.includes(crm.status)) crm.status = 'designing';
   delete crm.followUpDate;
   delete crm.followUpNote;
+  // The drafted AI plan belongs to the design it was drafted on (the "before"), not to its copies.
+  delete crm.aiPlan;
   return crm;
 }
 

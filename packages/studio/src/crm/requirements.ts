@@ -1,0 +1,112 @@
+// The client's requirements (what they asked for) and the AI brief, kept so they outlast the Design with AI dialog.
+//   client.requirements   on the client record (synced at users/{uid}/clients), shared by all of that client's designs
+//   crm.requirements      on the project, for a design with no saved client (and a copy of the client's when the
+//                         dialog drafts options, so the design keeps what it was drafted from)
+//   crm.aiPlan            on the "before" design: the customer input, Gemini's brief and the drafted options, so the
+//                         dialog can reopen them without another AI call
+//   crm.aiBrief           on each built option: the brief and the option it was built from
+// The Mac app (AIDesignSheet.swift, ClientRecord in CRM.swift) reads and writes the same fields.
+import type { ClientRecord, ProjectCrm } from './types';
+import type { ProposalOption, ProposalPlan, Tier } from '../ai/designPrompts';
+
+/** Longest requirements text kept (also the Firestore rules' limit on client.requirements). */
+export const REQUIREMENTS_MAX = 20000;
+
+export interface SavedAiPlan extends ProposalPlan {
+  /** the customer input the plan was drafted from */
+  input: string;
+  /** epoch ms */
+  created: number;
+}
+
+export interface SavedAiBrief {
+  brief: string;
+  option: ProposalOption;
+  /** epoch ms */
+  created: number;
+}
+
+const TIERS: readonly Tier[] = ['good', 'better', 'best', 'custom'];
+
+function str(v: unknown, max: number): string | null {
+  return typeof v === 'string' ? v.slice(0, max) : null;
+}
+
+function cleanOption(raw: unknown): ProposalOption | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = raw as Record<string, unknown>;
+  const tier = TIERS.includes(o.tier as Tier) ? (o.tier as Tier) : null;
+  const name = str(o.name, 300);
+  const summary = str(o.summary, 4000) ?? '';
+  const scope = Array.isArray(o.scope) ? o.scope.filter((s): s is string => typeof s === 'string').slice(0, 60).map((s) => s.slice(0, 1000)) : [];
+  const budget = typeof o.budget === 'number' && Number.isFinite(o.budget) ? Math.max(0, o.budget) : 0;
+  if (!tier || name === null) return null;
+  return { tier, name, summary, scope, budget };
+}
+
+function cleanCreated(v: unknown): number {
+  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0;
+}
+
+/** A saved plan read back from a project (which may come from another app or an older version), or null. */
+export function readAiPlan(crm: ProjectCrm | undefined): SavedAiPlan | null {
+  const raw = (crm as { aiPlan?: unknown } | undefined)?.aiPlan;
+  if (!raw || typeof raw !== 'object') return null;
+  const p = raw as Record<string, unknown>;
+  const brief = str(p.brief, 8000);
+  const options = Array.isArray(p.options) ? p.options.map(cleanOption).filter((o): o is ProposalOption => !!o) : [];
+  if (brief === null || !options.length) return null;
+  return { brief, options, input: str(p.input, REQUIREMENTS_MAX) ?? '', created: cleanCreated(p.created) };
+}
+
+/** The brief a built option was made from, or null. */
+export function readAiBrief(crm: ProjectCrm | undefined): SavedAiBrief | null {
+  const raw = (crm as { aiBrief?: unknown } | undefined)?.aiBrief;
+  if (!raw || typeof raw !== 'object') return null;
+  const b = raw as Record<string, unknown>;
+  const brief = str(b.brief, 8000);
+  const option = cleanOption(b.option);
+  if (brief === null || !option) return null;
+  return { brief, option, created: cleanCreated(b.created) };
+}
+
+export function makeAiPlan(plan: ProposalPlan, input: string, now = Date.now()): SavedAiPlan {
+  return {
+    brief: plan.brief,
+    options: plan.options.map((o) => ({ tier: o.tier, name: o.name, summary: o.summary, scope: [...o.scope], budget: o.budget })),
+    input: input.slice(0, REQUIREMENTS_MAX),
+    created: now,
+  };
+}
+
+export function makeAiBrief(plan: ProposalPlan, option: ProposalOption, now = Date.now()): SavedAiBrief {
+  return { brief: plan.brief, option: { ...option, scope: [...option.scope] }, created: now };
+}
+
+/** The requirements for a design: its client's when it has a saved client with some, else the design's own. */
+export function requirementsFor(crm: ProjectCrm | undefined, client: ClientRecord | null | undefined): string {
+  const fromClient = client && crm?.clientId === client.id ? (client.requirements ?? '').trim() : '';
+  return fromClient || (crm?.requirements ?? '').trim();
+}
+
+/**
+ * What the Design with AI dialog starts from: the saved requirements, else what the CRM already knows (the design's
+ * notes and the client's notes), with the open revisions added either way.
+ */
+export function aiDialogPrefill(
+  notes: string | undefined,
+  crm: ProjectCrm | undefined,
+  client: ClientRecord | null | undefined,
+): string {
+  const revisions = (crm?.revisions ?? []).filter((r) => !r.done).map((r) => `- ${r.text}`).join('\n');
+  const req = requirementsFor(crm, client);
+  if (req) return [req, revisions && !req.includes(revisions) ? revisions : ''].filter(Boolean).join('\n\n');
+  const n = notes?.trim() ?? '';
+  const cn = client?.notes?.trim() ?? '';
+  return [n, cn && cn !== n ? cn : '', revisions].filter(Boolean).join('\n\n');
+}
+
+/** Requirements text as saved: trimmed and capped. */
+export function cleanRequirements(text: string): string {
+  return text.trim().slice(0, REQUIREMENTS_MAX);
+}

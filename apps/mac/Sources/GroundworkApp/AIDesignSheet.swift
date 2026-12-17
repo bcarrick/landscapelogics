@@ -3,6 +3,9 @@
 //              is built on its own copy of the "before" (the captured design stays untouched), in its own window,
 //              saved as a linked design option for the same client.
 //   Edit:      a plain request ("move the patio 4 ft east, add a fire pit") applied to the open design.
+// The customer input is kept as the client's requirements, the drafted brief and options as the design's aiPlan (so
+// closing the sheet loses nothing and reopening needs no new AI call), and each built option keeps its brief
+// (ClientRequirements, the web app's crm/requirements.ts).
 
 import GroundworkCore
 import SwiftUI
@@ -43,6 +46,7 @@ struct AIDesignSheet: View {
     @State private var nextID = 1
 
     private var project: Project { editor.project() }
+    private var savedPlan: SavedAIPlan? { ClientRequirements.savedPlan(in: project.crm) }
     private var busy: Bool { phase == .planning || phase == .building }
     private var pickedTiers: [AITier] { AITier.allCases.filter(tiers.contains) }
 
@@ -94,6 +98,24 @@ struct AIDesignSheet: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            if mode == .proposals, let saved = savedPlan {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "clock.arrow.circlepath")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Saved brief\(saved.created > 0 ? " from " + Date(timeIntervalSince1970: saved.created / 1000).formatted(date: .abbreviated, time: .omitted) : "") · \(saved.options.count) option\(saved.options.count == 1 ? "" : "s")")
+                            .bold()
+                        Text(saved.brief).foregroundStyle(.secondary).lineLimit(2)
+                    }
+                    .font(.callout)
+                    Spacer()
+                    Button("Open Saved Options") { openSavedPlan(saved) }
+                }
+                .padding(8)
+                .background(RoundedRectangle(cornerRadius: 8).fill(.quaternary.opacity(0.4)))
+            }
+            if mode == .proposals {
+                Text("Customer input (saved as the client's requirements)").font(.caption.bold()).foregroundStyle(.secondary)
+            }
             TextEditor(text: $input)
                 .font(.body)
                 .frame(minHeight: 140)
@@ -236,14 +258,46 @@ struct AIDesignSheet: View {
 
     // MARK: - Running
 
-    /// Starts from what the CRM already knows: the project notes, the client's notes and open revisions.
+    /// Starts from the client's saved requirements, else what the CRM already knows: the project notes, the client's
+    /// notes; with the open revisions either way.
     private func prefill() {
         guard input.isEmpty else { return }
-        let notes = project.info.notes.trimmingCharacters(in: .whitespacesAndNewlines)
-        let client = project.crm?.clientID.flatMap { id in CRMStore.shared.clients.first { $0.id == id } }
-        let clientNotes = client?.notes.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let revisions = (project.crm?.revisions ?? []).filter { !$0.done }.map { "- \($0.title)" }.joined(separator: "\n")
-        input = [notes, clientNotes != notes ? clientNotes : "", revisions].filter { !$0.isEmpty }.joined(separator: "\n\n")
+        let client = CRMStore.shared.client(id: project.crm?.clientID)
+        input = ClientRequirements.prefill(notes: project.info.notes, crm: project.crm, client: client)
+    }
+
+    /// Keeps the customer input as the requirements: on the design, and on its saved client (shared by all of the
+    /// client's designs, and synced).
+    private func saveRequirements() {
+        let text = ClientRequirements.clean(input)
+        if project.crm?.otherFields["requirements"]?.stringValue != text {
+            editor.apply("AI: Requirements") { p in
+                if p.crm == nil { p.crm = ProjectCRM() }
+                p.crm?.otherFields["requirements"] = .string(text)
+            }
+        }
+        if var client = CRMStore.shared.client(id: project.crm?.clientID), client.requirements != text {
+            client.requirements = text
+            CRMStore.shared.upsertClient(client)
+        }
+    }
+
+    /// Keeps the drafted (or edited) plan on the open design, so it outlasts the sheet.
+    private func keepPlan(_ p: ProposalPlan) {
+        guard let value = ClientRequirements.jsonValue(SavedAIPlan(plan: p, input: input)) else { return }
+        editor.apply("AI: Brief") { proj in
+            if proj.crm == nil { proj.crm = ProjectCRM() }
+            proj.crm?.otherFields["aiPlan"] = value
+        }
+    }
+
+    /// Reopens the plan drafted earlier, with no AI call.
+    private func openSavedPlan(_ saved: SavedAIPlan) {
+        error = nil
+        if !saved.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { input = saved.input }
+        plan = saved.plan
+        include = saved.options.map { _ in true }
+        phase = .review
     }
 
     private func push(_ text: String, _ tone: LogLine.Tone = .info) {
@@ -269,8 +323,11 @@ struct AIDesignSheet: View {
     private func makePlan() async {
         phase = .planning
         status = "Reading the property and the customer input…"
+        // Saved before the AI call, so the requirements are kept even if it fails.
+        saveRequirements()
         do {
             let p = try await AIDesigner.planProposals(on: editor, customerInput: input, tiers: pickedTiers, budget: budget.isEmpty ? nil : budget)
+            keepPlan(p)
             plan = p
             include = p.options.map { _ in true }
             phase = .review
@@ -304,6 +361,8 @@ struct AIDesignSheet: View {
         built = []
         log = []
         phase = .building
+        keepPlan(plan) // with the designer's edits to names, budgets and scope
+        if editor.fileURL != nil { _ = try? AgentHost.save(editor) }
         let before = editor.project()
         let client = before.crm?.clientID.flatMap { id in CRMStore.shared.clients.first { $0.id == id } }
         let chosen = plan.options.enumerated().filter { include.indices.contains($0.offset) && include[$0.offset] }.map(\.element)
@@ -317,7 +376,13 @@ struct AIDesignSheet: View {
                 error = "Could not copy the design. Save it and try again."
                 break
             }
-            copy.apply("AI: Option Tier") { p in p.crm?.otherFields["optionTier"] = opt.tier == .custom ? .string("") : .string(opt.tier.rawValue) }
+            let brief = ClientRequirements.jsonValue(SavedAIBrief(brief: plan.brief, option: opt))
+            copy.apply("AI: Option Tier") { p in
+                p.crm?.otherFields["optionTier"] = opt.tier == .custom ? .string("") : .string(opt.tier.rawValue)
+                // The drafted plan belongs to the "before"; the option keeps the brief it was built from.
+                p.crm?.otherFields["aiPlan"] = nil
+                if let brief { p.crm?.otherFields["aiBrief"] = brief }
+            }
             do {
                 let summary = try await AIDesigner.runDesignAgent(on: copy, instructions: AIRules.optionInstructions(plan: plan, option: opt, customerInput: input),
                                                                   budget: opt.budget, onEvent: onEvent)
