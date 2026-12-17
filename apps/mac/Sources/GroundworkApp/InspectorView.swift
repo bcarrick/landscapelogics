@@ -156,6 +156,12 @@ private extension DesignObject {
 
 // MARK: - Project
 
+/// A downloaded site file to place as the overlay (the plot plan sheet's item).
+private struct SiteFileOverlay: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
 private struct ProjectInspector: View {
     let project: Project
     let model: EditorModel
@@ -172,6 +178,8 @@ private struct ProjectInspector: View {
     @State private var showDesignLibrary = false
     @State private var showSurveyedProperty = false
     @State private var showBearings = false
+    /// A plot plan from the site files, downloaded, waiting to be placed as the overlay again.
+    @State private var overlayFromSiteFiles: SiteFileOverlay?
     @Environment(\.openWindow) private var openWindow
 
     /// Slope angle (degrees, the direction the ground rises along) to the downhill compass side.
@@ -198,6 +206,7 @@ private struct ProjectInspector: View {
         case .site:
             location
             lot
+            siteFiles
             importData
             terrain
         case .scene:
@@ -263,6 +272,15 @@ private struct ProjectInspector: View {
                     ForEach(PlanAppearance.allCases) { style in Text(style.label).tag(style) }
                 }
             }
+        }
+    }
+
+    private var siteFiles: some View {
+        InspectorSection("Site files", id: "site-files", open: true) {
+            SiteFilesList(project: project) { url in overlayFromSiteFiles = SiteFileOverlay(url: url) }
+                .sheet(item: $overlayFromSiteFiles) { item in
+                    PlotPlanSheet(project: project, model: model, edit: edit, initialURL: item.url)
+                }
         }
     }
 

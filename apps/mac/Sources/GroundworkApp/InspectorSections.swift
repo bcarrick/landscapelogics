@@ -180,6 +180,12 @@ struct BearingsSheet: View {
         if close, pts.count > 2, hypot(pts.last!.x - start.x, pts.last!.y - start.y) < 0.5 { pts.removeLast() }
         let line = Factory.propertyLine(pts.map { PathPoint(x: $0.x, y: $0.y) }, closed: close)
         edit("Draw Property Line from Bearings") { $0.objects.append(.propertyLine(line)) }
+        let unitName = project.units == .imperial ? "ft" : "m"
+        let text = calls.filter { !$0.bearing.isEmpty || !$0.distance.isEmpty }
+            .map { "\($0.bearing.trimmingCharacters(in: .whitespaces))\t\($0.distance.trimmingCharacters(in: .whitespaces)) \(unitName)" }
+            .joined(separator: "\n") + "\n"
+        SiteFilesStore.shared.keep(project: project, kind: .bearings, data: Data(text.utf8), fileName: SiteFiles.bearingsFileName(),
+                                   summary: "\(close ? "Closed property line" : "Property line"), \(parsed.count) calls")
         dismiss()
     }
 }
