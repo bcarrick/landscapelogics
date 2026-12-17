@@ -5918,3 +5918,9 @@ button.cap-chip:hover {
 .version-save-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
 .version-save-row .input { flex: 1; }
 .version-list { margin-top: 10px; max-height: 52vh; overflow: auto; }
+.history-day { border-bottom: 1px solid var(--border); padding: 4px 0; }
+.history-day-head { display: flex; align-items: center; gap: 8px; }
+.history-day-toggle { flex: 1; display: flex; align-items: center; gap: 8px; background: none; border: 0; color: inherit; font: inherit; text-align: left; padding: 6px 2px; cursor: pointer; border-radius: 6px; }
+.history-day-toggle:hover { background: var(--border); }
+.history-day-title { font-weight: 600; }
+.history-day .capture-data-list { padding: 2px 0 6px 22px; }

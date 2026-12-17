@@ -1,7 +1,9 @@
 // Saved versions of a design, kept in the account so "the version I showed the client on Tuesday" can be found and
 // restored on any device. A version is taken by itself when a client proposal PDF is made or a homeowner link is
 // created or updated, before a restore, whenever the designer clicks Save version, and when cloud sync finds a design
-// changed on two devices (the copy that doesn't stay in place is kept as a version). Pure (no Firebase or browser
+// changed on two devices (the copy that doesn't stay in place is kept as a version). Change history adds one more
+// kind, 'change': the design as cloud sync saved it, taken by itself as the designer works (at most one every
+// CHANGE_INTERVAL_MS per design), listed by day, and thinned out by changesToPrune. Pure (no Firebase or browser
 // APIs), so it's unit tested; cloud/versions.ts does the uploads.
 //
 // Storage:   users/{uid}/versions/{projectId}/{versionId}   the design (the same JSON cloud sync keeps, application/json)
@@ -15,7 +17,8 @@ export const SAFE_ID = /^[A-Za-z0-9._-]{1,200}$/;
 /** Same cap as storage.rules and firestore.rules. */
 export const MAX_VERSION_BYTES = 50 * 1024 * 1024;
 
-export const VERSION_REASONS = ['manual', 'proposal', 'share', 'restore', 'conflict'] as const;
+// Builds before change history drop records with a reason they don't know, so 'change' is invisible to them.
+export const VERSION_REASONS = ['manual', 'proposal', 'share', 'restore', 'conflict', 'change'] as const;
 export type VersionReason = (typeof VERSION_REASONS)[number];
 
 const REASON_LABELS: Record<VersionReason, string> = {
@@ -24,6 +27,7 @@ const REASON_LABELS: Record<VersionReason, string> = {
   share: 'Homeowner link published',
   restore: 'Before a restore',
   conflict: 'Kept from a two-device clash',
+  change: 'Changes saved',
 };
 
 export function versionReasonLabel(reason: VersionReason): string {
@@ -149,6 +153,111 @@ export function restoredProject(current: Project, version: Project, versionTaken
     out.crm = { ...current.crm, activities: [note, ...(current.crm.activities ?? [])] };
   } else {
     delete (out as Partial<Project>).crm;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Change history: every saved change to a design, grouped by day, with a restore point for each day.
+
+/** Quick edits are grouped: at most one change is kept per design in this window (the Mac uses the same). */
+export const CHANGE_INTERVAL_MS = 10 * 60 * 1000;
+/** Every change is kept this long... */
+export const KEEP_EVERY_CHANGE_DAYS = 14;
+/** ...then only the last change of each day, until this age, when it goes too. */
+export const KEEP_DAILY_CHANGE_DAYS = 365;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * When to keep a change after cloud sync saved the design: 'now' when none was kept for this design in the last
+ * CHANGE_INTERVAL_MS, otherwise the time to keep one (the state then) so the end of a burst of edits isn't lost.
+ */
+export function changeRecordDecision(lastRecordedAt: number | null, now: number): { kind: 'now' } | { kind: 'later'; at: number } {
+  if (lastRecordedAt === null || now - lastRecordedAt >= CHANGE_INTERVAL_MS || now < lastRecordedAt) return { kind: 'now' };
+  return { kind: 'later', at: lastRecordedAt + CHANGE_INTERVAL_MS };
+}
+
+/** The local calendar day a time falls on, as YYYY-MM-DD (in the time zone of whoever's looking). */
+export function localDayKey(ms: number): string {
+  const d = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+export interface HistoryDay {
+  /** YYYY-MM-DD, local time. */
+  key: string;
+  /** Every version taken that day, newest first. */
+  entries: DesignVersion[];
+  /** How many of them are recorded changes ('change'). */
+  changes: number;
+  /** How many are other versions (proposal, homeowner link, saved by hand, before a restore, two-device clash). */
+  others: number;
+  /** The version that holds the design as it was at the end of the day: the newest one that isn't a two-device clash
+   *  copy (that copy is the other device's edits, not the design's own line). Null when the day has only clash copies. */
+  restorePoint: DesignVersion | null;
+}
+
+/** Versions grouped by local day, newest day first. */
+export function historyByDay(list: DesignVersion[], dayKey: (ms: number) => string = localDayKey): HistoryDay[] {
+  const days = new Map<string, HistoryDay>();
+  for (const v of sortVersions(list)) {
+    const key = dayKey(v.createdAt);
+    let day = days.get(key);
+    if (!day) {
+      day = { key, entries: [], changes: 0, others: 0, restorePoint: null };
+      days.set(key, day);
+    }
+    day.entries.push(v);
+    if (v.reason === 'change') day.changes++;
+    else day.others++;
+    if (!day.restorePoint && v.reason !== 'conflict') day.restorePoint = v;
+  }
+  return [...days.values()];
+}
+
+/** "3 changes · 1 saved version" for a collapsed day. */
+export function historyDaySummary(day: Pick<HistoryDay, 'changes' | 'others'>): string {
+  const parts: string[] = [];
+  if (day.changes) parts.push(`${day.changes} change${day.changes === 1 ? '' : 's'}`);
+  if (day.others) parts.push(`${day.others} saved version${day.others === 1 ? '' : 's'}`);
+  return parts.join(' · ') || 'No changes';
+}
+
+/**
+ * How many objects each version gained or lost compared with the version before it on the design's own line (clash
+ * copies are left out of the line). Versions with nothing older to compare get no entry.
+ */
+export function objectDeltas(list: DesignVersion[]): Map<string, number> {
+  const line = sortVersions(list).filter((v) => v.reason !== 'conflict');
+  const out = new Map<string, number>();
+  for (let i = 0; i < line.length - 1; i++) out.set(line[i].id, line[i].objects - line[i + 1].objects);
+  return out;
+}
+
+/**
+ * Recorded changes that have aged out: every change is kept for KEEP_EVERY_CHANGE_DAYS, then only the last change of
+ * each day, until KEEP_DAILY_CHANGE_DAYS. Only 'change' records are ever pruned; versions kept for a proposal, a
+ * homeowner link, by hand, before a restore or from a clash stay until the designer deletes them.
+ */
+export function changesToPrune(list: DesignVersion[], now: number, dayKey: (ms: number) => string = localDayKey): DesignVersion[] {
+  const everyUntil = now - KEEP_EVERY_CHANGE_DAYS * DAY_MS;
+  const dailyUntil = now - KEEP_DAILY_CHANGE_DAYS * DAY_MS;
+  const seenDays = new Set<string>();
+  const out: DesignVersion[] = [];
+  for (const v of sortVersions(list)) {
+    if (v.reason !== 'change') continue;
+    if (v.createdAt >= everyUntil) {
+      seenDays.add(dayKey(v.createdAt));
+      continue;
+    }
+    if (v.createdAt < dailyUntil) {
+      out.push(v);
+      continue;
+    }
+    const key = dayKey(v.createdAt);
+    if (seenDays.has(key)) out.push(v);
+    else seenDays.add(key);
   }
   return out;
 }

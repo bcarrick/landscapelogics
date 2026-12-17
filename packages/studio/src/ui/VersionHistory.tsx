@@ -1,16 +1,32 @@
-// Version history: saved versions of the open design, kept in the account so they show on every device (web,
-// Windows, Mac). A version is taken by itself when a client proposal PDF is made or a homeowner link is published,
-// before a restore, and when the designer clicks Save version. The dialog lists them with Restore, Open a copy,
-// Download and Delete, plus the few backups this browser keeps on its own. Storage and Firestore are in
-// cloud/versions.ts.
-import { useEffect, useState } from 'react';
-import { Copy, Download, History, RotateCcw, Save, Trash2 } from 'lucide-react';
+// Version history: the open design's change history and saved versions, kept in the account so they show on every
+// device (web, Windows, Mac). Changes are kept by themselves as the designer works (cloud/changeHistory.ts); a
+// version is also taken when a client proposal PDF is made or a homeowner link is published, before a restore, and
+// when the designer clicks Save version. The dialog lists them by day, each day collapsed to a count, with Restore
+// end of day, and each entry with Restore, Open a copy, Download and Delete, plus the few backups this browser keeps
+// on its own. Every restore keeps what's there now first, so history stays one line and a restore can be undone.
+// Storage and Firestore are in cloud/versions.ts.
+import { useEffect, useMemo, useState } from 'react';
+import { ChevronDown, ChevronRight, Copy, Download, History, Pencil, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { store, useStore } from '../app/store';
 import { exportProjectFile, flushSave, listAutosaves, openAndKeep } from '../app/persistence';
 import { useAuth } from '../cloud/auth';
 import { deleteVersion, loadVersionProject, saveVersionToAccount, useVersions } from '../cloud/versions';
 import { formatBytes } from '../cloud/captureArchiveModel';
-import { restoredProject, versionReasonLabel, versionTitle, type DesignVersion, type VersionReason } from '../cloud/versionsModel';
+import {
+  CHANGE_INTERVAL_MS,
+  KEEP_DAILY_CHANGE_DAYS,
+  KEEP_EVERY_CHANGE_DAYS,
+  historyByDay,
+  historyDaySummary,
+  localDayKey,
+  objectDeltas,
+  restoredProject,
+  versionReasonLabel,
+  versionTitle,
+  type DesignVersion,
+  type HistoryDay,
+  type VersionReason,
+} from '../cloud/versionsModel';
 import { copiedProjectCrm } from '../crm/types';
 import type { Project } from '../model/types';
 import { uid } from '../lib/random';
@@ -19,6 +35,18 @@ import { Button, IconButton, TextInput } from './kit';
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const when = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const time = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { timeStyle: 'short' });
+
+/** "Today", "Yesterday" or "Tue, Dec 16, 2026" for a YYYY-MM-DD day key. */
+function dayTitle(key: string, now: number = Date.now()): string {
+  if (key === localDayKey(now)) return 'Today';
+  if (key === localDayKey(now - 24 * 60 * 60 * 1000)) return 'Yesterday';
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+const objectsText = (n: number, delta: number | undefined) =>
+  `${n} object${n === 1 ? '' : 's'}${delta ? ` (${delta > 0 ? '+' : '−'}${Math.abs(delta)})` : ''}`;
 
 /** Puts a saved copy of the open design in place, keeping its name and pipeline, as one undoable change. */
 export async function restoreInto(version: Project, takenAt: number, before: VersionReason = 'restore'): Promise<void> {
@@ -54,6 +82,15 @@ export function VersionHistoryDialog({ onClose }: { onClose: () => void }) {
   const [label, setLabel] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [backups, setBackups] = useState<{ t: number; p: Project }[]>([]);
+  const [open, setOpen] = useState<Set<string>>(() => new Set());
+  const days = useMemo(() => historyByDay(versions), [versions]);
+  const deltas = useMemo(() => objectDeltas(versions), [versions]);
+  const toggleDay = (key: string) => setOpen((s) => {
+    const next = new Set(s);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    return next;
+  });
 
   useEffect(() => {
     void listAutosaves(project.id).then(setBackups).catch(() => setBackups([]));
@@ -81,9 +118,10 @@ export function VersionHistoryDialog({ onClose }: { onClose: () => void }) {
     }
   });
 
-  const restore = (v: DesignVersion) => {
-    if (!window.confirm(`Restore the design to the version from ${when(v.createdAt)}?\n\nThe drawing, plants and settings go back to that version. The name, client, stage and activity log stay as they are. What's there now is kept as a version first, and Undo takes the restore back.`)) return;
-    void run(v.id, async () => {
+  const restore = (v: DesignVersion, day?: HistoryDay) => {
+    const what = day ? `how it was at the end of ${dayTitle(day.key).replace(/^(Today|Yesterday)$/, (t) => t.toLowerCase())} (last saved ${time(v.createdAt)})` : `the version from ${when(v.createdAt)}`;
+    if (!window.confirm(`Restore the design to ${what}?\n\nThe drawing, plants and settings go back to that point. The name, client, stage and activity log stay as they are. What's there now is kept as a version first, and Undo takes the restore back.`)) return;
+    void run(day ? 'day' + day.key : v.id, async () => {
       await restoreInto(await loadVersionProject(v), v.createdAt);
       store.toast('Restored the design. Undo takes it back.', 'success');
       onClose();
@@ -111,10 +149,10 @@ export function VersionHistoryDialog({ onClose }: { onClose: () => void }) {
   });
 
   const remove = (v: DesignVersion) => {
-    if (!window.confirm(`Delete the version from ${when(v.createdAt)}? It's removed from your account on every device.`)) return;
+    if (!window.confirm(`Delete ${v.reason === 'change' ? 'the change' : 'the version'} from ${when(v.createdAt)}? It's removed from your account on every device.`)) return;
     void run(v.id + 'x', async () => {
       await deleteVersion(v);
-      store.toast('Deleted the version', 'success');
+      store.toast(v.reason === 'change' ? 'Deleted the change from the history' : 'Deleted the version', 'success');
     });
   };
 
@@ -131,37 +169,60 @@ export function VersionHistoryDialog({ onClose }: { onClose: () => void }) {
             </Button>
           </div>
           <div className="tip">
-            A version is also kept by itself each time you make a client proposal PDF or publish a homeowner link. Versions are in your account, so the web app, Windows and the Mac all see them.
+            Your changes are kept here by themselves as you work, at most one every {Math.round(CHANGE_INTERVAL_MS / 60000)} minutes. A version is also kept each time you make a client proposal PDF or publish a homeowner link. Every change stays for {KEEP_EVERY_CHANGE_DAYS} days, then the last one of each day stays for a year ({KEEP_DAILY_CHANGE_DAYS} days). It's all in your account, so the web app, Windows and the Mac see the same history.
           </div>
-          {loading && !versions.length && <div className="tip">Looking for saved versions…</div>}
-          {error && <div className="tip">Couldn't load versions: {error}</div>}
-          {!loading && !error && !versions.length && <div className="tip">No versions yet.</div>}
-          <div className="capture-data-list version-list">
-            {versions.map((v) => (
-              <div key={v.id} className="capture-data-item version-item">
-                <div className="saved-doc-icon"><History size={18} /></div>
-                <div className="capture-data-info">
-                  <div className="capture-data-title">{versionTitle(v)}</div>
-                  <div className="muted">
-                    {when(v.createdAt)}
-                    {v.label ? ` · ${versionReasonLabel(v.reason)}` : ''}
-                    {` · ${v.objects} object${v.objects === 1 ? '' : 's'} · ${formatBytes(v.bytes)}`}
+          {loading && !versions.length && <div className="tip">Loading the history…</div>}
+          {error && <div className="tip">Couldn't load the history: {error}</div>}
+          {!loading && !error && !versions.length && <div className="tip">No history yet. Changes show here once you start editing.</div>}
+          <div className="version-list">
+            {days.map((day) => {
+              const expanded = open.has(day.key);
+              return (
+                <div key={day.key} className="history-day">
+                  <div className="history-day-head">
+                    <button type="button" className="history-day-toggle" aria-expanded={expanded} onClick={() => toggleDay(day.key)}>
+                      {expanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                      <span className="history-day-title">{dayTitle(day.key)}</span>
+                      <span className="muted">{historyDaySummary(day)}</span>
+                    </button>
+                    {day.restorePoint && (
+                      <Button small icon={<RotateCcw size={13} />} disabled={!!busy} onClick={() => restore(day.restorePoint!, day)}>
+                        {busy === 'day' + day.key ? 'Restoring…' : 'Restore end of day'}
+                      </Button>
+                    )}
                   </div>
-                  <div className="capture-data-actions">
-                    <Button small icon={<RotateCcw size={13} />} disabled={!!busy} onClick={() => restore(v)}>
-                      {busy === v.id ? 'Restoring…' : 'Restore'}
-                    </Button>
-                    <Button small icon={<Copy size={13} />} disabled={!!busy} onClick={() => void copy(v)}>
-                      {busy === v.id + 'c' ? 'Opening…' : 'Open a copy'}
-                    </Button>
-                    <Button small icon={<Download size={13} />} disabled={!!busy} onClick={() => void download(v)}>
-                      {busy === v.id + 'd' ? 'Downloading…' : 'Download'}
-                    </Button>
-                    <IconButton label="Delete version" disabled={!!busy} onClick={() => remove(v)}><Trash2 size={13} /></IconButton>
-                  </div>
+                  {expanded && (
+                    <div className="capture-data-list">
+                      {day.entries.map((v) => (
+                        <div key={v.id} className="capture-data-item version-item">
+                          <div className="saved-doc-icon">{v.reason === 'change' ? <Pencil size={16} /> : <History size={18} />}</div>
+                          <div className="capture-data-info">
+                            <div className="capture-data-title">{v.reason === 'change' ? `Changes at ${time(v.createdAt)}` : versionTitle(v)}</div>
+                            <div className="muted">
+                              {v.reason === 'change' ? '' : `${time(v.createdAt)} · `}
+                              {v.label && v.reason !== 'change' ? `${versionReasonLabel(v.reason)} · ` : ''}
+                              {`${objectsText(v.objects, v.reason === 'conflict' ? undefined : deltas.get(v.id))} · ${formatBytes(v.bytes)}`}
+                            </div>
+                            <div className="capture-data-actions">
+                              <Button small icon={<RotateCcw size={13} />} disabled={!!busy} onClick={() => restore(v)}>
+                                {busy === v.id ? 'Restoring…' : 'Restore'}
+                              </Button>
+                              <Button small icon={<Copy size={13} />} disabled={!!busy} onClick={() => void copy(v)}>
+                                {busy === v.id + 'c' ? 'Opening…' : 'Open a copy'}
+                              </Button>
+                              <Button small icon={<Download size={13} />} disabled={!!busy} onClick={() => void download(v)}>
+                                {busy === v.id + 'd' ? 'Downloading…' : 'Download'}
+                              </Button>
+                              <IconButton label="Delete from history" disabled={!!busy} onClick={() => remove(v)}><Trash2 size={13} /></IconButton>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </>
       )}

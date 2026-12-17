@@ -68,21 +68,89 @@ final class DesignVersionsStore {
         return try Project.decode(shared)
     }
 
-    func delete(_ v: DesignVersion) async {
+    /// Deletes a version. `quietly` (change history thinning itself out) leaves the error line and open lists alone.
+    func delete(_ v: DesignVersion, quietly: Bool = false) async {
         guard let uid = AccountStore.shared.uid else { return }
         do {
             let session = try await AccountStore.shared.validSession()
             try await CloudDesignVersions.remove(uid: uid, version: v, idToken: session.idToken, http: AccountStore.shared.http)
-            lastError = nil
+            if !quietly { lastError = nil }
         } catch {
-            lastError = "Couldn’t delete the version. \(error.localizedDescription)"
+            if !quietly { lastError = "Couldn’t delete the version. \(error.localizedDescription)" }
         }
-        revision &+= 1
+        if !quietly { revision &+= 1 }
     }
 }
 
-/// File → Version History…: the design's saved versions, newest first, with Save Version, Restore, Open a Copy,
-/// Save As… and Delete.
+/// Change history: after account sync saves a design, keep it as a `.change` version, at most one per design every
+/// DesignVersions.changeIntervalMS (the first save at once; if more come inside the window, the design as it is when the
+/// window ends). Then aged-out changes are removed. Only this Mac's own edits are kept here; a design that arrives from
+/// another device was kept there. The same rules as packages/studio src/cloud/changeHistory.ts.
+@MainActor
+final class ChangeHistoryRecorder {
+    static let shared = ChangeHistoryRecorder()
+    private struct State { var last: Double?; var pending: Task<Void, Never>? }
+    private var designs: [String: State] = [:]
+    /// At most this many aged-out changes go after each one kept.
+    private let pruneBatch = 40
+
+    private init() {}
+
+    private static func nowMS() -> Double { (Date().timeIntervalSince1970 * 1000).rounded() }
+
+    /// Account sync just uploaded this design. `load` reads this Mac's copy as it is now.
+    func synced(projectID: String, uid: String, load: @escaping @MainActor () -> Project?, isCurrent: @escaping @MainActor () -> Bool) {
+        let key = "\(uid)\n\(projectID)"
+        var state = designs[key] ?? State()
+        let now = Self.nowMS()
+        switch DesignVersions.changeDecision(lastRecordedAt: state.last, now: now) {
+        case .now:
+            state.pending?.cancel()
+            state.pending = nil
+            state.last = now
+            designs[key] = state
+            Task { await self.keep(projectID: projectID, uid: uid, load: load, isCurrent: isCurrent) }
+        case .later(let at):
+            guard state.pending == nil else { designs[key] = state; return }
+            state.pending = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(Int(max(0, at - now))))
+                guard !Task.isCancelled, let self else { return }
+                self.designs[key]?.pending = nil
+                self.designs[key]?.last = Self.nowMS()
+                await self.keep(projectID: projectID, uid: uid, load: load, isCurrent: isCurrent)
+            }
+            designs[key] = state
+        }
+    }
+
+    /// Signed out or the account changed: pending changes are dropped.
+    func stop() {
+        designs.values.forEach { $0.pending?.cancel() }
+        designs = [:]
+    }
+
+    private func keep(projectID: String, uid: String, load: @MainActor () -> Project?, isCurrent: @MainActor () -> Bool) async {
+        let store = DesignVersionsStore.shared
+        guard isCurrent(), AccountStore.shared.uid == uid, let project = load(), project.id == projectID else { return }
+        do {
+            try await store.save(project, reason: .change)
+            guard isCurrent(), AccountStore.shared.uid == uid else { return }
+            let list = try await store.list(projectId: projectID)
+            let stale = DesignVersions.changesToPrune(list, now: Self.nowMS()).prefix(pruneBatch)
+            for v in stale {
+                guard isCurrent(), AccountStore.shared.uid == uid else { return }
+                await store.delete(v, quietly: true)
+            }
+        } catch {
+            // History is a convenience: a failed save here never interrupts the designer (the sync itself succeeded).
+            NSLog("Change history: couldn’t keep a change. %@", error.localizedDescription)
+        }
+    }
+}
+
+/// File → Version History…: the design's change history and saved versions by day, newest first, each day collapsed
+/// to a count with Restore End of Day, and each entry with Restore, Open a Copy, Save As… and Delete; plus Save Version.
+/// Every restore keeps the current design as a version first, so history stays one line and a restore can be undone.
 struct VersionHistorySheet: View {
     let project: Project
     let edit: (String, (inout Project) -> Void) -> Void
@@ -95,6 +163,10 @@ struct VersionHistorySheet: View {
     @State private var busy = ""
     @State private var loading = false
     @State private var message: String?
+    @State private var expanded: Set<String> = []
+
+    private var days: [DesignHistoryDay] { DesignVersions.historyByDay(versions) }
+    private var deltas: [String: Int] { DesignVersions.objectDeltas(versions) }
 
     private var key: String { "\(account.uid ?? "")|\(project.id)|\(store.revision)" }
 
@@ -102,7 +174,7 @@ struct VersionHistorySheet: View {
         VStack(alignment: .leading, spacing: 12) {
             WorkflowSheetHeader(title: "Version History", subtitle: project.name, systemImage: "clock.arrow.circlepath")
             if !account.isSignedIn {
-                Text("Sign in to keep versions of this design in your account. A version is saved each time you make a client proposal or publish a homeowner link, and whenever you save one here.")
+                Text("Sign in to keep this design’s change history in your account. Your changes are kept as you work, and a version is saved each time you make a client proposal or publish a homeowner link, and whenever you save one here.")
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             } else {
                 HStack {
@@ -113,17 +185,25 @@ struct VersionHistorySheet: View {
                         .buttonStyle(.borderedProminent)
                         .disabled(!busy.isEmpty)
                 }
-                Text("A version is also saved each time you make a client proposal or publish a homeowner link. Versions show on the web and in Landscape Logics for Windows too.")
+                Text("Your changes are kept here by themselves as you work, at most one every \(Int(DesignVersions.changeIntervalMS / 60000)) minutes, and a version is saved each time you make a client proposal or publish a homeowner link. Every change stays for \(Int(DesignVersions.keepEveryChangeDays)) days, then the last one of each day stays for a year. The same history shows on the web and in Landscape Logics for Windows.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if loading && versions.isEmpty {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 200)
                 } else if versions.isEmpty {
-                    ContentUnavailableView("No versions yet", systemImage: "clock.arrow.circlepath",
-                                           description: Text("Save one now, or make a client proposal to keep the version you showed."))
+                    ContentUnavailableView("No history yet", systemImage: "clock.arrow.circlepath",
+                                           description: Text("Changes show here once you start editing. You can also save a version now."))
                         .frame(maxWidth: .infinity, minHeight: 200)
                 } else {
-                    List(versions) { v in row(v) }
-                        .frame(minHeight: 260)
+                    List {
+                        ForEach(days) { day in
+                            DisclosureGroup(isExpanded: isExpanded(day.key)) {
+                                ForEach(day.entries) { v in row(v) }
+                            } label: {
+                                dayHeader(day)
+                            }
+                        }
+                    }
+                    .frame(minHeight: 300)
                 }
             }
             if let text = message ?? store.lastError {
@@ -144,11 +224,44 @@ struct VersionHistorySheet: View {
         .task(id: key) { await load() }
     }
 
+    private func isExpanded(_ key: String) -> Binding<Bool> {
+        Binding(get: { expanded.contains(key) }, set: { if $0 { expanded.insert(key) } else { expanded.remove(key) } })
+    }
+
+    private func dayHeader(_ day: DesignHistoryDay) -> some View {
+        HStack(spacing: 8) {
+            Text(dayTitle(day.key)).font(.callout.weight(.semibold))
+            Text(day.summary).font(.caption).foregroundStyle(.secondary)
+            Spacer(minLength: 4)
+            if let point = day.restorePoint {
+                Button("Restore End of Day") { Task { await restore(point, day: day) } }
+                    .controlSize(.small)
+                    .disabled(!busy.isEmpty)
+            }
+        }
+    }
+
+    /// "Today", "Yesterday" or "Tue, Dec 16, 2026" for a YYYY-MM-DD day key.
+    private func dayTitle(_ key: String) -> String {
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        guard let d = f.date(from: key) else { return key }
+        if Calendar.current.isDateInToday(d) { return "Today" }
+        if Calendar.current.isDateInYesterday(d) { return "Yesterday" }
+        return d.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().year())
+    }
+
+    private func entryTitle(_ v: DesignVersion) -> String {
+        v.reason == .change ? "Changes at \(date(v.createdAt).formatted(date: .omitted, time: .shortened))" : v.title
+    }
+
     private func row(_ v: DesignVersion) -> some View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: icon(v.reason)).foregroundStyle(.secondary).frame(width: 18)
             VStack(alignment: .leading, spacing: 2) {
-                Text(v.title).font(.callout).lineLimit(1)
+                Text(entryTitle(v)).font(.callout).lineLimit(1)
                 Text(detail(v)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 4)
@@ -176,14 +289,18 @@ struct VersionHistorySheet: View {
         case .share: "link"
         case .restore: "arrow.uturn.backward"
         case .conflict: "arrow.triangle.branch"
+        case .change: "pencil"
         }
     }
 
     private func date(_ ms: Double) -> Date { Date(timeIntervalSince1970: ms / 1000) }
 
     private func detail(_ v: DesignVersion) -> String {
-        var parts = [date(v.createdAt).formatted(date: .abbreviated, time: .shortened)]
-        parts.append(v.objects == 1 ? "1 object" : "\(v.objects) objects")
+        var parts: [String] = []
+        if v.reason != .change { parts.append(date(v.createdAt).formatted(date: .omitted, time: .shortened)) }
+        var objects = v.objects == 1 ? "1 object" : "\(v.objects) objects"
+        if v.reason != .conflict, let d = deltas[v.id], d != 0 { objects += d > 0 ? " (+\(d))" : " (−\(-d))" }
+        parts.append(objects)
         if !v.label.isEmpty, v.reason != .manual { parts.append(v.reason.label) }
         return parts.joined(separator: " · ")
     }
@@ -214,11 +331,17 @@ struct VersionHistorySheet: View {
     }
 
     /// Puts the version back into this design as one undoable step, after keeping the current state as a version.
-    private func restore(_ v: DesignVersion) async {
+    private func restore(_ v: DesignVersion, day: DesignHistoryDay? = nil) async {
         let when = date(v.createdAt).formatted(date: .abbreviated, time: .shortened)
         let alert = NSAlert()
-        alert.messageText = "Restore the version from \(when)?"
-        alert.informativeText = "The design goes back to how it was then. Its name, client and pipeline stay as they are now. What you have now is saved as a version first, and Edit → Undo also brings it back."
+        if let day {
+            let title = dayTitle(day.key)
+            let which = title == "Today" || title == "Yesterday" ? title.lowercased() : title
+            alert.messageText = "Restore the design to the end of \(which)?"
+        } else {
+            alert.messageText = "Restore the version from \(when)?"
+        }
+        alert.informativeText = "The design goes back to how it was at \(when). Its name, client and pipeline stay as they are now. What you have now is saved as a version first, and Edit → Undo also brings it back."
         alert.addButton(withTitle: "Restore")
         alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
