@@ -17,6 +17,8 @@ import { listClients } from '../crm/clients';
 import { defaultProjectCrm, type ClientRecord } from '../crm/types';
 import { newPropertyLine } from '../model/defaults';
 import { importDXF } from '../construction/dxf';
+import { keepSiteFile } from './SiteFilesPanel';
+import { bearingsFileName } from '../cloud/siteFilesModel';
 import { pickFile, readFileAsDataURL, startAutosave } from '../app/persistence';
 import { tipsEnabled, setTipsEnabled, resetTips } from './tips';
 import { invalidateSnapCache } from '../app/hittest';
@@ -392,6 +394,7 @@ function Bearings({ onClose }: { onClose: () => void }) {
     const closed = Math.hypot(pts[0].x - x, pts[0].y - y) < 0.05;
     if (closed) pts.pop();
     addObjects([newPropertyLine(pts, closed)]);
+    keepSiteFile('bearings', new Blob([text.trim() + '\n'], { type: 'text/plain' }), bearingsFileName(), closed ? `Closed property line, ${pts.length} corners` : `Property line, ${pts.length} points (does not close)`);
     store.toast(closed ? 'Property line closed' : `Property line does not close by ${fmtLen(Math.hypot(pts[0].x - x, pts[0].y - y))}`, closed ? 'success' : 'error');
     onClose();
   };
@@ -445,6 +448,7 @@ function DxfImport({ onClose }: { onClose: () => void }) {
       addObjects(objs, false);
       invalidateSnapCache();
       store.toast(`Imported ${objs.length} DXF entities`, 'success');
+      keepSiteFile('dxf', f, f.name, `${objs.length} entities, ${units}, as ${as === 'markup' ? 'linework' : 'hardscape'}`);
       onClose();
     } catch (e) {
       store.toast('DXF import failed: ' + (e as Error).message, 'error');

@@ -10,6 +10,8 @@ struct PlotPlanSheet: View {
     let project: Project
     let model: EditorModel?
     let edit: (String, (inout Project) -> Void) -> Void
+    /// A plot plan from the design's site files to place again (downloaded already); nil to choose a file.
+    var initialURL: URL? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var url: URL?
     @State private var image: CGImage?
@@ -61,12 +63,17 @@ struct PlotPlanSheet: View {
         }
         .padding(20)
         .frame(width: 520)
+        .onAppear { if let initialURL, url == nil { load(initialURL) } }
     }
 
     private func choose() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.image, .pdf]
         guard panel.runModal() == .OK, let u = panel.url else { return }
+        load(u)
+    }
+
+    private func load(_ u: URL) {
         error = ""
         url = u
         isPDF = u.pathExtension.lowercased() == "pdf"
@@ -112,6 +119,12 @@ struct PlotPlanSheet: View {
         let cx = s.x + s.width / 2, cy = s.y + s.depth / 2
         let bg = BackgroundImage(plotPlan: "data:image/jpeg;base64," + data.base64EncodedString(), x: cx - pxW * mpp / 2, y: cy + pxH * mpp / 2,
                                  metersPerPixel: mpp, source: url?.lastPathComponent ?? "Plot plan")
+        // The overlay this replaces is kept in the site files first when it isn't there yet, and the original file of a
+        // newly chosen plot plan is kept too, so a second plot plan no longer loses the first.
+        SiteFilesStore.shared.keepReplacedOverlay(project: project)
+        if let url, initialURL == nil {
+            SiteFilesStore.shared.keep(project: project, kind: .plotPlan, url: url, summary: "Imported as the overlay")
+        }
         edit("Import Plot Plan") { $0.background = bg }
         dismiss()
     }
@@ -215,6 +228,10 @@ struct DXFImportSheet: View {
         let s = project.site
         let objs = DXF.objects(d, units: units, center: Vec2(s.x + s.width / 2, s.y + s.depth / 2), asHardscape: asHardscape)
         edit("Import CAD Drawing") { $0.objects += objs }
+        if let url {
+            SiteFilesStore.shared.keep(project: project, kind: .dxf, url: url,
+                                       summary: "\(objs.count) objects, \(units.rawValue)\(asHardscape ? ", closed shapes as hardscape" : "")")
+        }
         dismiss()
     }
 }
@@ -245,6 +262,7 @@ struct SurveyImportSheet: View {
     @State private var workbookRows: [[String]]?
     @State private var loading = false
     @State private var name = ""
+    @State private var fileURL: URL?
     @State private var units: DXF.ImportUnits = .feet
     @State private var fit = false
     @State private var center = true
@@ -280,6 +298,7 @@ struct SurveyImportSheet: View {
                 Button("Apply Survey") {
                     guard let points else { return }
                     edit("Import Survey Elevations") { points.apply(to: &$0, fitSite: fit, centerSurvey: center, normalize: normalize) }
+                    if let fileURL { SiteFilesStore.shared.keep(project: project, kind: .survey, url: fileURL, summary: "\(points.points.count) survey points") }
                     dismiss()
                 }.disabled(points == nil).keyboardShortcut(.defaultAction)
             }
@@ -299,6 +318,7 @@ struct SurveyImportSheet: View {
         points = nil
         error = ""
         name = url.lastPathComponent
+        fileURL = url
         if ["xlsx", "xlsm"].contains(url.pathExtension.lowercased()) {
             loading = true
             Task {

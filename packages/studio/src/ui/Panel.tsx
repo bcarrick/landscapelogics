@@ -50,6 +50,7 @@ import type { Surroundings } from '../model/types';
 import { projectPropertyOutline } from '../gis/propertyMap';
 import { PropertyMap } from './PropertyMap';
 import { CaptureDataSection } from './CaptureDataPanel';
+import { SiteFilesSection, importPlotPlanFile, keepSiteFile } from './SiteFilesPanel';
 
 type InspectorTab = 'site' | 'env' | 'analysis' | 'details';
 const TAB_KEY = 'groundwork.inspectorTab.v1';
@@ -323,6 +324,8 @@ function SiteTab() {
 
       <CaptureDataSection />
 
+      <SiteFilesSection />
+
       <Section id="site-import" title="Bring in site data" summary={bg ? 'Overlay loaded' : undefined}>
         <div className="tile-grid">
         <button className="tile" title="Aerial photo, terrain and building outlines for an address" onClick={() => store.set({ dialog: { kind: 'gis' } })}>
@@ -338,29 +341,7 @@ function SiteTab() {
           title="Trace over a scanned plot plan or survey image"
           onClick={async () => {
             const f = await pickFile('image/*');
-            if (!f) return;
-            const url = await readFileAsDataURL(f);
-            const img = new Image();
-            img.onload = () => {
-              const scale = p.site.width / img.width;
-              up(
-                (d) =>
-                  void (d.background = {
-                    image: url,
-                    x: p.site.x,
-                    y: p.site.y + p.site.depth / 2 + (img.height * scale) / 2,
-                    scale,
-                    rotation: 0,
-                    opacity: 0.8,
-                    visible: true,
-                    show3d: false,
-                    locked: true,
-                    source: f.name,
-                  }),
-              );
-              store.toast('Plot plan imported. Use "Scale from 2 points" to match true dimensions.');
-            };
-            img.src = url;
+            if (f) await importPlotPlanFile(f);
           }}
         >
           <ImageIcon size={16} />
@@ -394,6 +375,7 @@ function SiteTab() {
             }
             addObjects(res.points);
             store.toast(`Imported ${res.points.length} survey elevation points${res.skipped ? ` (${res.skipped} skipped)` : ''}`, 'success');
+            keepSiteFile('survey', f, f.name, `${res.points.length} survey points${res.skipped ? `, ${res.skipped} rows skipped` : ''}`);
           }}
         >
           <Upload size={16} />
