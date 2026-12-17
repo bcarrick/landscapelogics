@@ -55,3 +55,14 @@ export async function takeQuota(key: string, bucket: string, limits: Limit[]): P
     tx.set(ref, { windows: result.windows, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
   });
 }
+
+/** takeQuota without the error: true when the request fits every limit (and is counted), false when one is reached. */
+export async function tryQuota(key: string, bucket: string, limits: Limit[]): Promise<boolean> {
+  try {
+    await takeQuota(key, bucket, limits);
+    return true;
+  } catch (error) {
+    if (error instanceof HttpsError && error.code === 'resource-exhausted') return false;
+    throw error;
+  }
+}

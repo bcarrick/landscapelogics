@@ -9,21 +9,35 @@
 //   apiKeyStatus, setApiKey, clearApiKey
 //                   Settings → Google Maps key: whether the person's key is set (last 4 characters only), replace it,
 //                   or clear it. Keys live in Secret Manager and are never logged or returned by these.
+//   feedbackEmail   Firestore trigger: emails the designer when a homeowner leaves feedback on a proposal link
+//                   (feedbackEmail.ts). Sends nothing until EMAIL_API_KEY is set up; see the README.
 //
 // Gemini runs on Vertex AI with this function's service account, so no Gemini key exists anywhere.
 import { initializeApp } from 'firebase-admin/app';
 import { logger, setGlobalOptions } from 'firebase-functions/v2';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { onDocumentCreated } from 'firebase-functions/v2/firestore';
+import { getAuth } from 'firebase-admin/auth';
+import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { defineSecret, defineString, projectID } from 'firebase-functions/params';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { defineBoolean } from 'firebase-functions/params';
 import { ENFORCE_APP_CHECK, OWNER_EMAIL, requireMember } from './guard.js';
 import { KEY_PATTERN, UserKeys } from './userKeys.js';
 import { SecretManagerKeyStore } from './secretStore.js';
-import { takeQuota } from './rateLimit.js';
+import { takeQuota, tryQuota } from './rateLimit.js';
 import { SUMMARY_INSTRUCTIONS, SUMMARY_MAX_BYTES, SUMMARY_MODEL, THINKING_MODELS } from './model.js';
 import { validateDesignRequest } from './validate.js';
 import { parseMapsKeyPurpose } from './mapsKey.js';
+import {
+  OWNER_EMAIL_LIMITS,
+  SHARE_EMAIL_LIMITS,
+  buildFeedbackEmail,
+  createSender,
+  feedbackEmailOn,
+  parseFeedback,
+  parseProvider,
+} from './feedbackEmail.js';
 
 initializeApp();
 
@@ -196,3 +210,109 @@ export const clearApiKey = onCall(keySettings, async (req) => {
   logger.info('clearApiKey', { uid: member.uid });
   return status;
 });
+
+// ------------------------------------------------------------------ homeowner feedback email
+
+/** Which email service sends feedback emails: resend, postmark or sendgrid (feedbackEmail.ts). */
+const EMAIL_PROVIDER = defineString('EMAIL_PROVIDER', { default: 'resend' });
+/** The sender. Its domain must be verified with the provider. */
+const EMAIL_FROM = defineString('EMAIL_FROM', { default: 'Landscape Logics <notifications@landscapelogics.com>' });
+/** The web app; the email links to it and to the proposal at {APP_URL}/p/{shareId}. */
+const APP_URL = defineString('APP_URL', { default: 'https://app.landscapelogics.com' });
+/** Secret Manager secret holding the provider's API key. Read at send time, so the function runs without it. */
+const EMAIL_KEY_SECRET = 'EMAIL_API_KEY';
+
+const emailKeys = new SecretManagerKeyStore(() => projectID.value());
+let emailKeyCache: { key: string | null; at: number } | null = null;
+async function emailKey(): Promise<string | null> {
+  const ttl = emailKeyCache?.key ? 5 * 60_000 : 30_000;
+  if (emailKeyCache && Date.now() - emailKeyCache.at < ttl) return emailKeyCache.key;
+  const key = (await emailKeys.read(EMAIL_KEY_SECRET))?.trim() || null;
+  emailKeyCache = { key, at: Date.now() };
+  return key;
+}
+
+export const feedbackEmail = onDocumentCreated(
+  { document: 'shares/{shareId}/feedback/{feedbackId}', timeoutSeconds: 30, maxInstances: 3 },
+  async (event) => {
+    const { shareId, feedbackId } = event.params;
+    const f = parseFeedback(event.data?.data());
+    if (!f) return;
+    const db = getFirestore();
+    const shareSnap = await db.doc(`shares/${shareId}`).get();
+    const share = shareSnap.data();
+    if (!share || share.revoked === true || typeof share.ownerUid !== 'string') return;
+    const ownerUid: string = share.ownerUid;
+
+    const prefs = await db.doc(`users/${ownerUid}/preferences/notifications`).get();
+    if (!feedbackEmailOn(prefs.data())) {
+      logger.info('feedbackEmail skipped: turned off', { ownerUid, shareId });
+      return;
+    }
+
+    const provider = parseProvider(EMAIL_PROVIDER.value());
+    if (!provider) {
+      logger.error('feedbackEmail: EMAIL_PROVIDER must be resend, postmark or sendgrid');
+      return;
+    }
+    let key: string | null;
+    try {
+      key = await emailKey();
+    } catch (error) {
+      logger.error('feedbackEmail: could not read the EMAIL_API_KEY secret', { error: String((error as Error)?.message ?? error).slice(0, 300) });
+      return;
+    }
+    if (!key) {
+      logger.info('feedbackEmail skipped: email is not set up yet (no EMAIL_API_KEY secret)', { shareId });
+      return;
+    }
+
+    let to: string | undefined;
+    try {
+      const user = await getAuth().getUser(ownerUid);
+      if (user.emailVerified) to = user.email;
+    } catch {
+      /* no such user */
+    }
+    if (!to) {
+      logger.warn('feedbackEmail skipped: the link owner has no verified email', { ownerUid, shareId });
+      return;
+    }
+
+    if (!(await tryQuota(shareId, 'feedbackEmailShare', SHARE_EMAIL_LIMITS)) || !(await tryQuota(ownerUid, 'feedbackEmailOwner', OWNER_EMAIL_LIMITS))) {
+      logger.warn('feedbackEmail skipped: email limit reached', { ownerUid, shareId });
+      return;
+    }
+
+    // Triggers can fire more than once; the first run claims the entry.
+    const marker = db.doc(`feedbackEmails/${shareId}_${feedbackId}`);
+    try {
+      await marker.create({ ownerUid, shareId, feedbackId, status: 'sending', createdAt: FieldValue.serverTimestamp() });
+    } catch (error) {
+      const code = (error as { code?: unknown })?.code;
+      if (code === 6 || code === 'already-exists') return;
+      throw error;
+    }
+
+    const app = APP_URL.value().replace(/\/+$/, '');
+    const options = Array.isArray(share.options)
+      ? (share.options as { id?: unknown; label?: unknown }[]).map((o) => ({ id: String(o.id ?? ''), label: String(o.label ?? '') }))
+      : [];
+    const message = buildFeedbackEmail(
+      to,
+      { clientName: String(share.clientName ?? ''), title: String(share.title ?? ''), options },
+      f,
+      { proposal: `${app}/p/${shareId}`, app },
+    );
+    try {
+      await createSender(provider, key, EMAIL_FROM.value()).send(message);
+      await marker.update({ status: 'sent', sentAt: FieldValue.serverTimestamp() });
+      // No addresses or feedback text in the logs.
+      logger.info('feedbackEmail sent', { ownerUid, shareId, kind: f.kind, provider });
+    } catch (error) {
+      const text = String((error as Error)?.message ?? error).slice(0, 500);
+      await marker.update({ status: 'failed', error: text });
+      logger.error('feedbackEmail failed', { ownerUid, shareId, provider, error: text });
+    }
+  },
+);

@@ -109,3 +109,28 @@ test('a turned-off link hides everything from homeowners but not from the owner'
   await assertSucceeds(getDoc(doc(as(ALICE), 'shares', SID)));
   await assertSucceeds(getDoc(doc(as(ALICE), 'shares', SID, 'designs', 'p1_5_0')));
 });
+
+test('each person sets their own feedback email switch; nobody else reads or changes it', async () => {
+  const pref = (over = {}) => ({ schemaVersion: 1, feedbackEmail: false, modified: 10, ...over });
+  const ref = (db) => doc(db, 'users', 'alice', 'preferences', 'notifications');
+  await assertSucceeds(setDoc(ref(as(ALICE)), pref()));
+  await assertSucceeds(getDoc(ref(as(ALICE))));
+  await assertSucceeds(setDoc(ref(as(ALICE)), pref({ feedbackEmail: true, modified: 11 })));
+  // Older saves, wrong types and extra fields are refused.
+  await assertFails(setDoc(ref(as(ALICE)), pref({ modified: 11 })));
+  await assertFails(setDoc(ref(as(ALICE)), pref({ feedbackEmail: 'no', modified: 12 })));
+  await assertFails(setDoc(ref(as(ALICE)), pref({ modified: 12, extra: 1 })));
+  await assertFails(setDoc(doc(as(ALICE), 'users', 'alice', 'preferences', 'other'), pref()));
+  await assertFails(getDoc(ref(as(BOB))));
+  await assertFails(setDoc(ref(as(BOB)), pref({ modified: 20 })));
+  await assertFails(getDoc(ref(anon())));
+});
+
+test('the feedback email records are closed to every client', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'feedbackEmails', `${SID}_x`), { ownerUid: 'alice', status: 'sent' });
+  });
+  await assertFails(getDoc(doc(as(ALICE), 'feedbackEmails', `${SID}_x`)));
+  await assertFails(setDoc(doc(as(ALICE), 'feedbackEmails', `${SID}_y`), { ownerUid: 'alice' }));
+  await assertFails(getDoc(doc(anon(), 'feedbackEmails', `${SID}_x`)));
+});

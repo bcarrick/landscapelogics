@@ -10,11 +10,34 @@ Gemini or Maps key.
 | `designGenerate` | Web app | Runs one AI design or proposal turn with one of `DESIGN_MODELS` | 15 a minute, 300 a day (team 2,000 a day) |
 | `mapsKey` | Web, Windows, Field, Mac | Hands out the signed-in person's own Google Maps key (see Per-user Maps keys) for a capture or the browser property map | 10 an hour, 30 a day (team 300 a day) |
 | `apiKeyStatus`, `setApiKey`, `clearApiKey` | Web, Windows (Settings → Google Maps key) | Whether the person's own key is set (last 4 characters only), replace it, or clear it | 60 an hour together |
+| `feedbackEmail` | Firestore trigger on `shares/{id}/feedback/{id}` | Emails the designer who owns a proposal link when a homeowner comments or picks a favorite (see Homeowner feedback email) | 10 an hour and 30 a day per link, 100 a day per designer |
 
 Each call must come from a verified Google account that is the owner or on the `access` list (the same list the
 Firestore rules use). Gemini runs on Vertex AI in `landscape-logics` with the functions' service
 account, so there is no Gemini key, and the paid Vertex terms apply (Google does not train on the prompts).
 Counters live in Firestore under `rateLimits/`, which the rules close to every client.
+
+## Homeowner feedback email
+
+`feedbackEmail` (`src/feedbackEmail.ts`) runs when a homeowner adds feedback on a proposal link. It emails the
+link's owner at their verified Google sign-in address: who wrote, which option, the comment, a button to the
+proposal (`{APP_URL}/p/{shareId}`) and a link to the app. Addresses and feedback text never go to the logs.
+
+- **On/off.** Each designer's switch is `users/{uid}/preferences/notifications` `{ schemaVersion: 1, feedbackEmail,
+  modified }`, set from Share with Homeowner → "Email me when a homeowner sends feedback" (web, Windows, Mac). No
+  document means on.
+- **Provider.** `EMAIL_PROVIDER` (`resend` by default, or `postmark`, `sendgrid`) sends from `EMAIL_FROM`
+  (`Landscape Logics <notifications@landscapelogics.com>` by default; its domain must be verified with the provider).
+  Override either in `functions/.env`.
+- **Key.** The provider's API key is the Secret Manager secret `EMAIL_API_KEY`, read when an email is sent (the
+  service account's project-wide Secret Accessor from `setup.sh` covers it). Until it exists the function deploys and
+  runs, logs "email is not set up yet", and sends nothing. Set it with
+  `firebase functions:secrets:set EMAIL_API_KEY --project landscape-logics`; no redeploy needed (picked up within a
+  minute).
+- **Limits.** Anyone with a link can add feedback, so a link sends at most 10 emails an hour and 30 a day, and a
+  designer at most 100 a day. Feedback past a limit is still saved and shown in the app.
+- **Once per entry.** `feedbackEmails/{shareId}_{feedbackId}` records each entry it handled (`sent` or `failed` with
+  the provider's answer), so a repeated trigger doesn't email twice. The rules close it to every client.
 
 ## Per-user Maps keys
 

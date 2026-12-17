@@ -11,7 +11,16 @@ import { currentUser } from '../cloud/auth';
 import { edition } from '@landscapelogics/edition';
 import { Toggle, cx } from '../ui/kit';
 import { keepVersion } from '../cloud/versions';
-import { findShareForClient, listFeedback, publishShare, setShareRevoked, shareUrl, type PublishOption } from './shareCloud';
+import {
+  findShareForClient,
+  getFeedbackEmail,
+  listFeedback,
+  publishShare,
+  setFeedbackEmail,
+  setShareRevoked,
+  shareUrl,
+  type PublishOption,
+} from './shareCloud';
 import { currentFavorite, feedbackActivityText, type FeedbackEntry, type ShareDoc } from './shareModel';
 
 const MAX_OPTIONS = 12;
@@ -32,6 +41,25 @@ export function ShareDialog({ client, options, onClose, onRefresh }: { client: C
     `Hi ${firstName}, here are the designs for your yard. Spin each one around, pick your favorite, and send me any questions or changes.`,
   );
   const [showPrices, setShowPrices] = useState(true);
+  /** null until read from the account. */
+  const [emailMe, setEmailMe] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    if (!uid) return;
+    getFeedbackEmail(uid).then(setEmailMe, () => setEmailMe(true));
+  }, [uid]);
+
+  const changeEmailMe = async (on: boolean) => {
+    if (!uid) return;
+    const before = emailMe;
+    setEmailMe(on);
+    try {
+      await setFeedbackEmail(uid, on);
+    } catch (e) {
+      setEmailMe(before);
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
 
   const refresh = async () => {
     if (!uid) return;
@@ -257,6 +285,14 @@ export function ShareDialog({ client, options, onClose, onRefresh }: { client: C
               <div className="share-muted" style={{ fontSize: 11.5 }}>
                 The link gets a copy of each design for the 3D view. Your notes, activity log, unit prices and construction pages stay
                 private. Edits you make later show up after you press Update.
+              </div>
+              <Toggle
+                value={emailMe ?? true}
+                onChange={(on) => void changeEmailMe(on)}
+                label="Email me when a homeowner sends feedback"
+              />
+              <div className="share-muted" style={{ fontSize: 11.5 }}>
+                Goes to {currentUser()?.email || 'your sign-in email'}, for every link you share.
               </div>
             </>
           )}

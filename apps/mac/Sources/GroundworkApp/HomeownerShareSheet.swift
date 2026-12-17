@@ -22,6 +22,8 @@ struct HomeownerShareSheet: View {
     @State private var tiers: [String: String] = [:]
     @State private var message = ""
     @State private var showPrices = true
+    /// Account-wide (users/{uid}/preferences/notifications); nil until read.
+    @State private var emailMe: Bool?
     @State private var copied = false
 
     private var options: [ProjectSummary] { store.projects(for: client) }
@@ -158,6 +160,10 @@ struct HomeownerShareSheet: View {
                 .frame(height: 70)
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.3)))
             Toggle("Show each option’s estimated price", isOn: $showPrices)
+            Toggle("Email me when a homeowner sends feedback", isOn: Binding(get: { emailMe ?? true }, set: { on in Task { await setEmailMe(on) } }))
+                .disabled(emailMe == nil)
+            Text("Goes to \(account.email ?? "your sign-in email"), for every link you share.")
+                .font(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -178,6 +184,31 @@ struct HomeownerShareSheet: View {
             labels[o.projectID] = Self.tierLabel(tier, custom: o.optionLabel) ?? o.name
         }
         await refresh()
+        await loadEmailMe()
+    }
+
+    private func loadEmailMe() async {
+        guard let uid = account.uid else { return }
+        do {
+            let session = try await AccountStore.shared.validSession()
+            emailMe = try await CloudNotificationPreferences.readFeedbackEmail(uid: uid, idToken: session.idToken, http: account.http)
+        } catch {
+            emailMe = true
+        }
+    }
+
+    /// The web Share dialog's "Email me when a homeowner sends feedback" (setFeedbackEmail in shareCloud.ts).
+    private func setEmailMe(_ on: Bool) async {
+        guard let uid = account.uid else { return }
+        let before = emailMe
+        emailMe = on
+        do {
+            let session = try await AccountStore.shared.validSession()
+            try await CloudNotificationPreferences.writeFeedbackEmail(on, uid: uid, idToken: session.idToken, http: account.http)
+        } catch {
+            emailMe = before
+            self.error = error.localizedDescription
+        }
     }
 
     /// optionTierLabel in crm/types.ts.
