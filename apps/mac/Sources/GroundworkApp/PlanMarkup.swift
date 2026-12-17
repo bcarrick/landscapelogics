@@ -72,6 +72,7 @@ extension PlanCanvas {
         let fontScale = max(0.6, min(2.5, scale / 20))
         for o in project.objects where !o.isHidden {
             guard case .other(let type, let raw) = o else { continue }
+            if !printMode && hidden2dTypes.contains(type) { continue }
             if type == "section" { drawSection(raw, ctx); continue }
             guard type == "markup" else { continue }
             let layer = layers[raw["layer"]?.stringValue ?? ""]

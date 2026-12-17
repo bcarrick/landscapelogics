@@ -53,6 +53,15 @@ import {
 import { store, useStore, setStage, select, getObj, selectedObjects, type ViewMode } from '../app/store';
 import type { StageId } from '../model/types';
 import { PlanCanvas, cursorEvents } from '../plan/PlanCanvas';
+import {
+  PLAN_LAYER_GROUPS,
+  hiddenPlanGroupCount,
+  planLayerCount,
+  planLayerHidden,
+  planLayerSolo,
+  soloPlanLayer,
+  togglePlanLayer,
+} from '../plan/planLayers';
 import { Viewport3D, setViewport, viewport } from '../three/Viewport3D';
 import { tools, startDrawing } from '../app/tools';
 import { objectDisplayName } from '../app/hittest';
@@ -632,18 +641,6 @@ function PlanOverlay(p: { plan: React.MutableRefObject<PlanCanvas | null> }) {
   );
 }
 
-const PLAN_LAYER_GROUPS: { id: string; label: string; color: string; types: string[] }[] = [
-  { id: 'plants', label: 'Plants & Trees', color: '#58b368', types: ['plant'] },
-  { id: 'items', label: 'Furniture & Lights', color: '#f59f00', types: ['item', 'stringLights', 'image3d'] },
-  { id: 'structures', label: 'Pergolas & Kitchens', color: '#d08c60', types: ['pergola', 'kitchen', 'custom'] },
-  { id: 'walls', label: 'Walls & Fences', color: '#9aa5b1', types: ['wall'] },
-  { id: 'decks', label: 'Decks & Stairs', color: '#b57b4c', types: ['deck', 'stairs'] },
-  { id: 'planters', label: 'Planters', color: '#8d6e63', types: ['planter'] },
-  { id: 'hardscape', label: 'Patios, Paths & Pools', color: '#4dabf7', types: ['hardscape'] },
-  { id: 'house', label: 'House', color: '#e5989b', types: ['house'] },
-  { id: 'site', label: 'Site, Terrain & Markup', color: '#94a3b8', types: ['propertyLine', 'terrainLine', 'terrainPoint', 'markup', 'label', 'measure', 'guide', 'section'] },
-];
-
 function PlanLayersButton() {
   const [open, setOpen] = useState(false);
   const hidden2d = useStore((s) => s.hidden2dTypes);
@@ -659,26 +656,14 @@ function PlanLayersButton() {
     return () => window.removeEventListener('pointerdown', onDown);
   }, [open]);
 
-  const hiddenSet = new Set(hidden2d);
-  const hiddenGroupCount = PLAN_LAYER_GROUPS.filter((g) => g.types.every((t) => hiddenSet.has(t))).length;
+  const hiddenGroupCount = hiddenPlanGroupCount(hidden2d);
 
   const toggleGroup = (types: string[]) => {
-    const next = new Set(store.get().hidden2dTypes);
-    const allHidden = types.every((t) => next.has(t));
-    for (const t of types) {
-      if (allHidden) next.delete(t);
-      else next.add(t);
-    }
-    store.set({ hidden2dTypes: [...next], overlapStack: null });
+    store.set({ hidden2dTypes: togglePlanLayer(store.get().hidden2dTypes, types), overlapStack: null });
   };
 
   const soloGroup = (types: string[]) => {
-    const allTypes = PLAN_LAYER_GROUPS.flatMap((g) => g.types);
-    const target = new Set(types);
-    const others = allTypes.filter((t) => !target.has(t));
-    const cur = new Set(store.get().hidden2dTypes);
-    const alreadySolo = others.every((t) => cur.has(t)) && types.every((t) => !cur.has(t));
-    store.set({ hidden2dTypes: alreadySolo ? [] : others, overlapStack: null });
+    store.set({ hidden2dTypes: soloPlanLayer(store.get().hidden2dTypes, types), overlapStack: null });
   };
 
   return (
@@ -703,11 +688,9 @@ function PlanLayersButton() {
           </div>
           <div className="layer-pop-sub">Hide overlapping layers in 2D while keeping them visible in 3D.</div>
           {PLAN_LAYER_GROUPS.map((g) => {
-            const count = objects.filter((o) => g.types.includes(o.type) && !o.hidden).length;
-            const isHidden = g.types.every((t) => hiddenSet.has(t));
-            const allTypes = PLAN_LAYER_GROUPS.flatMap((x) => x.types);
-            const others = allTypes.filter((t) => !g.types.includes(t));
-            const isSolo = !isHidden && others.length > 0 && others.every((t) => hiddenSet.has(t));
+            const count = planLayerCount(objects, g.types);
+            const isHidden = planLayerHidden(g, hidden2d);
+            const isSolo = planLayerSolo(g, hidden2d);
             return (
               <div key={g.id} className={cx('layer-row', isHidden && 'off')}>
                 <button className="layer-vis" onClick={() => toggleGroup(g.types)} title={isHidden ? 'Show in 2D' : 'Hide in 2D'}>

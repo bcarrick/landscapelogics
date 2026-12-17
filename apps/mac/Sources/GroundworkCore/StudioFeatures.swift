@@ -41,7 +41,7 @@ public enum StudioFeature: String, CaseIterable, Identifiable, Codable, Sendable
         case .analysis: "The Analysis tab and the setbacks, drainage and sun map overlays."
         case .camera: "Walk and fly modes, eye-level and hero views, and quick lighting presets."
         case .assistants: "Design with AI (Gemini), AI proposal options and connecting Claude or ChatGPT."
-        case .precision: "The 2D layers menu and cycling through overlapping objects."
+        case .precision: "The 2D plan layers popover and cycling through overlapping objects."
         case .fieldVisits: "The Field visits inbox and Field summaries from the Landscape Logics Field app."
         }
     }

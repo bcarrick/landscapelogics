@@ -31,6 +31,7 @@ import { openAndKeep, parseProjectText } from '@landscapelogics/studio/app/persi
 import type { StageId } from '@landscapelogics/studio/model/types';
 import { notifyHost, onHostEvent } from './host';
 import { nativeInspectorOn, toggleNativeInspector } from './inspectorBridge';
+import { planLayerGroup, planLayerRows, hiddenPlanGroupCount, soloPlanLayer, togglePlanLayer } from '@landscapelogics/studio/plan/planLayers';
 
 /** What the native menus show. Mirrored by MenuState in Groundwork.WinUI/HostBridge.cs. */
 export interface HostMenuState {
@@ -64,6 +65,16 @@ export interface HostMenuState {
   captureMinimized: boolean;
   /** Studio's newest message, so the native Home can show it while the page is hidden. */
   toast: { id: number; text: string; kind: 'info' | 'error' | 'success' } | null;
+  /**
+   * 2D plan layers for the native title-bar flyout. Same groups and hidden set as the plan's Layers popover.
+   * On only while a design is open, the site plan is showing, and Precision drawing aids is on. Not saved.
+   */
+  planLayers: {
+    enabled: boolean;
+    hiddenGroupCount: number;
+    anyHidden: boolean;
+    groups: { id: string; label: string; color: string; count: number; hidden: boolean; solo: boolean }[];
+  };
 }
 
 let accountGateOpen = true;
@@ -115,6 +126,15 @@ function snapshot(s: AppState): HostMenuState {
     overlay: !!s.dialog || (!!s.capture && !s.capture.minimized) || s.presentation,
     captureMinimized: !!s.capture?.minimized,
     toast: s.toasts.length ? (({ id, text, kind }) => ({ id, text, kind }))(s.toasts[s.toasts.length - 1]) : null,
+    planLayers:
+      s.screen === 'editor' && isFeatureOn('precision') && s.view !== '3d' && !s.presentation
+        ? {
+            enabled: true,
+            hiddenGroupCount: hiddenPlanGroupCount(s.hidden2dTypes),
+            anyHidden: s.hidden2dTypes.length > 0,
+            groups: planLayerRows(s.project.objects, s.hidden2dTypes),
+          }
+        : { enabled: false, hiddenGroupCount: 0, anyHidden: false, groups: [] },
   };
 }
 
@@ -136,6 +156,22 @@ function inEditor(): boolean {
 export function runHostCommand(id: string): void {
   const s = store.get();
   const editor = inEditor();
+  if (id === 'view.planLayers.showAll' || id.startsWith('view.planLayers.toggle.') || id.startsWith('view.planLayers.solo.')) {
+    if (!editor || !isFeatureOn('precision')) return;
+    if (id === 'view.planLayers.showAll') {
+      store.set({ hidden2dTypes: [] });
+      return;
+    }
+    const toggleId = id.startsWith('view.planLayers.toggle.') ? id.slice('view.planLayers.toggle.'.length) : '';
+    const soloId = id.startsWith('view.planLayers.solo.') ? id.slice('view.planLayers.solo.'.length) : '';
+    const group = planLayerGroup(toggleId || soloId);
+    if (!group) return;
+    store.set({
+      hidden2dTypes: toggleId ? togglePlanLayer(s.hidden2dTypes, group.types) : soloPlanLayer(s.hidden2dTypes, group.types),
+      overlapStack: null,
+    });
+    return;
+  }
   if (id.startsWith('view.theme.')) {
     const theme = id.slice('view.theme.'.length) as StudioTheme;
     if (!studioThemes.some(({ id: known }) => known === theme)) {

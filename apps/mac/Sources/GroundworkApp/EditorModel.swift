@@ -256,44 +256,6 @@ enum ShapeDrawMode: String, CaseIterable, Identifiable {
     }
 }
 
-enum PlanLayerCategory: String, CaseIterable, Identifiable {
-    case houses, hardscapes, walls, plants, items, terrain, markup
-    var id: String { rawValue }
-    var label: String {
-        switch self {
-        case .houses: "Houses"
-        case .hardscapes: "Patios, Pools & Decks"
-        case .walls: "Walls & Fences"
-        case .plants: "Plants & Trees"
-        case .items: "Objects & Kitchens"
-        case .terrain: "Terrain & Grading"
-        case .markup: "Markup & Irrigation"
-        }
-    }
-    var symbol: String {
-        switch self {
-        case .houses: "house"
-        case .hardscapes: "square.grid.3x3"
-        case .walls: "line.diagonal"
-        case .plants: "leaf"
-        case .items: "chair.lounge"
-        case .terrain: "mountain.2"
-        case .markup: "pencil.and.ruler"
-        }
-    }
-    func matches(_ o: DesignObject) -> Bool {
-        switch o {
-        case .house: self == .houses
-        case .hardscape, .deck, .planter, .pergola, .custom, .stairs: self == .hardscapes
-        case .wall, .propertyLine: self == .walls
-        case .plant: self == .plants
-        case .item, .kitchen: self == .items
-        case .terrainPoint, .terrainLine: self == .terrain
-        case .label, .other: self == .markup
-        }
-    }
-}
-
 /// Box used as the undo manager's target (it needs a class instance).
 final class UndoBox {}
 
@@ -325,8 +287,8 @@ final class EditorModel {
     var paintMaterial = "mulch-brown"
     /// Layer for new utility lines.
     var markupLayer = "elec"
-    /// 2D plan layer categories temporarily hidden to make editing underneath easy.
-    var hiddenPlanLayers: Set<PlanLayerCategory> = []
+    /// Object types hidden on the 2D plan only (PlanLayers). Not saved. The 3D view keeps drawing them.
+    var hidden2dTypes: Set<String> = []
     /// Overlapping object IDs under the last 2D click (top-to-bottom), for 1-click layer switching.
     var overlapStack: [String] = []
     /// Object currently hovered in 2D or in the overlap layer pill.
@@ -343,10 +305,18 @@ final class EditorModel {
     private var statusTask: Task<Void, Never>?
     let undoBox = UndoBox()
 
-    func isLayerVisible(_ o: DesignObject) -> Bool {
-        guard !hiddenPlanLayers.isEmpty else { return true }
-        for cat in hiddenPlanLayers where cat.matches(o) { return false }
-        return true
+    func togglePlanLayer(_ group: PlanLayerGroup) {
+        hidden2dTypes = PlanLayers.toggle(group, hidden: hidden2dTypes)
+        overlapStack = []
+    }
+
+    func soloPlanLayer(_ group: PlanLayerGroup) {
+        hidden2dTypes = PlanLayers.solo(group, hidden: hidden2dTypes)
+        overlapStack = []
+    }
+
+    func showAllPlanLayers() {
+        hidden2dTypes = []
     }
 
     func cycleOverlapSelection(step: Int = 1) {

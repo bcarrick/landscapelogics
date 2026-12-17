@@ -26,6 +26,7 @@ public sealed class MainWindow : Window
     private readonly TextBlock _titleText;
     private readonly ColumnDefinition _captionColumn;
     private readonly MenuBar _menuBar;
+    private readonly PlanLayersButton _planLayers;
     private readonly WebView2 _webView;
     private readonly Grid _editorArea;
     internal InspectorPane Inspector { get; }
@@ -63,6 +64,7 @@ public sealed class MainWindow : Window
         _titleBar = new Grid { Height = 48, Background = NativeThemes.Bar };
         _titleBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _titleBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _titleBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _titleBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         _captionColumn = new ColumnDefinition { Width = new GridLength(138) };
         _titleBar.ColumnDefinitions.Add(_captionColumn);
@@ -84,6 +86,10 @@ public sealed class MainWindow : Window
         Grid.SetColumn(_menuBar, 1);
         _titleBar.Children.Add(_menuBar);
 
+        _planLayers = new PlanLayersButton(RunMenuCommand);
+        Grid.SetColumn(_planLayers.Root, 2);
+        _titleBar.Children.Add(_planLayers.Root);
+
         _titleText = new TextBlock
         {
             Text = "Landscape Logics",
@@ -94,7 +100,7 @@ public sealed class MainWindow : Window
             Opacity = 0.85,
         };
         _dragRegion = new Border { Background = new SolidColorBrush(Colors.Transparent), Child = _titleText };
-        Grid.SetColumn(_dragRegion, 2);
+        Grid.SetColumn(_dragRegion, 3);
         _titleBar.Children.Add(_dragRegion);
         Grid.SetRow(_titleBar, 0);
         _root.Children.Add(_titleBar);
@@ -299,6 +305,7 @@ public sealed class MainWindow : Window
     {
         _lastState = state;
         _menus.Apply(state);
+        _planLayers.Apply(state);
         var webTheme = state["webTheme"]?.GetValue<string>();
         var legacyTheme = state["theme"]?.GetValue<string>();
         if (webTheme != null || legacyTheme != null) ApplyTheme(webTheme, legacyTheme);
