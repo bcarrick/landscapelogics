@@ -76,7 +76,7 @@ describe("downloads.json", () => {
     // A missing lock tag is an HTTP 404. gh prints that JSON on stdout even with
     // --jq, and the publish run treated it as a held lock until it timed out.
     expect(script).toContain("sha_or_empty");
-    expect(script).toContain('^[0-9a-f]{40}$');
+    expect(script).toContain("^[0-9a-f]{40}$");
     const app = readFileSync(
       resolve(import.meta.dirname, "../client/src/App.tsx"),
       "utf8"
@@ -113,7 +113,10 @@ describe("downloads.json", () => {
       "the old invite page",
       { ...valid, android: { ...android, url: "/android-beta" } },
     ],
-    ["a bad version", { ...valid, android: { ...android, version: "<script>" } }],
+    [
+      "a bad version",
+      { ...valid, android: { ...android, version: "<script>" } },
+    ],
     ["no Android build", { ...valid, android: null }],
   ])("drops the Android link for %s", (_, input) => {
     expect(parseDownloads(input)?.android).toBeNull();
@@ -139,6 +142,27 @@ describe("the download cards", () => {
     expect(html).toContain("Download for Windows (x64)");
     expect(html).toContain("Windows on Arm (arm64)");
     expect(html).toContain("Version 0.3.1, built Dec 16, 2026");
+    expect(html.split(windows.x64).length - 1).toBe(1);
+    expect(html.split(windows.arm64).length - 1).toBe(1);
+  });
+
+  it("puts both downloads at the top of the hero with the live beta label", async () => {
+    const html = await renderHome(valid);
+    const hero = html.slice(0, html.indexOf('id="features"'));
+    const platforms = html.slice(html.indexOf('id="platforms"'));
+    expect(hero).toContain('id="downloads"');
+    expect(hero).toContain('id="windows"');
+    expect(hero).toContain('id="android"');
+    expect(hero.match(/Live — Invite Only Beta/g)).toHaveLength(2);
+    expect(hero).toContain("Download the installer and open it.");
+    expect(hero).toContain("Download the APK and open it.");
+    expect(hero).toContain(`href="${androidUrl}"`);
+    expect(platforms).not.toContain("Download for Windows");
+    expect(platforms).not.toContain("Download for Android");
+    expect(platforms).not.toContain('id="windows"');
+    expect(platforms).not.toContain('id="android"');
+    expect(platforms).toContain("Live · invite-only beta");
+    expect(platforms).toContain("Invite only · TestFlight");
   });
 
   it("says the Windows build is on its way when none is published", async () => {

@@ -45,13 +45,154 @@ const navigation = [
   { label: "FAQ", href: "#faq" },
 ];
 
+function StatusPill({
+  live = false,
+  children,
+}: {
+  live?: boolean;
+  children: string;
+}) {
+  return (
+    <span className={live ? "status-pill status-pill-live" : "status-pill"}>
+      <i />
+      {children}
+    </span>
+  );
+}
+
+function HeroDownloads({ downloads }: { downloads: Downloads | null }) {
+  const windows = downloads?.windows ?? null;
+  const android = downloads?.android ?? null;
+  return (
+    <div
+      className="hero-downloads"
+      id="downloads"
+      role="region"
+      aria-label="Download the Windows and Android betas"
+    >
+      <article
+        className={
+          windows ? "hero-download-card" : "hero-download-card is-pending"
+        }
+        id="windows"
+      >
+        <div className="hero-download-main">
+          <span className="hero-download-icon" aria-hidden="true">
+            <Monitor size={30} strokeWidth={1.6} />
+          </span>
+          <div className="hero-download-body">
+            <div className="hero-download-top">
+              <p className="hero-download-name">Windows</p>
+              {windows ? (
+                <StatusPill live>Live — Invite Only Beta</StatusPill>
+              ) : (
+                <StatusPill>Coming soon</StatusPill>
+              )}
+            </div>
+            <p className="hero-download-lead">The full studio on your PC.</p>
+            {windows && downloads ? (
+              <>
+                <p className="hero-download-howto">
+                  Download the installer and open it. Most PCs use the x64
+                  build.
+                </p>
+                <div className="hero-download-actions">
+                  <a
+                    className="button button-primary"
+                    href={windows.x64}
+                    download
+                  >
+                    Download for Windows (x64) <Download size={18} />
+                  </a>
+                  <a
+                    className="button hero-download-secondary"
+                    href={windows.arm64}
+                    download
+                  >
+                    Windows on Arm (arm64) <Download size={18} />
+                  </a>
+                </div>
+                <p className="hero-download-meta">
+                  Version {downloads.version}, built{" "}
+                  {formatBuildDate(downloads.date)} from our latest code.
+                  Unsigned beta, so Windows may warn before it opens. No-install
+                  zip:{" "}
+                  <a href={windows.x64Portable} download>
+                    x64
+                  </a>{" "}
+                  ·{" "}
+                  <a href={windows.arm64Portable} download>
+                    Arm64
+                  </a>
+                  .
+                </p>
+              </>
+            ) : (
+              <p className="hero-download-howto">
+                The first Windows build is on its way.
+              </p>
+            )}
+          </div>
+        </div>
+      </article>
+      <article
+        className={
+          android ? "hero-download-card" : "hero-download-card is-pending"
+        }
+        id="android"
+      >
+        <div className="hero-download-main">
+          <span className="hero-download-icon" aria-hidden="true">
+            <Smartphone size={30} strokeWidth={1.6} />
+          </span>
+          <div className="hero-download-body">
+            <div className="hero-download-top">
+              <p className="hero-download-name">Android</p>
+              {android ? (
+                <StatusPill live>Live — Invite Only Beta</StatusPill>
+              ) : (
+                <StatusPill>Coming soon</StatusPill>
+              )}
+            </div>
+            <p className="hero-download-lead">Your work. Your kind of phone.</p>
+            {android ? (
+              <>
+                <p className="hero-download-howto">
+                  Download the APK and open it. If Android asks, allow the
+                  install, then sign in.
+                </p>
+                <div className="hero-download-actions">
+                  <a
+                    className="button button-primary"
+                    href={android.url}
+                    download
+                  >
+                    Download for Android <Download size={18} />
+                  </a>
+                </div>
+                <p className="hero-download-meta">
+                  Version {android.version}, built{" "}
+                  {formatBuildDate(android.date)} from our latest code.
+                  Debug-signed beta, so Android may ask before it installs.
+                </p>
+              </>
+            ) : (
+              <p className="hero-download-howto">
+                The first Android build is on its way.
+              </p>
+            )}
+          </div>
+        </div>
+      </article>
+    </div>
+  );
+}
+
 export default function Home({
   downloads = null,
 }: {
   downloads?: Downloads | null;
 }) {
-  const windows = downloads?.windows ?? null;
-  const android = downloads?.android ?? null;
   const [menuOpen, setMenuOpen] = useState(false);
   const [launchOpen, setLaunchOpen] = useState(false);
   const [platform, setPlatform] = useState<Platform>("web");
@@ -150,6 +291,7 @@ export default function Home({
       </header>
       <main id="main">
         <section className="hero section-width" aria-labelledby="hero-heading">
+          <HeroDownloads downloads={downloads} />
           <div className="hero-copy">
             <div className="launch-badge">
               <span /> SMALL TEAMS. BIG DAYS. MEET LANDSCAPE LOGICS.
@@ -258,7 +400,8 @@ export default function Home({
             <p>
               Big field-service tools come with big complexity.
               <br />
-              Landscape Logics takes a different approach: start with what matters.
+              Landscape Logics takes a different approach: start with what
+              matters.
             </p>
           </div>
           <div className="features-grid">
@@ -269,8 +412,8 @@ export default function Home({
               <span className="feature-number">01 / YOUR WORK</span>
               <h3>Keep the whole site in view.</h3>
               <p>
-                Map zones and pins in Landscape Logics Field, then keep photos and
-                observations with the visit. The details you find outside,
+                Map zones and pins in Landscape Logics Field, then keep photos
+                and observations with the visit. The details you find outside,
                 together in one place.
               </p>
               <span className="feature-tag">
@@ -385,10 +528,7 @@ export default function Home({
                 <span className="platform-card-icon">
                   <Globe size={32} strokeWidth={1.6} />
                 </span>
-                <span className="status-pill status-pill-live">
-                  <i />
-                  Live · invite-only beta
-                </span>
+                <StatusPill live>Live · invite-only beta</StatusPill>
               </div>
               <h3>Web</h3>
               <h4>The full studio in your browser.</h4>
@@ -423,10 +563,7 @@ export default function Home({
               <article className="platform-card" key={item.id} id={item.id}>
                 <div className="platform-card-top">
                   <span className="platform-card-icon">{item.icon}</span>
-                  <span className="status-pill">
-                    <i />
-                    Invite only · TestFlight
-                  </span>
+                  <StatusPill>Invite only · TestFlight</StatusPill>
                 </div>
                 <h3>{item.name}</h3>
                 <h4>{item.title}</h4>
@@ -436,80 +573,13 @@ export default function Home({
                 </button>
               </article>
             ))}
-            <article className="platform-card" id="android">
-              <div className="platform-card-top">
-                <span className="platform-card-icon">
-                  <Smartphone size={30} strokeWidth={1.6} />
-                </span>
-                <span className="status-pill">
-                  <i />
-                  {android ? "Beta download" : "Coming soon"}
-                </span>
-              </div>
-              <h3>Android</h3>
-              <h4>Your work. Your kind of phone.</h4>
-              <p>
-                {android
-                  ? `Version ${android.version}, built ${formatBuildDate(android.date)} from our latest code.`
-                  : "The first Android build is on its way. Check back soon."}
-              </p>
-              {android && (
-                <div className="platform-downloads">
-                  <a className="platform-card-link" href={android.url} download>
-                    Download for Android <Download size={17} />
-                  </a>
-                  <small>
-                    Debug-signed beta, so Android may ask before it installs.
-                    The app asks you to sign in.
-                  </small>
-                </div>
-              )}
-            </article>
-            <article className="platform-card" id="windows">
-              <div className="platform-card-top">
-                <span className="platform-card-icon">
-                  <Monitor size={32} strokeWidth={1.6} />
-                </span>
-                <span className="status-pill">
-                  <i />
-                  {windows ? "Beta download" : "Coming soon"}
-                </span>
-              </div>
-              <h3>Windows</h3>
-              <h4>The full studio on your PC.</h4>
-              <p>
-                {windows && downloads
-                  ? `Version ${downloads.version}, built ${formatBuildDate(downloads.date)} from our latest code.`
-                  : "The first Windows build is on its way. Check back soon."}
-              </p>
-              {windows && (
-                <div className="platform-downloads">
-                  <a className="platform-card-link" href={windows.x64} download>
-                    Download for Windows (x64) <Download size={17} />
-                  </a>
-                  <a className="platform-card-link" href={windows.arm64} download>
-                    Windows on Arm (arm64) <Download size={17} />
-                  </a>
-                  <small>
-                    No-install zip:{" "}
-                    <a href={windows.x64Portable} download>
-                      x64
-                    </a>{" "}
-                    ·{" "}
-                    <a href={windows.arm64Portable} download>
-                      Arm64
-                    </a>
-                    . Unsigned beta, so Windows may warn before it opens.
-                  </small>
-                </div>
-              )}
-            </article>
           </div>
           <p className="platform-note">
             Studio is live at app.landscapelogics.com for invited accounts.
             iPhone and Mac are invite-only through TestFlight, so there's no App
-            Store or Mac download link. Windows and Android beta builds follow
-            the latest main build.
+            Store or Mac download link. Windows and Android beta builds are{" "}
+            <a href="#downloads">at the top of this page</a> and follow the
+            latest main build.
           </p>
         </section>
         <section id="philosophy" className="philosophy-section section-width">

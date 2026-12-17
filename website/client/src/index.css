@@ -373,6 +373,113 @@ h1 > span {
 .coming-soon-dot {
   padding: 0 3px;
 }
+.hero-downloads {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 18px;
+}
+.hero-download-card {
+  min-width: 0;
+  background: var(--card);
+  border: 1px solid rgba(25, 195, 125, 0.45);
+  border-radius: 14px;
+  padding: 18px 20px 16px;
+  box-shadow: 0 10px 28px #10281c14;
+}
+.hero-download-card.is-pending {
+  border-color: var(--border);
+  box-shadow: none;
+}
+.hero-download-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+.hero-download-icon {
+  width: 58px;
+  height: 58px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: var(--surface-accent);
+  color: var(--display-muted);
+}
+.hero-download-body {
+  flex: 1;
+  min-width: 0;
+}
+.hero-download-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+}
+.hero-download-name {
+  font-size: 26px;
+  line-height: 1.15;
+  letter-spacing: -0.6px;
+  margin: 0;
+  font-weight: 900;
+  color: var(--foreground);
+}
+.hero-download-card .status-pill {
+  font-size: 12px;
+  line-height: 1.2;
+  padding: 6px 11px;
+  gap: 6px;
+  white-space: nowrap;
+}
+.hero-download-lead {
+  margin-top: 4px;
+  font-size: 15px;
+  line-height: 1.35;
+  color: var(--foreground);
+}
+.hero-download-howto,
+.hero-download-meta {
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+}
+.hero-download-meta {
+  font-size: 12px;
+  line-height: 1.55;
+}
+.hero-download-meta a {
+  color: var(--accent-text);
+  text-decoration: underline;
+}
+.hero-download-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  width: 100%;
+  margin-top: 14px;
+}
+.hero-download-actions .button {
+  flex: 1 1 210px;
+  justify-content: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 14px 18px;
+  font-size: 15px;
+  text-decoration: none;
+}
+.hero-download-secondary {
+  background: transparent;
+  color: var(--foreground);
+  border: 1.5px solid var(--border);
+  box-shadow: none;
+}
+.hero-download-secondary:hover {
+  background: var(--surface-accent);
+  color: var(--foreground);
+  transform: translateY(-2px);
+}
 .hero-visual {
   min-height: 590px;
   border-radius: 18px;
@@ -1304,6 +1411,10 @@ h2 > span {
   margin-top: 23px;
   line-height: 1.7;
 }
+.platform-note a {
+  color: inherit;
+  text-decoration: underline;
+}
 .philosophy-section {
   background: #eaf0df;
   border-radius: 15px;
@@ -1813,6 +1924,9 @@ h2 > span {
     font-size: 8px;
     gap: 8px;
   }
+  .hero-downloads {
+    gap: 14px;
+  }
   .hero-phone {
     width: 238px;
     top: 64px;
@@ -1951,6 +2065,9 @@ h2 > span {
   .hero-platforms {
     margin-top: 25px;
     display: block;
+  }
+  .hero-downloads {
+    grid-template-columns: 1fr;
   }
   .platform-icons {
     display: none;
@@ -2262,6 +2379,24 @@ h2 > span {
     margin-top: 25px;
     display: flex;
     gap: 9px;
+  }
+  .hero-download-card {
+    padding: 16px;
+  }
+  .hero-download-icon {
+    width: 48px;
+    height: 48px;
+  }
+  .hero-download-name {
+    font-size: 24px;
+  }
+  .hero-download-lead,
+  .hero-download-howto {
+    font-size: 14px;
+  }
+  .hero-download-actions .button {
+    font-size: 14px;
+    min-height: 48px;
   }
   .platform-icons {
     display: flex;
