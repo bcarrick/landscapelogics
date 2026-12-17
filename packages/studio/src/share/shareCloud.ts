@@ -206,3 +206,21 @@ export async function listFeedback(id: string): Promise<FeedbackEntry[]> {
     return { ...v, id: d.id, createdAt: v.createdAt ? v.createdAt.toMillis() : Date.now() };
   });
 }
+
+// ------------------------------------------------------------------ feedback email switch
+
+/** users/{uid}/preferences/notifications, read by the feedbackEmail Cloud Function. A missing document means on. */
+const notificationsDoc = (uid: string) => doc(db, 'users', uid, 'preferences', 'notifications');
+
+/** Whether the person gets an email when a homeowner sends feedback on one of their links. */
+export async function getFeedbackEmail(uid: string): Promise<boolean> {
+  const snap = await getDoc(notificationsDoc(uid));
+  return (snap.data() as { feedbackEmail?: unknown } | undefined)?.feedbackEmail !== false;
+}
+
+/** Turn feedback emails on or off for the person (every link they own). */
+export async function setFeedbackEmail(uid: string, on: boolean): Promise<void> {
+  const prev = (await getDoc(notificationsDoc(uid))).data() as { modified?: number } | undefined;
+  const modified = Math.max(Date.now(), (prev?.modified ?? 0) + 1);
+  await setDoc(notificationsDoc(uid), { schemaVersion: 1, feedbackEmail: on, modified });
+}

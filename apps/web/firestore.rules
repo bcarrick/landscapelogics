@@ -89,8 +89,20 @@ service cloud.firestore {
             ])
             && (d.templates == null || d.templates is list);
         }
+        // Email switches (Share with Homeowner → "Email me when the homeowner sends feedback"). The feedbackEmail
+        // Cloud Function reads it; a missing document means on.
+        function validNotificationPreference(d) {
+          return preferenceId == 'notifications'
+            && d.keys().hasOnly(['schemaVersion', 'feedbackEmail', 'modified'])
+            && d.keys().hasAll(['schemaVersion', 'feedbackEmail', 'modified'])
+            && d.schemaVersion is int && d.schemaVersion == 1
+            && d.feedbackEmail is bool
+            && d.modified is number
+            && d.modified >= 0
+            && d.modified <= 8640000000000000;
+        }
         function validPreference(d) {
-          return validStudioPreference(d) || validAccountSettings(d);
+          return validStudioPreference(d) || validAccountSettings(d) || validNotificationPreference(d);
         }
         allow read: if isMe(userId);
         allow create: if isMe(userId) && validPreference(request.resource.data);
@@ -495,6 +507,12 @@ service cloud.firestore {
 
     // Per-user rate-limit counters for the Cloud Functions in functions/. Only the Admin SDK writes them.
     match /rateLimits/{id} {
+      allow read, write: if false;
+    }
+
+    // Which homeowner feedback entries the feedbackEmail function has emailed about (so a repeated trigger sends
+    // once). Only the Admin SDK writes them.
+    match /feedbackEmails/{id} {
       allow read, write: if false;
     }
 
