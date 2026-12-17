@@ -428,6 +428,7 @@ struct ProposalSheet: View {
                 let quoteNum = settings.quoteNumber
                 SavedDocumentsStore.shared.keep(project: project, kind: .proposal, data: data, fileName: url.lastPathComponent,
                                                 total: grandTotal, quoteNumber: quoteNum)
+                DesignVersionsStore.shared.keep(project, reason: .proposal, quoteNumber: quoteNum)
                 let shouldMarkSent = markAsSentOnExport
                 let currentSettings = settings
                 edit("Export Client Proposal") { p in

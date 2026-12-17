@@ -14,6 +14,7 @@ rules_version = '2';
 // The Trash (users/{uid}/trash) holds deleted projects and clients for 30 days; see below.
 // Saved PDFs (users/{uid}/documents) list each proposal and crew sheet made; their files are in Storage (storage.rules).
 // Site files (users/{uid}/siteFiles) list each plot plan, DXF, survey file and bearings imported; files in Storage.
+// Design versions (users/{uid}/versions) list each saved copy of a design for Version history; copies in Storage.
 // Homeowner proposal links (shares/{shareId}) are where people without an account can read and write; see below.
 // The landing page's launch list (waitlist/{email}) is create-only for anyone; see below.
 service cloud.firestore {
@@ -257,6 +258,41 @@ service cloud.firestore {
         allow read: if isMe(userId);
         allow create: if isMe(userId) && fileId.matches('^[A-Za-z0-9._-]{1,200}$') && fileId != '.' && fileId != '..'
           && validSiteFile(request.resource.data, fileId);
+        allow update: if false;
+        allow delete: if isMe(userId);
+      }
+
+      // A saved version of a design (packages/studio src/cloud/versionsModel.ts; the Mac's DesignVersions.swift): taken
+      // when a proposal PDF is made, a homeowner link is published, before a restore, or on demand. The copy is in
+      // Storage at users/{uid}/versions/{projectId}/{versionId}. A record never changes once written.
+      function validVersion(d, versionId) {
+        return d.keys().hasOnly([
+            'schemaVersion', 'id', 'projectId', 'projectName', 'clientId', 'client', 'reason', 'label', 'quoteNumber',
+            'objects', 'bytes', 'modified', 'createdAt'
+          ])
+          && d.keys().hasAll([
+            'schemaVersion', 'id', 'projectId', 'projectName', 'clientId', 'client', 'reason', 'label', 'quoteNumber',
+            'objects', 'bytes', 'modified', 'createdAt'
+          ])
+          && d.schemaVersion is int && d.schemaVersion == 1
+          && d.id == versionId
+          && d.projectId is string && d.projectId.matches('^[A-Za-z0-9._-]{1,200}$')
+          && d.projectId != '.' && d.projectId != '..'
+          && d.projectName is string && d.projectName.size() <= 1000
+          && d.clientId is string && (d.clientId == '' || d.clientId.matches('^[A-Za-z0-9._-]{1,200}$'))
+          && d.client is string && d.client.size() <= 1000
+          && d.reason in ['manual', 'proposal', 'share', 'restore']
+          && d.label is string && d.label.size() <= 200
+          && d.quoteNumber is string && d.quoteNumber.size() <= 200
+          && d.objects is int && d.objects >= 0 && d.objects <= 1000000
+          && d.bytes is int && d.bytes >= 0 && d.bytes <= 50 * 1024 * 1024
+          && d.modified is number && d.modified >= 0 && d.modified <= 8640000000000000
+          && d.createdAt is number && d.createdAt >= 0 && d.createdAt <= 8640000000000000;
+      }
+      match /versions/{versionId} {
+        allow read: if isMe(userId);
+        allow create: if isMe(userId) && versionId.matches('^[A-Za-z0-9._-]{1,200}$') && versionId != '.' && versionId != '..'
+          && validVersion(request.resource.data, versionId);
         allow update: if false;
         allow delete: if isMe(userId);
       }

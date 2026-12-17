@@ -310,6 +310,32 @@ class Store {
   }
 
   /**
+   * Put a whole other copy of the open project in place (a restored version), as one undo step. The id must match
+   * the open project; it stays in the editor and is saved like any other change.
+   */
+  replaceProject(p: Project) {
+    if (p.id !== this.state.project.id) return;
+    if (this.txBase) this.commit();
+    this.past.push(this.state.project);
+    if (this.past.length > 150) this.past.shift();
+    this.future = [];
+    setUnits(p.units);
+    this.state = {
+      ...this.state,
+      project: p,
+      selection: [],
+      sub: null,
+      overlapStack: null,
+      dirty: true,
+      canUndo: true,
+      canRedo: false,
+      activePage: p.pages.some((pg) => pg.id === this.state.activePage) ? this.state.activePage : p.pages[0]?.id ?? null,
+      config: { ...this.state.config, units: p.units },
+    };
+    this.emit();
+  }
+
+  /**
    * Modify the project. Each call is one undo step unless inside a transaction or `history` is false.
    */
   update(recipe: (d: Draft<Project>) => void, opts: { history?: boolean } = {}) {

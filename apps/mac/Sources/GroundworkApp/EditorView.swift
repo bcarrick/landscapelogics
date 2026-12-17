@@ -66,6 +66,7 @@ struct EditorView: View {
     @State private var showPathTrace = false
     @State private var showVideo = false
     @State private var showMedia = false
+    @State private var showVersions = false
     @State private var showConstruction = false
     @State private var showAR = false
     @State private var showExport3D = false
@@ -213,13 +214,15 @@ struct EditorView: View {
         .sheet(isPresented: $showVideo) { VideoSheet(project: project, camera: model.camera, edit: edit) }
         .sheet(isPresented: $showAR) { ARSheet(project: project) }
         .sheet(isPresented: $showMedia) { ProjectMediaSheet(projectID: project.id, projectName: project.name) }
+        .sheet(isPresented: $showVersions) { VersionHistorySheet(project: project, edit: edit) }
         .sheet(isPresented: $showExport3D) { Export3DSheet(project: project) }
         .sheet(isPresented: $showConstruction) { ConstructionView(project: project, camera: model.camera, edit: edit) }
         .sheet(isPresented: $showSmartPlanting) { SmartPlantingSheet(project: project, initialBedID: model.selection, edit: edit) }
         .sheet(isPresented: $showPathSpacing) { PathSpacingSheet(project: project, initialObjectID: model.selection, edit: edit) }
         .focusedSceneValue(\.editorModel, model)
         .focusedSceneValue(\.editorActions, EditorActions(deleteSelection: deleteSelection, fitSite: fitSite, export3D: { showExport3D = true },
-                                                           openProposal: features.isOn(.estimates) ? { showProposal = true } : nil))
+                                                           openProposal: features.isOn(.estimates) ? { showProposal = true } : nil,
+                                                           versionHistory: { showVersions = true }))
         .onChange(of: features.flags) { _, now in closeFeatures(now.turnedOff(since: shownFeatures)); shownFeatures = now }
         .onDeleteCommand(perform: deleteSelection)
         .onExitCommand {
@@ -808,6 +811,7 @@ struct EditorActions {
     var export3D: () -> Void = {}
     /// nil while Settings → Features → Estimates & proposals is off.
     var openProposal: (() -> Void)? = {}
+    var versionHistory: () -> Void = {}
 }
 
 extension FocusedValues {
@@ -826,6 +830,9 @@ struct EditorCommands: Commands {
                 .disabled(actions?.openProposal == nil)
             Button("Export 3D Model…") { actions?.export3D() }
                 .keyboardShortcut("e", modifiers: [.command, .shift])
+                .disabled(actions == nil)
+            Divider()
+            Button("Version History…") { actions?.versionHistory() }
                 .disabled(actions == nil)
         }
         CommandMenu("View Mode") {

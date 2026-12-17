@@ -8,6 +8,7 @@ import { store, useStore } from '../app/store';
 import { downloadBlob } from '../app/persistence';
 import { useAuth } from '../cloud/auth';
 import { deleteSavedDocument, loadSavedDocument, saveDocumentToAccount, savedDocumentUrl, useSavedDocuments } from '../cloud/savedDocuments';
+import { keepVersion } from '../cloud/versions';
 import { formatBytes } from '../cloud/captureArchiveModel';
 import { savedDocumentTitle, type SavedDocument, type SavedDocumentKind } from '../cloud/savedDocumentsModel';
 import type { Project } from '../model/types';
@@ -26,6 +27,8 @@ export interface MadePdf {
  */
 export function keepPdfInAccount(project: Project, kind: SavedDocumentKind, pdf: MadePdf | null | undefined, total?: number): void {
   if (!pdf) return;
+  // The design as the client saw it goes in Version history, so it can be opened or restored later.
+  if (kind === 'proposal') keepVersion(project, 'proposal');
   void saveDocumentToAccount({ project, kind, blob: pdf.blob, fileName: pdf.fileName, total })
     .then((saved) => {
       if (saved) store.toast(`Kept ${saved.quoteNumber ? saved.quoteNumber + ' ' : 'the PDF '}in your account, under Saved documents on this design and the client's page`, 'success');
