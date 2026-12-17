@@ -1,5 +1,6 @@
 // The document window: library sidebar, plan and 3D views, inspector, status bar.
 
+import AppKit
 import GroundworkCore
 import SwiftUI
 
@@ -70,6 +71,7 @@ struct EditorView: View {
     @State private var showExport3D = false
     @State private var showSmartPlanting = false
     @State private var showPathSpacing = false
+    @State private var showPlanLayers = false
     /// Settings → Features: which feature groups' controls this window shows.
     private var features = FeatureFlagsStorage()
     @State private var shownFeatures = StudioFeatureFlags.stored()
@@ -304,7 +306,7 @@ struct EditorView: View {
                     WorkspaceIconButton(title: "Space Lights / Plants Along Path…", symbol: "point.topleft.down.to.point.bottomright.curvepath") { showPathSpacing = true }
                     if features.isOn(.analysis) { siteAnalysisMenu }
                     Divider().frame(height: 16).padding(.horizontal, 4)
-                    if features.isOn(.precision) { planLayersMenu }
+                    if features.isOn(.precision) { planLayersButton }
                     Menu {
                         Picker("Plan Appearance", selection: Binding(get: { project.planAppearance ?? .color }, set: { style in
                             edit("Change Plan Appearance") { $0.planAppearance = style == .color ? nil : style }
@@ -388,45 +390,27 @@ struct EditorView: View {
         .help("Toggle Sun-Hours Shade Map, Drainage Flow Arrows, and Setback Envelope overlays")
     }
 
-    private var planLayersMenu: some View {
-        let hiddenCount = model.hiddenPlanLayers.count
-        return Menu {
-            ForEach(PlanLayerCategory.allCases) { cat in
-                let visible = !model.hiddenPlanLayers.contains(cat)
-                Button {
-                    if visible { model.hiddenPlanLayers.insert(cat) } else { model.hiddenPlanLayers.remove(cat) }
-                } label: {
-                    Label(cat.label, systemImage: visible ? "checkmark" : "")
-                }
-            }
-            Divider()
-            if let sel = model.selection, let obj = project.object(id: sel),
-               let cat = PlanLayerCategory.allCases.first(where: { $0.matches(obj) }) {
-                Button("Solo \(cat.label)") {
-                    model.hiddenPlanLayers = Set(PlanLayerCategory.allCases.filter { $0 != cat })
-                    model.flashStatus("Showing only \(cat.label)")
-                }
-            }
-            Button("Show All Layers") {
-                model.hiddenPlanLayers.removeAll()
-                model.flashStatus("All 2D layers visible")
-            }
-            .disabled(hiddenCount == 0)
+    private var planLayersButton: some View {
+        let hiddenCount = PlanLayers.hiddenGroupCount(model.hidden2dTypes)
+        return Button {
+            showPlanLayers.toggle()
         } label: {
-            HStack(spacing: 3) {
+            HStack(spacing: 4) {
                 Image(systemName: "square.3.layers.3d")
-                if hiddenCount > 0 {
-                    Text("\(PlanLayerCategory.allCases.count - hiddenCount)/\(PlanLayerCategory.allCases.count)")
-                        .font(.system(size: 10, weight: .semibold))
-                        .monospacedDigit()
-                }
+                Text(hiddenCount > 0 ? "Layers (\(hiddenCount) off)" : "Layers")
+                    .font(.system(size: 11, weight: .semibold))
             }
-            .foregroundStyle(hiddenCount > 0 ? GroundworkStyle.accent : .secondary)
+            .foregroundStyle(hiddenCount > 0 || showPlanLayers ? GroundworkStyle.accent : .secondary)
+            .padding(.horizontal, 6)
+            .frame(height: 28)
         }
-        .menuStyle(.borderlessButton)
+        .buttonStyle(.borderless)
         .fixedSize()
-        .accessibilityLabel("2D Layers")
-        .help("Show, hide, or solo object layers in the 2D site plan")
+        .accessibilityLabel("2D Plan Layers")
+        .help("Show, hide, or solo layers in the 2D plan. The 3D view stays as it is.")
+        .popover(isPresented: $showPlanLayers, arrowEdge: .top) {
+            PlanLayersPopover(project: project, model: model)
+        }
     }
 
     @ViewBuilder
@@ -627,7 +611,7 @@ struct EditorView: View {
                 model.showSetbacksOverlay = false
             case .camera: if model.camera.mode != .orbit { model.camera.setMode(.orbit) }
             case .assistants: showChatGPT = false; showAIDesign = false
-            case .precision: model.overlapStack = []; model.hiddenPlanLayers.removeAll()
+            case .precision: model.overlapStack = []; model.showAllPlanLayers(); showPlanLayers = false
             case .propertyCapture, .fieldVisits: break
             }
         }
@@ -664,6 +648,66 @@ struct EditorView: View {
         guard let id = model.selection, let object = project.object(id: id), !project.isLocked(object) else { return }
         edit("Delete") { $0.objects.removeAll { $0.id == id } }
         model.selection = nil
+    }
+}
+
+/// The same rows as Studio's 2D Plan Layers popover: a checkbox, the count of objects still drawn, and Solo.
+private struct PlanLayersPopover: View {
+    let project: Project
+    let model: EditorModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("2D Plan Layers")
+                    .font(.system(size: 13, weight: .semibold))
+                Spacer(minLength: 12)
+                if !model.hidden2dTypes.isEmpty {
+                    Button("Show all") { model.showAllPlanLayers() }
+                        .buttonStyle(.borderless)
+                        .font(.system(size: 12, weight: .semibold))
+                }
+            }
+            Text("Hide overlapping layers in 2D while keeping them visible in 3D.")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            ForEach(PlanLayers.groups) { group in
+                layerRow(group)
+            }
+        }
+        .padding(12)
+        .frame(width: 340)
+    }
+
+    private func layerRow(_ group: PlanLayerGroup) -> some View {
+        let hidden = PlanLayers.isGroupHidden(group, hidden: model.hidden2dTypes)
+        let solo = PlanLayers.isSolo(group, hidden: model.hidden2dTypes)
+        return HStack(spacing: 8) {
+            Toggle(isOn: Binding(get: { !hidden }, set: { _ in model.togglePlanLayer(group) })) {
+                HStack(spacing: 8) {
+                    Circle()
+                        .fill(Color(nsColor: NSColor(hex: group.color)))
+                        .frame(width: 8, height: 8)
+                    Text(group.label)
+                        .font(.system(size: 12))
+                        .foregroundStyle(hidden ? .secondary : .primary)
+                    Spacer(minLength: 4)
+                    Text("\(PlanLayers.visibleCount(group, in: project))")
+                        .font(.system(size: 11, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .toggleStyle(.checkbox)
+            Button("Solo") { model.soloPlanLayer(group) }
+                .buttonStyle(.borderless)
+                .font(.system(size: 11, weight: solo ? .bold : .semibold))
+                .foregroundStyle(solo ? GroundworkStyle.accent : .secondary)
+                .help(solo ? "Exit solo" : "Solo this layer in 2D")
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(group.label)
     }
 }
 

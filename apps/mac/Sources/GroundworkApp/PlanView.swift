@@ -23,7 +23,7 @@ struct PlanView: NSViewRepresentable {
     func updateNSView(_ v: PlanCanvas, context: Context) {
         v.edit = edit
         v.model = model
-        v.hiddenLayers = model.hiddenPlanLayers
+        v.hidden2dTypes = model.hidden2dTypes
         v.hoveredObjectId = model.hoveredObjectId
         v.showSetbacksOverlay = model.showSetbacksOverlay
         v.showDrainageOverlay = model.showDrainageOverlay
@@ -45,7 +45,8 @@ final class PlanCanvas: NSView {
     var showBackground = true
     var showsWorkspaceGuides = false
     var zoomRequest = 0
-    var hiddenLayers: Set<PlanLayerCategory> = []
+    /// Object types hidden on this plan. Print and page output leave this empty so every layer is drawn.
+    var hidden2dTypes: Set<String> = []
     var hoveredObjectId: String?
     var showSetbacksOverlay = false
     var showDrainageOverlay = false
@@ -58,9 +59,7 @@ final class PlanCanvas: NSView {
     var cachedDrainage: DrainageAnalysis?
 
     private func isLayerVisible(_ o: DesignObject) -> Bool {
-        guard !printMode, !hiddenLayers.isEmpty else { return true }
-        for cat in hiddenLayers where cat.matches(o) { return false }
-        return true
+        printMode || !hidden2dTypes.contains(o.type)
     }
 
     private static let draftingPaper = NSColor(hex: "#EAEFE3")
@@ -100,6 +99,7 @@ final class PlanCanvas: NSView {
     private var drag: Drag = .none
     private var snapper = Snapper([])
     private var snapperObjects: [DesignObject]?
+    private var snapperHidden: Set<String> = []
     /// The last snap, for the marker the web app shows while drawing.
     private var lastSnap: SnapResult?
     /// The tape measure's last reading, shown until the next click or another tool.
@@ -204,8 +204,9 @@ final class PlanCanvas: NSView {
     private func snap(_ p: Vec2, from: Vec2?? = nil, excluding: String? = nil) -> Vec2 {
         let flags = NSEvent.modifierFlags
         guard !flags.contains(.option) else { lastSnap = nil; return p }
-        if snapperObjects != project.objects {
+        if snapperObjects != project.objects || snapperHidden != hidden2dTypes {
             snapperObjects = project.objects
+            snapperHidden = hidden2dTypes
             snapper = Snapper(project.objects.filter { project.isVisible($0) && isLayerVisible($0) })
         }
         let r = snapper.snap(p, tol: Double(7 / scale), grid: snapStep, from: from ?? wallPoints.last, shift: flags.contains(.shift),
@@ -271,9 +272,7 @@ final class PlanCanvas: NSView {
             }
             if o.id == selection, project.isVisible(o) { drawSelection(o, ctx) }
         }
-        if !hiddenLayers.contains(.markup) || printMode {
-            drawMarkup(ctx)
-        }
+        drawMarkup(ctx)
         drawDrainageOverlay(ctx)
         drawSetbacksOverlay(ctx)
         // Construction pages and PDFs (print mode) and the assistants' plan renders turn dimensions on.
