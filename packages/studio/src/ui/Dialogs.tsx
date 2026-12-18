@@ -234,6 +234,9 @@ function Config({ onClose }: { onClose: () => void }) {
       <Row label="Invert zoom">
         <Toggle value={c.invertZoom} onChange={(v) => set({ invertZoom: v })} />
       </Row>
+      <Row label="Drag to pan the plan">
+        <Toggle value={c.dragPans !== false} onChange={(v) => set({ dragPans: v })} />
+      </Row>
       <Row label="Show tips">
         <Toggle value={c.showTips} onChange={(v) => set({ showTips: v })} />
       </Row>
@@ -278,7 +281,11 @@ function Help({ onClose }: { onClose: () => void }) {
     ['M', 'Measure'],
     ['G', 'Toggle grid snap'],
     ['Ctrl+W / Ctrl+F', 'Walk / fly in 3D'],
-    ['Space + drag', 'Pan the plan'],
+    ['Drag', 'Pan the plan (on empty space or an unselected object)'],
+    ['Drag a selected object', 'Move it'],
+    ['Shift + drag', 'Box select in 2D'],
+    ['Space / middle / right drag', 'Pan, even over a selected object'],
+    ['Two-finger scroll', 'Pan (trackpad); mouse wheel zooms'],
     ['Enter', 'Finish drawing or apply typed length'],
     ['Shift while drawing', 'Lock to 15° angles'],
     ['Alt while drawing', 'Turn snapping off'],

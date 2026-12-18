@@ -50,6 +50,7 @@ import {
   Trees,
   Route,
   History,
+  Hand,
 } from 'lucide-react';
 import { store, useStore, setStage, select, getObj, selectedObjects, type ViewMode } from '../app/store';
 import type { StageId } from '../model/types';
@@ -105,6 +106,7 @@ export function Editor() {
   const presentation = useStore((s) => s.presentation);
   const cview = useStore((s) => s.constructionView);
   const walk = useStore((s) => s.walk);
+  const panTool = useStore((s) => s.tool === 'pan');
   const leftOpen = useStore((s) => s.panel.left);
   const rightOpen = useStore((s) => s.panel.right);
 
@@ -182,6 +184,13 @@ export function Editor() {
               <span>Site plan</span>
               <div className="grow" />
               {precision && <PlanLayersButton />}
+              <IconButton
+                label={panTool ? 'Hand tool on: drag pans and never moves objects (click to go back to Select)' : 'Hand tool: drag pans and never moves objects (or hold Space)'}
+                active={panTool}
+                onClick={() => store.set(panTool ? { tool: 'select' } : { tool: 'pan', create: null, placing: null, materialBrush: null })}
+              >
+                <Hand size={13} />
+              </IconButton>
               <IconButton label="Zoom out" onClick={() => plan.current?.zoomBy(0.8)}>
                 <Minus size={13} />
               </IconButton>

@@ -16,7 +16,7 @@ struct PlanView: NSViewRepresentable {
         v.showsWorkspaceGuides = true
         v.zoomRequest = model.planZoomSteps
         v.setAccessibilityLabel("2D site plan")
-        v.setAccessibilityHelp("Click to select. Use the plan toolbar to zoom or fit the site.")
+        v.setAccessibilityHelp("Click to select. Drag to pan; drag a selected object to move it. Use the plan toolbar to zoom or fit the site.")
         return v
     }
 
@@ -97,6 +97,8 @@ final class PlanCanvas: NSView {
         case freehand(points: [Vec2])
     }
     private var drag: Drag = .none
+    /// Set when a press on an unselected object starts a pan: a click without dragging selects it on mouse up.
+    private var pendingSelect: (id: String, start: NSPoint)?
     private var snapper = Snapper([])
     private var snapperObjects: [DesignObject]?
     private var snapperHidden: Set<String> = []
@@ -146,7 +148,7 @@ final class PlanCanvas: NSView {
             contourLines = field.isFlat ? [] : TerrainBuilder.contours(field, interval: project.units == .imperial ? FT : 0.25)
         }
         self.selection = selection
-        if tool != self.tool { wallPoints = []; drag = .none; strokePath = []; measured = nil }
+        if tool != self.tool { wallPoints = []; drag = .none; pendingSelect = nil; strokePath = []; measured = nil }
         if paintKey != project.terrain.paint {
             paintKey = project.terrain.paint
             paintShapes = TerrainEdit.paintRegions(project)
@@ -1093,6 +1095,12 @@ final class PlanCanvas: NSView {
                 } else {
                     chosen = hits[0]
                 }
+                if PlanZoom.dragPans, chosen != model?.selection, !event.modifierFlags.contains(.option) {
+                    // Like Studio: dragging an object that isn't selected pans; a plain click selects it (mouseUp).
+                    pendingSelect = (chosen, vp)
+                    drag = .pan(last: vp)
+                    break
+                }
                 model?.selection = chosen
                 let locked: Bool = {
                     if let object = project.object(id: chosen) { return project.isLocked(object) }
@@ -1209,6 +1217,10 @@ final class PlanCanvas: NSView {
         }
         switch drag {
         case .pan(let last):
+            if let pending = pendingSelect {
+                guard hypot(vp.x - pending.start.x, vp.y - pending.start.y) > 4 else { return }
+                pendingSelect = nil
+            }
             center = Vec2(center.x - Double((vp.x - last.x) / scale), center.y - Double((vp.y - last.y) / scale))
             drag = .pan(last: vp)
         case .move(let id, let start, _):
@@ -1253,6 +1265,10 @@ final class PlanCanvas: NSView {
             strokeField = nil
             needsDisplay = true
             return
+        }
+        if let pending = pendingSelect {
+            pendingSelect = nil
+            model?.selection = pending.id
         }
         switch drag {
         case .move(let id, let start, let current):
