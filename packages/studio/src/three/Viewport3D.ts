@@ -313,6 +313,7 @@ export class Viewport3D {
 
   // ------------------------------------------------------------------ store sync
   private onStore() {
+    this.updateLeftDrag();
     const s = store.get();
     if (s.project !== this.lastProject) this.pendingSync = true;
     if (s.config.quality !== this.quality) this.applyQuality();
@@ -718,11 +719,19 @@ export class Viewport3D {
     const t = ev.target as HTMLElement;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
     this.keys.add(ev.key.toLowerCase());
+    if (ev.key === ' ') this.updateLeftDrag();
     if (ev.key === 'Escape' && store.get().walk) store.set({ walk: null });
   };
   private onKeyUp = (ev: KeyboardEvent) => {
     this.keys.delete(ev.key.toLowerCase());
+    if (ev.key === ' ') this.updateLeftDrag();
   };
+
+  /** Left-drag orbits; with the Pan tool or while Space is held it pans, as in the site plan. Right-drag always pans. */
+  private updateLeftDrag() {
+    const pan = store.get().tool === 'pan' || this.keys.has(' ');
+    this.controls.mouseButtons.LEFT = pan ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+  }
 
   // ------------------------------------------------------------------ camera
   getCamera(): CameraState {

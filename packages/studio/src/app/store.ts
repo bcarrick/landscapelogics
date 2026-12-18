@@ -69,6 +69,8 @@ export interface Config {
   quality: 'low' | 'medium' | 'high' | 'ultra';
   showTips: boolean;
   invertZoom: boolean;
+  /** Dragging empty space or an unselected object pans the 2D plan; only selected objects move. Kept per browser. */
+  dragPans: boolean;
   walkSpeed: number;
   presentationSpeed: number;
   company: string;
@@ -159,6 +161,7 @@ function loadConfig(): Config {
     quality: 'high',
     showTips: true,
     invertZoom: false,
+    dragPans: true,
     walkSpeed: 1.4,
     presentationSpeed: 1,
     company: '',

@@ -33,6 +33,7 @@ import { encodeF32, decodeF32 } from '../terrain/terrain';
 import { uid } from '../lib/random';
 import { getItemDef } from '../items/catalog';
 import { newRoad } from '../model/road';
+import { planDragIntent, type PlanDragIntent } from '../plan/dragIntent';
 
 export interface PtrEvent {
   p: Vec2;
@@ -129,6 +130,20 @@ class ToolController {
   private hiddenFor(view: '2d' | '3d'): string[] {
     const s = this.state;
     return view === '2d' ? [...s.hiddenTypes, ...s.hidden2dTypes] : s.hiddenTypes;
+  }
+
+  /** What a press on the 2D plan should start: a pan of the view, or the current tool (see plan/dragIntent.ts). */
+  dragIntent(e: PtrEvent): PlanDragIntent {
+    const s = this.state;
+    const quick = { tool: s.tool, button: e.button, shift: e.shift, ctrl: e.ctrl, alt: e.alt, dragPans: s.config.dragPans !== false };
+    if (planDragIntent({ ...quick, materialBrush: false, onHandle: false, hits: [], selection: [] }) === 'tool') return 'tool';
+    return planDragIntent({
+      ...quick,
+      materialBrush: !!s.materialBrush,
+      onHandle: s.selection.length > 0 && !!this.hitHandle(e),
+      hits: hitTestAll(s.project.objects, e.p, e.tol, s.stage, this.hiddenFor('2d')),
+      selection: s.selection,
+    });
   }
 
   /** Cycle through overlapping objects at the last click or current hover position. */

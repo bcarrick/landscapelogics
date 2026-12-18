@@ -10,6 +10,7 @@ import { getPlantDef } from '../plants/catalog';
 import { drawPlantSymbol } from '../plants/symbols';
 import { getItemDef } from '../items/catalog';
 import { selectionBounds } from '../model/transform';
+import { DRAG_THRESHOLD_PX, WheelClassifier } from './dragIntent';
 
 /** Fires 'cursor' events with the plan position under the mouse (for the status bar). */
 export const cursorEvents = new EventTarget();
@@ -20,7 +21,20 @@ export class PlanCanvas {
   private dpr = 1;
   private raf = 0;
   private unsub: (() => void)[] = [];
-  private panning: { x: number; y: number; cx: number; cy: number } | null = null;
+  private panning: {
+    x: number;
+    y: number;
+    cx: number;
+    cy: number;
+    moved?: boolean;
+    /** Right button: a click without dragging opens the context menu. */
+    right?: boolean;
+    /** View-only: a tap picks an object. */
+    tap?: boolean;
+    /** Left button with the Select tool: a click without dragging selects, as if the drag never panned. */
+    click?: PtrEvent;
+  } | null = null;
+  private wheel = new WheelClassifier();
   private pointers = new Map<number, { x: number; y: number }>();
   private pinch: { d: number; zoom: number } | null = null;
   private pinchedSinceDown = false;
@@ -156,22 +170,24 @@ export class PlanCanvas {
     const tool = store.get().tool;
     if (store.get().viewOnly) {
       // View-only (phones, tablets): drag pans, a tap picks an object to show its details.
-      this.panning = { x: ev.clientX, y: ev.clientY, cx: this.view.cx, cy: this.view.cy };
-      (this.panning as any).tap = true;
+      this.panning = { x: ev.clientX, y: ev.clientY, cx: this.view.cx, cy: this.view.cy, tap: true };
       this.capture(ev.pointerId);
       return;
     }
     if (ev.button === 1 || ev.button === 2 || this.spaceDown || (tool === 'pan' && ev.button === 0)) {
-      if (ev.button === 2) {
-        // right click: context menu unless dragging
-        this.panning = { x: ev.clientX, y: ev.clientY, cx: this.view.cx, cy: this.view.cy };
-        (this.panning as any).right = true;
-      } else this.panning = { x: ev.clientX, y: ev.clientY, cx: this.view.cx, cy: this.view.cy };
+      // right click: context menu unless dragging
+      this.panning = { x: ev.clientX, y: ev.clientY, cx: this.view.cx, cy: this.view.cy, right: ev.button === 2 };
       this.capture(ev.pointerId);
       return;
     }
+    const e = this.ptr(ev);
     this.capture(ev.pointerId);
-    tools.down(this.ptr(ev));
+    if (tools.dragIntent(e) === 'pan') {
+      // Dragging empty space or an unselected object pans; a plain click still selects (see onUp).
+      this.panning = { x: ev.clientX, y: ev.clientY, cx: this.view.cx, cy: this.view.cy, click: e };
+      return;
+    }
+    tools.down(e);
   };
 
   private onMove = (ev: PointerEvent) => {
@@ -186,7 +202,11 @@ export class PlanCanvas {
     if (this.panning) {
       const dx = ev.clientX - this.panning.x,
         dy = ev.clientY - this.panning.y;
-      if (Math.hypot(dx, dy) > 6) (this.panning as any).moved = true;
+      if (!this.panning.moved) {
+        if (Math.hypot(dx, dy) <= DRAG_THRESHOLD_PX) return;
+        this.panning.moved = true;
+        this.setGrabbing(true);
+      }
       this.view.cx = this.panning.cx - dx / this.view.zoom;
       this.view.cy = this.panning.cy + dy / this.view.zoom;
       this.request();
@@ -209,9 +229,16 @@ export class PlanCanvas {
     const wasPinch = this.pinchedSinceDown;
     if (this.pointers.size === 0) this.pinchedSinceDown = false;
     if (this.panning) {
-      const right = (this.panning as any).right && !(this.panning as any).moved;
-      const tap = (this.panning as any).tap && !(this.panning as any).moved && !wasPinch;
+      const { moved, click } = this.panning;
+      const right = this.panning.right && !moved;
+      const tap = this.panning.tap && !moved && !wasPinch;
       this.panning = null;
+      this.setGrabbing(false);
+      if (click && !moved && !wasPinch) {
+        tools.down(click);
+        tools.up(click);
+        return;
+      }
       if (tap) {
         const e = this.ptr(ev);
         const s = store.get();
@@ -248,19 +275,24 @@ export class PlanCanvas {
   private onWheel = (ev: WheelEvent) => {
     ev.preventDefault();
     const r = this.canvas.getBoundingClientRect();
-    if (ev.ctrlKey || Math.abs(ev.deltaY) > 0 || !ev.deltaX) {
-      const inv = store.get().config.invertZoom ? -1 : 1;
-      const f = Math.exp((-ev.deltaY * inv * (ev.ctrlKey ? 0.01 : 0.0015)) as number);
-      if (!ev.ctrlKey && Math.abs(ev.deltaX) > Math.abs(ev.deltaY) * 0.5 && ev.deltaMode === 0 && Math.abs(ev.deltaY) < 40 && !Number.isInteger(ev.deltaY)) {
-        // trackpad two-finger pan
-        this.view.cx += ev.deltaX / this.view.zoom;
-        this.view.cy -= ev.deltaY / this.view.zoom;
-        this.request();
-        return;
-      }
-      this.zoomBy(f, ev.clientX - r.left, ev.clientY - r.top);
+    if (this.wheel.classify({ deltaX: ev.deltaX, deltaY: ev.deltaY, deltaMode: ev.deltaMode, ctrl: ev.ctrlKey, t: ev.timeStamp }) === 'pan') {
+      // trackpad two-finger pan
+      this.view.cx += ev.deltaX / this.view.zoom;
+      this.view.cy -= ev.deltaY / this.view.zoom;
+      this.request();
+      return;
     }
+    if (!ev.deltaY) return;
+    const inv = store.get().config.invertZoom ? -1 : 1;
+    const step = ev.deltaMode === 1 ? ev.deltaY * 33 : ev.deltaMode === 2 ? ev.deltaY * 400 : ev.deltaY;
+    const f = Math.exp((-step * inv * (ev.ctrlKey ? 0.01 : 0.0015)) as number);
+    this.zoomBy(f, ev.clientX - r.left, ev.clientY - r.top);
   };
+
+  private setGrabbing(on: boolean) {
+    if (on) this.canvas.style.cursor = 'grabbing';
+    else this.canvas.style.cursor = this.spaceDown ? 'grab' : '';
+  }
 
   private onKeyDown = (ev: KeyboardEvent) => {
     if (ev.code === 'Space' && !isTyping()) {
@@ -282,6 +314,7 @@ export class PlanCanvas {
     else if (s.tool !== 'select') c = 'crosshair';
     else if (s.hover && s.selection.includes(s.hover)) c = 'move';
     else if (s.hover) c = 'pointer';
+    else if (s.config.dragPans !== false && !s.materialBrush) c = 'grab';
     const h = tools.handles().find((hh) => dist(hh.p, e.p) < e.tol * 1.3);
     if (h) c = h.kind === 'rotate' ? 'grab' : 'crosshair';
     this.canvas.style.cursor = c;

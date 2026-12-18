@@ -57,12 +57,17 @@ struct FeatureSettings: View {
 /// Settings → General: Studio's settings that apply to this app.
 struct GeneralSettings: View {
     @AppStorage(PlanZoom.invertKey) private var invertZoom = false
+    @AppStorage(PlanZoom.dragPansKey) private var dragPans = true
 
     var body: some View {
         Section("General") {
             Toggle(isOn: $invertZoom) {
                 Text("Invert zoom")
                 Text("Scroll the other way to zoom the site plan.")
+            }
+            Toggle(isOn: $dragPans) {
+                Text("Drag to pan the plan")
+                Text("Dragging an object that isn't selected pans the view. Click it first to move it.")
             }
         }
     }
@@ -209,6 +214,9 @@ enum PlanZoom {
     /// Studio's config.invertZoom.
     static let invertKey = "groundwork.invertZoom"
     static var inverted: Bool { UserDefaults.standard.bool(forKey: invertKey) }
+    /// Studio's config.dragPans: on (the default), dragging an unselected object pans instead of moving it.
+    static let dragPansKey = "groundwork.dragPans"
+    static var dragPans: Bool { UserDefaults.standard.object(forKey: dragPansKey) as? Bool ?? true }
 }
 
 struct GroundworkSettingsView: View {
