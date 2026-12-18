@@ -97,6 +97,8 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
   const [include, setInclude] = useState<boolean[]>([]);
   const [log, setLog] = useState<LogLine[]>([]);
   const [built, setBuilt] = useState<BuiltOption[]>([]);
+  /** set when an AI edit ran without a saved version to go back to (Saved → AI edits has no Go back for it) */
+  const [noGoBack, setNoGoBack] = useState(false);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
   /** the saved set being reviewed or built, and the design it's saved on */
@@ -367,6 +369,7 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
     setError('');
     setLog([]);
     setPhase('building');
+    setNoGoBack(false);
     const request = input.trim();
     const designId = store.get().project.id;
     setStatus('Keeping a copy of the design first…');
@@ -400,6 +403,7 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
       });
       push(summary, 'say');
       keepEdit(summary, true, versionId);
+      setNoGoBack(!versionId);
       setPhase('done');
     } catch (e) {
       const stopped = (e as Error)?.name === 'AbortError';
@@ -696,7 +700,7 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
           </div>
         )}
 
-        {phase === 'done' && built.length > 0 && (
+        {phase === 'done' && mode === 'proposals' && built.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <b>Options from “{beforeName.current}”</b>
             {built.map((b) => (
@@ -712,6 +716,12 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
               </div>
             ))}
             <div className="muted" style={{ fontSize: 12 }}>Each option is in your projects with its tier set, ready for Proposal Studio.</div>
+          </div>
+        )}
+
+        {phase === 'done' && mode === 'edit' && noGoBack && (
+          <div className="muted" style={{ display: 'flex', gap: 6, alignItems: 'flex-start', fontSize: 13 }}>
+            <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 2 }} /> A copy from before this edit couldn't be saved to your account, so Saved won't offer Go back for it. Undo (⌘Z) still reverses the whole edit.
           </div>
         )}
 

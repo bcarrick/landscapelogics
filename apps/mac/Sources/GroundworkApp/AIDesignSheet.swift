@@ -43,6 +43,8 @@ struct AIDesignSheet: View {
     @State private var include: [Bool] = []
     @State private var log: [LogLine] = []
     @State private var built: [Built] = []
+    /// Set when an AI edit ran without a saved version to go back to (Saved has no Go Back for it).
+    @State private var noGoBack = false
     @State private var error: String?
     @State private var status = ""
     @State private var task: Task<Void, Never>?
@@ -184,7 +186,11 @@ struct AIDesignSheet: View {
             reviewList
         case .building, .done:
             logView
-            if phase == .done && !built.isEmpty { builtList }
+            if phase == .done && mode == .proposals && !built.isEmpty { builtList }
+            if phase == .done && mode == .edit && noGoBack {
+                Label("A version from before this edit couldn't be saved to your account, so Saved won't offer Go Back for it.", systemImage: "exclamationmark.triangle")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -469,6 +475,7 @@ struct AIDesignSheet: View {
         // A version from just before the edit, so it can be undone after the window is closed (Saved → Go Back).
         status = "Keeping a version to go back to…"
         let versionID = await keepVersion(label: "Before AI edit: " + String(request.prefix(120)))
+        noGoBack = versionID == nil && AccountStore.shared.isSignedIn
         status = "Editing the design…"
         do {
             let summary = try await AIDesigner.runDesignAgent(on: editor, instructions: AIRules.editInstructions(input), onEvent: onEvent)
