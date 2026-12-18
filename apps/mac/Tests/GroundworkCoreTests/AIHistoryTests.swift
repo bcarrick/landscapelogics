@@ -99,4 +99,12 @@ import Testing
         #expect(back.sourceId == "prj-before")
         #expect(back.setId == "s")
     }
+
+    @Test func theDraftingStyleTravelsWithTheSet() {
+        var crm = ProjectCRM()
+        AIHistory.add(AIOptionSet(id: "s", plan: ProposalPlan(brief: "B", options: Self.plan.options, style: .sizes), input: "", now: 1), to: &crm)
+        #expect(AIHistory.sets(in: crm).first?.style == .sizes)
+        #expect(AIHistory.sets(in: crm).first?.plan.style == .sizes)
+        #expect(ClientRequirements.savedPlan(in: crm)?.style == .sizes)
+    }
 }

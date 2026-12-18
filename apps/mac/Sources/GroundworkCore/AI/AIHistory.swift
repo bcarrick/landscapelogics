@@ -51,12 +51,6 @@ public struct AISetOption: Codable, Equatable, Sendable {
     }
 }
 
-/// How a set's options relate: different design ideas at rising budgets, or one plan at three sizes.
-public enum AIOptionStyle: String, Codable, Sendable {
-    case ideas, sizes
-    public var label: String { self == .ideas ? "Different ideas" : "One plan, three sizes" }
-}
-
 /// One set of proposal options Gemini drafted (crm.aiOptionSets).
 public struct AIOptionSet: Codable, Equatable, Sendable, Identifiable {
     public var id: String
@@ -69,9 +63,9 @@ public struct AIOptionSet: Codable, Equatable, Sendable, Identifiable {
     public var brief: String
     public var options: [AISetOption]
     public var model: String?
-    public var style: AIOptionStyle?
+    public var style: AIPlanStyle?
 
-    public init(id: String, plan: ProposalPlan, input: String, model: String? = nil, style: AIOptionStyle? = nil, now: Double = Date().timeIntervalSince1970 * 1000) {
+    public init(id: String, plan: ProposalPlan, input: String, model: String? = nil, style: AIPlanStyle? = nil, now: Double = Date().timeIntervalSince1970 * 1000) {
         self.id = id
         created = now
         modified = now
@@ -80,10 +74,10 @@ public struct AIOptionSet: Codable, Equatable, Sendable, Identifiable {
         brief = plan.brief
         options = plan.options.prefix(AIHistory.maxOptions).map { AISetOption($0) }
         self.model = model
-        self.style = style
+        self.style = style ?? plan.style
     }
 
-    public var plan: ProposalPlan { ProposalPlan(brief: brief, options: options.map(\.option)) }
+    public var plan: ProposalPlan { ProposalPlan(brief: brief, options: options.map(\.option), style: style) }
 
     /// Its title, else when it was drafted.
     public var displayTitle: String {
@@ -124,7 +118,7 @@ public struct AIOptionSet: Codable, Equatable, Sendable, Identifiable {
         title = (try? c.decodeIfPresent(String.self, forKey: .title)) ?? ""
         input = (try? c.decodeIfPresent(String.self, forKey: .input)) ?? ""
         model = try? c.decodeIfPresent(String.self, forKey: .model)
-        style = try? c.decodeIfPresent(AIOptionStyle.self, forKey: .style)
+        style = try? c.decodeIfPresent(AIPlanStyle.self, forKey: .style)
         if options.isEmpty || id.isEmpty { throw DecodingError.dataCorruptedError(forKey: .options, in: c, debugDescription: "Empty set") }
     }
 }
@@ -195,7 +189,7 @@ public enum AIHistory {
         let setId = crm?.otherFields["aiPlan"]?["setId"]?.stringValue
         let created = plan.created
         var set = AIOptionSet(id: setId?.isEmpty == false ? setId! : "set-\(created > 0 ? String(Int(created)) : "saved")",
-                              plan: plan.plan, input: plan.input, now: created)
+                              plan: plan.plan, input: plan.input, style: plan.style, now: created)
         set.modified = created
         return set
     }
@@ -233,6 +227,7 @@ public enum AIHistory {
         var next = old
         next.modified = now
         next.brief = plan.brief
+        if let st = plan.style { next.style = st }
         if let input { next.input = String(input.prefix(ClientRequirements.maxLength)) }
         next.options = plan.options.prefix(maxOptions).enumerated().map { j, o in
             var opt = AISetOption(o)

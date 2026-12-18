@@ -105,4 +105,21 @@ private func freshModels() -> GeminiModels {
         #expect(text.contains("Option: Patio Retreat (better). S") && text.contains("Target installed cost: about $18,000."))
         #expect(AIRules.isOverBudget(newWork: 11001, budget: 10000) && !AIRules.isOverBudget(newWork: 11000, budget: 10000))
     }
+
+    @Test func plansComeBackInTierOrderWithRisingBudgets() throws {
+        let reply = #"{"brief":"B","options":[{"tier":"best","name":"Evening Garden","summary":"S","scope":["fire pit",""],"budget":52000},{"tier":"good","name":"Play Lawn","summary":"S","scope":["lawn"],"budget":"$22,000"},{"tier":"better","name":"Dining Terrace","summary":"S","scope":["patio"],"budget":34000}]}"#
+        let r = try #require(AIRules.normalizePlan(reply, tiers: [.good, .better, .best], style: .sizes))
+        #expect(r.missing == 0)
+        #expect(r.plan.options.map(\.tier) == [.good, .better, .best])
+        #expect(r.plan.options.map(\.budget) == [22000, 34000, 52000])
+        #expect(r.plan.options[2].scope == ["fire pit"])
+        #expect(r.plan.style == .sizes)
+        #expect(AIRules.normalizePlan("not json", tiers: [.good], style: .ideas) == nil)
+        #expect(AIRules.planRetryText(got: 1, tiers: [.good, .better, .best]).contains("exactly 3"))
+        let prompt = AIRules.planPromptText(customerInput: "x", tiers: [.good, .better, .best], budget: nil, zone: nil, prices: "P", designText: "{}", style: .ideas)
+        #expect(prompt.contains("3 DIFFERENT design ideas"))
+        let saved = SavedAIPlan(plan: r.plan, input: "x", created: 1)
+        let back = try JSONDecoder().decode(SavedAIPlan.self, from: JSONEncoder().encode(saved))
+        #expect(back.style == .sizes && back.plan.style == .sizes)
+    }
 }

@@ -140,9 +140,19 @@ export interface ProposalOption {
   budget: number;
 }
 
+/**
+ * How the options relate. 'ideas': a different design idea per option at rising budgets (the default).
+ * 'sizes': one design at three sizes, each tier keeping everything in the one below and adding to it.
+ */
+export type PlanStyle = 'ideas' | 'sizes';
+export const PLAN_STYLES: readonly PlanStyle[] = ['ideas', 'sizes'];
+export const DEFAULT_PLAN_STYLE: PlanStyle = 'ideas';
+
 export interface ProposalPlan {
   brief: string;
   options: ProposalOption[];
+  /** how the options were drafted (missing on plans saved before Dec 2026: treat as 'sizes', the old behaviour) */
+  style?: PlanStyle;
 }
 
 export const PLAN_SCHEMA = {
@@ -172,6 +182,8 @@ export interface PlanInput {
   tiers: Tier[];
   budget?: string;
   zone?: number;
+  /** default 'ideas' */
+  style?: PlanStyle;
 }
 
 // ------------------------------------------------------------------ pricing and catalog
@@ -247,18 +259,171 @@ export function toolReference(): string {
 // ------------------------------------------------------------------ prompt text (what Gemini is sent, step by step)
 
 /** The planning request's text; the plan image follows it. */
+const TIER_ORDER: readonly Tier[] = ['good', 'better', 'best', 'custom'];
+const LADDER: readonly Tier[] = ['good', 'better', 'best'];
+
+/** What the options should be, for the planning prompt. */
+function styleText(style: PlanStyle, tiers: Tier[]): string {
+  const ladder = tiers.filter((t) => t !== 'custom');
+  const custom = tiers.includes('custom') ? ' Custom follows the client\'s request exactly, at whatever budget it needs.' : '';
+  if (ladder.length < 2) return `Make the ${ladder[0] ?? 'custom'} option the best fit for the client.${custom}`;
+  const rising = `Budgets must rise in that order (${ladder.join(' < ')}), each at least 20% above the one before.`;
+  return style === 'sizes'
+    ? `Make the ${ladder.join(', ')} options ONE design at ${ladder.length} sizes: good is the essential scope, better is good plus comfort and features, best is better plus the full vision. Each larger option keeps everything in the smaller one (same layout, same materials) and adds to it, so the client can see what each step up buys. List every item in each option's scope, repeating the smaller option's items, because each option is built on its own. ${rising}${custom}`
+    : `Make the ${ladder.join(', ')} options ${ladder.length} DIFFERENT design ideas, not one plan at different sizes: each has its own main feature, layout and character (for example a dining terrace by the house, a play lawn with a shaded seating corner, a fire-pit garden at the back), so the client has a real choice. Every option still meets the client's must-haves. Give each a distinct, client-friendly name. ${rising} The cheaper ideas are simpler, not worse: each should look finished on its own.${custom}`;
+}
+
 export function planPromptText(input: PlanInput, prices: string, designText: string): string {
+  const style = input.style ?? DEFAULT_PLAN_STYLE;
+  const ladder = input.tiers.filter((t) => t !== 'custom');
   return [
     'Write proposal options for this property. Do not edit anything yet; another step will build each option.',
-    `Options wanted (one each, in this order): ${input.tiers.join(', ')}. Good is the essential scope, Better adds comfort and features, Best is the full vision. Custom follows the client's request exactly.`,
-    input.budget ? `Client budget: ${input.budget}. Keep "better" near the budget, "good" below it, "best" may go above.` : '',
+    `Options wanted: exactly ${input.tiers.length}, one for each of these tiers, in this order: ${input.tiers.join(', ')}.`,
+    styleText(style, input.tiers),
+    input.budget
+      ? ladder.length > 1
+        ? `Client budget: ${input.budget}. Keep "${ladder[0]}" below or at the low end of it, ${ladder.length > 2 ? `"${ladder[1]}" near it, ` : ''}and "${ladder[ladder.length - 1]}" at the top of it or up to 25% above.`
+        : `Client budget: ${input.budget}. Stay within it.`
+      : '',
     input.zone ? `USDA zone: ${input.zone}.` : '',
     `${prices}\nSize each option's scope so it fits its budget at these prices.`,
+    'Write every scope item as something to build, with its size, material and where it goes relative to the house (for example "16 x 20 ft flagstone patio off the back door, south of the house").',
     `Customer input (from the site visit / client conversation):\n"""${input.customerInput.trim() || '(none given: propose a balanced backyard upgrade)'}"""`,
+    siteLayoutText(designText),
     `Current design (the "before"):\n${designText}`,
   ]
     .filter(Boolean)
     .join('\n\n');
+}
+
+/** The asking-again note when a plan came back short of options. */
+export function planRetryText(got: number, tiers: Tier[]): string {
+  return `Your answer had ${got} usable option${got === 1 ? '' : 's'}. Answer again with exactly ${tiers.length}, one for each of these tiers in this order: ${tiers.join(', ')}.`;
+}
+
+// ------------------------------------------------------------------ reading the model's answers
+
+/** JSON from a model reply, allowing a ```json fence around it. Throws a readable error. */
+export function parseModelJson(text: string): unknown {
+  const t = String(text ?? '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+  try {
+    return JSON.parse(t);
+  } catch {
+    throw new Error('Gemini sent a reply that could not be read (not valid JSON). Try again.');
+  }
+}
+
+function money(v: unknown): number {
+  const n = typeof v === 'number' ? v : typeof v === 'string' ? Number(v.replace(/[^0-9.]/g, '')) : NaN;
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+/**
+ * A drafted plan, made dependable: exactly the requested tiers (one each, in the requested order; options with a
+ * missing or repeated tier fill the gaps), budgets that rise from good to best (if the model mixed them up, the
+ * cheapest option becomes good and so on), and blank scope lines dropped. `missing` lists tiers it could not fill.
+ */
+export function normalizePlan(raw: unknown, tiers: Tier[], style: PlanStyle = DEFAULT_PLAN_STYLE): { plan: ProposalPlan; missing: Tier[] } {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as { brief?: unknown; options?: unknown };
+  const wanted = TIER_ORDER.filter((t) => tiers.includes(t));
+  const all: ProposalOption[] = (Array.isArray(r.options) ? r.options : [])
+    .map((o): ProposalOption | null => {
+      if (!o || typeof o !== 'object') return null;
+      const x = o as Record<string, unknown>;
+      const scope = (Array.isArray(x.scope) ? x.scope : typeof x.scope === 'string' ? x.scope.split('\n') : [])
+        .map((s) => String(s ?? '').replace(/^\s*[-•*]\s*/, '').trim())
+        .filter(Boolean);
+      const name = typeof x.name === 'string' ? x.name.trim() : '';
+      if (!name && !scope.length) return null;
+      const tier = String(x.tier ?? '').toLowerCase().trim() as Tier;
+      return { tier, name: name || 'Option', summary: typeof x.summary === 'string' ? x.summary.trim() : '', scope, budget: money(x.budget) };
+    })
+    .filter((o): o is ProposalOption => !!o);
+  const used = new Set<ProposalOption>();
+  const byTier = new Map<Tier, ProposalOption>();
+  for (const t of wanted) {
+    const o = all.find((x) => !used.has(x) && x.tier === t);
+    if (o) (used.add(o), byTier.set(t, o));
+  }
+  const spare = all.filter((o) => !used.has(o));
+  for (const t of wanted) if (!byTier.has(t) && spare.length) byTier.set(t, spare.shift()!);
+  // good < better < best: hand the ladder tiers out by price.
+  const ladderTiers = wanted.filter((t) => LADDER.includes(t) && byTier.has(t));
+  const ladderOpts = ladderTiers.map((t) => byTier.get(t)!).sort((a, b) => a.budget - b.budget);
+  ladderTiers.forEach((t, i) => byTier.set(t, ladderOpts[i]));
+  const options = wanted.filter((t) => byTier.has(t)).map((t) => ({ ...byTier.get(t)!, tier: t }));
+  return {
+    plan: { brief: typeof r.brief === 'string' ? r.brief.trim() : '', options, style },
+    missing: wanted.filter((t) => !byTier.has(t)),
+  };
+}
+
+/** One batch reply, made safe to run: actions with a tool name (args_json as text), done and summary. Throws on bad JSON. */
+export function parseBatch(text: string): { actions: { tool: string; args_json: string }[]; done: boolean; summary: string } {
+  const r = (parseModelJson(text) ?? {}) as Record<string, unknown>;
+  const actions = (Array.isArray(r.actions) ? r.actions : [])
+    .filter((a): a is Record<string, unknown> => !!a && typeof a === 'object' && typeof (a as { tool?: unknown }).tool === 'string')
+    .map((a) => ({ tool: String(a.tool), args_json: typeof a.args_json === 'string' ? a.args_json : JSON.stringify(a.args_json ?? a.args ?? {}) }));
+  return { actions, done: r.done === true, summary: typeof r.summary === 'string' ? r.summary : '' };
+}
+
+/** The asking-again note after a batch reply that could not be read. */
+export const BAD_REPLY_TEXT = 'Your last reply was not valid JSON for the response schema, so none of it was run. Send the complete list of edits again as valid JSON.';
+
+// ------------------------------------------------------------------ where things are on the lot
+
+type Box = { minX: number; maxX: number; minY: number; maxY: number };
+const SIDES = ['north', 'south', 'east', 'west'] as const;
+type Side = (typeof SIDES)[number];
+const OPPOSITE: Record<Side, Side> = { north: 'south', south: 'north', east: 'west', west: 'east' };
+
+/**
+ * A plain sentence or two on the lot's layout, worked out from a get_design summary: which side the street and
+ * front are on, where the back yard is and how big. The model otherwise has to infer it from coordinates and
+ * often puts the "back" patio out front. Empty when the summary has no lot or house.
+ */
+export function siteLayoutText(designText: string): string {
+  let d: any;
+  try {
+    d = JSON.parse(designText);
+  } catch {
+    return '';
+  }
+  const xr = d?.site?.x_range, yr = d?.site?.y_range;
+  const objs: any[] = Array.isArray(d?.objects) ? d.objects : [];
+  // The center is the shape's centroid, so an L-shaped house's box comes from its corners when it has them.
+  const box = (o: any): Box | null =>
+    Array.isArray(o?.corners) && o.corners.length > 2 && o.corners.every((c: unknown) => Array.isArray(c))
+      ? { minX: Math.min(...o.corners.map((c: number[]) => c[0])), maxX: Math.max(...o.corners.map((c: number[]) => c[0])), minY: Math.min(...o.corners.map((c: number[]) => c[1])), maxY: Math.max(...o.corners.map((c: number[]) => c[1])) }
+      : Array.isArray(o?.center) && Array.isArray(o?.size)
+      ? { minX: o.center[0] - o.size[0] / 2, maxX: o.center[0] + o.size[0] / 2, minY: o.center[1] - o.size[1] / 2, maxY: o.center[1] + o.size[1] / 2 }
+      : null;
+  const lotObj = objs.find((o) => o?.type === 'propertyLine');
+  const lot = box(lotObj) ?? (Array.isArray(xr) && Array.isArray(yr) ? { minX: xr[0], maxX: xr[1], minY: yr[0], maxY: yr[1] } : null);
+  const houses = objs.filter((o) => o?.type === 'house' && box(o)).sort((a, b) => b.size[0] * b.size[1] - a.size[0] * a.size[1]);
+  if (!lot || !houses.length) return '';
+  const h = box(houses[0])!;
+  const room: Record<Side, number> = { north: lot.maxY - h.maxY, south: h.minY - lot.minY, east: lot.maxX - h.maxX, west: h.minX - lot.minX };
+  const nearestEdge = (b: Box): Side => {
+    const dist: Record<Side, number> = { north: lot.maxY - b.maxY, south: b.minY - lot.minY, east: lot.maxX - b.maxX, west: b.minX - lot.minX };
+    return SIDES.reduce((a, s) => (dist[s] < dist[a] ? s : a));
+  };
+  const drive = objs.find((o) => o?.type === 'hardscape' && o?.kind === 'driveway' && box(o));
+  const street: Side | null = drive ? nearestEdge(box(drive)!) : null;
+  const back: Side = street ? OPPOSITE[street] : SIDES.reduce((a, s) => (room[s] > room[a] ? s : a));
+  const u = d?.units === 'm' ? 'm' : 'ft';
+  const r = (n: number) => Math.max(0, Math.round(n));
+  const backDepth = room[back];
+  const backWidth = back === 'north' || back === 'south' ? lot.maxX - lot.minX : lot.maxY - lot.minY;
+  const sides = SIDES.filter((s) => s !== back && s !== street);
+  return [
+    'SITE LAYOUT (worked out from the design below; x = east, y = north):',
+    street
+      ? `- The street and the front of the house are on the ${street} side (the driveway reaches that edge). The back yard is ${back} of the house: about ${r(backWidth)} x ${r(backDepth)} ${u} between the house and the ${back} lot line.`
+      : `- The largest open area is ${back} of the house: about ${r(backWidth)} x ${r(backDepth)} ${u}.`,
+    `- Room beside the house: ${sides.map((s) => `${s} ${r(room[s])} ${u}`).join(', ')}.`,
+    `- Put outdoor living (patios, dining, fire, play) in the ${street ? 'back yard' : `${back} area`} unless the client asks otherwise; keep the front for curb appeal.`,
+  ].join('\n');
 }
 
 /** The budget note in the first build request. `baseline` is what the "before" already estimates. */
@@ -326,12 +491,20 @@ export const REVIEW_PASSES = 2;
 
 /** Instructions for building one proposal option on a copy of the "before". */
 export function optionInstructions(plan: ProposalPlan, opt: ProposalOption, customerInput: string): string {
+  const smaller = LADDER.includes(opt.tier) ? plan.options.filter((o) => o !== opt && LADDER.includes(o.tier) && LADDER.indexOf(o.tier) < LADDER.indexOf(opt.tier)) : [];
   return [
     `Build this proposal option on the open design (a copy of the client's "before").`,
     `Design brief: ${plan.brief}`,
     `Customer input:\n"""${customerInput.trim()}"""`,
     `Option: ${opt.name} (${opt.tier}). ${opt.summary}`,
     `Target installed cost: about $${Math.round(opt.budget).toLocaleString()}.`,
-    `Scope:\n${opt.scope.map((s) => `- ${s}`).join('\n')}`,
-  ].join('\n\n');
+    `Scope:\n${opt.scope.filter((s) => s.trim()).map((s) => `- ${s.trim()}`).join('\n')}`,
+    plan.style === 'sizes' && smaller.length
+      ? `This is a larger size of the same design as ${smaller.map((o) => `"${o.name}"`).join(' and ')}, which other copies get. Use the same layout, positions and materials for what they share, so the options look like steps up of one plan.`
+      : plan.style === 'ideas' && plan.options.length > 1
+        ? 'This is one of several different design ideas for the client. Build this one\'s own concept; do not hedge toward the others.'
+        : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
 }

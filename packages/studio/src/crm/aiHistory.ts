@@ -192,6 +192,7 @@ function writeSets(crm: ProjectCrm, sets: AiOptionSet[]): void {
       input: newest.input,
       created: newest.created,
       setId: newest.id,
+      ...(newest.style ? { style: newest.style } : {}),
     };
   } else {
     delete crm.aiPlan;
@@ -203,7 +204,7 @@ export function addOptionSet(
   crm: ProjectCrm,
   input: { id: string; plan: ProposalPlan; customerInput: string; model?: string; style?: OptionStyle; now?: number },
 ): AiOptionSet {
-  const set = setFromPlan(input.id, input.plan, input.customerInput, input.now ?? Date.now(), input.model, input.style);
+  const set = setFromPlan(input.id, input.plan, input.customerInput, input.now ?? Date.now(), input.model, input.style ?? input.plan.style);
   writeSets(crm, [set, ...readOptionSets(crm)]);
   return set;
 }
@@ -275,7 +276,11 @@ export function removeAiEdit(crm: ProjectCrm, id: string): void {
 
 /** The plan a set holds, for the dialog's review step. */
 export function setPlan(set: AiOptionSet): ProposalPlan {
-  return { brief: set.brief, options: set.options.map((o) => ({ tier: o.tier, name: o.name, summary: o.summary, scope: [...o.scope], budget: o.budget })) };
+  return {
+    brief: set.brief,
+    options: set.options.map((o) => ({ tier: o.tier, name: o.name, summary: o.summary, scope: [...o.scope], budget: o.budget })),
+    ...(set.style ? { style: set.style } : {}),
+  };
 }
 
 /** "$18,000" (no cents). */

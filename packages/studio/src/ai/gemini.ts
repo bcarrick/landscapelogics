@@ -36,13 +36,19 @@ import {
   isOverBudget,
   reviewPromptText,
   usd,
+  normalizePlan,
+  parseModelJson,
+  parseBatch,
+  planRetryText,
+  BAD_REPLY_TEXT,
+  DEFAULT_PLAN_STYLE,
   type PlanInput,
   type ProposalPlan,
 } from './designPrompts';
 
 // The rules, schemas and prompt text live in designPrompts.ts so Landscape Logics for Mac sends Gemini exactly the same.
 export { DEFAULT_MODEL, FALLBACK_MODELS, BUILD_MODEL, isBillingError } from './designPrompts';
-export { optionInstructions, type Tier, type ProposalOption, type ProposalPlan, type PlanInput } from './designPrompts';
+export { optionInstructions, DEFAULT_PLAN_STYLE, type Tier, type ProposalOption, type ProposalPlan, type PlanInput, type PlanStyle } from './designPrompts';
 
 /** Turn errors from the designGenerate function (and Gemini behind it) into something a designer can act on. */
 export function explainAiError(e: unknown): string {
@@ -240,8 +246,16 @@ async function withFallback<T>(
 // ------------------------------------------------------------------ shared context
 
 
-/** Ask Gemini for a brief and one option per requested tier, using the design summary and plan image. */
-export async function planProposals(input: PlanInput): Promise<ProposalPlan> {
+/**
+ * Ask Gemini for a brief and one option per requested tier, using the design summary and plan image. The answer is
+ * normalized (exactly the requested tiers, in order, budgets rising good → best); if it comes back short of options
+ * it asks once more. Stops early, without an answer, when `signal` aborts.
+ */
+export async function planProposals(input: PlanInput, signal?: AbortSignal): Promise<ProposalPlan> {
+  const style = input.style ?? DEFAULT_PLAN_STYLE;
+  const stopped = () => {
+    if (signal?.aborted) throw new DOMException('Stopped', 'AbortError');
+  };
   const design = await runAgentTool('get_design', {});
   const parts: Part[] = [{ text: planPromptText(input, priceList(), design.text) }];
   try {
@@ -250,10 +264,37 @@ export async function planProposals(input: PlanInput): Promise<ProposalPlan> {
   } catch {
     /* the plan image is helpful, not required */
   }
-  const text = await withFallback((model) => generate(model, PLAN_SCHEMA, [{ role: 'user', parts }]));
-  const parsed = JSON.parse(text) as ProposalPlan;
-  if (!parsed?.options?.length) throw new Error('Gemini returned no options. Try adding more detail to the customer input.');
-  return parsed;
+  const ask = async (contents: Content[]) => {
+    const text = await abortable(withFallback((model) => generate(model, PLAN_SCHEMA, contents)), signal);
+    stopped();
+    return { text, ...normalizePlan(parseModelJson(text), input.tiers, style) };
+  };
+  const first: Content[] = [{ role: 'user', parts }];
+  let got = await ask(first);
+  if (got.missing.length) {
+    try {
+      const again = await ask([...first, { role: 'model', parts: [{ text: got.text }] }, { role: 'user', parts: [{ text: planRetryText(got.plan.options.length, input.tiers) }] }]);
+      if (again.plan.options.length > got.plan.options.length) got = again;
+    } catch (e) {
+      if ((e as Error)?.name === 'AbortError' || !got.plan.options.length) throw e;
+    }
+  }
+  if (!got.plan.options.length) throw new Error('Gemini returned no options. Try adding more detail to the customer input.');
+  return got.plan;
+}
+
+/** A promise that rejects with an AbortError as soon as `signal` aborts (the request itself keeps running on the server). */
+function abortable<T>(p: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return p;
+  if (signal.aborted) return Promise.reject(new DOMException('Stopped', 'AbortError'));
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new DOMException('Stopped', 'AbortError'));
+    signal.addEventListener('abort', onAbort, { once: true });
+    p.then(
+      (v) => (signal.removeEventListener('abort', onAbort), resolve(v)),
+      (e) => (signal.removeEventListener('abort', onAbort), reject(e)),
+    );
+  });
 }
 
 // ------------------------------------------------------------------ pricing (the same numbers get_quantities uses)
@@ -352,12 +393,21 @@ export async function runDesignAgent(run: AgentRun): Promise<string> {
     stop();
     run.onEvent?.({ kind: 'text', text: round === 0 ? 'Planning the full build…' : `Reviewing the result (pass ${round})…` });
     // Round 0 lays out the whole design: give it the stronger model. Corrections stay on the default.
-    const res = await send(msg, round === 0 ? BUILD_MODEL : undefined);
+    const res = await abortable(send(msg, round === 0 ? BUILD_MODEL : undefined), run.signal);
     if (round === 0) run.onEvent?.({ kind: 'text', text: `Layout by ${lastModelUsed()}.` });
-    const out = JSON.parse(res) as { actions: { tool: string; args_json: string }[]; done: boolean; summary: string };
+    let out: ReturnType<typeof parseBatch>;
+    try {
+      out = parseBatch(res);
+    } catch (e) {
+      // A reply that isn't valid JSON (cut off, or prose): ask for it again rather than failing the whole option.
+      if (round === maxRounds) throw e;
+      run.onEvent?.({ kind: 'text', text: 'The reply could not be read; asking again…' });
+      msg = [{ text: BAD_REPLY_TEXT }];
+      continue;
+    }
     summary = out.summary || summary;
     const errors: string[] = [];
-    for (const [i, a] of (out.actions ?? []).entries()) {
+    for (const [i, a] of out.actions.entries()) {
       stop();
       let args: unknown = {};
       try {
@@ -379,7 +429,7 @@ export async function runDesignAgent(run: AgentRun): Promise<string> {
     const est = estimate();
     newWork = est.total - baseline;
     const over = isOverBudget(newWork, budget);
-    if (!over && ((out.done && !errors.length) || round >= reviews || !out.actions?.length)) break;
+    if (!over && ((out.done && !errors.length) || round >= reviews || !out.actions.length)) break;
     if (round === maxRounds) break;
     if (over) run.onEvent?.({ kind: 'text', text: `New work estimates ${usd(newWork)}, over the ${usd(budget)} target; asking for cuts.` });
     const check = budgetCheck(newWork, budget, est.lines);

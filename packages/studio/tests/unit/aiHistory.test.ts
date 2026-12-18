@@ -211,3 +211,13 @@ describe('on the sample backyard', () => {
     assert.equal(copy?.aiPlan, undefined);
   });
 });
+
+test('how the options were drafted travels with the set, its plan and the aiPlan copy', () => {
+  const crm = defaultProjectCrm('prj-style');
+  const plan = { brief: 'B', style: 'sizes' as const, options: [{ tier: 'good' as const, name: 'G', summary: '', scope: [], budget: 100 }] };
+  addOptionSet(crm, { id: 's', plan, customerInput: '', now: 1 });
+  const set = readOptionSets(crm)[0];
+  assert.equal(set.style, 'sizes');
+  assert.equal(setPlan(set).style, 'sizes');
+  assert.equal(readAiPlan(crm)?.style, 'sizes');
+});

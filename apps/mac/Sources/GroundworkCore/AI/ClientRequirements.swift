@@ -15,17 +15,20 @@ public struct SavedAIPlan: Codable, Equatable, Sendable {
     public var input: String
     /// epoch ms
     public var created: Double
+    /// how the options were drafted (aiPlan.style); nil on plans from before Dec 2026
+    public var style: AIPlanStyle?
 
     public init(plan: ProposalPlan, input: String, created: Double = Date().timeIntervalSince1970 * 1000) {
         brief = plan.brief
         options = plan.options
+        style = plan.style
         self.input = String(input.prefix(ClientRequirements.maxLength))
         self.created = created
     }
 
-    public var plan: ProposalPlan { ProposalPlan(brief: brief, options: options) }
+    public var plan: ProposalPlan { ProposalPlan(brief: brief, options: options, style: style) }
 
-    private enum CodingKeys: String, CodingKey { case brief, options, input, created }
+    private enum CodingKeys: String, CodingKey { case brief, options, input, created, style }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -34,6 +37,7 @@ public struct SavedAIPlan: Codable, Equatable, Sendable {
         options = (try c.decode([LenientOption].self, forKey: .options)).compactMap(\.option)
         input = (try? c.decodeIfPresent(String.self, forKey: .input)) ?? ""
         created = (try? c.decodeIfPresent(Double.self, forKey: .created)) ?? 0
+        style = (try? c.decodeIfPresent(AIPlanStyle.self, forKey: .style)) ?? nil
     }
 }
 

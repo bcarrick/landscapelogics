@@ -55,19 +55,31 @@ enum AIDesigner {
 
     // MARK: - 1. Proposal planning
 
-    static func planProposals(on editor: EditorHandle, customerInput: String, tiers: [AITier], budget: String?) async throws -> ProposalPlan {
+    /// The answer is normalized as on the web (exactly the requested tiers, in order, budgets rising good to best), and
+    /// a short answer is asked for once more.
+    static func planProposals(on editor: EditorHandle, customerInput: String, tiers: [AITier], budget: String?, style: AIPlanStyle = .ideas) async throws -> ProposalPlan {
         let project = editor.project()
         let design = try await tool("get_design", on: editor)
         var parts: [GeminiPart] = [.text(AIRules.planPromptText(customerInput: customerInput, tiers: tiers, budget: budget, zone: project.site.zone,
-                                                                prices: prices(editor), designText: design.text))]
+                                                                prices: prices(editor), designText: design.text, style: style))]
         let image = await planImage(editor)
         if !image.isEmpty { parts += [.text("Site plan with the aerial photo:")] + image }
-        let contents = [GeminiContent(role: "user", parts: parts)]
-        let (text, model) = try await models.withFallback { model in
-            try await Gemini.generate(GeminiRequest(model: model, system: AIRules.designRules, schema: AIRules.planSchema, contents: contents), idToken: try await idToken(), appCheckToken: await AppCheck.limitedUseToken(http: http), http: http)
+        let first = [GeminiContent(role: "user", parts: parts)]
+        func ask(_ contents: [GeminiContent]) async throws -> (text: String, plan: ProposalPlan?, missing: Int) {
+            let (text, model) = try await models.withFallback { model in
+                try await Gemini.generate(GeminiRequest(model: model, system: AIRules.designRules, schema: AIRules.planSchema, contents: contents), idToken: try await idToken(), appCheckToken: await AppCheck.limitedUseToken(http: http), http: http)
+            }
+            lastModel = model
+            let normalized = AIRules.normalizePlan(text, tiers: tiers, style: style)
+            return (text, normalized?.plan, normalized?.missing ?? tiers.count)
         }
-        lastModel = model
-        guard let plan = try? JSONDecoder().decode(ProposalPlan.self, from: Data(text.utf8)), !plan.options.isEmpty else {
+        var got = try await ask(first)
+        if got.missing > 0 {
+            let have = got.plan?.options.count ?? 0
+            let retry = first + [GeminiContent(role: "model", parts: [.text(got.text)]), GeminiContent(role: "user", parts: [.text(AIRules.planRetryText(got: have, tiers: tiers))])]
+            if let again = try? await ask(retry), (again.plan?.options.count ?? 0) > have { got = again }
+        }
+        guard let plan = got.plan, !plan.options.isEmpty else {
             throw Failure(message: "Gemini returned no options. Try adding more detail to the customer input.")
         }
         return plan

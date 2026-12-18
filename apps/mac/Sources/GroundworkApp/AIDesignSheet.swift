@@ -38,6 +38,7 @@ struct AIDesignSheet: View {
     @State private var phase: Phase = .input
     @State private var input = ""
     @State private var tiers: Set<AITier> = [.good, .better, .best]
+    @State private var style: AIPlanStyle = .ideas
     @State private var plan: ProposalPlan?
     @State private var include: [Bool] = []
     @State private var log: [LogLine] = []
@@ -162,8 +163,13 @@ struct AIDesignSheet: View {
                 .frame(minHeight: 140)
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.quaternary))
             if mode == .proposals {
+                Picker("Options:", selection: $style) {
+                    ForEach(AIPlanStyle.allCases, id: \.self) { s in Text(s.label).help(s.help).tag(s) }
+                }
+                .pickerStyle(.segmented)
+                .fixedSize()
                 HStack(spacing: 14) {
-                    Text("Options:")
+                    Text("Tiers:")
                     ForEach(AITier.allCases, id: \.self) { t in
                         Toggle(t.label, isOn: Binding(get: { tiers.contains(t) }, set: { on in if on { tiers.insert(t) } else { tiers.remove(t) } }))
                     }
@@ -353,7 +359,7 @@ struct AIDesignSheet: View {
             if let old = AIHistory.sets(in: crm).first(where: { $0.id == id }) {
                 if old.plan != p || old.input != text { AIHistory.update(id, plan: p, input: text, in: &crm) }
             } else {
-                AIHistory.add(AIOptionSet(id: id, plan: p, input: text, model: model), to: &crm)
+                AIHistory.add(AIOptionSet(id: id, plan: p, input: text, model: model, style: p.style ?? style), to: &crm)
             }
         }
     }
@@ -375,6 +381,7 @@ struct AIDesignSheet: View {
         if !set.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { input = set.input }
         setID = set.id
         plan = set.plan
+        if let s = set.style { style = s }
         include = set.options.map { !$0.isBuilt }
         if !include.contains(true) { include = set.options.map { _ in true } }
         mode = .proposals
@@ -442,7 +449,7 @@ struct AIDesignSheet: View {
         // Saved before the AI call, so the requirements are kept even if it fails.
         saveRequirements()
         do {
-            let p = try await AIDesigner.planProposals(on: editor, customerInput: input, tiers: pickedTiers, budget: budget.isEmpty ? nil : budget)
+            let p = try await AIDesigner.planProposals(on: editor, customerInput: input, tiers: pickedTiers, budget: budget.isEmpty ? nil : budget, style: style)
             setID = nil // a new set; the earlier ones stay in Saved
             keepPlan(p)
             plan = p
