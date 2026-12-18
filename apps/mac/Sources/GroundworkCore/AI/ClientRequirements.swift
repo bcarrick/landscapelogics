@@ -47,11 +47,16 @@ public struct SavedAIBrief: Codable, Equatable, Sendable {
     public var option: ProposalOption
     /// epoch ms
     public var created: Double
+    /// the "before" design it was built from, and the option set there (AIHistory)
+    public var sourceId: String?
+    public var setId: String?
 
-    public init(brief: String, option: ProposalOption, created: Double = Date().timeIntervalSince1970 * 1000) {
+    public init(brief: String, option: ProposalOption, created: Double = Date().timeIntervalSince1970 * 1000, sourceId: String? = nil, setId: String? = nil) {
         self.brief = brief
         self.option = option
         self.created = created
+        self.sourceId = sourceId
+        self.setId = setId
     }
 }
 

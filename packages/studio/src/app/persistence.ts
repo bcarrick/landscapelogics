@@ -423,6 +423,33 @@ export async function updateProjectCrmFromHome(
 }
 
 /**
+ * Change the CRM fields of a saved design, open or not (Design with AI records the design options it built on the
+ * "before" design after the editor has moved on to the option). The open design changes in the editor, as one
+ * change that isn't an undo step; any other is changed where it's saved, and uploaded.
+ */
+export async function updateSavedProjectCrm(id: string, change: (crm: ProjectCrm) => void): Promise<boolean> {
+  if (store.get().project.id === id) {
+    store.update(
+      (d) => {
+        if (!d.crm) d.crm = defaultProjectCrm(d.id);
+        change(d.crm);
+      },
+      { history: false },
+    );
+    return true;
+  }
+  const existing = await loadProject(id);
+  if (!existing) return false;
+  const crm: ProjectCrm = JSON.parse(JSON.stringify({ ...defaultProjectCrm(existing.id), ...(existing.crm ?? {}) }));
+  change(crm);
+  const updated: Project = { ...existing, crm, modified: Date.now() };
+  await set(updated.id, updated, projectsDB);
+  const list = ((await get('index', metaDB)) as ProjectMeta[] | undefined) ?? [];
+  await writeIndex(metaFromProject(updated, list.find((m) => m.id === id)?.thumb));
+  return true;
+}
+
+/**
  * Keep a project that isn't open in the editor (Field visit imports). Refuses to overwrite a saved project,
  * and leaves the client directory alone (the import copies the client link instead of re-syncing details).
  */

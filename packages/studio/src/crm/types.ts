@@ -97,6 +97,10 @@ export interface ProjectCrm {
   aiPlan?: unknown;
   /** on a design option the AI built: the brief and the option it came from (crm/requirements.ts SavedAiBrief) */
   aiBrief?: unknown;
+  /** every set of proposal options Design with AI drafted on this design, newest first (crm/aiHistory.ts) */
+  aiOptionSets?: unknown;
+  /** every "Edit this design" request Design with AI ran on this design, newest first (crm/aiHistory.ts) */
+  aiEdits?: unknown;
 }
 
 export interface ClientRecord {
@@ -209,6 +213,8 @@ export function copiedProjectCrm(src: ProjectCrm | undefined, copyId: string): P
   delete crm.followUpNote;
   // The drafted AI plan belongs to the design it was drafted on (the "before"), not to its copies.
   delete crm.aiPlan;
+  delete crm.aiOptionSets;
+  delete crm.aiEdits;
   return crm;
 }
 

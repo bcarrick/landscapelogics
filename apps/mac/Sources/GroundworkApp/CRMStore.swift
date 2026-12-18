@@ -557,6 +557,8 @@ final class CRMStore {
         }
         if !brand.companyName.isEmpty { proj.info.company = brand.companyName }
         var crm = proj.crm ?? ProjectCRM()
+        // AI history (option sets, edits) stays with the design it was made on, not its copies.
+        if source != nil || sourceURL != nil { AIHistory.dropFromCopy(&crm) }
         crm.stage = stage
         crm.clientID = client?.id
         crm.optionLabel = optionLabel?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false ? optionLabel : nil

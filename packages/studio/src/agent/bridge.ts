@@ -75,7 +75,11 @@ function closeReason(code: number, name: string): string | null {
 type HandoffMessage = { kind: 'released'; name: string };
 const handoff: BroadcastChannel | null = (() => {
   try {
-    return typeof BroadcastChannel === 'function' ? new BroadcastChannel('landscapelogics-assistants') : null;
+    if (typeof BroadcastChannel !== 'function') return null;
+    const ch = new BroadcastChannel('landscapelogics-assistants');
+    // Node (the unit tests) keeps running while a channel is open; browsers have no unref.
+    (ch as BroadcastChannel & { unref?: () => void }).unref?.();
+    return ch;
   } catch {
     return null;
   }
