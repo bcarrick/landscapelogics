@@ -3,8 +3,10 @@
 //              is built on its own copy of the "before" (the captured design stays untouched), in its own window,
 //              saved as a linked design option for the same client.
 //   Edit:      a plain request ("move the patio 4 ft east, add a fire pit") applied to the open design.
-// The customer input is kept as the client's requirements, the drafted brief and options as the design's aiPlan (so
-// closing the sheet loses nothing and reopening needs no new AI call), and each built option keeps its brief
+//   Saved:     every set of options drafted for this design and every edit made with AI, kept in the design (AIHistory,
+//              the web app's crm/aiHistory.ts), so closing the sheet loses nothing: reopen a set, show it to the
+//              client, open the designs built from it, or go back to before an edit.
+// The customer input is kept as the client's requirements, and each built option keeps its brief
 // (ClientRequirements, the web app's crm/requirements.ts).
 
 import GroundworkCore
@@ -14,7 +16,7 @@ struct AIDesignSheet: View {
     let editor: EditorHandle
     @Environment(\.dismiss) private var dismiss
 
-    private enum Mode: String, CaseIterable { case proposals = "Proposals", edit = "Edit this design" }
+    private enum Mode: String, CaseIterable { case proposals = "Proposals", edit = "Edit this design", saved = "Saved" }
     private enum Phase { case input, planning, review, building, done }
 
     private struct LogLine: Identifiable {
@@ -44,9 +46,24 @@ struct AIDesignSheet: View {
     @State private var status = ""
     @State private var task: Task<Void, Never>?
     @State private var nextID = 1
+    /// The saved option set the review shows (AIHistory), so edits and builds land on it.
+    @State private var setID: String?
+    @State private var savedTab = 0
+    @State private var showcase: AIOptionSet?
+    @State private var renaming: AIOptionSet?
+    @State private var renameText = ""
+    /// Bumped after a change to the saved history, so the lists redraw.
+    @State private var historyRev = 0
 
     private var project: Project { editor.project() }
-    private var savedPlan: SavedAIPlan? { ClientRequirements.savedPlan(in: project.crm) }
+    private var sets: [AIOptionSet] { _ = historyRev; return AIHistory.sets(in: project.crm) }
+    private var edits: [AIEditRecord] { _ = historyRev; return AIHistory.edits(in: project.crm) }
+    /// For a design built from an option: the "before" it came from.
+    private var sourceID: String? { ClientRequirements.savedBrief(in: project.crm)?.sourceId }
+    private var clientName: String {
+        let n = project.info.client.trimmingCharacters(in: .whitespacesAndNewlines)
+        return n.isEmpty ? (CRMStore.shared.client(id: project.crm?.clientID)?.name ?? "") : n
+    }
     private var busy: Bool { phase == .planning || phase == .building }
     private var pickedTiers: [AITier] { AITier.allCases.filter(tiers.contains) }
 
@@ -63,7 +80,11 @@ struct AIDesignSheet: View {
             HStack {
                 Label("Design with AI", systemImage: "sparkles").font(.title2.bold())
                 Spacer()
-                Picker("Mode", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+                Picker("Mode", selection: $mode) {
+                    ForEach(Mode.allCases, id: \.self) { m in
+                        Text(m == .saved && !(sets.isEmpty && edits.isEmpty) ? "Saved (\(sets.count + edits.count))" : m.rawValue).tag(m)
+                    }
+                }
                     .pickerStyle(.segmented)
                     .labelsHidden()
                     .fixedSize()
@@ -84,13 +105,27 @@ struct AIDesignSheet: View {
         .frame(width: 660)
         .frame(minHeight: 460)
         .onAppear(perform: prefill)
+        // Edits made in the review are kept with the set, even when the sheet is closed without building.
+        .onDisappear { if phase == .review, let plan { keepPlan(plan) } }
         .interactiveDismissDisabled(busy)
+        .sheet(item: $showcase) { set in
+            AIOptionShowcase(set: set, client: clientName, property: project.name, open: openDesign)
+        }
+        .alert("Rename these options", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Name", text: $renameText)
+            Button("Rename") { if let r = renaming { changeHistory("AI: Rename Options") { AIHistory.rename(r.id, to: renameText, in: &$0) } }; renaming = nil }
+            Button("Cancel", role: .cancel) { renaming = nil }
+        } message: {
+            Text("A name such as \u{201C}After the budget talk\u{201D}. Leave it empty to show the date.")
+        }
     }
 
     // MARK: - Content
 
     @ViewBuilder private var content: some View {
         switch phase {
+        case .input where mode == .saved:
+            savedView
         case .input:
             Text(mode == .proposals
                  ? "Describe what the client wants. Gemini reads the design and a plan image, drafts a brief and one option per tier, and then builds each option on its own copy of this design."
@@ -98,20 +133,26 @@ struct AIDesignSheet: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            if mode == .proposals, let saved = savedPlan {
-                HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: "clock.arrow.circlepath")
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Saved brief\(saved.created > 0 ? " from " + Date(timeIntervalSince1970: saved.created / 1000).formatted(date: .abbreviated, time: .omitted) : "") · \(saved.options.count) option\(saved.options.count == 1 ? "" : "s")")
-                            .bold()
-                        Text(saved.brief).foregroundStyle(.secondary).lineLimit(2)
-                    }
-                    .font(.callout)
-                    Spacer()
-                    Button("Open Saved Options") { openSavedPlan(saved) }
+            if mode == .proposals, let latest = sets.first {
+                banner(icon: "clock.arrow.circlepath",
+                       title: "Saved options: \(latest.displayTitle)",
+                       detail: setMeta(latest) + (sets.count > 1 ? " · \(sets.count) sets saved" : "")) {
+                    Button("Show Client") { showcase = latest }
+                    Button("Open") { openSet(latest) }
+                    if sets.count > 1 { Button("All") { savedTab = 0; mode = .saved } }
                 }
-                .padding(8)
-                .background(RoundedRectangle(cornerRadius: 8).fill(.quaternary.opacity(0.4)))
+            }
+            if mode == .proposals, let source = sourceID {
+                banner(icon: "arrow.turn.up.left", title: "Built from a set of AI options",
+                       detail: "The other options and the brief are kept with the \u{201C}before\u{201D} design.") {
+                    Button("Open \u{201C}Before\u{201D}") { openDesign(source) }
+                }
+            }
+            if mode == .edit, let last = edits.first {
+                banner(icon: "clock.arrow.circlepath", title: "Last AI edit: \(last.request)",
+                       detail: dateText(last.created) + (last.ok ? "" : " · didn\u{2019}t finish")) {
+                    Button("All Edits") { savedTab = 1; mode = .saved }
+                }
             }
             if mode == .proposals {
                 Text("Customer input (saved as the client's requirements)").font(.caption.bold()).foregroundStyle(.secondary)
@@ -145,6 +186,13 @@ struct AIDesignSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 if let plan {
+                    if let set = sets.first(where: { $0.id == setID }) {
+                        HStack {
+                            Label("Kept with this design", systemImage: "checkmark.circle").font(.caption).foregroundStyle(.secondary)
+                            Spacer()
+                            Button("Show Client") { keepPlan(plan); showcase = sets.first { $0.id == set.id } }
+                        }
+                    }
                     Text(plan.brief).font(.callout).fixedSize(horizontal: false, vertical: true)
                     ForEach(Array(plan.options.enumerated()), id: \.offset) { i, opt in
                         VStack(alignment: .leading, spacing: 6) {
@@ -156,6 +204,13 @@ struct AIDesignSheet: View {
                                 TextField("Budget", value: optionBinding(i, \.budget), format: .currency(code: "USD").precision(.fractionLength(0)))
                                     .textFieldStyle(.roundedBorder)
                                     .frame(width: 110)
+                            }
+                            if let made = builtDesign(i) {
+                                HStack {
+                                    Label("Built as \(made.name)", systemImage: "checkmark.seal").font(.caption).foregroundStyle(.secondary)
+                                    Spacer()
+                                    Button("Open") { openDesign(made.id) }.controlSize(.small)
+                                }
                             }
                             TextField("Summary", text: optionBinding(i, \.summary), axis: .vertical).textFieldStyle(.roundedBorder)
                             TextField("Scope, one item per line", text: Binding(
@@ -221,19 +276,24 @@ struct AIDesignSheet: View {
                 Spacer()
                 Button("Stop", role: .destructive) { task?.cancel() }.disabled(phase == .planning)
             } else {
+                if phase == .review && setID != nil {
+                    Label("Saved with this design", systemImage: "checkmark").font(.caption).foregroundStyle(.secondary)
+                }
                 Text(phase == .done ? "Done with \(AIDesigner.lastModel ?? GeminiModels.shared.preferred)." : "Gemini: \(GeminiModels.shared.order().first ?? GeminiModels.shared.preferred)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
                 Button(phase == .done ? "Close" : "Cancel") { dismiss() }
                 switch phase {
+                case .input where mode == .saved:
+                    EmptyView()
                 case .input:
                     Button(mode == .proposals ? "Draft Options" : "Make the Change") { start(mode == .proposals ? makePlan : applyEdit) }
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
                         .disabled(mode == .edit ? input.trimmingCharacters(in: .whitespacesAndNewlines).count <= 3 : pickedTiers.isEmpty)
                 case .review:
-                    Button("Back") { phase = .input }
+                    Button("Back") { if let plan { keepPlan(plan) }; phase = .input }
                     Button("Build \(include.filter { $0 }.count) Option\(include.filter { $0 }.count == 1 ? "" : "s")") { start(buildOptions) }
                         .buttonStyle(.borderedProminent)
                         .disabled(!include.contains(true))
@@ -282,22 +342,78 @@ struct AIDesignSheet: View {
         }
     }
 
-    /// Keeps the drafted (or edited) plan on the open design, so it outlasts the sheet.
+    /// Keeps the drafted (or edited) options with the open design as a saved set (AIHistory), so they outlast the
+    /// sheet: a new set for a new draft, the same set again for edits to it.
     private func keepPlan(_ p: ProposalPlan) {
-        guard let value = ClientRequirements.jsonValue(SavedAIPlan(plan: p, input: input)) else { return }
-        editor.apply("AI: Brief") { proj in
-            if proj.crm == nil { proj.crm = ProjectCRM() }
-            proj.crm?.otherFields["aiPlan"] = value
+        let id = setID ?? uid("aiset")
+        setID = id
+        let text = input
+        let model = AIDesigner.lastModel
+        changeHistory("AI: Proposal Options") { crm in
+            if let old = AIHistory.sets(in: crm).first(where: { $0.id == id }) {
+                if old.plan != p || old.input != text { AIHistory.update(id, plan: p, input: text, in: &crm) }
+            } else {
+                AIHistory.add(AIOptionSet(id: id, plan: p, input: text, model: model), to: &crm)
+            }
         }
     }
 
-    /// Reopens the plan drafted earlier, with no AI call.
-    private func openSavedPlan(_ saved: SavedAIPlan) {
+    /// Changes the saved AI history on the open design (and saves the file, so a closed window keeps it).
+    private func changeHistory(_ name: String, _ change: (inout ProjectCRM) -> Void) {
+        let before = project.crm
+        var crm = before ?? ProjectCRM()
+        change(&crm)
+        guard crm != before else { return }
+        editor.apply(name) { $0.crm = crm }
+        if editor.fileURL != nil { _ = try? AgentHost.save(editor) }
+        historyRev &+= 1
+    }
+
+    /// Reopens a saved set for review, with no AI call; options not built yet are ticked.
+    private func openSet(_ set: AIOptionSet) {
         error = nil
-        if !saved.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { input = saved.input }
-        plan = saved.plan
-        include = saved.options.map { _ in true }
+        if !set.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { input = set.input }
+        setID = set.id
+        plan = set.plan
+        include = set.options.map { !$0.isBuilt }
+        if !include.contains(true) { include = set.options.map { _ in true } }
+        mode = .proposals
         phase = .review
+    }
+
+    /// The design an option in the open set was built into.
+    private func builtDesign(_ i: Int) -> (id: String, name: String)? {
+        guard let set = sets.first(where: { $0.id == setID }), set.options.indices.contains(i),
+              let id = set.options[i].designId, let current = plan, current.options.indices.contains(i),
+              current.options[i].tier == set.options[i].tier else { return nil }
+        return (id, set.options[i].designName ?? "the design")
+    }
+
+    private func openDesign(_ id: String) {
+        if let s = CRMStore.shared.projects.first(where: { $0.projectID == id }) {
+            CRMStore.shared.openProject(s)
+        } else {
+            error = "That design isn\u{2019}t in your projects any more."
+        }
+    }
+
+    private func dateText(_ ms: Double) -> String {
+        ms > 0 ? Date(timeIntervalSince1970: ms / 1000).formatted(date: .abbreviated, time: .shortened) : ""
+    }
+
+    private func setMeta(_ set: AIOptionSet) -> String {
+        let built = set.options.filter(\.isBuilt).count
+        return [set.style?.label ?? "", "\(set.options.count) option\(set.options.count == 1 ? "" : "s")", set.budgetRange,
+                built > 0 ? "\(built) built" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    private func confirm(_ title: String, _ detail: String, _ button: String) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = detail
+        alert.addButton(withTitle: button)
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     private func push(_ text: String, _ tone: LogLine.Tone = .info) {
@@ -327,6 +443,7 @@ struct AIDesignSheet: View {
         saveRequirements()
         do {
             let p = try await AIDesigner.planProposals(on: editor, customerInput: input, tiers: pickedTiers, budget: budget.isEmpty ? nil : budget)
+            setID = nil // a new set; the earlier ones stay in Saved
             keepPlan(p)
             plan = p
             include = p.options.map { _ in true }
@@ -341,19 +458,67 @@ struct AIDesignSheet: View {
     private func applyEdit() async {
         log = []
         phase = .building
+        let request = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        // A version from just before the edit, so it can be undone after the window is closed (Saved → Go Back).
+        status = "Keeping a version to go back to…"
+        let versionID = await keepVersion(label: "Before AI edit: " + String(request.prefix(120)))
         status = "Editing the design…"
         do {
             let summary = try await AIDesigner.runDesignAgent(on: editor, instructions: AIRules.editInstructions(input), onEvent: onEvent)
             push(summary, .say)
+            recordEdit(request, summary: summary, ok: true, versionID: versionID)
             phase = .done
         } catch is CancellationError {
             push("Stopped.", .err)
+            recordEdit(request, summary: "Stopped before it finished.", ok: false, versionID: versionID)
             phase = .done
         } catch {
             self.error = explain(error)
+            recordEdit(request, summary: explain(error), ok: false, versionID: versionID)
             phase = .input
         }
         status = ""
+    }
+
+    /// Saves a version of the open design in the account (signed in only), giving up after 15 seconds.
+    private func keepVersion(label: String) async -> String? {
+        guard AccountStore.shared.isSignedIn else { return nil }
+        let snapshot = project
+        let saving = Task { try? await DesignVersionsStore.shared.save(snapshot, reason: .manual, label: label).id }
+        let timer = Task { try? await Task.sleep(for: .seconds(15)); saving.cancel() }
+        let id = await saving.value
+        timer.cancel()
+        return id
+    }
+
+    private func recordEdit(_ request: String, summary: String, ok: Bool, versionID: String?) {
+        guard !request.isEmpty else { return }
+        let rec = AIEditRecord(id: uid("aiedit"), created: Date().timeIntervalSince1970 * 1000,
+                               request: String(request.prefix(ClientRequirements.maxLength)), summary: String(summary.prefix(8000)),
+                               ok: ok, model: AIDesigner.lastModel, versionId: versionID)
+        changeHistory("AI: Edit Saved") { AIHistory.addEdit(rec, to: &$0) }
+    }
+
+    /// Puts the design back to the version kept just before an AI edit (keeping its name, client and history).
+    private func goBack(before edit: AIEditRecord) async {
+        guard let vid = edit.versionId,
+              confirm("Go back to before this AI edit?", "The design goes back to how it was before \u{201C}\(edit.request.prefix(80))\u{201D}, including any changes made since. Edit → Undo brings it back.", "Go Back") else { return }
+        status = "Going back…"
+        defer { status = "" }
+        do {
+            let store = DesignVersionsStore.shared
+            guard let v = try await store.list(projectId: project.id).first(where: { $0.id == vid }) else {
+                error = "That version isn\u{2019}t in your account any more."
+                return
+            }
+            let old = try await store.project(v)
+            let restored = DesignVersions.restored(current: project, version: old, takenAt: Date(timeIntervalSince1970: v.createdAt / 1000))
+            editor.apply("Go Back Before AI Edit") { $0 = restored }
+            if editor.fileURL != nil { _ = try? AgentHost.save(editor) }
+            historyRev &+= 1
+        } catch {
+            self.error = "Couldn\u{2019}t go back. \(error.localizedDescription)"
+        }
     }
 
     private func buildOptions() async {
@@ -365,8 +530,10 @@ struct AIDesignSheet: View {
         if editor.fileURL != nil { _ = try? AgentHost.save(editor) }
         let before = editor.project()
         let client = before.crm?.clientID.flatMap { id in CRMStore.shared.clients.first { $0.id == id } }
-        let chosen = plan.options.enumerated().filter { include.indices.contains($0.offset) && include[$0.offset] }.map(\.element)
-        for (i, opt) in chosen.enumerated() {
+        let chosen = plan.options.enumerated().filter { include.indices.contains($0.offset) && include[$0.offset] }
+        let setID = self.setID
+        for (i, pick) in chosen.enumerated() {
+            let at = pick.offset, opt = pick.element
             if Task.isCancelled { break }
             status = "Building option \(i + 1) of \(chosen.count): \(opt.name)"
             push("— \(opt.tier.label): \(opt.name) —", .ok)
@@ -376,12 +543,17 @@ struct AIDesignSheet: View {
                 error = "Could not copy the design. Save it and try again."
                 break
             }
-            let brief = ClientRequirements.jsonValue(SavedAIBrief(brief: plan.brief, option: opt))
+            let brief = ClientRequirements.jsonValue(SavedAIBrief(brief: plan.brief, option: opt, sourceId: before.id, setId: setID))
             copy.apply("AI: Option Tier") { p in
                 p.crm?.otherFields["optionTier"] = opt.tier == .custom ? .string("") : .string(opt.tier.rawValue)
-                // The drafted plan belongs to the "before"; the option keeps the brief it was built from.
-                p.crm?.otherFields["aiPlan"] = nil
+                // The saved options belong to the "before"; the option keeps the brief it was built from.
+                if p.crm != nil { AIHistory.dropFromCopy(&p.crm!) }
                 if let brief { p.crm?.otherFields["aiBrief"] = brief }
+            }
+            // The set remembers which design each option became (Saved → Open), even if the build stops.
+            if let setID {
+                let made = (id: copy.project().id, name: copy.project().name)
+                changeHistory("AI: Option Built") { AIHistory.markBuilt(setID, option: at, designId: made.id, designName: made.name, in: &$0) }
             }
             do {
                 let summary = try await AIDesigner.runDesignAgent(on: copy, instructions: AIRules.optionInstructions(plan: plan, option: opt, customerInput: input),
@@ -429,6 +601,115 @@ struct AIDesignSheet: View {
         return nil
     }
 
+    // MARK: - Saved
+
+    private func banner<Buttons: View>(icon: String, title: String, detail: String, @ViewBuilder buttons: () -> Buttons) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: icon)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).bold().lineLimit(1)
+                if !detail.isEmpty { Text(detail).foregroundStyle(.secondary).lineLimit(2) }
+            }
+            .font(.callout)
+            Spacer()
+            buttons()
+        }
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 8).fill(.quaternary.opacity(0.4)))
+    }
+
+    @ViewBuilder private var savedView: some View {
+        Picker("Saved", selection: $savedTab) {
+            Text("Proposal Options (\(sets.count))").tag(0)
+            Text("AI Edits (\(edits.count))").tag(1)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                if savedTab == 0 {
+                    if sets.isEmpty {
+                        Text("No saved options yet. Every set you draft in Proposals is kept here with this design, so you can reopen it, build from it or show it to the client.")
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(Array(sets.enumerated()), id: \.element.id) { n, set in setRow(set, latest: n == 0) }
+                } else {
+                    if edits.isEmpty {
+                        Text("No AI edits yet. Every change you ask for in Edit this design is kept here, with a way back to before it.")
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(edits) { e in editRow(e) }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(minHeight: 300)
+    }
+
+    private func setRow(_ set: AIOptionSet, latest: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(set.displayTitle).bold().lineLimit(1)
+                if latest {
+                    Text("Latest").font(.caption2.bold()).padding(.horizontal, 6).padding(.vertical, 1)
+                        .background(Capsule().fill(Color.accentColor.opacity(0.2)))
+                }
+                Spacer()
+                Button("Show Client") { showcase = set }
+                Button("Open") { openSet(set) }
+                Menu {
+                    Button("Rename…") { renameText = set.title; renaming = set }
+                    Button("Remove…", role: .destructive) {
+                        if confirm("Remove these saved options?", "The designs already built from them stay as they are.", "Remove") {
+                            changeHistory("AI: Remove Options") { AIHistory.remove(set.id, in: &$0) }
+                        }
+                    }
+                } label: { Image(systemName: "ellipsis.circle") }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+            }
+            Text(setMeta(set)).font(.caption).foregroundStyle(.secondary)
+            if !set.brief.isEmpty { Text(set.brief).font(.callout).foregroundStyle(.secondary).lineLimit(2) }
+            ForEach(set.byBudget.map { $0.index }, id: \.self) { i in
+                let o = set.options[i]
+                HStack {
+                    Text(o.tier.label).font(.caption.bold()).foregroundStyle(.secondary).frame(width: 52, alignment: .leading)
+                    Text(o.name).lineLimit(1)
+                    Spacer()
+                    if o.budget > 0 { Text(AIHistory.money(o.budget)).monospacedDigit().foregroundStyle(.secondary) }
+                    if let id = o.designId { Button("Open Design") { openDesign(id) }.controlSize(.small) }
+                }
+                .font(.callout)
+            }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 8).fill(.quaternary.opacity(0.4)))
+    }
+
+    private func editRow(_ e: AIEditRecord) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(e.request).bold().lineLimit(3)
+                Spacer()
+                Button("Use Again") { input = e.request; mode = .edit }
+                if e.versionId != nil && AccountStore.shared.isSignedIn {
+                    Button("Go Back to Before") { start { await goBack(before: e) } }
+                }
+                Button { changeHistory("AI: Remove Edit") { AIHistory.removeEdit(e.id, in: &$0) } } label: { Image(systemName: "trash") }
+                    .buttonStyle(.borderless)
+                    .help("Remove from this list")
+            }
+            Text([dateText(e.created), e.model ?? "", e.ok ? "" : "didn\u{2019}t finish"].filter { !$0.isEmpty }.joined(separator: " · "))
+                .font(.caption)
+                .foregroundStyle(e.ok ? Color.secondary : Color.orange)
+            if !e.summary.isEmpty {
+                Text(e.summary).font(.callout).foregroundStyle(.secondary).lineLimit(4).textSelection(.enabled)
+            }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 8).fill(.quaternary.opacity(0.4)))
+    }
+
     // MARK: - Log text (the web app's labels)
 
     private static let toolLabel: [String: String] = [
@@ -447,5 +728,65 @@ struct AIDesignSheet: View {
         case "place_items": return "\(base): \(a["item"]?.stringValue ?? "")"
         default: return base
         }
+    }
+}
+
+/// A saved set laid out to show the client (the web app's OptionSetShowcase): lowest budget first.
+struct AIOptionShowcase: View {
+    let set: AIOptionSet
+    let client: String
+    let property: String
+    let open: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(client.isEmpty ? "Design options" : "Design options for \(client)").font(.largeTitle.bold())
+                Text([property, set.created > 0 ? Date(timeIntervalSince1970: set.created / 1000).formatted(date: .long, time: .omitted) : ""]
+                    .filter { !$0.isEmpty }.joined(separator: " · "))
+                    .foregroundStyle(.secondary)
+            }
+            if !set.brief.isEmpty { Text(set.brief).font(.title3).fixedSize(horizontal: false, vertical: true) }
+            if set.style == .sizes {
+                Text("One plan at three sizes: each option builds on the one before it.").foregroundStyle(.secondary)
+            }
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 14, alignment: .top)], spacing: 14) {
+                    ForEach(set.byBudget.map { $0.index }, id: \.self) { i in card(set.options[i]) }
+                }
+            }
+            HStack {
+                Text("Budgets are estimates for planning and will be confirmed in the proposal.").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(28)
+        .frame(minWidth: 820, minHeight: 600)
+    }
+
+    private func card(_ o: AISetOption) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(o.tier == .custom ? "Option" : o.tier.label).font(.caption.bold()).textCase(.uppercase).foregroundStyle(.secondary)
+            Text(o.name).font(.title2.bold())
+            if o.budget > 0 {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(AIHistory.money(o.budget)).font(.title.bold()).monospacedDigit()
+                    Text("estimated").foregroundStyle(.secondary)
+                }
+            }
+            if !o.summary.isEmpty { Text(o.summary).fixedSize(horizontal: false, vertical: true) }
+            if !o.scope.isEmpty {
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(Array(o.scope.prefix(12).enumerated()), id: \.offset) { _, line in Text("• " + line).font(.callout) }
+                }
+            }
+            Spacer(minLength: 0)
+            if let id = o.designId { Button("Open This Design") { dismiss(); open(id) } }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, minHeight: 260, alignment: .topLeading)
+        .background(RoundedRectangle(cornerRadius: 12).fill(.quaternary.opacity(0.35)))
     }
 }

@@ -2,7 +2,7 @@
 // assistant runs its own copy of the connector on its own port; the app connects to the ones the user turns on here.
 // The web app's connector is mcp/server.mjs (run with Node); Landscape Logics for Windows bundles it as landscapelogics-mcp.exe.
 import { useEffect, useRef, useState } from 'react';
-import { MessageSquare, Sparkles, Wand2, Check, Copy, ExternalLink, Share2, Square, X, Settings2, RefreshCw } from 'lucide-react';
+import { MessageSquare, Sparkles, Wand2, Check, Copy, ExternalLink, Share2, Square, X, Settings2, RefreshCw, History } from 'lucide-react';
 import {
   useAssistants,
   setBridgeEnabled,
@@ -182,6 +182,17 @@ export function AssistantsButton(p: { dark?: boolean; align?: 'left' | 'right'; 
               >
                 <Wand2 size={14} />
                 Edit Design with AI…
+              </button>
+              <button
+                className="btn btn-sm btn-ghost"
+                style={{ justifyContent: 'flex-start', color: 'var(--text)' }}
+                onClick={() => {
+                  setOpen(false);
+                  store.set({ dialog: { kind: 'ai-design', data: { mode: 'history' } } });
+                }}
+              >
+                <History size={14} />
+                Saved AI Options &amp; Edits…
               </button>
               <div style={{ height: 1, background: 'var(--border)', margin: '2px 4px' }} />
             </>

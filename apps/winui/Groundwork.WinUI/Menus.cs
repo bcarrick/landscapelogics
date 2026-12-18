@@ -25,7 +25,7 @@ internal sealed class Menus
         "view.2d", "view.3d", "view.split", "view.fit", "view.grid", "view.snapGrid", "view.leftPanel", "view.rightPanel", "view.nativeInspector",
         "view.walk", "view.fly", "view.fastEdit", "view.present", "view.media",
         "drawer.presentation", "drawer.construction", "drawer.data", "design.library", "design.autoPopulate", "design.proposal",
-        "tools.aiProposals", "tools.aiEdit",
+        "tools.aiProposals", "tools.aiEdit", "tools.aiHistory",
     };
 
     /// <summary>Items that need something selected.</summary>
@@ -49,6 +49,7 @@ internal sealed class Menus
         ["design.proposal"] = "estimates",
         ["tools.aiProposals"] = "assistants",
         ["tools.aiEdit"] = "assistants",
+        ["tools.aiHistory"] = "assistants",
         ["tools.assistants"] = "assistants",
     };
 
@@ -158,6 +159,7 @@ internal sealed class Menus
         var tools = Menu("Tools");
         Add(tools, Item("tools.aiProposals", "AI design options…", ""));
         Add(tools, Item("tools.aiEdit", "Edit with AI…"));
+        Add(tools, Item("tools.aiHistory", "Saved AI options and edits…"));
         Add(tools, Item("tools.assistants", "Connect ChatGPT, Claude or Codex…", ""));
         Add(tools, Item("tools.claudeDesktop", "Add Landscape Logics to Claude Desktop"));
         tools.Items.Add(new MenuFlyoutSeparator());

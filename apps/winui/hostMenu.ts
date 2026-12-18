@@ -330,6 +330,9 @@ export function runHostCommand(id: string): void {
     case 'tools.aiEdit':
       if (editor && isFeatureOn('assistants')) store.set({ dialog: { kind: 'ai-design', data: { mode: 'edit' } } });
       return;
+    case 'tools.aiHistory':
+      if (editor && isFeatureOn('assistants')) store.set({ dialog: { kind: 'ai-design', data: { mode: 'history' } } });
+      return;
     case 'tools.assistants':
       if (isFeatureOn('assistants')) store.set({ dialog: { kind: 'chatgpt' } });
       return;

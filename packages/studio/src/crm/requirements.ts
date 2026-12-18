@@ -24,6 +24,9 @@ export interface SavedAiBrief {
   option: ProposalOption;
   /** epoch ms */
   created: number;
+  /** the "before" design it was built from, and the option set there (crm/aiHistory.ts) */
+  sourceId?: string;
+  setId?: string;
 }
 
 const TIERS: readonly Tier[] = ['good', 'better', 'best', 'custom'];
@@ -67,7 +70,12 @@ export function readAiBrief(crm: ProjectCrm | undefined): SavedAiBrief | null {
   const brief = str(b.brief, 8000);
   const option = cleanOption(b.option);
   if (brief === null || !option) return null;
-  return { brief, option, created: cleanCreated(b.created) };
+  const out: SavedAiBrief = { brief, option, created: cleanCreated(b.created) };
+  const sourceId = str(b.sourceId, 200);
+  const setId = str(b.setId, 200);
+  if (sourceId) out.sourceId = sourceId;
+  if (setId) out.setId = setId;
+  return out;
 }
 
 export function makeAiPlan(plan: ProposalPlan, input: string, now = Date.now()): SavedAiPlan {
@@ -79,8 +87,14 @@ export function makeAiPlan(plan: ProposalPlan, input: string, now = Date.now()):
   };
 }
 
-export function makeAiBrief(plan: ProposalPlan, option: ProposalOption, now = Date.now()): SavedAiBrief {
-  return { brief: plan.brief, option: { ...option, scope: [...option.scope] }, created: now };
+export function makeAiBrief(plan: ProposalPlan, option: ProposalOption, now = Date.now(), from?: { sourceId: string; setId: string }): SavedAiBrief {
+  const b: SavedAiBrief = {
+    brief: plan.brief,
+    option: { tier: option.tier, name: option.name, summary: option.summary, scope: [...option.scope], budget: option.budget },
+    created: now,
+  };
+  if (from) Object.assign(b, from);
+  return b;
 }
 
 /** The requirements for a design: its client's when it has a saved client with some, else the design's own. */
