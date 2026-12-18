@@ -52,7 +52,7 @@ fn welcome_message(client: ClientKind, port: u16) -> String {
         "type": "welcome",
         "connector": "landscapelogics-mcp",
         "version": CONNECTOR_VERSION,
-        "client": match client { ClientKind::Claude => "claude", ClientKind::ChatGpt => "chatgpt", ClientKind::Gemini => "gemini" },
+        "client": match client { ClientKind::Claude => "claude", ClientKind::ChatGpt => "chatgpt", ClientKind::Gemini => "gemini", ClientKind::Grok => "grok", ClientKind::Copilot => "copilot" },
         "clientLabel": client.name(),
         "mcpClient": MCP_CLIENT.lock().unwrap().clone(),
         "port": port
@@ -72,6 +72,8 @@ enum ClientKind {
     Claude,
     ChatGpt,
     Gemini,
+    Grok,
+    Copilot,
 }
 
 impl ClientKind {
@@ -79,7 +81,9 @@ impl ClientKind {
         match self {
             ClientKind::Claude => "Claude",
             ClientKind::ChatGpt => "ChatGPT",
-            ClientKind::Gemini => "Gemini (Antigravity)",
+            ClientKind::Gemini => "Gemini",
+            ClientKind::Grok => "Grok",
+            ClientKind::Copilot => "GitHub Copilot",
         }
     }
 
@@ -88,16 +92,20 @@ impl ClientKind {
             ClientKind::Claude => 0,
             ClientKind::ChatGpt => PORTS_PER_CLIENT,
             ClientKind::Gemini => 2 * PORTS_PER_CLIENT,
+            ClientKind::Grok => 3 * PORTS_PER_CLIENT,
+            ClientKind::Copilot => 4 * PORTS_PER_CLIENT,
         }
     }
 
     fn connect_instructions(self) -> &'static str {
         match self {
-            ClientKind::Claude => "In Landscape Logics for Windows, choose Assistants > Connect Claude.",
+            ClientKind::Claude => "In Landscape Logics for Windows, choose Assistants > Set Up AI Assistants…, pick Claude and press Turn On.",
             ClientKind::ChatGpt => {
-                "Open the project you want to share, then choose Assistants > ChatGPT… > Share This Project in Landscape Logics for Windows."
+                "Open the project you want to share, then choose Assistants > Set Up AI Assistants…, pick ChatGPT and press Share This Project in Landscape Logics for Windows."
             }
-            ClientKind::Gemini => "In Landscape Logics for Windows, choose Assistants > Connect Gemini (Antigravity).",
+            ClientKind::Gemini => "In Landscape Logics for Windows, choose Assistants > Set Up AI Assistants…, pick Gemini and press Turn On.",
+            ClientKind::Grok => "In Landscape Logics for Windows, choose Assistants > Set Up AI Assistants…, pick Grok and press Turn On.",
+            ClientKind::Copilot => "In Landscape Logics for Windows, choose Assistants > Set Up AI Assistants…, pick GitHub Copilot and press Turn On.",
         }
     }
 }
@@ -116,20 +124,22 @@ fn parse_client() -> ClientKind {
             "claude" => return ClientKind::Claude,
             "chatgpt" => return ClientKind::ChatGpt,
             "gemini" => return ClientKind::Gemini,
+            "grok" => return ClientKind::Grok,
+            "copilot" => return ClientKind::Copilot,
             _ => {}
         }
     }
     if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
-        log("Usage: landscapelogics-mcp [--client claude|chatgpt|gemini]");
+        log("Usage: landscapelogics-mcp [--client claude|chatgpt|gemini|grok|copilot]");
         std::process::exit(0);
     }
-    log("Usage: landscapelogics-mcp [--client claude|chatgpt|gemini]");
+    log("Usage: landscapelogics-mcp [--client claude|chatgpt|gemini|grok|copilot]");
     std::process::exit(64);
 }
 
 fn configured_base_port() -> u16 {
     let default_port = 7521u16;
-    let highest = u16::MAX - (3 * PORTS_PER_CLIENT - 1);
+    let highest = u16::MAX - (5 * PORTS_PER_CLIENT - 1);
     match env::var("GROUNDWORK_NATIVE_PORT") {
         Ok(v) => match v.parse::<u16>() {
             Ok(p) if p >= 1 && p <= highest => p,

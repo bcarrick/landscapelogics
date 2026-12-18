@@ -203,7 +203,7 @@ struct EditorView: View {
         .accentColor(GroundworkStyle.accent)
         .background(GroundworkStyle.background)
         .navigationTitle(project.name)
-        .sheet(isPresented: $showChatGPT) { ChatGPTConnectionSheet(editor: handle, projectName: project.name) }
+        .sheet(isPresented: $showChatGPT) { AssistantSetupSheet(editor: handle, projectName: project.name) }
         .sheet(isPresented: $showAIDesign) { AIDesignSheet(editor: handle) }
         .sheet(isPresented: $showData) { SmartDataView(project: project, model: model, edit: edit) }
         .sheet(isPresented: $showProposal) { ProposalSheet(project: project, edit: edit) }

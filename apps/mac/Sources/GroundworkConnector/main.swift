@@ -15,13 +15,15 @@ let bundleID = "app.groundwork.native"
 private let portsPerClient = 10
 
 enum ConnectorClient: String {
-    case claude, chatgpt, gemini
+    case claude, chatgpt, gemini, grok, copilot
 
     var name: String {
         switch self {
         case .claude: "Claude"
         case .chatgpt: "ChatGPT"
-        case .gemini: "Gemini (Antigravity)"
+        case .gemini: "Gemini"
+        case .grok: "Grok"
+        case .copilot: "GitHub Copilot"
         }
     }
     var portOffset: Int {
@@ -29,13 +31,17 @@ enum ConnectorClient: String {
         case .claude: 0
         case .chatgpt: portsPerClient
         case .gemini: 2 * portsPerClient
+        case .grok: 3 * portsPerClient
+        case .copilot: 4 * portsPerClient
         }
     }
     var connectInstructions: String {
         switch self {
-        case .claude: "In Landscape Logics, choose Assistants > Connect Claude."
-        case .chatgpt: "Open the project you want to use, then choose Assistants > ChatGPT… > Share This Project in Landscape Logics."
-        case .gemini: "In Landscape Logics, choose Assistants > Connect Gemini (Antigravity)."
+        case .claude: "In Landscape Logics, choose Assistants > Set Up AI Assistants…, pick Claude and turn it on."
+        case .chatgpt: "Open the project you want to use, then choose Assistants > Set Up AI Assistants…, pick ChatGPT and choose Share This Project in Landscape Logics."
+        case .gemini: "In Landscape Logics, choose Assistants > Set Up AI Assistants…, pick Gemini and turn it on."
+        case .grok: "In Landscape Logics, choose Assistants > Set Up AI Assistants…, pick Grok and turn it on."
+        case .copilot: "In Landscape Logics, choose Assistants > Set Up AI Assistants…, pick GitHub Copilot and turn it on."
         }
     }
 }
@@ -45,7 +51,7 @@ func selectedClient(_ arguments: [String]) -> ConnectorClient {
     if arguments.count == 2, arguments[0] == "--client", let client = ConnectorClient(rawValue: arguments[1]) {
         return client
     }
-    log("Usage: landscapelogics-mcp [--client claude|chatgpt|gemini]")
+    log("Usage: landscapelogics-mcp [--client claude|chatgpt|gemini|grok|copilot]")
     exit(arguments == ["--help"] || arguments == ["-h"] ? 0 : 64)
 }
 
@@ -53,7 +59,7 @@ let client = selectedClient(Array(CommandLine.arguments.dropFirst()))
 
 private func configuredBasePort() -> Int {
     let defaultPort = 7521
-    let highestBase = Int(UInt16.max) - (3 * portsPerClient - 1)
+    let highestBase = Int(UInt16.max) - (5 * portsPerClient - 1)
     guard let value = ProcessInfo.processInfo.environment["GROUNDWORK_NATIVE_PORT"] else { return defaultPort }
     guard let port = Int(value), (1...highestBase).contains(port) else {
         log("GROUNDWORK_NATIVE_PORT must be a port from 1 to \(highestBase). Using \(defaultPort).")

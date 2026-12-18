@@ -2,6 +2,8 @@
 // - Claude channel: scans loopback ports 7520..7525 (7520 web connector + 7521.. native helper)
 // - ChatGPT channel: scans loopback ports 7531..7535 (enabled explicitly when user clicks "Share This Project")
 // - Gemini channel: scans loopback ports 7541..7545
+// - Grok channel (Grok Build): scans loopback ports 7551..7555
+// - GitHub Copilot channel: scans loopback ports 7561..7565
 import { useSyncExternalStore } from 'react';
 import { runAgentTool, AGENT_TOOL_NAMES } from './agentTools';
 import { edition } from '@landscapelogics/edition';
@@ -12,8 +14,12 @@ export const DEFAULT_PORT = 7521;
 const CLAUDE_PORTS = [7521, 7520, 7522, 7523, 7524, 7525];
 const CHATGPT_PORTS = [7531, 7532, 7533, 7534, 7535];
 const GEMINI_PORTS = [7541, 7542, 7543, 7544, 7545];
+const GROK_PORTS = [7551, 7552, 7553, 7554, 7555];
+const COPILOT_PORTS = [7561, 7562, 7563, 7564, 7565];
 const KEY = 'groundwork.claudeBridge.v1';
 const GEMINI_KEY = 'groundwork.geminiBridge.v1';
+const GROK_KEY = 'landscapelogics.grokBridge.v1';
+const COPILOT_KEY = 'landscapelogics.copilotBridge.v1';
 
 export interface BridgeState {
   enabled: boolean;
@@ -89,6 +95,8 @@ export interface AssistantsState {
   claude: BridgeState;
   chatgpt: BridgeState;
   gemini: BridgeState;
+  grok: BridgeState;
+  copilot: BridgeState;
 }
 
 class AssistantChannel {
@@ -325,22 +333,39 @@ const listeners = new Set<() => void>();
 let snapshot: AssistantsState;
 
 function notify() {
-  snapshot = { claude: claudeChannel.state, chatgpt: chatgptChannel.state, gemini: geminiChannel.state };
-// A closing window hands its assistants back, so a window that was waiting on them takes over.
-if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-  window.addEventListener('pagehide', () => {
-    claudeChannel.release();
-    chatgptChannel.release();
-    geminiChannel.release();
-  });
-}
+  snapshot = channelStates();
   listeners.forEach((l) => l());
 }
 
 const claudeChannel = new AssistantChannel('Claude', CLAUDE_PORTS, KEY, notify);
 const chatgptChannel = new AssistantChannel('ChatGPT', CHATGPT_PORTS, null, notify);
 const geminiChannel = new AssistantChannel('Gemini', GEMINI_PORTS, GEMINI_KEY, notify);
-snapshot = { claude: claudeChannel.state, chatgpt: chatgptChannel.state, gemini: geminiChannel.state };
+const grokChannel = new AssistantChannel('Grok', GROK_PORTS, GROK_KEY, notify);
+const copilotChannel = new AssistantChannel('GitHub Copilot', COPILOT_PORTS, COPILOT_KEY, notify);
+const channels: Record<keyof AssistantsState, AssistantChannel> = {
+  claude: claudeChannel,
+  chatgpt: chatgptChannel,
+  gemini: geminiChannel,
+  grok: grokChannel,
+  copilot: copilotChannel,
+};
+function channelStates(): AssistantsState {
+  return {
+    claude: claudeChannel.state,
+    chatgpt: chatgptChannel.state,
+    gemini: geminiChannel.state,
+    grok: grokChannel.state,
+    copilot: copilotChannel.state,
+  };
+}
+snapshot = channelStates();
+
+// A closing window hands its assistants back, so a window that was waiting on them takes over.
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('pagehide', () => {
+    for (const c of Object.values(channels)) c.release();
+  });
+}
 
 export function useAssistants(): AssistantsState {
   return useSyncExternalStore(
@@ -377,16 +402,24 @@ export function setGeminiEnabled(on: boolean) {
   geminiChannel.setEnabled(on);
 }
 
+/** Turn an assistant on or off. ChatGPT is on only while it shares the open project, so on means "share this project". */
+export function setAssistantEnabled(which: keyof AssistantsState, on: boolean) {
+  if (which === 'chatgpt') {
+    if (on) shareProjectWithChatGPT();
+    else stopSharingWithChatGPT();
+    return;
+  }
+  channels[which].setEnabled(on);
+}
+
 /** Look for an assistant's connector right away (the "Retry now" button). */
 export function retryAssistant(which: keyof AssistantsState) {
-  ({ claude: claudeChannel, chatgpt: chatgptChannel, gemini: geminiChannel })[which].retryNow();
+  channels[which].retryNow();
 }
 
 export function startBridgeIfEnabled() {
-  if (claudeChannel.state.enabled) {
-    claudeChannel.setEnabled(true);
-  }
-  if (geminiChannel.state.enabled) {
-    geminiChannel.setEnabled(true);
+  // ChatGPT isn't remembered: it shares one project at a time, by choice.
+  for (const c of [claudeChannel, geminiChannel, grokChannel, copilotChannel]) {
+    if (c.state.enabled) c.setEnabled(true);
   }
 }

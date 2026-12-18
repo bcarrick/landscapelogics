@@ -1,12 +1,12 @@
 # Landscape Logics connector for AI assistants (MCP)
 
-This connector lets Claude, ChatGPT (Codex) or Gemini (Antigravity) design in Landscape Logics. It works with Claude Desktop, Claude Code, Codex, Antigravity, or any MCP client. Claude's actions run in the live app, so you watch the design change as Claude works. Claude can render 3D views and the 2D plan to check its own work.
+This connector lets Claude, ChatGPT (Codex), Gemini (Antigravity), Grok (Grok Build) or GitHub Copilot design in Landscape Logics. It works with Claude Desktop, Claude Code, Codex, Antigravity, or any MCP client. Claude's actions run in the live app, so you watch the design change as Claude works. Claude can render 3D views and the 2D plan to check its own work.
 
 ## How it works
 
 1. The assistant starts this MCP server (`server.mjs`) on your computer.
 2. The server serves the Landscape Logics app at http://localhost:7520 and waits for it to connect.
-3. In Landscape Logics, turn on AI assistants under **Settings → Features** if the top bar has no **Assistants** menu, then open the **Assistants** menu in the top bar and turn the assistant on (**Connect Claude**, **Share This Project** for ChatGPT, or **Connect Gemini**). The app connects and runs each tool call in the editor.
+3. In Landscape Logics, turn on AI assistants under **Settings → Features** if the top bar has no **Assistants** menu, then open the **Assistants** menu in the top bar choose **Set Up AI Assistants…**, pick the assistant (Claude, ChatGPT, Gemini, Grok or GitHub Copilot) and press **Turn On** (**Share This Project** for ChatGPT). The dialog shows the setup steps and config for each assistant's apps. The app connects and runs each tool call in the editor.
 
 Each assistant gets its own port, matching Landscape Logics for Windows and Landscape Logics for Mac, so several can be set up at once:
 
@@ -15,6 +15,8 @@ Each assistant gets its own port, matching Landscape Logics for Windows and Land
 | Claude | `node server.mjs` | 7520 |
 | ChatGPT (Codex) | `node server.mjs --client chatgpt` | 7531 |
 | Gemini (Antigravity) | `node server.mjs --client gemini` | 7541 |
+| Grok (Grok Build) | `node server.mjs --client grok` | 7551 |
+| GitHub Copilot | `node server.mjs --client copilot` | 7561 |
 
 If a port is taken (for example by Landscape Logics for Mac's helper), the connector uses the next one, up to four higher; the app checks those too. Set `GROUNDWORK_PORT` to force a port.
 
@@ -72,7 +74,7 @@ args = ["/absolute/path/to/landscapelogics/mcp/server.mjs", "--client", "chatgpt
 
 ### Gemini (Antigravity)
 
-Add this to Antigravity's `mcp_config.json`, then choose **Connect Gemini** in Landscape Logics' Assistants menu:
+Add this to Antigravity's `mcp_config.json`, then turn Gemini on in Landscape Logics' **Assistants → Set Up AI Assistants…**:
 
 ```json
 {

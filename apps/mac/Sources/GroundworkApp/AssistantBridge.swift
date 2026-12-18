@@ -166,24 +166,42 @@ struct WindowReader: NSViewRepresentable {
 
 // MARK: - Connection to the connector
 
-enum AssistantClient {
+enum AssistantClient: CaseIterable {
     case claude
     case chatGPT
     case gemini
+    case grok
+    case copilot
 
     var name: String {
         switch self {
         case .claude: "Claude"
         case .chatGPT: "ChatGPT"
         case .gemini: "Gemini"
+        case .grok: "Grok"
+        case .copilot: "GitHub Copilot"
         }
     }
 
+    /// The connector's --client value (Claude is its default channel). Matches GroundworkConnector's ConnectorClient.
+    var clientArgument: String {
+        switch self {
+        case .claude: "claude"
+        case .chatGPT: "chatgpt"
+        case .gemini: "gemini"
+        case .grok: "grok"
+        case .copilot: "copilot"
+        }
+    }
+
+    /// Ten ports per assistant from the base port, in the same order as the helper (GroundworkConnector/main.swift).
     var portOffset: Int {
         switch self {
         case .claude: 0
         case .chatGPT: 10
         case .gemini: 20
+        case .grok: 30
+        case .copilot: 40
         }
     }
 
@@ -191,6 +209,8 @@ enum AssistantClient {
         switch self {
         case .claude: "claudeBridgeEnabled"
         case .gemini: "geminiBridgeEnabled"
+        case .grok: "grokBridgeEnabled"
+        case .copilot: "copilotBridgeEnabled"
         case .chatGPT: nil
         }
     }
@@ -209,9 +229,22 @@ final class AssistantBridge {
     static let claude = AssistantBridge(.claude)
     static let chatGPT = AssistantBridge(.chatGPT)
     static let gemini = AssistantBridge(.gemini)
+    static let grok = AssistantBridge(.grok)
+    static let copilot = AssistantBridge(.copilot)
+    /// Every assistant, in the order the menu and the setup sheet list them.
+    static var all: [AssistantBridge] { [claude, chatGPT, gemini, grok, copilot] }
+    static func bridge(for client: AssistantClient) -> AssistantBridge {
+        switch client {
+        case .claude: claude
+        case .chatGPT: chatGPT
+        case .gemini: gemini
+        case .grok: grok
+        case .copilot: copilot
+        }
+    }
     private static let basePort = {
         guard let port = Int(ProcessInfo.processInfo.environment["GROUNDWORK_NATIVE_PORT"] ?? ""),
-              (1...65506).contains(port) else { return 7521 }
+              (1...65486).contains(port) else { return 7521 }
         return port
     }()
 
@@ -573,16 +606,20 @@ extension AssistantBridge {
             case .noClaudeDesktop:
                 return "Install Claude Desktop, or add the connector to Claude Code, then open a chat."
             case .notAdded:
-                return "Claude Desktop doesn't have the Landscape Logics connector yet. Choose Add Landscape Logics to Claude Desktop…, then reopen Claude."
+                return "Claude Desktop doesn't have the Landscape Logics connector yet. In Set Up AI Assistants…, choose Add to Claude Desktop, then reopen Claude."
             case .otherCopy:
-                return "Claude Desktop starts another copy of Landscape Logics. Choose Add Landscape Logics to Claude Desktop… to point it here, then reopen Claude."
+                return "Claude Desktop starts another copy of Landscape Logics. In Set Up AI Assistants…, choose Add to Claude Desktop to point it here, then reopen Claude."
             case .added:
                 return "Open Claude Desktop and start a chat; Claude starts the connector and Landscape Logics finds it."
             }
         case .chatGPT:
-            return "Start Codex or the tunnel with the Landscape Logics connector (see ChatGPT…)."
+            return "Start Codex or the tunnel with the Landscape Logics connector (see Set Up AI Assistants…)."
         case .gemini:
-            return "Open Antigravity with the Landscape Logics connector (Landscape Logics menu > Add Connector to Antigravity…)."
+            return "Open Antigravity or Gemini CLI with the Landscape Logics connector added (see Set Up AI Assistants…)."
+        case .grok:
+            return "Start Grok Build with the Landscape Logics connector added (see Set Up AI Assistants…)."
+        case .copilot:
+            return "Open GitHub Copilot in VS Code or the Copilot CLI with the Landscape Logics connector added (see Set Up AI Assistants…)."
         }
     }
 

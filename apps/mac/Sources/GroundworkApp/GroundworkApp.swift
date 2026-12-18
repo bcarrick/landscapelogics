@@ -10,8 +10,7 @@ struct GroundworkApp: App {
     init() {
         MainActor.assumeIsolated {
             AccountStore.shared.restore()
-            AssistantBridge.claude.start()
-            AssistantBridge.gemini.start()
+            for bridge in AssistantBridge.all { bridge.start() }
         }
     }
 
@@ -34,9 +33,6 @@ struct GroundworkApp: App {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString("Landscape Logics for Mac \(BuildInfo.short)", forType: .string)
                 }
-                Divider()
-                Button("Add Connector to Antigravity (Gemini)…") { AntigravitySetup.install() }
-                Button("Add Connector to Claude Desktop…") { ClaudeDesktopSetup.install() }
             }
         }
 
