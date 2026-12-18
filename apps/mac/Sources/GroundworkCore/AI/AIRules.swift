@@ -25,13 +25,26 @@ public struct ProposalOption: Equatable, Sendable, Codable, Identifiable {
     }
 }
 
+/// How a plan's options relate (designPrompts.ts PlanStyle): a different idea per option at rising budgets, or one
+/// design at three sizes, each tier keeping the one below and adding to it.
+public enum AIPlanStyle: String, CaseIterable, Sendable, Codable {
+    case ideas, sizes
+    public var label: String { self == .ideas ? "Different ideas" : "One plan, three sizes" }
+    public var help: String {
+        self == .ideas ? "A different design idea for each option, at rising budgets" : "One design at three sizes: each tier keeps the one below and adds to it"
+    }
+}
+
 public struct ProposalPlan: Equatable, Sendable, Codable {
     public var brief: String
     public var options: [ProposalOption]
+    /// how the options were drafted; nil on plans from before Dec 2026
+    public var style: AIPlanStyle?
 
-    public init(brief: String, options: [ProposalOption]) {
+    public init(brief: String, options: [ProposalOption], style: AIPlanStyle? = nil) {
         self.brief = brief
         self.options = options
+        self.style = style
     }
 }
 
@@ -78,12 +91,24 @@ public enum AIRules {
     public static func priceList(_ prices: [String: Double]) -> String { string("priceList", [prices]) }
     public static func catalogDigest(zone: Double?) -> String { string("catalogDigest", [zone.map { $0 as Any } ?? NSNull()]) }
 
-    public static func planPromptText(customerInput: String, tiers: [AITier], budget: String?, zone: Double?, prices: String, designText: String) -> String {
-        var input: [String: Any] = ["customerInput": customerInput, "tiers": tiers.map(\.rawValue)]
+    public static func planPromptText(customerInput: String, tiers: [AITier], budget: String?, zone: Double?, prices: String, designText: String, style: AIPlanStyle = .ideas) -> String {
+        var input: [String: Any] = ["customerInput": customerInput, "tiers": tiers.map(\.rawValue), "style": style.rawValue]
         if let budget, !budget.isEmpty { input["budget"] = budget }
         if let zone { input["zone"] = zone }
         return string("planPromptText", [input, prices, designText])
     }
+
+    /// A drafted plan made dependable, as the web app does it (normalizePlan): exactly the requested tiers in order,
+    /// budgets rising good to best. `missing` counts the tiers it could not fill; nil when the reply isn't JSON.
+    public static func normalizePlan(_ text: String, tiers: [AITier], style: AIPlanStyle) -> (plan: ProposalPlan, missing: Int)? {
+        struct Result: Decodable { let plan: ProposalPlan; let missing: [String] }
+        let json = string("normalizePlanJson", [text, tiers.map(\.rawValue), style.rawValue])
+        guard !json.isEmpty, let r = try? JSONDecoder().decode(Result.self, from: Data(json.utf8)) else { return nil }
+        return (r.plan, r.missing.count)
+    }
+
+    /// The asking-again note when a plan came back short of options.
+    public static func planRetryText(got: Int, tiers: [AITier]) -> String { string("planRetryText", [got, tiers.map(\.rawValue)]) }
 
     public static func budgetNote(budget: Double, baseline: Double) -> String { string("budgetNote", [budget, baseline]) }
 

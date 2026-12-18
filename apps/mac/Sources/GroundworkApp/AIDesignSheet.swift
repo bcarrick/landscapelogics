@@ -36,6 +36,7 @@ struct AIDesignSheet: View {
     @State private var phase: Phase = .input
     @State private var input = ""
     @State private var tiers: Set<AITier> = [.good, .better, .best]
+    @State private var style: AIPlanStyle = .ideas
     @State private var plan: ProposalPlan?
     @State private var include: [Bool] = []
     @State private var log: [LogLine] = []
@@ -121,8 +122,13 @@ struct AIDesignSheet: View {
                 .frame(minHeight: 140)
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.quaternary))
             if mode == .proposals {
+                Picker("Options:", selection: $style) {
+                    ForEach(AIPlanStyle.allCases, id: \.self) { s in Text(s.label).help(s.help).tag(s) }
+                }
+                .pickerStyle(.segmented)
+                .fixedSize()
                 HStack(spacing: 14) {
-                    Text("Options:")
+                    Text("Tiers:")
                     ForEach(AITier.allCases, id: \.self) { t in
                         Toggle(t.label, isOn: Binding(get: { tiers.contains(t) }, set: { on in if on { tiers.insert(t) } else { tiers.remove(t) } }))
                     }
@@ -296,6 +302,7 @@ struct AIDesignSheet: View {
         error = nil
         if !saved.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { input = saved.input }
         plan = saved.plan
+        if let s = saved.style { style = s }
         include = saved.options.map { _ in true }
         phase = .review
     }
@@ -326,7 +333,7 @@ struct AIDesignSheet: View {
         // Saved before the AI call, so the requirements are kept even if it fails.
         saveRequirements()
         do {
-            let p = try await AIDesigner.planProposals(on: editor, customerInput: input, tiers: pickedTiers, budget: budget.isEmpty ? nil : budget)
+            let p = try await AIDesigner.planProposals(on: editor, customerInput: input, tiers: pickedTiers, budget: budget.isEmpty ? nil : budget, style: style)
             keepPlan(p)
             plan = p
             include = p.options.map { _ in true }
