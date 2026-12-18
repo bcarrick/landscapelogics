@@ -3,11 +3,13 @@
 //   crm.requirements      on the project, for a design with no saved client (and a copy of the client's when the
 //                         dialog drafts options, so the design keeps what it was drafted from)
 //   crm.aiPlan            on the "before" design: the customer input, Gemini's brief and the drafted options, so the
-//                         dialog can reopen them without another AI call
+//                         dialog can reopen them without another AI call. aiPlan.style is how they were drafted:
+//                         'ideas' (different ideas at rising budgets) or 'sizes' (one design at three sizes);
+//                         missing on plans from before Dec 2026
 //   crm.aiBrief           on each built option: the brief and the option it was built from
 // The Mac app (AIDesignSheet.swift, ClientRecord in CRM.swift) reads and writes the same fields.
 import type { ClientRecord, ProjectCrm } from './types';
-import type { ProposalOption, ProposalPlan, Tier } from '../ai/designPrompts';
+import { PLAN_STYLES, type PlanStyle, type ProposalOption, type ProposalPlan, type Tier } from '../ai/designPrompts';
 
 /** Longest requirements text kept (also the Firestore rules' limit on client.requirements). */
 export const REQUIREMENTS_MAX = 20000;
@@ -56,7 +58,8 @@ export function readAiPlan(crm: ProjectCrm | undefined): SavedAiPlan | null {
   const brief = str(p.brief, 8000);
   const options = Array.isArray(p.options) ? p.options.map(cleanOption).filter((o): o is ProposalOption => !!o) : [];
   if (brief === null || !options.length) return null;
-  return { brief, options, input: str(p.input, REQUIREMENTS_MAX) ?? '', created: cleanCreated(p.created) };
+  const style = PLAN_STYLES.includes(p.style as PlanStyle) ? (p.style as PlanStyle) : undefined;
+  return { brief, options, ...(style ? { style } : {}), input: str(p.input, REQUIREMENTS_MAX) ?? '', created: cleanCreated(p.created) };
 }
 
 /** The brief a built option was made from, or null. */
@@ -73,7 +76,8 @@ export function readAiBrief(crm: ProjectCrm | undefined): SavedAiBrief | null {
 export function makeAiPlan(plan: ProposalPlan, input: string, now = Date.now()): SavedAiPlan {
   return {
     brief: plan.brief,
-    options: plan.options.map((o) => ({ tier: o.tier, name: o.name, summary: o.summary, scope: [...o.scope], budget: o.budget })),
+    options: plan.options.map((o) => ({ tier: o.tier, name: o.name, summary: o.summary, scope: o.scope.map((s) => s.trim()).filter(Boolean), budget: o.budget })),
+    ...(plan.style ? { style: plan.style } : {}),
     input: input.slice(0, REQUIREMENTS_MAX),
     created: now,
   };

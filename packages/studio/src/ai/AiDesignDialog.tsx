@@ -18,12 +18,16 @@ import { uid } from '../lib/random';
 import { Modal } from '../ui/Dialogs';
 import { Markdown } from './Markdown';
 import { Button, Segmented, TextInput, Toggle } from '../ui/kit';
-import { planProposals, runDesignAgent, optionInstructions, explainAiError, isBillingError, lastModelUsed, modelOrder, BUILD_MODEL, type ProposalPlan, type Tier, type AgentEvent } from './gemini';
+import { planProposals, runDesignAgent, optionInstructions, explainAiError, isBillingError, lastModelUsed, modelOrder, BUILD_MODEL, DEFAULT_PLAN_STYLE, type ProposalPlan, type PlanStyle, type Tier, type AgentEvent } from './gemini';
 
 type Mode = 'proposals' | 'edit';
 type Phase = 'input' | 'planning' | 'review' | 'building' | 'done';
 
 const TIER_LABEL: Record<Tier, string> = { good: 'Good', better: 'Better', best: 'Best', custom: 'Custom' };
+const STYLE_LABEL: Record<PlanStyle, { label: string; title: string; note: string }> = {
+  ideas: { label: 'Different ideas', title: 'A different design idea for each option, at rising budgets', note: 'Different design ideas at rising budgets' },
+  sizes: { label: 'One plan, three sizes', title: 'One design at three sizes: each tier keeps the one below and adds to it', note: 'One design at three sizes, each adding to the last' },
+};
 const TOOL_LABEL: Record<string, string> = {
   get_design: 'Reading the design',
   search_catalog: 'Searching the catalog',
@@ -68,12 +72,14 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
   const [input, setInput] = useState('');
   const [tiers, setTiers] = useState<Record<Tier, boolean>>({ good: true, better: true, best: true, custom: false });
   const [plan, setPlan] = useState<ProposalPlan | null>(null);
+  const [style, setStyle] = useState<PlanStyle>(() => readAiPlan(project.crm)?.style ?? DEFAULT_PLAN_STYLE);
   const [include, setInclude] = useState<boolean[]>([]);
   const [log, setLog] = useState<LogLine[]>([]);
   const [built, setBuilt] = useState<BuiltOption[]>([]);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
   const abort = useRef<AbortController | null>(null);
+  const doneCount = useRef(0);
   const logRef = useRef<HTMLDivElement>(null);
   const nextId = useRef(1);
   const beforeName = useRef(project.name);
@@ -135,16 +141,20 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
     setError('');
     setPhase('planning');
     setStatus('Reading the property and the customer input…');
+    const ctl = (abort.current = new AbortController());
     try {
       // The customer input is the client's requirements: keep it before the AI call, so it's saved even if that fails.
       await saveOpenProjectRequirements(input).catch(() => null);
-      const p = await planProposals({ customerInput: input, tiers: pickedTiers, budget, zone: project.site.zone ?? undefined });
+      const p = await planProposals({ customerInput: input, tiers: pickedTiers, budget, zone: project.site.zone ?? undefined, style }, ctl.signal);
       keepPlan(p, input);
       setPlan(p);
       setInclude(p.options.map(() => true));
       setPhase('review');
     } catch (e) {
       fail(e, 'input');
+    } finally {
+      abort.current = null;
+      setStatus('');
     }
   };
 
@@ -153,7 +163,8 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
     if (!savedPlan) return;
     setError('');
     if (savedPlan.input.trim()) setInput(savedPlan.input);
-    setPlan({ brief: savedPlan.brief, options: savedPlan.options });
+    setPlan({ brief: savedPlan.brief, options: savedPlan.options, style: savedPlan.style });
+    if (savedPlan.style) setStyle(savedPlan.style);
     setInclude(savedPlan.options.map(() => true));
     setPhase('review');
   };
@@ -165,6 +176,7 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
     setBuilt([]);
     setLog([]);
     setPhase('building');
+    doneCount.current = 0;
     const ctl = (abort.current = new AbortController());
     try {
       keepPlan(plan, input); // with the designer's edits to names, budgets and scope
@@ -198,6 +210,7 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
             },
             { history: false },
           );
+          doneCount.current++;
           setBuilt((b) => [...b, { id: copy.id, name: copy.name, summary }]);
         } catch (e) {
           if ((e as Error)?.name === 'AbortError') throw e;
@@ -216,7 +229,8 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
         }
       }
       setPhase('done');
-      store.toast(`Built ${chosen.length} AI design option${chosen.length === 1 ? '' : 's'}`, 'success');
+      const ok = doneCount.current;
+      if (ok) store.toast(`Built ${ok} AI design option${ok === 1 ? '' : 's'}`, 'success');
     } catch (e) {
       fail(e, 'done');
     } finally {
@@ -232,6 +246,8 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
     setPhase('building');
     setStatus('Editing the design…');
     const ctl = (abort.current = new AbortController());
+    // The whole AI edit is one undo step (each tool call would otherwise be its own, and push older history out).
+    store.begin('AI edit');
     try {
       const summary = await runDesignAgent({
         instructions: `Make these changes to the open design, keeping everything else as it is:\n"""${input.trim()}"""`,
@@ -243,6 +259,7 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
     } catch (e) {
       fail(e, 'input');
     } finally {
+      store.commit();
       abort.current = null;
       setStatus('');
     }
@@ -264,7 +281,7 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
       return (
         <>
           <span className="grow muted">{status}</span>
-          <Button variant="danger" icon={<Square size={13} />} onClick={() => abort.current?.abort()} disabled={phase === 'planning'}>
+          <Button variant="danger" icon={<Square size={13} />} onClick={() => abort.current?.abort()}>
             Stop
           </Button>
         </>
@@ -318,7 +335,7 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
             <div className="muted" style={{ fontSize: 12.5, lineHeight: 1.45 }}>
               {mode === 'proposals'
                 ? `Each option is built on its own copy of "${project.name}", so this design stays as the "before". The copies are saved as linked design options for the same client. The customer input is saved as the client's requirements.`
-                : 'Gemini edits the open design with the same tools as the Claude connector. Every change is one undo step (⌘Z).'}
+                : 'Gemini edits the open design with the same tools as the Claude connector. The whole change is one undo step (⌘Z).'}
             </div>
             {mode === 'proposals' && savedPlan && (
               <div style={{ display: 'flex', gap: 10, alignItems: 'center', border: '1px solid var(--border, rgba(127,127,127,0.3))', borderRadius: 8, padding: '8px 10px', fontSize: 12.5 }}>
@@ -350,6 +367,12 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
               />
             </label>
             {mode === 'proposals' && (
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                <span style={{ fontWeight: 600 }}>Options</span>
+                <Segmented value={style} onChange={setStyle} options={(Object.keys(STYLE_LABEL) as PlanStyle[]).map((v) => ({ value: v, label: STYLE_LABEL[v].label, title: STYLE_LABEL[v].title }))} />
+              </div>
+            )}
+            {mode === 'proposals' && (
               <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
                 {(Object.keys(TIER_LABEL) as Tier[]).map((t) => (
                   <Toggle key={t} value={tiers[t]} label={TIER_LABEL[t]} onChange={(v) => setTiers((s) => ({ ...s, [t]: v }))} />
@@ -367,6 +390,7 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
             <div style={{ fontSize: 13, lineHeight: 1.5 }}>
               <b>Brief.</b> {plan.brief}
             </div>
+            {plan.style && <div className="muted" style={{ fontSize: 12 }}>{STYLE_LABEL[plan.style].note}.</div>}
             {plan.options.map((o, i) => (
               <div key={i} style={{ border: '1px solid var(--border, rgba(127,127,127,0.3))', borderRadius: 8, padding: 10, opacity: include[i] ? 1 : 0.5, display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

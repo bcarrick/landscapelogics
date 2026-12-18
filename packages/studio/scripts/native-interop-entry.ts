@@ -52,7 +52,18 @@ export {
   reviewPromptText,
   editInstructions,
   optionInstructions,
+  planRetryText,
 } from '../src/ai/designPrompts';
+import { normalizePlan, parseModelJson, type PlanStyle, type Tier } from '../src/ai/designPrompts';
+
+/** normalizePlan on a model reply, as JSON text ({ plan, missing }), or '' when the reply isn't JSON. */
+export function normalizePlanJson(text: string, tiers: Tier[], style: PlanStyle): string {
+  try {
+    return JSON.stringify(normalizePlan(parseModelJson(text), tiers, style));
+  } catch {
+    return '';
+  }
+}
 
 export function catalogDigest(zone?: number | null) {
   return catalogDigestFor({ plants: PLANTS, materials: MATERIALS, items: ITEMS }, zone);

@@ -35379,6 +35379,7 @@ How to work
 3. Add hardscape (patios, walks), then structures (pergolas, walls, kitchens, fire features), then planting beds and plants, then furniture and lighting.
 4. Check your work against the plan image and fix overlaps or misplacements with update_object or delete_objects.
 5. Finish with a short plain-language summary (what you added, where, approximate cost). Do not ask questions; make sensible professional choices.`;
+	const DEFAULT_PLAN_STYLE = "ideas";
 	const PLAN_SCHEMA = {
 		type: "object",
 		properties: {
@@ -35508,16 +35509,179 @@ How to work
 		return DESIGN_TOOL_DECLARATIONS.filter((d) => EDIT_TOOLS.includes(d.name)).map((d) => `${d.name}: ${d.description}\n  args: ${JSON.stringify(d.parameters?.properties ?? {})}`).join("\n");
 	}
 	/** The planning request's text; the plan image follows it. */
+	const TIER_ORDER = [
+		"good",
+		"better",
+		"best",
+		"custom"
+	];
+	const LADDER = [
+		"good",
+		"better",
+		"best"
+	];
+	/** What the options should be, for the planning prompt. */
+	function styleText(style, tiers) {
+		const ladder = tiers.filter((t) => t !== "custom");
+		const custom = tiers.includes("custom") ? " Custom follows the client's request exactly, at whatever budget it needs." : "";
+		if (ladder.length < 2) return `Make the ${ladder[0] ?? "custom"} option the best fit for the client.${custom}`;
+		const rising = `Budgets must rise in that order (${ladder.join(" < ")}), each at least 20% above the one before.`;
+		return style === "sizes" ? `Make the ${ladder.join(", ")} options ONE design at ${ladder.length} sizes: good is the essential scope, better is good plus comfort and features, best is better plus the full vision. Each larger option keeps everything in the smaller one (same layout, same materials) and adds to it, so the client can see what each step up buys. List every item in each option's scope, repeating the smaller option's items, because each option is built on its own. ${rising}${custom}` : `Make the ${ladder.join(", ")} options ${ladder.length} DIFFERENT design ideas, not one plan at different sizes: each has its own main feature, layout and character (for example a dining terrace by the house, a play lawn with a shaded seating corner, a fire-pit garden at the back), so the client has a real choice. Every option still meets the client's must-haves. Give each a distinct, client-friendly name. ${rising} The cheaper ideas are simpler, not worse: each should look finished on its own.${custom}`;
+	}
 	function planPromptText(input, prices, designText) {
+		const style = input.style ?? "ideas";
+		const ladder = input.tiers.filter((t) => t !== "custom");
 		return [
 			"Write proposal options for this property. Do not edit anything yet; another step will build each option.",
-			`Options wanted (one each, in this order): ${input.tiers.join(", ")}. Good is the essential scope, Better adds comfort and features, Best is the full vision. Custom follows the client's request exactly.`,
-			input.budget ? `Client budget: ${input.budget}. Keep "better" near the budget, "good" below it, "best" may go above.` : "",
+			`Options wanted: exactly ${input.tiers.length}, one for each of these tiers, in this order: ${input.tiers.join(", ")}.`,
+			styleText(style, input.tiers),
+			input.budget ? ladder.length > 1 ? `Client budget: ${input.budget}. Keep "${ladder[0]}" below or at the low end of it, ${ladder.length > 2 ? `"${ladder[1]}" near it, ` : ""}and "${ladder[ladder.length - 1]}" at the top of it or up to 25% above.` : `Client budget: ${input.budget}. Stay within it.` : "",
 			input.zone ? `USDA zone: ${input.zone}.` : "",
 			`${prices}\nSize each option's scope so it fits its budget at these prices.`,
+			"Write every scope item as something to build, with its size, material and where it goes relative to the house (for example \"16 x 20 ft flagstone patio off the back door, south of the house\").",
 			`Customer input (from the site visit / client conversation):\n"""${input.customerInput.trim() || "(none given: propose a balanced backyard upgrade)"}"""`,
+			siteLayoutText(designText),
 			`Current design (the "before"):\n${designText}`
 		].filter(Boolean).join("\n\n");
+	}
+	/** The asking-again note when a plan came back short of options. */
+	function planRetryText(got, tiers) {
+		return `Your answer had ${got} usable option${got === 1 ? "" : "s"}. Answer again with exactly ${tiers.length}, one for each of these tiers in this order: ${tiers.join(", ")}.`;
+	}
+	/** JSON from a model reply, allowing a ```json fence around it. Throws a readable error. */
+	function parseModelJson(text) {
+		const t = String(text ?? "").trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+		try {
+			return JSON.parse(t);
+		} catch {
+			throw new Error("Gemini sent a reply that could not be read (not valid JSON). Try again.");
+		}
+	}
+	function money(v) {
+		const n = typeof v === "number" ? v : typeof v === "string" ? Number(v.replace(/[^0-9.]/g, "")) : NaN;
+		return Number.isFinite(n) && n > 0 ? n : 0;
+	}
+	/**
+	* A drafted plan, made dependable: exactly the requested tiers (one each, in the requested order; options with a
+	* missing or repeated tier fill the gaps), budgets that rise from good to best (if the model mixed them up, the
+	* cheapest option becomes good and so on), and blank scope lines dropped. `missing` lists tiers it could not fill.
+	*/
+	function normalizePlan(raw, tiers, style = DEFAULT_PLAN_STYLE) {
+		const r = raw && typeof raw === "object" ? raw : {};
+		const wanted = TIER_ORDER.filter((t) => tiers.includes(t));
+		const all = (Array.isArray(r.options) ? r.options : []).map((o) => {
+			if (!o || typeof o !== "object") return null;
+			const x = o;
+			const scope = (Array.isArray(x.scope) ? x.scope : typeof x.scope === "string" ? x.scope.split("\n") : []).map((s) => String(s ?? "").replace(/^\s*[-•*]\s*/, "").trim()).filter(Boolean);
+			const name = typeof x.name === "string" ? x.name.trim() : "";
+			if (!name && !scope.length) return null;
+			return {
+				tier: String(x.tier ?? "").toLowerCase().trim(),
+				name: name || "Option",
+				summary: typeof x.summary === "string" ? x.summary.trim() : "",
+				scope,
+				budget: money(x.budget)
+			};
+		}).filter((o) => !!o);
+		const used = /* @__PURE__ */ new Set();
+		const byTier = /* @__PURE__ */ new Map();
+		for (const t of wanted) {
+			const o = all.find((x) => !used.has(x) && x.tier === t);
+			if (o) used.add(o), byTier.set(t, o);
+		}
+		const spare = all.filter((o) => !used.has(o));
+		for (const t of wanted) if (!byTier.has(t) && spare.length) byTier.set(t, spare.shift());
+		const ladderTiers = wanted.filter((t) => LADDER.includes(t) && byTier.has(t));
+		const ladderOpts = ladderTiers.map((t) => byTier.get(t)).sort((a, b) => a.budget - b.budget);
+		ladderTiers.forEach((t, i) => byTier.set(t, ladderOpts[i]));
+		const options = wanted.filter((t) => byTier.has(t)).map((t) => ({
+			...byTier.get(t),
+			tier: t
+		}));
+		return {
+			plan: {
+				brief: typeof r.brief === "string" ? r.brief.trim() : "",
+				options,
+				style
+			},
+			missing: wanted.filter((t) => !byTier.has(t))
+		};
+	}
+	const SIDES = [
+		"north",
+		"south",
+		"east",
+		"west"
+	];
+	const OPPOSITE = {
+		north: "south",
+		south: "north",
+		east: "west",
+		west: "east"
+	};
+	/**
+	* A plain sentence or two on the lot's layout, worked out from a get_design summary: which side the street and
+	* front are on, where the back yard is and how big. The model otherwise has to infer it from coordinates and
+	* often puts the "back" patio out front. Empty when the summary has no lot or house.
+	*/
+	function siteLayoutText(designText) {
+		let d;
+		try {
+			d = JSON.parse(designText);
+		} catch {
+			return "";
+		}
+		const xr = d?.site?.x_range, yr = d?.site?.y_range;
+		const objs = Array.isArray(d?.objects) ? d.objects : [];
+		const box = (o) => Array.isArray(o?.corners) && o.corners.length > 2 && o.corners.every((c) => Array.isArray(c)) ? {
+			minX: Math.min(...o.corners.map((c) => c[0])),
+			maxX: Math.max(...o.corners.map((c) => c[0])),
+			minY: Math.min(...o.corners.map((c) => c[1])),
+			maxY: Math.max(...o.corners.map((c) => c[1]))
+		} : Array.isArray(o?.center) && Array.isArray(o?.size) ? {
+			minX: o.center[0] - o.size[0] / 2,
+			maxX: o.center[0] + o.size[0] / 2,
+			minY: o.center[1] - o.size[1] / 2,
+			maxY: o.center[1] + o.size[1] / 2
+		} : null;
+		const lot = box(objs.find((o) => o?.type === "propertyLine")) ?? (Array.isArray(xr) && Array.isArray(yr) ? {
+			minX: xr[0],
+			maxX: xr[1],
+			minY: yr[0],
+			maxY: yr[1]
+		} : null);
+		const houses = objs.filter((o) => o?.type === "house" && box(o)).sort((a, b) => b.size[0] * b.size[1] - a.size[0] * a.size[1]);
+		if (!lot || !houses.length) return "";
+		const h = box(houses[0]);
+		const room = {
+			north: lot.maxY - h.maxY,
+			south: h.minY - lot.minY,
+			east: lot.maxX - h.maxX,
+			west: h.minX - lot.minX
+		};
+		const nearestEdge = (b) => {
+			const dist = {
+				north: lot.maxY - b.maxY,
+				south: b.minY - lot.minY,
+				east: lot.maxX - b.maxX,
+				west: b.minX - lot.minX
+			};
+			return SIDES.reduce((a, s) => dist[s] < dist[a] ? s : a);
+		};
+		const drive = objs.find((o) => o?.type === "hardscape" && o?.kind === "driveway" && box(o));
+		const street = drive ? nearestEdge(box(drive)) : null;
+		const back = street ? OPPOSITE[street] : SIDES.reduce((a, s) => room[s] > room[a] ? s : a);
+		const u = d?.units === "m" ? "m" : "ft";
+		const r = (n) => Math.max(0, Math.round(n));
+		const backDepth = room[back];
+		const backWidth = back === "north" || back === "south" ? lot.maxX - lot.minX : lot.maxY - lot.minY;
+		const sides = SIDES.filter((s) => s !== back && s !== street);
+		return [
+			"SITE LAYOUT (worked out from the design below; x = east, y = north):",
+			street ? `- The street and the front of the house are on the ${street} side (the driveway reaches that edge). The back yard is ${back} of the house: about ${r(backWidth)} x ${r(backDepth)} ${u} between the house and the ${back} lot line.` : `- The largest open area is ${back} of the house: about ${r(backWidth)} x ${r(backDepth)} ${u}.`,
+			`- Room beside the house: ${sides.map((s) => `${s} ${r(room[s])} ${u}`).join(", ")}.`,
+			`- Put outdoor living (patios, dining, fire, play) in the ${street ? "back yard" : `${back} area`} unless the client asks otherwise; keep the front for curb appeal.`
+		].join("\n");
 	}
 	/** The budget note in the first build request. `baseline` is what the "before" already estimates. */
 	function budgetNote(budget, baseline) {
@@ -35559,14 +35723,16 @@ How to work
 	const REVIEW_PASSES = 2;
 	/** Instructions for building one proposal option on a copy of the "before". */
 	function optionInstructions(plan, opt, customerInput) {
+		const smaller = LADDER.includes(opt.tier) ? plan.options.filter((o) => o !== opt && LADDER.includes(o.tier) && LADDER.indexOf(o.tier) < LADDER.indexOf(opt.tier)) : [];
 		return [
 			`Build this proposal option on the open design (a copy of the client's "before").`,
 			`Design brief: ${plan.brief}`,
 			`Customer input:\n"""${customerInput.trim()}"""`,
 			`Option: ${opt.name} (${opt.tier}). ${opt.summary}`,
 			`Target installed cost: about $${Math.round(opt.budget).toLocaleString()}.`,
-			`Scope:\n${opt.scope.map((s) => `- ${s}`).join("\n")}`
-		].join("\n\n");
+			`Scope:\n${opt.scope.filter((s) => s.trim()).map((s) => `- ${s.trim()}`).join("\n")}`,
+			plan.style === "sizes" && smaller.length ? `This is a larger size of the same design as ${smaller.map((o) => `"${o.name}"`).join(" and ")}, which other copies get. Use the same layout, positions and materials for what they share, so the options look like steps up of one plan.` : plan.style === "ideas" && plan.options.length > 1 ? "This is one of several different design ideas for the client. Build this one's own concept; do not hedge toward the others." : ""
+		].filter(Boolean).join("\n\n");
 	}
 	// src/gis/captureReport.ts
 	/** "Landscape Logics for Mac 0.1, build 812, commit c02b278, built 2026-12-11". */
@@ -36189,6 +36355,14 @@ How to work
 	function estimateLines(project) {
 		return computeEstimate(project, new SiteModel(project));
 	}
+	/** normalizePlan on a model reply, as JSON text ({ plan, missing }), or '' when the reply isn't JSON. */
+	function normalizePlanJson(text, tiers, style) {
+		try {
+			return JSON.stringify(normalizePlan(parseModelJson(text), tiers, style));
+		} catch {
+			return "";
+		}
+	}
 	function catalogDigest(zone) {
 		return catalogDigest$1({
 			plants: PLANTS,
@@ -36230,8 +36404,10 @@ How to work
 	exports.isTimeout = isTimeout;
 	exports.isUnavailable = isUnavailable;
 	exports.metaFromProject = metaFromProject;
+	exports.normalizePlanJson = normalizePlanJson;
 	exports.optionInstructions = optionInstructions;
 	exports.planPromptText = planPromptText;
+	exports.planRetryText = planRetryText;
 	exports.priceList = priceList;
 	exports.retrySeconds = retrySeconds;
 	exports.reviewPromptText = reviewPromptText;
