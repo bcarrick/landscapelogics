@@ -189,7 +189,7 @@ function applyCommon(o: any, a: CommonOpts) {
   }
   const e = optLen(a.elevation, 'elevation');
   if (e !== undefined) {
-    if (o.type === 'custom' || o.type === 'item' || o.type === 'plant' || o.type === 'image3d') o.elevation = e;
+    if (o.type === 'custom' || o.type === 'item' || o.type === 'plant' || o.type === 'image3d' || o.type === 'terrainPoint' || o.type === 'terrainLine') o.elevation = e;
     else if (o.type === 'pergola' || o.type === 'kitchen' || o.type === 'wall') o.baseElevation = e;
     else if (o.type === 'house') o.floorHeight = e;
   }
@@ -330,6 +330,13 @@ function describe(o: AnyObject): Record<string, unknown> {
       break;
     case 'label':
       d.text = o.text;
+      break;
+    case 'markup':
+      if (o.kind === 'sprinkler') {
+        d.radius = fmtLen((o as any).radius ?? 0);
+        d.bearing_deg = (o as any).bearing;
+        d.sweep_deg = (o as any).sweep;
+      } else if (o.kind === 'irrigationValve') d.zone = (o as any).zone;
       break;
   }
   return d;
@@ -606,10 +613,12 @@ const tools: Record<string, Handler> = {
       case 'sprinkler': {
         if (!a.position) throw new ToolError('sprinkler needs position [x, y].');
         const p = pt(a.position);
-        const rad = optLen((a.properties as any)?.radius, 'radius') ?? 12 * FT;
-        const bearing = typeof (a.properties as any)?.bearing === 'number' ? (a.properties as any).bearing : 0;
-        const sweep = typeof (a.properties as any)?.sweep === 'number' ? (a.properties as any).sweep : 180;
-        o = newSprinkler(p.x, p.y, rad, bearing, sweep);
+        // radius is in project units here; take it (and bearing, sweep) out of properties so the raw merge below
+        // doesn't overwrite it as meters.
+        const { radius, bearing, sweep, ...rest } = (a.properties ?? {}) as Record<string, unknown>;
+        const rad = optLen(radius, 'radius') ?? 12 * FT;
+        o = newSprinkler(p.x, p.y, rad, typeof bearing === 'number' ? bearing : 0, typeof sweep === 'number' ? sweep : 180);
+        a = { ...a, properties: Object.keys(rest).length ? rest : undefined };
         break;
       }
       case 'irrigation_valve': {
@@ -680,7 +689,10 @@ const tools: Record<string, Handler> = {
         throw new ToolError(`Unknown type "${t}". Types: house, hardscape, pool, spa, pond, stream, deck, wall, fence, planter, custom, pergola, kitchen, steps, string_lights, terrain_line, property_line, label, irrigation_pipe, sprinkler, irrigation_valve.`);
     }
     applyCommon(o, a);
-    if (a.rotation_deg && hasPath(o)) rotateObject(o, (a.rotation_deg * Math.PI) / 180, objectCenter(o));
+    if (a.rotation_deg) {
+      if (hasPath(o)) rotateObject(o, (a.rotation_deg * Math.PI) / 180, objectCenter(o));
+      else if (o.type === 'label') o.rotation = (a.rotation_deg * Math.PI) / 180;
+    }
     return addAndReport([o]);
   },
 
@@ -802,6 +814,12 @@ const tools: Record<string, Handler> = {
       }
       if (a.move) translateObject(o, len(a.move[0], 'move x'), len(a.move[1], 'move y'));
       if (a.rotate_deg) rotateObject(o, (a.rotate_deg * Math.PI) / 180, objectCenter(o));
+      // rotation_deg sets the facing of an object, plant or label (0 = south) and the downhill direction of steps (as
+      // direction_deg: 0 = east); a shape turns by it, as in add_object.
+      if (typeof a.rotation_deg === 'number') {
+        if (!hasPath(o) && typeof o.rotation === 'number') o.rotation = (a.rotation_deg * Math.PI) / 180;
+        else if (hasPath(o) && a.rotation_deg) rotateObject(o, (a.rotation_deg * Math.PI) / 180, objectCenter(o));
+      }
     });
     invalidateSnapCache();
     return json({ updated: describe(store.get().project.objects.find((o) => o.id === a.id)!) });

@@ -49,3 +49,14 @@ test('a dropped connection says why', () => {
   assert.equal(d.title, 'Claude disconnected');
   assert.match(d.detail, /closed/);
 });
+
+test('a window that another window took over says so and offers Retry now, not "keeps trying"', () => {
+  const d = describeAssistant(
+    { ...base, status: 'waiting', takenOver: true, error: 'Another Landscape Logics window or tab took over Claude. Press Retry now to use Claude here instead.' },
+    'Claude',
+    ctx,
+  );
+  assert.equal(d.title, 'Claude is in another window');
+  assert.match(d.fix ?? '', /Retry now/);
+  assert.doesNotMatch(d.fix ?? '', /keeps trying/);
+});
