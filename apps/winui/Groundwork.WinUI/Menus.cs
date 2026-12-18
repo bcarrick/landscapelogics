@@ -160,8 +160,7 @@ internal sealed class Menus
         Add(tools, Item("tools.aiProposals", "AI design options…", ""));
         Add(tools, Item("tools.aiEdit", "Edit with AI…"));
         Add(tools, Item("tools.aiHistory", "Saved AI options and edits…"));
-        Add(tools, Item("tools.assistants", "Connect ChatGPT, Claude or Codex…", ""));
-        Add(tools, Item("tools.claudeDesktop", "Add Landscape Logics to Claude Desktop"));
+        Add(tools, Item("tools.assistants", "Set up AI assistants…", ""));
         tools.Items.Add(new MenuFlyoutSeparator());
         var features = new MenuFlyoutSubItem { Text = "Features", Icon = new FontIcon { Glyph = "" } };
         foreach (var (id, label) in FeatureToggles) Add(features, Toggle("feature." + id, label));

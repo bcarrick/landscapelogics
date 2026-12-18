@@ -1,14 +1,12 @@
-// Assistants toolbar menu (Claude, ChatGPT, Gemini) and the setup dialog for the local MCP connector. Each
-// assistant runs its own copy of the connector on its own port; the app connects to the ones the user turns on here.
+// Assistants toolbar menu and the one setup dialog for the local MCP connector (Claude, ChatGPT, Gemini, Grok and
+// GitHub Copilot). Each assistant runs its own copy of the connector on its own port; the app connects to the ones the
+// user turns on in the setup dialog. The menu itself shows only the AI design tools, status and "Set Up AI Assistants…".
 // The web app's connector is mcp/server.mjs (run with Node); Landscape Logics for Windows bundles it as landscapelogics-mcp.exe.
 import { useEffect, useRef, useState } from 'react';
-import { MessageSquare, Sparkles, Wand2, Check, Copy, ExternalLink, Share2, Square, X, Settings2, RefreshCw, History } from 'lucide-react';
+import { MessageSquare, Wand2, Check, Copy, ExternalLink, Share2, Square, X, Settings2, RefreshCw, History, Plug } from 'lucide-react';
 import {
   useAssistants,
-  setBridgeEnabled,
-  setGeminiEnabled,
-  shareProjectWithChatGPT,
-  stopSharingWithChatGPT,
+  setAssistantEnabled,
   retryAssistant,
   type AssistantsState,
   type BridgeState,
@@ -18,8 +16,7 @@ import { store, useStore } from '../app/store';
 import { addClaudeDesktopConnectorNative, canAddClaudeDesktopConnector, getMcpHelperPathNative, isTauri } from '@landscapelogics/platform';
 import { edition } from '@landscapelogics/edition';
 import { Button, TextInput } from '../ui/kit';
-
-const NAMES: Record<keyof AssistantsState, string> = { claude: 'Claude', chatgpt: 'ChatGPT', gemini: 'Gemini' };
+import { ASSISTANT_IDS, ASSISTANT_NAMES as NAMES, setupApps, type AssistantId, type ConnectorLaunch } from './assistantSetup';
 
 function statusContext() {
   const hostedPage = typeof location !== 'undefined' && location.protocol === 'https:' && !isTauri();
@@ -85,7 +82,6 @@ export function AssistantStatusBlock(p: { which: keyof AssistantsState; st: Brid
 
 export function AssistantsButton(p: { dark?: boolean; align?: 'left' | 'right'; dropUp?: boolean }) {
   const all = useAssistants();
-  const { claude, chatgpt, gemini } = all;
   const inEditor = useStore((s) => s.screen === 'editor' && !s.viewOnly);
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -99,22 +95,18 @@ export function AssistantsButton(p: { dark?: boolean; align?: 'left' | 'right'; 
     return () => window.removeEventListener('mousedown', onDown);
   }, [open]);
 
-  const anyConnected = claude.status === 'connected' || chatgpt.status === 'connected' || gemini.status === 'connected';
-  const anyEnabled = claude.enabled || chatgpt.enabled || gemini.enabled;
-  useTicker(anyEnabled);
+  const enabled = ASSISTANT_IDS.filter((k) => all[k].enabled);
+  const anyConnected = ASSISTANT_IDS.some((k) => all[k].status === 'connected');
+  useTicker(enabled.length > 0);
   // The toolbar shows the assistant that most needs attention: working, then failing, then connected.
-  const order: (keyof AssistantsState)[] = ['claude', 'chatgpt', 'gemini'];
-  const lead = order
-    .filter((k) => all[k].enabled)
-    .map((k) => ({ k, d: describe(all[k], k) }))
-    .sort((a, b) => TONE_RANK[b.d.tone] - TONE_RANK[a.d.tone])[0];
+  const lead = enabled.map((k) => ({ k, d: describe(all[k], k) })).sort((a, b) => TONE_RANK[b.d.tone] - TONE_RANK[a.d.tone])[0];
   const dotColor = lead ? TONE_COLORS[lead.d.tone] : TONE_COLORS.off;
   const short: Record<AssistantTone, string> = { busy: 'working…', error: 'needs attention', ok: 'connected', searching: 'looking…', off: 'off' };
   // Problems and work in progress say what is happening ("Gemini not found", "Claude is rendering 3D…").
   const label = !lead ? 'Assistants' : lead.d.tone === 'error' || lead.d.tone === 'busy' ? lead.d.title : `${NAMES[lead.k]} ${short[lead.d.tone]}`;
-  const openSetup = () => {
+  const openSetup = (which?: AssistantId) => {
     setOpen(false);
-    store.set({ dialog: { kind: 'chatgpt' } });
+    openAssistantSetup(which);
   };
 
   return (
@@ -131,7 +123,7 @@ export function AssistantsButton(p: { dark?: boolean; align?: 'left' | 'right'; 
             : undefined
         }
         onClick={() => setOpen((v) => !v)}
-        title={lead ? `${lead.d.title}. ${lead.d.detail}` : 'Connect ChatGPT or Claude to design in Landscape Logics'}
+        title={lead ? `${lead.d.title}. ${lead.d.detail}` : 'Design with Claude, ChatGPT, Gemini, Grok or GitHub Copilot'}
         aria-label={lead ? `Assistants: ${lead.d.title}` : 'Assistants'}
       >
         <MessageSquare size={14} />
@@ -198,59 +190,14 @@ export function AssistantsButton(p: { dark?: boolean; align?: 'left' | 'right'; 
             </>
           )}
 
-          <button
-            className="btn btn-sm btn-ghost"
-            style={{ justifyContent: 'flex-start', color: 'var(--text)' }}
-            onClick={() => {
-              setBridgeEnabled(!claude.enabled);
-              setOpen(false);
-            }}
-          >
-            <Sparkles size={14} />
-            {claude.enabled ? 'Disconnect Claude' : 'Connect Claude'}
-            {claude.status === 'connected' && <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--success-text, #51cf66)' }}>Live</span>}
-          </button>
-          {claude.enabled && <AssistantStatusBlock which="claude" st={claude} onSetUp={openSetup} compact />}
+          {enabled.map((k) => (
+            <AssistantStatusBlock key={k} which={k} st={all[k]} onSetUp={() => openSetup(k)} compact />
+          ))}
 
-          <button
-            className="btn btn-sm btn-ghost"
-            style={{ justifyContent: 'flex-start', color: 'var(--text)' }}
-            onClick={() => {
-              setGeminiEnabled(!gemini.enabled);
-              setOpen(false);
-            }}
-          >
-            <Sparkles size={14} />
-            {gemini.enabled ? 'Disconnect Gemini (Antigravity)' : 'Connect Gemini (Antigravity)'}
-            {gemini.status === 'connected' && <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--success-text, #51cf66)' }}>Live</span>}
-          </button>
-          {gemini.enabled && <AssistantStatusBlock which="gemini" st={gemini} onSetUp={openSetup} compact />}
-
-          {chatgpt.enabled && (
-            <button
-              className="btn btn-sm btn-ghost"
-              style={{ justifyContent: 'flex-start', color: 'var(--error-text, #ff8787)' }}
-              onClick={() => {
-                stopSharingWithChatGPT();
-                setOpen(false);
-              }}
-            >
-              <Square size={14} />
-              Stop Sharing with ChatGPT
-            </button>
-          )}
-          {chatgpt.enabled && <AssistantStatusBlock which="chatgpt" st={chatgpt} onSetUp={openSetup} compact />}
-
-          <div style={{ height: 1, background: 'var(--border)', margin: '2px 4px' }} />
-
-          <button
-            className="btn btn-sm btn-ghost"
-            style={{ justifyContent: 'flex-start', color: 'var(--text)' }}
-            onClick={openSetup}
-          >
+          <button className="btn btn-sm btn-ghost" style={{ justifyContent: 'flex-start', color: 'var(--text)' }} onClick={() => openSetup()}>
             <Settings2 size={14} />
-            Set Up Assistants…
-            {chatgpt.enabled && <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--success-text, #51cf66)' }}>Active</span>}
+            Set Up AI Assistants…
+            {enabled.length > 0 && <span style={{ marginLeft: 'auto', fontSize: 11, opacity: 0.7 }}>{enabled.length} on</span>}
           </button>
         </div>
       )}
@@ -258,19 +205,21 @@ export function AssistantsButton(p: { dark?: boolean; align?: 'left' | 'right'; 
   );
 }
 
-const PATH_KEY = 'groundwork.connectorPath.v1';
-type CopyKey = 'claude-desktop' | 'claude-code' | 'codex' | 'gemini';
-
-
-export function ChatGPTDialog({ onClose }: { onClose: () => void }) {
-  return isTauri() ? <WindowsConnectorSetup onClose={onClose} /> : <NodeConnectorSetup onClose={onClose} />;
+/** Opens the setup dialog, on one assistant if given. The Windows Tools menu uses the same dialog. */
+export function openAssistantSetup(which?: AssistantId) {
+  store.set({ dialog: { kind: 'chatgpt', data: which ? { assistant: which } : undefined } });
 }
 
-/** Setup for the web app: the connector is mcp/server.mjs in this project, run with Node. */
-function NodeConnectorSetup({ onClose }: { onClose: () => void }) {
-  const projectName = useStore((s) => (s.screen === 'editor' ? s.project.name : ''));
-  const { claude, chatgpt, gemini } = useAssistants();
-  useTicker(claude.enabled || chatgpt.enabled || gemini.enabled);
+const PATH_KEY = 'groundwork.connectorPath.v1';
+const LAST_KEY = 'landscapelogics.assistantSetup.last.v1';
+
+/** The setup dialog (kept under its old name, which the dialog switch and the Windows menu use). */
+export function ChatGPTDialog({ onClose, initial }: { onClose: () => void; initial?: AssistantId }) {
+  return <AssistantSetupDialog onClose={onClose} initial={initial} />;
+}
+
+/** Where the web app's connector lives on this computer, saved in this browser. */
+function useConnectorPath() {
   const [path, setPath] = useState(() => {
     try {
       return localStorage.getItem(PATH_KEY) || '';
@@ -278,8 +227,6 @@ function NodeConnectorSetup({ onClose }: { onClose: () => void }) {
       return '';
     }
   });
-  const [copied, setCopied] = useState<CopyKey | null>(null);
-
   useEffect(() => {
     try {
       if (path.trim()) localStorage.setItem(PATH_KEY, path.trim());
@@ -288,328 +235,217 @@ function NodeConnectorSetup({ onClose }: { onClose: () => void }) {
       /* ignore */
     }
   }, [path]);
+  return [path, setPath] as const;
+}
 
-  const server = path.trim() || '/path/to/landscapelogics/mcp/server.mjs';
-  const q = (v: string) => (/\s/.test(v) ? `"${v}"` : v);
-  const mcpJson = (name: string, args: string[]) => JSON.stringify({ mcpServers: { [name]: { command: 'node', args: [server, ...args] } } }, null, 2);
+function onWindowsComputer() {
+  return typeof navigator !== 'undefined' && /Win/i.test(navigator.userAgent);
+}
 
-  const claudeDesktop = mcpJson('landscapelogics', []);
-  const claudeCode = `claude mcp add landscapelogics -- node ${q(server)}`;
-  const codex = ['[mcp_servers.landscapelogics]', 'command = "node"', `args = [${JSON.stringify(server)}, "--client", "chatgpt"]`].join('\n');
-  const geminiCfg = mcpJson('landscapelogics', ['--client', 'gemini']);
+/** One dialog for every assistant: pick it, follow its steps or copy its config, and see whether it's connected. */
+function AssistantSetupDialog({ onClose, initial }: { onClose: () => void; initial?: AssistantId }) {
+  const desktop = isTauri();
+  const all = useAssistants();
+  const projectName = useStore((s) => (s.screen === 'editor' ? s.project.name : ''));
+  const dialogData = useStore((s) => s.dialog?.data) as { assistant?: AssistantId } | undefined;
+  useTicker(ASSISTANT_IDS.some((k) => all[k].enabled));
 
-  const copyText = async (text: string, which: CopyKey) => {
+  const [which, setWhich] = useState<AssistantId>(() => {
+    const asked = initial ?? dialogData?.assistant;
+    if (asked && ASSISTANT_IDS.includes(asked)) return asked;
+    try {
+      const last = localStorage.getItem(LAST_KEY) as AssistantId | null;
+      if (last && ASSISTANT_IDS.includes(last)) return last;
+    } catch {
+      /* ignore */
+    }
+    return 'claude';
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(LAST_KEY, which);
+    } catch {
+      /* ignore */
+    }
+  }, [which]);
+
+  const [path, setPath] = useConnectorPath();
+  const [helperPath, setHelperPath] = useState('%LOCALAPPDATA%\\Programs\\Landscape Logics\\landscapelogics-mcp.exe');
+  useEffect(() => {
+    if (desktop) void getMcpHelperPathNative().then(setHelperPath).catch(() => undefined);
+  }, [desktop]);
+
+  const launch: ConnectorLaunch = desktop
+    ? { command: helperPath, args: [], serverName: 'landscapelogics-windows', windows: true }
+    : { command: 'node', args: [path.trim() || '/path/to/landscapelogics/mcp/server.mjs'], serverName: 'landscapelogics', windows: onWindowsComputer() };
+
+  const apps = setupApps(which, launch);
+  const [appByAssistant, setAppByAssistant] = useState<Partial<Record<AssistantId, string>>>({});
+  const app = apps.find((a) => a.id === appByAssistant[which]) ?? apps[0];
+
+  const [copied, setCopied] = useState<string | null>(null);
+  const st = all[which];
+  const name = NAMES[which];
+  const copyText = async (text: string, key: string) => {
     try {
       await navigator.clipboard.writeText(text);
-      setCopied(which);
-      setTimeout(() => setCopied((c) => (c === which ? null : c)), 2000);
+      setCopied(key);
+      setTimeout(() => setCopied((c) => (c === key ? null : c)), 2000);
+      // Copying a config is the setup itself, so turn the assistant on: the app then connects as soon as it starts.
+      // ChatGPT stays a deliberate "Share This Project".
+      if (which !== 'chatgpt' && !st.enabled) setAssistantEnabled(which, true);
     } catch {
       store.toast('Could not copy to clipboard', 'error');
     }
   };
 
-  const CopyBtn = ({ which, text, label }: { which: CopyKey; text: string; label: string }) => (
-    <Button small icon={copied === which ? <Check size={13} /> : <Copy size={13} />} onClick={() => void copyText(text, which)}>
-      {copied === which ? 'Copied' : label}
-    </Button>
-  );
-  const Code = ({ children }: { children: string }) => (
-    <pre style={{ margin: 0, padding: 8, borderRadius: 6, background: '#14171c', color: '#dbe4ee', fontSize: 11, overflowX: 'auto', whiteSpace: 'pre' }}>{children}</pre>
-  );
-  const card = { border: '1px solid var(--border)', borderRadius: 8, padding: 12, display: 'flex', flexDirection: 'column' as const, gap: 8 };
-  const head = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 };
-  const note = { fontSize: 12, opacity: 0.85 };
+  const [claudeDesktop, setClaudeDesktop] = useState<{ busy: boolean; ok?: boolean; message?: string }>({ busy: false });
+  const addToClaudeDesktop = async () => {
+    setClaudeDesktop({ busy: true });
+    try {
+      const r = await addClaudeDesktopConnectorNative();
+      setClaudeDesktop({ busy: false, ...r });
+      if (r.ok && !all.claude.enabled) setAssistantEnabled('claude', true);
+    } catch (e) {
+      setClaudeDesktop({ busy: false, ok: false, message: e instanceof Error ? e.message : String(e) });
+    }
+  };
+  const oneClickClaude = desktop && app.id === 'claude-desktop' && canAddClaudeDesktopConnector();
+
+  const note = { fontSize: 12, opacity: 0.85, lineHeight: 1.4 };
+  const codeStyle = { margin: 0, padding: 8, borderRadius: 6, background: '#14171c', color: '#dbe4ee', fontSize: 11, overflowX: 'auto' as const, whiteSpace: 'pre' as const };
+
+  const toggle =
+    which === 'chatgpt' ? (
+      st.enabled ? (
+        <Button small icon={<Square size={13} />} onClick={() => setAssistantEnabled('chatgpt', false)}>
+          Stop Sharing
+        </Button>
+      ) : (
+        <Button small variant="primary" icon={<Share2 size={13} />} disabled={!projectName} onClick={() => setAssistantEnabled('chatgpt', true)}>
+          Share This Project
+        </Button>
+      )
+    ) : (
+      <Button small variant={st.enabled ? 'default' : 'primary'} icon={<Plug size={13} />} onClick={() => setAssistantEnabled(which, !st.enabled)}>
+        {st.enabled ? 'Turn Off' : 'Turn On'}
+      </Button>
+    );
 
   return (
     <div className="modal-back" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal wide" style={{ maxWidth: 660 }}>
         <div className="modal-head">
           <MessageSquare size={16} />
-          <span className="grow">Design with AI Assistants</span>
+          <span className="grow">Set Up AI Assistants</span>
           <button className="icon-btn" onClick={onClose} aria-label="Close">
             <X size={16} />
           </button>
         </div>
 
-        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={note}>
-            Claude, ChatGPT (Codex) and Gemini (Antigravity) can design in Landscape Logics through the connector in this project&apos;s{' '}
-            <code>mcp/</code> folder. The assistant starts the connector on your computer; you turn the assistant on here, and every change it makes appears
-            live and can be undone. One-time setup: install Node.js 18+, then run <code>npm install</code> in the <code>mcp</code> folder.
+            Pick your assistant and add the Landscape Logics connector to it once. Every change it makes shows up live in your design and can be undone.
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <strong style={{ fontSize: 12 }}>Connector location on this computer</strong>
-            <TextInput value={path} onChange={setPath} placeholder="/Users/you/Developer/landscapelogics/mcp/server.mjs" />
-            <div style={{ fontSize: 11, opacity: 0.7 }}>Fills in the setup snippets below. Saved in this browser only.</div>
-          </div>
-
-          <div style={card}>
-            <div style={head}>
-              <strong style={{ fontSize: 13 }}>1. Claude (Desktop or Code)</strong>
-              <Button small variant={claude.enabled ? 'default' : 'primary'} onClick={() => setBridgeEnabled(!claude.enabled)}>
-                {claude.enabled ? 'Disconnect Claude' : 'Connect Claude'}
-              </Button>
-            </div>
-            <AssistantStatusBlock which="claude" st={claude} />
-            <div style={note}>
-              Claude Desktop: <b>Settings → Developer → Edit Config</b>, add this to <code>mcpServers</code>, and restart Claude.
-            </div>
-            <Code>{claudeDesktop}</Code>
-            <div style={note}>Claude Code: run this once in a terminal.</div>
-            <Code>{claudeCode}</Code>
-            <div className="btn-row">
-              <CopyBtn which="claude-desktop" text={claudeDesktop} label="Copy Desktop Config" />
-              <CopyBtn which="claude-code" text={claudeCode} label="Copy Claude Code Command" />
-            </div>
-          </div>
-
-          <div style={card}>
-            <div style={head}>
-              <strong style={{ fontSize: 13 }}>2. ChatGPT (Codex)</strong>
-              {chatgpt.enabled ? (
-                <Button small icon={<Square size={13} />} onClick={stopSharingWithChatGPT}>
-                  Stop Sharing
+          <div role="tablist" aria-label="Assistant" style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {ASSISTANT_IDS.map((k) => {
+              const d = describe(all[k], k);
+              return (
+                <Button key={k} small active={k === which} role="tab" aria-selected={k === which} onClick={() => setWhich(k)} title={d.title}>
+                  <span style={{ width: 8, height: 8, borderRadius: 4, background: TONE_COLORS[d.tone], display: 'inline-block' }} />
+                  {NAMES[k]}
                 </Button>
+              );
+            })}
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              {which === 'chatgpt' && !st.enabled ? (
+                <div style={{ ...note, padding: '8px 10px' }}>
+                  {projectName ? <>Share This Project lets ChatGPT read and edit &quot;{projectName}&quot;.</> : 'Open a project to share it with ChatGPT.'}
+                </div>
               ) : (
-                <Button small variant="primary" icon={<Share2 size={13} />} onClick={shareProjectWithChatGPT}>
-                  Share This Project
-                </Button>
+                <AssistantStatusBlock which={which} st={st} />
               )}
             </div>
-            {chatgpt.enabled ? <AssistantStatusBlock which="chatgpt" st={chatgpt} /> : <div style={note}>{projectName ? <>Not sharing &quot;{projectName}&quot; with ChatGPT</> : 'Open a project to share it with ChatGPT'}</div>}
-            <div style={note}>
-              Add the connector to Codex in <code>~/.codex/config.toml</code> (used by the Codex CLI, IDE extension and app), or as a STDIO server with command{' '}
-              <code>node</code> and these arguments in ChatGPT&apos;s MCP settings.
-            </div>
-            <Code>{codex}</Code>
-            <div className="btn-row">
-              <CopyBtn which="codex" text={codex} label="Copy Codex Config" />
-            </div>
+            <div style={{ paddingTop: 4 }}>{toggle}</div>
           </div>
 
-          <div style={card}>
-            <div style={head}>
-              <strong style={{ fontSize: 13 }}>3. Gemini (Antigravity)</strong>
-              <Button small variant={gemini.enabled ? 'default' : 'primary'} icon={<Sparkles size={13} />} onClick={() => setGeminiEnabled(!gemini.enabled)}>
-                {gemini.enabled ? 'Disconnect Gemini' : 'Connect Gemini'}
-              </Button>
-            </div>
-            <AssistantStatusBlock which="gemini" st={gemini} />
-            <div style={note}>
-              Add this to Antigravity&apos;s <code>mcp_config.json</code> (MCP servers → Manage → View raw config).
-            </div>
-            <Code>{geminiCfg}</Code>
-            <div className="btn-row">
-              <CopyBtn which="gemini" text={geminiCfg} label="Copy Antigravity Config" />
-            </div>
-          </div>
-
-          <div className="tip" style={{ marginTop: 0 }}>
-            The connector also serves Landscape Logics at <code>http://localhost:7520</code>, which connects most reliably. On the hosted site, allow the
-            browser&apos;s prompt to access apps on your device if it asks.
-          </div>
-        </div>
-
-        <div className="modal-foot">
-          <Button variant="primary" onClick={onClose}>
-            Done
-          </Button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** Setup for Landscape Logics for Windows: the connector is the landscapelogics-mcp.exe helper the installer bundles. */
-function WindowsConnectorSetup({ onClose }: { onClose: () => void }) {
-  const projectName = useStore((s) => (s.screen === 'editor' ? s.project.name : ''));
-  const { claude, chatgpt, gemini } = useAssistants();
-  useTicker(claude.enabled || chatgpt.enabled || gemini.enabled);
-  const [helperPath, setHelperPath] = useState('%LOCALAPPDATA%\\Programs\\Landscape Logics\\landscapelogics-mcp.exe');
-  const [copied, setCopied] = useState<'tunnel' | 'path' | 'claude' | 'gemini' | null>(null);
-  const [claudeDesktop, setClaudeDesktop] = useState<{ busy: boolean; ok?: boolean; message?: string }>({ busy: false });
-  const addToClaudeDesktop = async () => {
-    setClaudeDesktop({ busy: true });
-    try {
-      setClaudeDesktop({ busy: false, ...(await addClaudeDesktopConnectorNative()) });
-    } catch (e) {
-      setClaudeDesktop({ busy: false, ok: false, message: e instanceof Error ? e.message : String(e) });
-    }
-  };
-
-  useEffect(() => {
-    void getMcpHelperPathNative().then(setHelperPath).catch(() => undefined);
-  }, []);
-
-  const tunnelCommand = [
-    '$env:CONTROL_PLANE_TUNNEL_ID = Read-Host "Tunnel ID"',
-    '$env:CONTROL_PLANE_API_KEY = Read-Host "Tunnel runtime key"',
-    `$groundworkHelper = '${helperPath}'`,
-    'tunnel-client init --sample sample_mcp_stdio_local --profile groundwork `',
-    '  --tunnel-id "$env:CONTROL_PLANE_TUNNEL_ID" `',
-    '  --mcp-command "`"$groundworkHelper`" --client chatgpt"',
-    'tunnel-client doctor --profile groundwork --explain',
-    'tunnel-client run --profile groundwork',
-  ].join('\n');
-
-  const claudeCodeCommand = `claude mcp add landscapelogics-windows -- "${helperPath}"`;
-  const antigravityConfig = JSON.stringify(
-    {
-      mcpServers: {
-        'landscapelogics-windows': {
-          command: helperPath,
-          args: ['--client', 'gemini'],
-        },
-      },
-    },
-    null,
-    2,
-  );
-
-  const copyText = async (text: string, which: 'tunnel' | 'path' | 'claude' | 'gemini') => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(which);
-      setTimeout(() => setCopied((c) => (c === which ? null : c)), 2000);
-    } catch {
-      store.toast('Could not copy to clipboard', 'error');
-    }
-  };
-
-  return (
-    <div className="modal-back" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal wide" style={{ maxWidth: 640 }}>
-        <div className="modal-head">
-          <MessageSquare size={16} />
-          <span className="grow">Connect ChatGPT &amp; AI Assistants</span>
-          <button className="icon-btn" onClick={onClose} aria-label="Close">
-            <X size={16} />
-          </button>
-        </div>
-
-        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              padding: '10px 12px',
-              borderRadius: 8,
-              background: chatgpt.enabled ? 'rgba(47,158,68,0.12)' : 'rgba(134,142,150,0.1)',
-              border: '1px solid var(--border)',
-              gap: 10,
-            }}
-          >
-            <div style={{ fontSize: 13 }}>
-              <strong>{chatgpt.enabled ? `Sharing "${projectName}" with ChatGPT` : projectName ? `Not currently sharing "${projectName}" with ChatGPT` : 'Open a project to share it with ChatGPT'}</strong>
-              <div style={{ fontSize: 12, opacity: 0.75, marginTop: 2 }}>
-                ChatGPT can inspect, edit (with full undo history), and render the shared project.
+          {!desktop && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <strong style={{ fontSize: 12 }}>Connector on this computer</strong>
+              <div style={note}>
+                One-time: install Node.js 18 or newer, run <code>npm install</code> in the project&apos;s <code>mcp</code> folder, and enter where{' '}
+                <code>server.mjs</code> is. The steps below fill it in.
               </div>
+              <TextInput value={path} onChange={setPath} placeholder="/Users/you/Developer/landscapelogics/mcp/server.mjs" />
             </div>
-            {chatgpt.enabled ? (
-              <Button small icon={<Square size={13} />} onClick={stopSharingWithChatGPT}>
-                Stop Sharing
-              </Button>
-            ) : (
-              <Button small variant="primary" icon={<Share2 size={13} />} onClick={shareProjectWithChatGPT}>
-                Share This Project
-              </Button>
-            )}
-          </div>
-          {chatgpt.enabled && <AssistantStatusBlock which="chatgpt" st={chatgpt} />}
+          )}
 
-          <div style={{ border: '1px solid var(--border)', borderRadius: 8, padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-              <strong style={{ fontSize: 13 }}>Claude (Desktop or Code)</strong>
-              <Button small variant={claude.enabled ? 'default' : 'primary'} onClick={() => setBridgeEnabled(!claude.enabled)}>
-                {claude.enabled ? 'Disconnect Claude' : 'Connect Claude'}
-              </Button>
+          {apps.length > 1 && (
+            <div role="tablist" aria-label={`${name} app`} style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {apps.map((a) => (
+                <Button key={a.id} small variant="ghost" active={a.id === app.id} role="tab" aria-selected={a.id === app.id} onClick={() => setAppByAssistant((m) => ({ ...m, [which]: a.id }))}>
+                  {a.label}
+                </Button>
+              ))}
             </div>
-            <AssistantStatusBlock which="claude" st={claude} />
-            {canAddClaudeDesktopConnector() ? (
-              <>
-                <div style={{ fontSize: 12, opacity: 0.85 }}>
-                  Claude Desktop: press the button once, then quit and reopen Claude. Your other Claude settings are kept, and the old file is backed up. Claude Code: copy the setup command below and run it once.
-                </div>
+          )}
+
+          <div style={{ border: '1px solid var(--border)', borderRadius: 8, padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <strong style={{ fontSize: 13 }}>{app.label}</strong>
+            {app.note && <div style={note}>{app.note}</div>}
+
+            {oneClickClaude && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div style={note}>Press the button once, then quit and reopen Claude Desktop. Your other Claude settings are kept, and the old file is backed up.</div>
                 <div className="btn-row">
                   <Button small variant="primary" disabled={claudeDesktop.busy} onClick={() => void addToClaudeDesktop()}>
                     {claudeDesktop.busy ? 'Adding…' : claudeDesktop.ok ? 'Added to Claude Desktop' : 'Add to Claude Desktop'}
                   </Button>
                 </div>
-                {claudeDesktop.message && (
-                  <div style={{ fontSize: 12, color: claudeDesktop.ok ? undefined : 'var(--danger, #e5484d)' }}>{claudeDesktop.message}</div>
-                )}
-              </>
-            ) : (
-              <div style={{ fontSize: 12, opacity: 0.85 }}>
-                Claude Code: copy the setup command below and run it once. Claude Desktop: add the helper path below as an MCP server under Settings → Developer → Edit Config.
+                {claudeDesktop.message && <div style={{ fontSize: 12, color: claudeDesktop.ok ? undefined : 'var(--danger, #e5484d)' }}>{claudeDesktop.message}</div>}
+                <div style={{ ...note, opacity: 0.65 }}>Or set it up by hand:</div>
               </div>
             )}
+
+            <ol style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {app.steps.map((step, i) => {
+                const key = `${app.id}-${i}`;
+                return (
+                  <li key={key} style={{ fontSize: 12 }}>
+                    <div style={{ ...note, marginBottom: step.code ? 6 : 0 }}>{step.text}</div>
+                    {step.code && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        <pre style={codeStyle}>{step.code}</pre>
+                        <div className="btn-row">
+                          <Button small icon={copied === key ? <Check size={13} /> : <Copy size={13} />} onClick={() => void copyText(step.code!, key)}>
+                            {copied === key ? 'Copied' : (step.copyLabel ?? 'Copy')}
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+
+            <a href={app.docs.url} target="_blank" rel="noreferrer" style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4, color: 'var(--accent, inherit)' }}>
+              <ExternalLink size={12} /> {app.docs.label}
+            </a>
           </div>
 
-          <div style={{ border: '1px solid var(--border)', borderRadius: 8, padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <strong style={{ fontSize: 13 }}>1. ChatGPT on the web (OpenAI Secure MCP Tunnel)</strong>
-            <div style={{ fontSize: 12, opacity: 0.85 }}>
-              Run this in Windows PowerShell with OpenAI&apos;s <code>tunnel-client</code>, then add your private tunnel under ChatGPT Plugins → Add custom MCP server.
+          {which !== 'chatgpt' && (
+            <div style={{ ...note, opacity: 0.7 }}>Copying a config turns {name} on here, so Landscape Logics connects as soon as {name} starts the connector.</div>
+          )}
+          {!desktop && (
+            <div className="tip" style={{ marginTop: 0 }}>
+              The connector also serves Landscape Logics at <code>http://localhost:7520</code>, which connects most reliably. On the hosted site, allow the
+              browser&apos;s prompt to access apps on your device if it asks.
             </div>
-            <pre style={{ margin: 0, padding: 8, borderRadius: 6, background: '#14171c', color: '#dbe4ee', fontSize: 11, overflowX: 'auto' }}>
-              {tunnelCommand}
-            </pre>
-            <div className="btn-row">
-              <Button small icon={copied === 'tunnel' ? <Check size={13} /> : <Copy size={13} />} onClick={() => void copyText(tunnelCommand, 'tunnel')}>
-                {copied === 'tunnel' ? 'Copied PowerShell Command' : 'Copy Tunnel Setup Command'}
-              </Button>
-              <a
-                href="https://developers.openai.com/api/docs/guides/secure-mcp-tunnels"
-                target="_blank"
-                rel="noreferrer"
-                className="btn btn-sm"
-                style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 5 }}
-              >
-                <ExternalLink size={13} /> Secure Tunnel Guide
-              </a>
-            </div>
-          </div>
-
-          <div style={{ border: '1px solid var(--border)', borderRadius: 8, padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <strong style={{ fontSize: 13 }}>2. Local Codex in the ChatGPT Desktop App</strong>
-            <div style={{ fontSize: 12, opacity: 0.85 }}>
-              In <b>Settings → MCP servers → Add server (STDIO)</b>, set the command to the bundled helper path below and add two arguments: <code>--client</code> and <code>chatgpt</code>.
-            </div>
-            <code style={{ fontSize: 11, padding: '6px 8px', background: '#14171c', color: '#dbe4ee', borderRadius: 6, wordBreak: 'break-all' }}>
-              {helperPath}
-            </code>
-            <div className="btn-row">
-              <Button small icon={copied === 'path' ? <Check size={13} /> : <Copy size={13} />} onClick={() => void copyText(helperPath, 'path')}>
-                {copied === 'path' ? 'Copied Path' : 'Copy Helper Path'}
-              </Button>
-              <Button small icon={copied === 'claude' ? <Check size={13} /> : <Copy size={13} />} onClick={() => void copyText(claudeCodeCommand, 'claude')}>
-                {copied === 'claude' ? 'Copied Claude Code Cmd' : 'Copy Claude Code Setup'}
-              </Button>
-            </div>
-          </div>
-
-          <div style={{ border: '1px solid var(--border)', borderRadius: 8, padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-              <strong style={{ fontSize: 13 }}>3. Antigravity (Gemini 4 Neon)</strong>
-              <Button small variant={gemini.enabled ? 'default' : 'primary'} onClick={() => setGeminiEnabled(!gemini.enabled)}>
-                {gemini.enabled ? 'Disconnect Gemini' : 'Connect Gemini'}
-              </Button>
-            </div>
-            <div style={{ fontSize: 12, opacity: 0.85 }}>
-              Add this to <code>%USERPROFILE%\.gemini\config\mcp_config.json</code> and enable <b>Connect Gemini (Antigravity)</b> above:
-            </div>
-            <pre style={{ margin: 0, padding: 8, borderRadius: 6, background: '#14171c', color: '#dbe4ee', fontSize: 11, overflowX: 'auto' }}>
-              {antigravityConfig}
-            </pre>
-            <AssistantStatusBlock which="gemini" st={gemini} />
-            <div className="btn-row">
-              <Button small icon={copied === 'gemini' ? <Check size={13} /> : <Copy size={13} />} onClick={() => void copyText(antigravityConfig, 'gemini')}>
-                {copied === 'gemini' ? 'Copied Antigravity Config' : 'Copy Antigravity mcp_config.json'}
-              </Button>
-            </div>
-          </div>
+          )}
         </div>
 
         <div className="modal-foot">

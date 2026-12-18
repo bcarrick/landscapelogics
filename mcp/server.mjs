@@ -9,6 +9,8 @@
 //   node server.mjs                    Claude  (port 7520)
 //   node server.mjs --client chatgpt   ChatGPT (port 7531)
 //   node server.mjs --client gemini    Gemini  (port 7541)
+//   node server.mjs --client grok      Grok    (port 7551)
+//   node server.mjs --client copilot   GitHub Copilot (port 7561)
 //
 // The ports match the channels the app (and Landscape Logics for Windows) looks for. GROUNDWORK_PORT overrides.
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -22,16 +24,18 @@ import { dirname, extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const CLIENTS = {
-  claude: { label: 'Claude', port: 7520, menu: 'Connect Claude' },
-  chatgpt: { label: 'ChatGPT', port: 7531, menu: 'Share This Project (ChatGPT)' },
-  gemini: { label: 'Gemini', port: 7541, menu: 'Connect Gemini' },
+  claude: { label: 'Claude', port: 7520, menu: 'Set Up AI Assistants…, pick Claude and press "Turn On"' },
+  chatgpt: { label: 'ChatGPT', port: 7531, menu: 'Set Up AI Assistants…, pick ChatGPT and press "Share This Project"' },
+  gemini: { label: 'Gemini', port: 7541, menu: 'Set Up AI Assistants…, pick Gemini and press "Turn On"' },
+  grok: { label: 'Grok', port: 7551, menu: 'Set Up AI Assistants…, pick Grok and press "Turn On"' },
+  copilot: { label: 'GitHub Copilot', port: 7561, menu: 'Set Up AI Assistants…, pick GitHub Copilot and press "Turn On"' },
 };
 const clientArg = (() => {
   const i = process.argv.indexOf('--client');
   return i >= 0 ? String(process.argv[i + 1] || '').toLowerCase() : 'claude';
 })();
 if (!CLIENTS[clientArg]) {
-  console.error(`[landscapelogics-mcp] Unknown --client "${clientArg}". Use claude, chatgpt or gemini.`);
+  console.error(`[landscapelogics-mcp] Unknown --client "${clientArg}". Use claude, chatgpt, gemini, grok or copilot.`);
   process.exit(2);
 }
 const CLIENT = CLIENTS[clientArg];
@@ -203,12 +207,12 @@ heartbeat.unref?.();
 
 function notConnectedMessage() {
   const where = `http://localhost:${PORT}`;
-  const steps = `1) Open Landscape Logics (${where} works best). 2) In the top bar, open Assistants and choose "${CLIENT.menu}" (no Assistants button? turn on Settings > Features > AI assistants). The dot turns green when it is connected. Then try again.`;
+  const steps = `1) Open Landscape Logics (${where} works best). 2) In the top bar, open Assistants, choose ${CLIENT.menu} (no Assistants button? turn on Settings > Features > AI assistants). The dot turns green when it is connected. Then try again.`;
   if (lastDisconnect && Date.now() - lastDisconnect.at < 10 * 60000) {
     return `The Landscape Logics app disconnected ${Math.round((Date.now() - lastDisconnect.at) / 1000)} s ago (${lastDisconnect.reason}) and has not come back. Ask the user to: ${steps}`;
   }
   if (everConnected) return `The Landscape Logics app is not connected right now. Ask the user to: ${steps}`;
-  return `The Landscape Logics app has not connected to this ${CLIENT.label} connector yet (it is listening on port ${PORT}). Ask the user to: ${steps} If Landscape Logics shows "Not found", the app and this connector may be using different ports; see Assistants > Set Up Assistants.`;
+  return `The Landscape Logics app has not connected to this ${CLIENT.label} connector yet (it is listening on port ${PORT}). Ask the user to: ${steps} If Landscape Logics shows "Not found", the app and this connector may be using different ports; see Assistants > Set Up AI Assistants.`;
 }
 
 async function waitForApp(ms) {

@@ -1,3 +1,5 @@
+import { ASSISTANT_APPS_SHORT, ASSISTANT_IDS, ASSISTANT_NAMES } from './assistantSetup';
+
 // Plain-language status for an assistant connection (Claude, ChatGPT, Gemini): one short title, a detail
 // line, and what to do about it. Pure, so the menu, the setup dialog and the tests all say the same thing.
 
@@ -74,7 +76,8 @@ export function ago(ms: number): string {
 }
 
 function setupHint(name: string, ctx: StatusContext): string {
-  const app = name === 'ChatGPT' ? 'Codex or the ChatGPT desktop app' : name === 'Gemini' ? 'Antigravity' : 'Claude Desktop or Claude Code';
+  const id = ASSISTANT_IDS.find((k) => ASSISTANT_NAMES[k] === name) ?? 'claude';
+  const app = ASSISTANT_APPS_SHORT[id];
   const connector = ctx.host === 'windows' ? 'the Landscape Logics connector (landscapelogics-mcp.exe)' : 'the Landscape Logics connector (mcp/server.mjs)';
   const base = `Open a chat in ${app} with ${connector} added (Set Up shows how). Landscape Logics finds it automatically.`;
   const hosted = ctx.hostedPage ? ' This page is on the web, and browsers may block it from reaching apps on your computer: open http://localhost:7520 instead.' : '';

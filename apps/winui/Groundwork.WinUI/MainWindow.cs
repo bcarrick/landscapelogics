@@ -446,9 +446,6 @@ public sealed class MainWindow : Window
             case "help.about":
                 _ = ShowAboutAsync();
                 return;
-            case "tools.claudeDesktop":
-                AddToClaudeDesktop();
-                return;
             case "help.log":
                 Services.Shell.OpenInExplorer(Path.Combine(AppPaths.DataDir, "groundwork.log"));
                 return;
