@@ -330,7 +330,7 @@ public sealed class MainWindow : Window
         else _webView.Focus(FocusState.Programmatic);
     }
 
-    /// <summary>Studio's own Home, for the client pipeline and Field visits, which aren't native yet.</summary>
+    /// <summary>Studio's own Home, for the client pipeline, Leads and Field visits, which aren't native yet.</summary>
     internal void ShowStudioHome()
     {
         _studioHome = true;

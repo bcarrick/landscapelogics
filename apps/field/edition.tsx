@@ -8,6 +8,7 @@ export const edition: Edition = {
   cloud: null,
   AccountChip: null,
   fieldVisits: null,
+  leads: null,
   FieldSummariesList: null,
   AiDesignDialog: null,
   AccessDialog: null,

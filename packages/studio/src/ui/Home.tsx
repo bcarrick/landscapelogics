@@ -21,6 +21,7 @@ import {
   Users,
   Kanban,
   Smartphone,
+  Inbox,
   Trash2,
 } from 'lucide-react';
 import { store } from '../app/store';
@@ -168,17 +169,19 @@ export function Home() {
   const dragDepth = useRef(0);
   const [clients, setClients] = useState<ClientRecord[]>([]);
   const [quickFolders, setQuickFolders] = useState<QuickFolder[]>([]);
-  const [chosenNav, setActiveNav] = useState<'recents' | 'clients' | 'field-visits' | 'trash' | string>('recents');
+  const [chosenNav, setActiveNav] = useState<'recents' | 'clients' | 'leads' | 'field-visits' | 'trash' | string>('recents');
   const capture = useFeature('propertyCapture');
   const estimates = useFeature('estimates');
   const fieldVisitsOn = useFeature('fieldVisits');
   const assistants = useFeature('assistants');
   // A view whose feature was just switched off in Settings falls back to the project list.
   const activeNav =
-    (chosenNav === 'clients' && !estimates) || (chosenNav === 'field-visits' && !fieldVisitsOn) ? 'recents' : chosenNav;
+    ((chosenNav === 'clients' || chosenNav === 'leads') && !estimates) || (chosenNav === 'field-visits' && !fieldVisitsOn) ? 'recents' : chosenNav;
   // A constant per app, so the hook is always called (or never) in the same order.
   const fieldInbox = edition.fieldVisits?.useInbox(recents) ?? null;
   const newVisits = fieldInbox?.newCount ?? 0;
+  const leadsInbox = edition.leads?.useInbox() ?? null;
+  const newLeads = leadsInbox?.newCount ?? 0;
   const AccountChip = edition.AccountChip;
   const [dirPath, setDirPath] = useState<string | null>(null);
   const [history, setHistory] = useState<string[]>([]);
@@ -316,7 +319,7 @@ export function Home() {
   );
 
   const activeFolderMeta = quickFolders.find((f) => f.id === activeNav);
-  const navTitle = activeNav === 'clients' ? 'Clients' : activeNav === 'field-visits' ? 'Field visits' : activeNav === 'trash' ? 'Trash' : 'Projects';
+  const navTitle = activeNav === 'clients' ? 'Clients' : activeNav === 'leads' ? 'Leads' : activeNav === 'field-visits' ? 'Field visits' : activeNav === 'trash' ? 'Trash' : 'Projects';
 
   return (
     <div
@@ -388,6 +391,22 @@ export function Home() {
           <span className="grow" style={{ textAlign: 'left' }}>Clients</span>
           {clients.length > 0 && <span className="nav-count">{clients.length}</span>}
         </button>
+        )}
+
+        {estimates && leadsInbox && (
+          <button
+            className={cx('home-nav-item', activeNav === 'leads' && 'active')}
+            onClick={() => {
+              setActiveNav('leads');
+              setDirPath(null);
+              setSelectedPath(null);
+              setQuery('');
+            }}
+          >
+            <Inbox size={15} />
+            <span className="grow" style={{ textAlign: 'left' }}>Leads</span>
+            {newLeads > 0 && <span className="nav-count" title={`${newLeads} new`}>{newLeads}</span>}
+          </button>
         )}
 
         {fieldVisitsOn && fieldInbox && (
@@ -483,6 +502,8 @@ export function Home() {
               <Kanban size={14} color="var(--accent-bright)" />
             ) : activeNav === 'clients' ? (
               <Users size={14} color="var(--accent-bright)" />
+            ) : activeNav === 'leads' ? (
+              <Inbox size={14} color="var(--accent-bright)" />
             ) : activeNav === 'field-visits' ? (
               <Smartphone size={14} color="var(--accent-bright)" />
             ) : activeNav === 'trash' ? (
@@ -506,7 +527,7 @@ export function Home() {
           <div className="home-search">
             <Search size={14} color="var(--text-3)" />
             <input
-              placeholder={dirPath ? 'Filter folder…' : activeNav === 'clients' ? 'Search clients…' : activeNav === 'field-visits' ? 'Search visits…' : activeNav === 'trash' ? 'Search the Trash…' : 'Search projects, clients, addresses…'}
+              placeholder={dirPath ? 'Filter folder…' : activeNav === 'clients' ? 'Search clients…' : activeNav === 'leads' ? 'Search leads…' : activeNav === 'field-visits' ? 'Search visits…' : activeNav === 'trash' ? 'Search the Trash…' : 'Search projects, clients, addresses…'}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -586,6 +607,8 @@ export function Home() {
                 onRefresh={refreshAll}
               />
             </>
+          ) : activeNav === 'leads' ? (
+            leadsInbox?.render({ clients, query, onRefresh: refreshAll, onOpenClients: () => { setActiveNav('clients'); setQuery(''); } })
           ) : activeNav === 'field-visits' ? (
             fieldInbox?.render({ projects: recents, query, onOpenProject: (id) => void openRecent(id), onRefresh: refreshAll })
           ) : activeNav === 'trash' ? (

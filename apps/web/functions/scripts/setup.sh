@@ -30,6 +30,9 @@ for role in roles/aiplatform.user roles/datastore.user roles/firebaseappcheck.to
   gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:$SA_EMAIL" --role "$role" \
     --condition None --quiet >/dev/null
 done
+# Website leads (leadIntake, leadRead) save and read lead photos under users/{uid}/leads/ in the Storage bucket only.
+gcloud storage buckets add-iam-policy-binding "gs://$PROJECT.firebasestorage.app" \
+  --member "serviceAccount:$SA_EMAIL" --role roles/storage.objectAdmin --quiet >/dev/null
 
 echo "3/7 Capture key limited to Map Tiles, Maps Static and Street View Static"
 CAPTURE_KEY_ID=$(gcloud services api-keys list --project "$PROJECT" --filter "displayName=\"$CAPTURE_KEY_NAME\"" --format 'value(uid)' | head -1)

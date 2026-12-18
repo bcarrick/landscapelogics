@@ -15,6 +15,8 @@ rules_version = '2';
 // Saved PDFs (users/{uid}/documents) list each proposal and crew sheet made; their files are in Storage (storage.rules).
 // Site files (users/{uid}/siteFiles) list each plot plan, DXF, survey file and bearings imported; files in Storage.
 // Design versions (users/{uid}/versions) list each saved copy of a design for Version history; copies in Storage.
+// Website leads (users/{uid}/leads) are written only by the leadIntake Cloud Function; the person may mark them
+// accepted or not a lead, and delete them. Their photos are in Storage. Intake keys (leadIntakeKeys) are closed.
 // Homeowner proposal links (shares/{shareId}) are where people without an account can read and write; see below.
 // The landing page's launch list (waitlist/{email}) is create-only for anyone; see below.
 service cloud.firestore {
@@ -337,6 +339,24 @@ service cloud.firestore {
         allow delete: if isMe(userId);
       }
 
+      // Website leads (apps/web/functions/src/leads.ts): created by the leadIntake function and read by Gemini in
+      // leadRead, never created by an app. The person decides on each: status 'accepted' (with the client it went to)
+      // or 'rejected' (not a lead), and may put a decided lead back to 'new'. Nothing else about a lead can change.
+      match /leads/{leadId} {
+        allow read: if isMe(userId);
+        allow create: if false;
+        allow update: if isMe(userId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedAt', 'clientId'])
+          && request.resource.data.status in ['new', 'accepted', 'rejected']
+          && (!request.resource.data.keys().hasAny(['decidedAt'])
+            || (request.resource.data.decidedAt is number && request.resource.data.decidedAt >= 0
+              && request.resource.data.decidedAt <= 8640000000000000))
+          && (!request.resource.data.keys().hasAny(['clientId'])
+            || (request.resource.data.clientId is string
+              && (request.resource.data.clientId == '' || request.resource.data.clientId.matches('^[A-Za-z0-9._-]{1,200}$'))));
+        allow delete: if isMe(userId);
+      }
+
       match /fieldVisits/{visitId} {
         allow read: if isMe(userId);
         allow create: if isMe(userId) && visitId.matches('^[A-Za-z0-9._-]{1,200}$') && validFieldVisit(request.resource.data);
@@ -494,6 +514,11 @@ service cloud.firestore {
     // not, may add themselves once with exactly { email, platform, createdAt }. Nobody may read, change or delete an
     // entry from a browser; the list is read in the Firebase console. A repeat signup counts as an update, so it's
     // refused, and the landing page tells the person they're already on the list.
+    // Website lead intake keys: SHA-256 of each designer's key -> their uid. Only the Cloud Functions use them.
+    match /leadIntakeKeys/{keyHash} {
+      allow read, write: if false;
+    }
+
     match /waitlist/{email} {
       allow create: if email == email.lower()
         && email.size() <= 254

@@ -50,3 +50,14 @@ export async function fetchMapsKey(): Promise<string> {
   throw new ApiKeyMissingError();
 }
 export function forgetStoredMapsKey(): void {}
+export interface LeadIntakeKeyStatus {
+  set: boolean;
+  last4: string | null;
+  createdAt: number | null;
+  lastUsedAt: number | null;
+  url: string;
+  key?: string;
+}
+export const leadIntakeKey = async (): Promise<LeadIntakeKeyStatus> => ({
+  set: false, last4: null, createdAt: null, lastUsedAt: null, url: 'https://us-central1-demo.cloudfunctions.net/leadIntake',
+});

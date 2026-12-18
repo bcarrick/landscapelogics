@@ -27,6 +27,10 @@ import { AiDesignDialog } from '@landscapelogics/studio/ai/AiDesignDialog';
 import { ShareButton } from '@landscapelogics/studio/share/ShareButton';
 import { AppearanceSettings, useStudioTheme } from '@landscapelogics/studio/ui/AppearanceSettings';
 import { MapsKeySettings } from '@landscapelogics/studio/ui/MapsKeySettings';
+import { LeadIntakeSettings } from '@landscapelogics/studio/ui/LeadIntakeSettings';
+import { LeadsInbox } from '@landscapelogics/studio/ui/LeadsInbox';
+import { useLeads } from '@landscapelogics/studio/cloud/leads';
+import { newLeadCount } from '@landscapelogics/studio/cloud/leadModel';
 import { saveStudioPreference, stopStudioPreferences, useStudioPreferenceStatus } from '@landscapelogics/studio/cloud/studioPreferences';
 
 function AccountAppearanceSettings() {
@@ -94,6 +98,16 @@ export const edition: Edition = {
   AccountChip,
   AppearanceSettings: AccountAppearanceSettings,
   MapsKeySettings,
+  LeadIntakeSettings,
+  leads: {
+    useInbox() {
+      const leads = useLeads();
+      return {
+        newCount: leads.state.status === 'ready' ? newLeadCount(leads.state.items) : 0,
+        render: (p) => <LeadsInbox uid={leads.uid} state={leads.state} {...p} />,
+      };
+    },
+  },
   fieldVisits: {
     useInbox(projects) {
       const visits = useFieldVisits();

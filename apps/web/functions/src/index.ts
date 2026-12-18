@@ -11,16 +11,22 @@
 //                   or clear it. Keys live in Secret Manager and are never logged or returned by these.
 //   feedbackEmail   Firestore trigger: emails the designer when a homeowner leaves feedback on a proposal link
 //                   (feedbackEmail.ts). Sends nothing until EMAIL_API_KEY is set up; see the README.
+//   leadIntake      HTTPS endpoint for a contractor's own website form (an estimate request as JSON, with the
+//                   designer's intake key as a Bearer token). Writes users/{uid}/leads/{leadId} (leads.ts).
+//   leadRead        Firestore trigger: Gemini reads a new lead's message and photos into fixed fields.
+//   leadIntakeKey   Settings → Website leads: make, check or remove the designer's intake key.
 //
 // Gemini runs on Vertex AI with this function's service account, so no Gemini key exists anywhere.
 import { initializeApp } from 'firebase-admin/app';
 import { logger, setGlobalOptions } from 'firebase-functions/v2';
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { defineSecret, defineString, projectID } from 'firebase-functions/params';
-import { GoogleGenAI, ThinkingLevel } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import { getStorage } from 'firebase-admin/storage';
+import { randomUUID } from 'node:crypto';
 import { defineBoolean } from 'firebase-functions/params';
 import { ENFORCE_APP_CHECK, OWNER_EMAIL, requireMember } from './guard.js';
 import { KEY_PATTERN, UserKeys } from './userKeys.js';
@@ -38,6 +44,21 @@ import {
   parseFeedback,
   parseProvider,
 } from './feedbackEmail.js';
+import {
+  GEMINI_PHOTO_TYPES,
+  INTAKE_ALL_LIMITS,
+  INTAKE_KEY_LIMITS,
+  LEAD_MAX_BODY_BYTES,
+  LEAD_READ_ALL_LIMITS,
+  LEAD_READ_INSTRUCTIONS,
+  LEAD_READ_LIMITS,
+  bearerKey,
+  generateIntakeKey,
+  hashIntakeKey,
+  leadReadPrompt,
+  parseIntake,
+  parseLeadReading,
+} from './leads.js';
 
 initializeApp();
 
@@ -316,3 +337,231 @@ export const feedbackEmail = onDocumentCreated(
     }
   },
 );
+
+// ------------------------------------------------------------------ website leads
+
+/** The model that reads leads: the same small model as Field's note summaries. */
+const LEAD_MODEL = SUMMARY_MODEL;
+
+function intakeUrl(): string {
+  return `https://us-central1-${projectID.value()}.cloudfunctions.net/leadIntake`;
+}
+
+/** The answer the website form's script gets. Never says whether a key exists beyond "not accepted". */
+function sendJson(res: { status(code: number): { json(body: unknown): void } }, code: number, body: Record<string, unknown>) {
+  res.status(code).json(body);
+}
+
+export const leadIntake = onRequest(
+  { invoker: 'public', timeoutSeconds: 60, memory: '512MiB', maxInstances: 3, concurrency: 10, cors: false },
+  async (req, res) => {
+    if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'POST only.' });
+    const key = bearerKey(req.get('authorization'));
+    if (!key) return sendJson(res, 401, { ok: false, error: 'Intake key missing or not accepted.' });
+    const length = Number(req.get('content-length') ?? 0);
+    if (length > LEAD_MAX_BODY_BYTES || (req.rawBody?.length ?? 0) > LEAD_MAX_BODY_BYTES) {
+      return sendJson(res, 413, { ok: false, error: 'The request is too large.' });
+    }
+
+    const db = getFirestore();
+    const hash = hashIntakeKey(key);
+    const keySnap = await db.doc(`leadIntakeKeys/${hash}`).get();
+    const uid = keySnap.get('uid');
+    if (!keySnap.exists || typeof uid !== 'string' || !/^[A-Za-z0-9]{1,128}$/.test(uid)) {
+      logger.warn('leadIntake: key not accepted');
+      return sendJson(res, 401, { ok: false, error: 'Intake key missing or not accepted.' });
+    }
+
+    if (!(await tryQuota(hash.slice(0, 32), 'leadIntake', INTAKE_KEY_LIMITS)) || !(await tryQuota('all', 'leadIntake', INTAKE_ALL_LIMITS))) {
+      logger.warn('leadIntake: limit reached', { uid });
+      return sendJson(res, 429, { ok: false, error: 'Too many requests right now.' });
+    }
+
+    const parsed = parseIntake(req.body);
+    if (!parsed.ok) return sendJson(res, 400, { ok: false, error: parsed.error });
+    if ('spam' in parsed) {
+      logger.info('leadIntake: honeypot filled, dropped', { uid });
+      return sendJson(res, 200, { ok: true });
+    }
+    const lead = parsed.lead;
+    const leadId = lead.requestId ?? `lead-${randomUUID()}`;
+    const ref = db.doc(`users/${uid}/leads/${leadId}`);
+    if ((await ref.get()).exists) return sendJson(res, 200, { ok: true, id: leadId, duplicate: true });
+
+    // Photos go to Storage first; if that fails the lead still lands (the photos are in the email too).
+    const photos: { path: string; contentType: string; bytes: number }[] = [];
+    let photoError = false;
+    if (lead.photos.length) {
+      try {
+        const bucket = getStorage().bucket();
+        for (const [i, p] of lead.photos.entries()) {
+          const path = `users/${uid}/leads/${leadId}/photo-${i + 1}.${p.extension}`;
+          await bucket.file(path).save(p.data, {
+            resumable: false,
+            contentType: p.contentType,
+            metadata: { cacheControl: 'private, max-age=3600', metadata: { firebaseStorageDownloadTokens: randomUUID() } },
+          });
+          photos.push({ path, contentType: p.contentType, bytes: p.data.length });
+        }
+      } catch (error) {
+        photoError = true;
+        logger.error('leadIntake: photos not saved', { uid, leadId, error: String((error as Error)?.message ?? error).slice(0, 300) });
+      }
+    }
+
+    try {
+      await ref.create({
+        schemaVersion: 1,
+        status: 'new',
+        source: 'Website form',
+        site: lead.site,
+        receivedAt: FieldValue.serverTimestamp(),
+        name: lead.name,
+        phone: lead.phone,
+        email: lead.email,
+        address: lead.address,
+        service: lead.service,
+        message: lead.message,
+        photosAttached: lead.photos.length,
+        photos,
+        photoError,
+        ai: { status: 'pending' },
+      });
+    } catch (error) {
+      const code = (error as { code?: unknown })?.code;
+      if (code === 6 || code === 'already-exists') return sendJson(res, 200, { ok: true, id: leadId, duplicate: true });
+      throw error;
+    }
+    await db.doc(`leadIntakeKeys/${hash}`).update({ lastUsedAt: FieldValue.serverTimestamp() }).catch(() => undefined);
+    // Sizes and ids only: no names, addresses or message text in the logs.
+    logger.info('leadIntake', { uid, leadId, photos: photos.length, photoError, messageChars: lead.message.length });
+    return sendJson(res, 200, { ok: true, id: leadId });
+  },
+);
+
+const LEAD_READ_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    isLead: { type: Type.BOOLEAN },
+    leadReason: { type: Type.STRING },
+    summary: { type: Type.STRING },
+    requestedWork: { type: Type.ARRAY, items: { type: Type.STRING } },
+    addressFromMessage: { type: Type.STRING },
+    budget: { type: Type.STRING },
+    timeline: { type: Type.STRING },
+    photos: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          index: { type: Type.INTEGER },
+          kind: { type: Type.STRING, enum: ['yard', 'inspiration', 'plan', 'other'] },
+          description: { type: Type.STRING },
+        },
+        required: ['index', 'kind', 'description'],
+      },
+    },
+    requirements: { type: Type.STRING },
+    openQuestions: { type: Type.ARRAY, items: { type: Type.STRING } },
+  },
+  required: ['isLead', 'leadReason', 'summary', 'requestedWork', 'addressFromMessage', 'budget', 'timeline', 'photos', 'requirements', 'openQuestions'],
+};
+
+export const leadRead = onDocumentCreated(
+  { document: 'users/{uid}/leads/{leadId}', timeoutSeconds: 120, memory: '512MiB', maxInstances: 3 },
+  async (event) => {
+    const { uid, leadId } = event.params;
+    const data = event.data?.data();
+    if (!data || data.ai?.status !== 'pending') return;
+    const ref = event.data!.ref;
+
+    if (!(await tryQuota(uid, 'leadRead', LEAD_READ_LIMITS)) || !(await tryQuota('all', 'leadRead', LEAD_READ_ALL_LIMITS))) {
+      await ref.update({ ai: { status: 'skipped', error: 'The daily limit for reading leads was reached.' } });
+      return;
+    }
+
+    const photos = (Array.isArray(data.photos) ? data.photos : []) as { path?: unknown; contentType?: unknown }[];
+    const parts: { text?: string; inlineData?: { mimeType: string; data: string } }[] = [];
+    try {
+      const bucket = getStorage().bucket();
+      for (const p of photos) {
+        if (typeof p.path !== 'string' || !p.path.startsWith(`users/${uid}/leads/${leadId}/`)) continue;
+        if (typeof p.contentType !== 'string' || !GEMINI_PHOTO_TYPES.includes(p.contentType)) continue;
+        const [buf] = await bucket.file(p.path).download();
+        parts.push({ inlineData: { mimeType: p.contentType, data: buf.toString('base64') } });
+      }
+    } catch (error) {
+      logger.warn('leadRead: photos not read', { uid, leadId, error: String((error as Error)?.message ?? error).slice(0, 300) });
+      parts.length = 0;
+    }
+    const photoCount = parts.length;
+    parts.unshift({
+      text: leadReadPrompt({
+        service: String(data.service ?? ''),
+        address: String(data.address ?? ''),
+        message: String(data.message ?? ''),
+        photoCount,
+      }),
+    });
+
+    try {
+      const response = await gemini().models.generateContent({
+        model: LEAD_MODEL,
+        contents: [{ role: 'user', parts }],
+        config: {
+          systemInstruction: LEAD_READ_INSTRUCTIONS,
+          temperature: 0.2,
+          responseMimeType: 'application/json',
+          responseSchema: LEAD_READ_SCHEMA,
+          maxOutputTokens: 4_096,
+        },
+      });
+      const reading = parseLeadReading(response.text ?? '', photoCount);
+      if (!reading) throw new Error('Gemini returned an answer in the wrong shape.');
+      await ref.update({ ai: { status: 'done', model: LEAD_MODEL, photosRead: photoCount, readAt: FieldValue.serverTimestamp(), ...reading } });
+      logger.info('leadRead', { uid, leadId, photos: photoCount, isLead: reading.isLead });
+    } catch (error) {
+      const text = String((error as Error)?.message ?? error).slice(0, 300);
+      logger.error('leadRead failed', { uid, leadId, error: text });
+      await ref.update({ ai: { status: 'failed', error: 'AI couldn’t read this request. The details from the form are all here.' } });
+    }
+  },
+);
+
+/** Settings → Website leads: { action: 'status' | 'create' | 'revoke' }. A new key is returned once, never again. */
+export const leadIntakeKey = onCall(keySettings, async (req) => {
+  const member = await requireMember(req, 'leadIntakeKey');
+  const data = req.data as { action?: unknown } | null;
+  const action = data && typeof data === 'object' ? data.action : undefined;
+  if (action !== 'status' && action !== 'create' && action !== 'revoke') throw new HttpsError('invalid-argument', 'Unknown action.');
+  await takeQuota(member.uid, 'keySettings', [{ name: 'per hour', windowSeconds: 3_600, max: 60 }]);
+
+  const db = getFirestore();
+  const mine = await db.collection('leadIntakeKeys').where('uid', '==', member.uid).get();
+  const latest = mine.docs
+    .map((d) => d.data())
+    .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0))[0];
+  const status = (doc: FirebaseFirestore.DocumentData | undefined) => ({
+    set: !!doc,
+    last4: doc ? String(doc.last4 ?? '') : null,
+    createdAt: doc?.createdAt?.toMillis?.() ?? null,
+    lastUsedAt: doc?.lastUsedAt?.toMillis?.() ?? null,
+    url: intakeUrl(),
+  });
+
+  if (action === 'status') return status(latest);
+
+  const batch = db.batch();
+  for (const d of mine.docs) batch.delete(d.ref);
+  if (action === 'revoke') {
+    await batch.commit();
+    logger.info('leadIntakeKey revoked', { uid: member.uid });
+    return status(undefined);
+  }
+  const key = generateIntakeKey();
+  const record = { uid: member.uid, last4: key.slice(-4), createdAt: FieldValue.serverTimestamp() };
+  batch.create(db.doc(`leadIntakeKeys/${hashIntakeKey(key)}`), record);
+  await batch.commit();
+  logger.info('leadIntakeKey created', { uid: member.uid });
+  return { ...status({ last4: record.last4 }), createdAt: Date.now(), key };
+});
