@@ -178,7 +178,7 @@ struct Context {
             else if o["thickness"] != nil { o["thickness"] = .number(t) }
         }
         if let e = try optLen(a["elevation"], "elevation") {
-            if ["custom", "item", "plant", "image3d"].contains(type) { o["elevation"] = .number(e) }
+            if ["custom", "item", "plant", "image3d", "terrainPoint", "terrainLine"].contains(type) { o["elevation"] = .number(e) }
             else if ["pergola", "kitchen", "wall"].contains(type) { o["baseElevation"] = .number(e) }
             else if type == "house" { o["floorHeight"] = .number(e) }
         }
@@ -526,6 +526,8 @@ struct Context {
             raw.set(["water", "depth"], .number(max(0.12, min(depth, 8))))
         }
         try applyCommon(&raw, a)
+        // rotation_deg sets the facing of a plant, object, label or steps (0 = south); a shape turns by it, as in add_object.
+        if let r = a["rotation_deg"]?.doubleValue, obj.points == nil, raw["rotation"] != nil { raw["rotation"] = .number(r * .pi / 180) }
         if let s = a["shape"], s != .null, raw["points"] != nil {
             raw["points"] = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(try shape(s, closedNeeded: obj.isClosed)))
         }
@@ -536,6 +538,7 @@ struct Context {
         obj = try fromJSON(raw)
         if case .array(let mv)? = a["move"], mv.count >= 2 { obj = obj.translated(dx: try len(mv[0], "move x"), dy: try len(mv[1], "move y")) }
         if let r = a["rotate_deg"]?.doubleValue, r != 0, let c = obj.center { obj = obj.rotated(by: r * .pi / 180, about: c) }
+        if let r = a["rotation_deg"]?.doubleValue, r != 0, obj.points != nil, let c = obj.center { obj = obj.rotated(by: r * .pi / 180, about: c) }
         project.objects[idx] = obj
         return .object(["updated": describe(obj)])
     }

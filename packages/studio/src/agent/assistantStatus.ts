@@ -16,6 +16,8 @@ export interface AssistantStatusInput {
   lastError?: { tool: string | null; message: string; at: number } | null;
   connector?: { version?: string; mcpClient?: string | null } | null;
   searchingSince?: number | null;
+  /** Another window or tab took the assistant over; this one waits for Retry now. */
+  takenOver?: boolean;
 }
 
 export interface AssistantStatus {
@@ -108,6 +110,14 @@ export function describeAssistant(st: AssistantStatusInput, name: string, ctx: S
   }
 
   // Enabled but not connected.
+  if (st.takenOver) {
+    return {
+      tone: 'error',
+      title: `${name} is in another window`,
+      detail: st.error ?? `Another Landscape Logics window or tab is using ${name}.`,
+      fix: `Press Retry now to use ${name} here. The other window then lets go.`,
+    };
+  }
   if (st.error) {
     return { tone: 'error', title: `${name} disconnected`, detail: st.error, fix: `Landscape Logics keeps trying to reconnect. ${setupHint(name, ctx)}` };
   }

@@ -1,6 +1,7 @@
-// Dual-channel bridge between Landscape Logics for Windows and local AI assistant connectors (`landscapelogics-mcp.exe`):
-// - Claude channel: scans loopback ports 7520..7530 (7520 legacy web connector + 7521..7530 native helper)
-// - ChatGPT channel: scans loopback ports 7531..7540 (enabled explicitly when user clicks "Share This Project")
+// Bridge between Landscape Logics (web and Windows) and local AI assistant connectors (mcp/server.mjs, `landscapelogics-mcp.exe`):
+// - Claude channel: scans loopback ports 7520..7525 (7520 web connector + 7521.. native helper)
+// - ChatGPT channel: scans loopback ports 7531..7535 (enabled explicitly when user clicks "Share This Project")
+// - Gemini channel: scans loopback ports 7541..7545
 import { useSyncExternalStore } from 'react';
 import { runAgentTool, AGENT_TOOL_NAMES } from './agentTools';
 import { edition } from '@landscapelogics/edition';
@@ -28,6 +29,8 @@ export interface BridgeState {
   busy: { tool: string; since: number } | null;
   /** The last tool that failed, shown in the menu for a while. */
   lastError: { tool: string | null; message: string; at: number } | null;
+  /** Another window or tab took this assistant over; this one stops reconnecting until the user asks for it here again. */
+  takenOver?: boolean;
   /** What the connector said about itself when it connected (newer connectors only). */
   connector: { version?: string; mcpClient?: string | null } | null;
   /** When the app started looking without finding a connector. */
@@ -62,10 +65,21 @@ function withTimeout<T>(p: Promise<T>, ms: number, tool: string): Promise<T> {
 }
 
 function closeReason(code: number, name: string): string | null {
-  if (code === 4000) return `Another Landscape Logics window or tab took over ${name}. Turn ${name} off there, or close it, to use ${name} here.`;
+  if (code === 4000) return `Another Landscape Logics window or tab took over ${name}. Press Retry now to use ${name} here instead.`;
   if (code === 4001) return `${name} closed its Landscape Logics connector (the chat ended or ${name} quit). Open ${name} again to reconnect.`;
   return null;
 }
+
+// Windows and tabs of this app tell each other when they let an assistant go (closed, turned it off, lost it), so a
+// window that another one took over can pick the assistant up again without the user pressing Retry now.
+type HandoffMessage = { kind: 'released'; name: string };
+const handoff: BroadcastChannel | null = (() => {
+  try {
+    return typeof BroadcastChannel === 'function' ? new BroadcastChannel('landscapelogics-assistants') : null;
+  } catch {
+    return null;
+  }
+})();
 
 export interface AssistantsState {
   claude: BridgeState;
@@ -87,6 +101,9 @@ class AssistantChannel {
     this.ports = ports;
     this.persistKey = persistKey;
     this.onChange = onChange;
+    handoff?.addEventListener('message', (ev: MessageEvent<HandoffMessage>) => {
+      if (ev.data?.kind === 'released' && ev.data.name === this.name && this.state.enabled && this.state.takenOver) this.retryNow();
+    });
     let savedEnabled = false;
     let savedPort = ports[0];
     if (persistKey) {
@@ -126,8 +143,27 @@ class AssistantChannel {
     this.onChange();
   }
 
+  /** Tell other windows that this one let the assistant go, if it held it. */
+  release() {
+    const held = [...this.sockets.values()].some((s) => s.readyState === WebSocket.OPEN);
+    if (!held) return;
+    for (const s of this.sockets.values()) {
+      try {
+        s.close();
+      } catch {
+        /* ignore */
+      }
+    }
+    try {
+      handoff?.postMessage({ kind: 'released', name: this.name } satisfies HandoffMessage);
+    } catch {
+      /* ignore */
+    }
+  }
+
   setEnabled(on: boolean, sharedProjectName?: string | null) {
     if (!on) {
+      this.release();
       if (this.retryTimer) {
         clearTimeout(this.retryTimer);
         this.retryTimer = null;
@@ -140,7 +176,7 @@ class AssistantChannel {
         }
       }
       this.sockets.clear();
-      this.setState({ enabled: false, status: 'off', error: null, sharedProjectName: null, busy: null, searchingSince: null, connector: null });
+      this.setState({ enabled: false, status: 'off', error: null, sharedProjectName: null, busy: null, searchingSince: null, connector: null, takenOver: false });
       return;
     }
     const open = [...this.sockets.values()].some((s) => s.readyState === WebSocket.OPEN);
@@ -149,6 +185,7 @@ class AssistantChannel {
       status: open ? 'connected' : 'connecting',
       searchingSince: open ? null : (this.state.searchingSince ?? Date.now()),
       error: null,
+      takenOver: false,
       sharedProjectName: sharedProjectName ?? (store.get().screen === 'editor' ? store.get().project.name : null),
     });
     this.probe();
@@ -169,12 +206,12 @@ class AssistantChannel {
       clearTimeout(this.retryTimer);
       this.retryTimer = null;
     }
-    this.setState({ searchingSince: this.state.status === 'connected' ? null : Date.now(), error: null });
+    this.setState({ searchingSince: this.state.status === 'connected' ? null : Date.now(), error: null, takenOver: false });
     this.probe();
   }
 
   private probe() {
-    if (!this.state.enabled) return;
+    if (!this.state.enabled || this.state.takenOver) return;
     const targets = Array.from(new Set([this.state.port, ...this.ports]));
     for (const port of targets) {
       const existing = this.sockets.get(port);
@@ -241,6 +278,17 @@ class AssistantChannel {
         const anyOpen = [...this.sockets.values()].some((s) => s.readyState === WebSocket.OPEN);
         if (!this.state.enabled) {
           this.setState({ status: 'off' });
+        } else if (ev.code === 4000 && !anyOpen) {
+          // Another window or tab connected to this assistant and the connector let this one go. Reconnecting on our own
+          // would take it straight back, and the two windows would keep taking it from each other every few seconds, so
+          // wait here until the user presses Retry now or turns the assistant on again in this window.
+          if (this.retryTimer) {
+            clearTimeout(this.retryTimer);
+            this.retryTimer = null;
+          }
+          const reason = closeReason(4000, this.name)!;
+          if (!this.state.takenOver) store.toast(`${this.name} disconnected. ${reason}`, 'info');
+          this.setState({ status: 'waiting', busy: null, error: reason, searchingSince: null, connector: null, takenOver: true });
         } else if (!anyOpen) {
           const wasConnected = this.state.status === 'connected' && this.state.port === port;
           if (wasConnected) {
@@ -261,7 +309,7 @@ class AssistantChannel {
   }
 
   private scheduleRetry() {
-    if (!this.state.enabled || this.retryTimer) return;
+    if (!this.state.enabled || this.state.takenOver || this.retryTimer) return;
     this.retryTimer = window.setTimeout(() => {
       this.retryTimer = null;
       this.probe();
@@ -274,6 +322,14 @@ let snapshot: AssistantsState;
 
 function notify() {
   snapshot = { claude: claudeChannel.state, chatgpt: chatgptChannel.state, gemini: geminiChannel.state };
+// A closing window hands its assistants back, so a window that was waiting on them takes over.
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('pagehide', () => {
+    claudeChannel.release();
+    chatgptChannel.release();
+    geminiChannel.release();
+  });
+}
   listeners.forEach((l) => l());
 }
 
