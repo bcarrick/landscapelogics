@@ -33,6 +33,8 @@ registerHooks({
     }
   },
   load(url, context, next) {
+    // Stylesheets (imported by UI modules for Vite) mean nothing to Node: load them as empty modules.
+    if (/\.css$/.test(url)) return { format: 'module', source: '', shortCircuit: true };
     if (!/\.tsx?$/.test(url) || url.includes('/node_modules/')) return next(url, context);
     const file = fileURLToPath(url);
     const out = transformSync(file, readFileSync(file, 'utf8'), { jsx: { runtime: 'automatic' } });
