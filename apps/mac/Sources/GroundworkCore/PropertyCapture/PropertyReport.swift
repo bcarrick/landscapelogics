@@ -1,5 +1,5 @@
-// Property capture: what a capture collects about one address (metadata.json). context.md, the two
-// messages to Claude and the images to attach come from the shared capture code every Landscape Logics app
+// Property capture: what a capture collects about one address (metadata.json). context.md, the capture
+// prompt and the images to attach come from the shared capture code every Landscape Logics app
 // uses (packages/studio src/gis/captureReport.ts, run here from Resources/web-interop.js), so a Mac
 // capture reads exactly like one from Studio. The network and MapKit work is in PropertyCaptureEngine.swift.
 
@@ -401,7 +401,7 @@ extension PropertyReport {
         Result { try WebInterop.shared.invoke(name, [sharedJSON()]) }
     }
 
-    /// The Markdown file a person hands to Claude along with the images: only what helps build the
+    /// The Markdown file a person hands to an assistant along with the images: only what helps build the
     /// model, landscape first. Everything else the capture found stays in `metadata.json`.
     public func contextMarkdown() -> String {
         switch shared("captureContextMarkdown") {
@@ -411,19 +411,14 @@ extension PropertyReport {
         }
     }
 
-    /// The two messages as plain text files next to context.md.
-    public static let surveyPromptFile = "prompt-1-survey.txt"
-    public static let buildPromptFile = "prompt-2-build.txt"
+    /// The capture prompt as a plain text file next to context.md.
+    public static let promptFile = "prompt.txt"
 
-    /// Message 1: Claude reads the photos and writes down the landscape, the yard and the house,
-    /// without touching the design, so the person can check it before anything is built.
-    public func surveyPrompt() -> String { (try? shared("captureSurveyPrompt").get()) as? String ?? "" }
+    /// Build this property in the open Landscape Logics design through Landscape Logics' MCP tools,
+    /// the landscape first, then the yard, then the house.
+    public func capturePrompt() -> String { (try? shared("capturePrompt").get()) as? String ?? "" }
 
-    /// Message 2: build the surveyed property in the open Landscape Logics design through Landscape Logics' MCP
-    /// tools, the landscape first, then the yard, then the house.
-    public func buildPrompt() -> String { (try? shared("captureBuildPrompt").get()) as? String ?? "" }
-
-    /// The images to attach, most useful first and at most 19 (claude.ai takes 20 files in a message,
+    /// The images to attach, most useful first and at most 19 (a chat typically takes 20 files in a message,
     /// counting context.md).
     public func startImages() -> [CapturedImage] {
         let picked = ((try? shared("captureStartImages").get()) as? [[String: Any]]) ?? []

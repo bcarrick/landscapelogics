@@ -3,7 +3,7 @@
 // progress screen from the snapshots here, with the same stages as Studio's live view (captureProgress.ts).
 // Crews can then add their own photos taken at the property: each goes into the capture under onsite/ as a
 // Field photo (source FIELD_SOURCE) with its GPS fix, compass heading and time, and context.md, metadata.json
-// and the two prompts are written again so the photos lead "Images to attach". Pure, so it can be tested.
+// and the capture prompt are written again so the photos lead "Images to attach". Pure, so it can be tested.
 
 import type { CaptureEvent, CaptureOptions } from './propertyCapture';
 import {
@@ -17,13 +17,11 @@ import {
   type CaptureStageState,
 } from './captureProgress';
 import {
-  BUILD_PROMPT_FILE,
-  buildCapturePrompt,
+  CAPTURE_PROMPT_FILE,
+  capturePrompt,
   compass,
   FIELD_SOURCE,
   renderContextMarkdown,
-  SURVEY_PROMPT_FILE,
-  surveyCapturePrompt,
   type CapturedImage,
   type PropertyReport,
 } from './captureReport';
@@ -216,8 +214,7 @@ export function captureTextFiles(report: PropertyReport): Record<string, string>
   return {
     'metadata.json': JSON.stringify(report, null, 2),
     'context.md': renderContextMarkdown(report),
-    [SURVEY_PROMPT_FILE]: surveyCapturePrompt(report),
-    [BUILD_PROMPT_FILE]: buildCapturePrompt(report),
+    [CAPTURE_PROMPT_FILE]: capturePrompt(report),
   };
 }
 

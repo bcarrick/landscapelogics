@@ -505,8 +505,7 @@ internal sealed class CaptureWindow : Window
             if (_outputFolder != null) Shell.OpenInExplorer(System.IO.Path.Combine(_outputFolder, "context.md"));
             return Task.CompletedTask;
         }));
-        _finishedButtons2.Children.Add(ButtonFor("Copy survey prompt", () => CopyPromptAsync("survey")));
-        _finishedButtons2.Children.Add(ButtonFor("Copy build prompt", () => CopyPromptAsync("build")));
+        _finishedButtons2.Children.Add(ButtonFor("Copy prompt", () => CopyPromptAsync()));
         _finishedButtons2.Children.Add(ButtonFor("Open context.md", () =>
         {
             if (_outputFolder != null) Shell.OpenPath(System.IO.Path.Combine(_outputFolder, "context.md"));
@@ -665,17 +664,17 @@ internal sealed class CaptureWindow : Window
         _health.IsOpen = true;
     }
 
-    private async Task CopyPromptAsync(string which)
+    private async Task CopyPromptAsync()
     {
         try
         {
-            var text = (await Call("capturePrompt", new JsonObject { ["which"] = which }))?.GetValue<string>() ?? "";
+            var text = (await Call("capturePrompt"))?.GetValue<string>() ?? "";
             var data = new DataPackage();
             data.SetText(text);
             Clipboard.SetContent(data);
             _result.Severity = InfoBarSeverity.Success;
-            _result.Title = which == "build" ? "Build prompt copied" : "Survey prompt copied";
-            _result.Message = "Paste it into Claude or ChatGPT connected to Landscape Logics.";
+            _result.Title = "Prompt copied";
+            _result.Message = "Paste it into an AI assistant connected to Landscape Logics.";
             _result.IsOpen = true;
         }
         catch (Exception e)

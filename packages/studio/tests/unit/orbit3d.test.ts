@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { google3DAttribution, isKeyOrbit3D, orbit3DCamera, orbit3DFileName, orbit3DFraming, orbit3DPlan } from '../../src/gis/orbit3d';
-import { buildCapturePrompt, renderContextMarkdown, startImages, surveyCapturePrompt, type PropertyReport } from '../../src/gis/propertyCapture';
+import { capturePrompt, renderContextMarkdown, startImages, type PropertyReport } from '../../src/gis/propertyCapture';
 
 test('3D views go landscape, yard, then house', () => {
   for (const c of ['quick', 'standard', 'detailed'] as const) {
@@ -65,12 +65,13 @@ test('the prompt and context.md use the 3D views, still building in Landscape Lo
     notes: [],
     sources: [],
   } as unknown as PropertyReport;
-  const survey = surveyCapturePrompt(report);
-  assert.match(survey, /3d-orbit\/orbit_yard_\*/);
+  const prompt = capturePrompt(report);
+  assert.match(prompt, /3d-orbit\/orbit_yard_\*/);
   // Only the sources this capture has are named: no Street View here.
-  assert.match(survey, /Trust the Google 3D photos for what is there/);
-  assert.match(buildCapturePrompt(report), /Landscape Logics tools/);
-  assert.doesNotMatch(survey + buildCapturePrompt(report), /blender/i);
+  assert.match(prompt, /Trust the Google 3D photos for what is there/);
+  assert.match(prompt, /Landscape Logics tools/);
+  assert.doesNotMatch(prompt, /blender/i);
+  assert.doesNotMatch(prompt, /claude/i);
   const md = renderContextMarkdown(report);
   assert.doesNotMatch(md, /blender/i);
   assert.match(md, /- `3d-orbit\/orbit_yard_d060_tilt60_h000\.jpg`: yard/);

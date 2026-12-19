@@ -22,7 +22,7 @@ against the same property every time, instead of judged by eye on whatever was c
 2. `npm test -w @landscapelogics/studio` fails on the reference capture's snapshots. Run
    `npm run capture:snapshot -w @landscapelogics/studio` and read the diff in `snapshots/`: that's exactly what the
    assistant will see differently. Commit the snapshots with the change.
-3. Build the design: open this folder's `.gwnative` in Landscape Logics, connect Claude (Assistants > Connect Claude),
+3. Build the design: open this folder's `.gwnative` in Landscape Logics, connect an AI assistant (Assistants),
    and paste the prompt from `snapshots/` with `context.md` and the start images attached. Save the design.
 4. Score it:
    `npm run capture:score -w @landscapelogics/studio -- "<saved design>.gwnative" --label "what changed" --log`

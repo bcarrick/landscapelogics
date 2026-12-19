@@ -1,20 +1,19 @@
 // The shared capture text (src/gis/captureReport.ts) with what only the Mac collects today: the numbered
 // plant aerial, tree photos, `_ruler` close-ups, zone boards and Apple Flyover. These are the Mac's own
 // expectations (apps/mac Tests/GroundworkCoreTests/CaptureRealismTests.swift), since the Mac now renders
-// context.md and both messages from this code.
+// context.md and the capture prompt from this code.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { assignPlantIDs, type LidarSummary } from '../../src/gis/lidar';
 import { wallHeight } from '../../src/gis/captureDesign';
 import { dataUrlText, googleFailureNote } from '../../src/gis/googleSetup';
 import {
-  buildCapturePrompt,
+  capturePrompt,
   contactSheetDescription,
   eaveEstimate,
   inlineText,
   renderContextMarkdown,
   startImages,
-  surveyCapturePrompt,
   type CapturedImage,
   type PropertyReport,
 } from '../../src/gis/captureReport';
@@ -78,8 +77,8 @@ test('a Mac capture: tree photos, ruled walls and the numbered aerial lead, land
   ]);
   const md = renderContextMarkdown(r);
   const at = (s: string) => (md.includes(s) ? md.indexOf(s) : Infinity);
-  assert.ok(at('### Message 1: survey') < at('### Message 2: build'));
-  assert.ok(at('### Message 2: build') < at('## Images to attach'));
+  assert.ok(at('## Prompt: build this property in Landscape Logics') < at('### Message'));
+  assert.ok(at('### Message') < at('## Images to attach'));
   assert.ok(at('## Images to attach') < at('## Landscape'));
   assert.ok(at('## Landscape') < at('## Yard'));
   assert.ok(at('## Yard') < at('## House'));
@@ -89,28 +88,29 @@ test('a Mac capture: tree photos, ruled walls and the numbered aerial lead, land
   assert.ok(md.includes('the same IDs drawn on `aerial/plants_numbered.jpg` and the tree photos\' file names'));
   assert.ok(md.includes('| E0 | (-10.0, -6.0) | (10.0, -6.0) | 20.0 m | 180° south | front | `street-level/closeups/pano1_front_ruler.jpg` |'));
   assert.ok(md.includes('| E1 |') && /\| E1 \|.*\| none \|/.test(md));
-  assert.ok(md.includes('For walls E0, from their `_ruler` photos'));
+  assert.ok(md.includes("those walls' `_ruler` photos"));
   assert.ok(md.includes('Walls E0 start with no windows or doors'));
   assert.ok(!md.includes('"openings": []'), 'ruled walls keep the other estimates');
   assert.ok(md.includes('`place_plants`') && !/blender/i.test(md));
-  const survey = surveyCapturePrompt(r);
-  assert.ok(survey.includes("Don't change the design yet") && !survey.includes('`place_plants`'));
-  assert.ok(survey.includes('Use `street-level/trees/<ID>_*.jpg`, `aerial/plants_numbered.jpg`, the street-level photos.'));
-  assert.ok(survey.includes('Trust the Street View and Apple Flyover photos'));
+  const prompt = capturePrompt(r);
+  assert.ok(prompt.includes('Build this property in Landscape Logics now') && prompt.includes('Landscape Logics tools') && prompt.includes('`place_plants`'));
+  assert.ok(prompt.includes('using `street-level/trees/<ID>_*.jpg`, `aerial/plants_numbered.jpg`, the street-level photos'));
+  assert.ok(prompt.includes('Trust the Street View and Apple Flyover photos'));
+  assert.ok(!prompt.includes("Don't change the design yet") && !/claude/i.test(prompt + md));
   assert.ok(!md.includes('## Image index') && !md.includes('Google Earth'));
   const start = startImages(r).map((im) => im.file);
   assert.deepEqual(start.slice(0, 3), ['aerial/plants_numbered.jpg', 'street-level/trees/T2_whole.jpg', 'street-level/closeups/pano1_front_ruler.jpg']);
   assert.ok(start.includes('3d-orbit/a.jpg'));
 });
 
-test('zone boards lead and the survey reads positions off their grid', () => {
+test('zone boards lead and the prompt reads positions off their grid', () => {
   const r = report([
     img('boards/zone_front.jpg', 'Landscape Logics', 'board', { description: 'front', key: true }),
     img('3d-orbit/a.jpg', 'Apple', 'orbit', { key: true }),
   ]);
   assert.equal(startImages(r)[0].file, 'boards/zone_front.jpg');
   assert.ok(renderContextMarkdown(r).includes('- `boards/zone_front.jpg`: front'));
-  assert.ok(surveyCapturePrompt(r).includes("zone boards' 1 m grid"));
+  assert.ok(capturePrompt(r).includes("zone boards' 1 m grid"));
 });
 
 test('without Mac extras the text is Studio\'s: no photo columns, estimated windows cleared', () => {
@@ -119,7 +119,7 @@ test('without Mac extras the text is Studio\'s: no photo columns, estimated wind
   assert.ok(md.includes('| ID | Where | x, y | Height | Crown spread |\n'));
   assert.ok(md.includes('| Wall | Start (x, y) | End (x, y) | Length | Faces | Seen as |\n'));
   assert.ok(!md.includes('_ruler'));
-  assert.ok(buildCapturePrompt(r).includes('"openings": []'));
+  assert.ok(capturePrompt(r).includes('"openings": []'));
   assert.ok(md.includes('Every tree has an ID (T1…) and every shrub patch one (S1…); the design holds'));
   assert.equal(startImages(r)[0].file, 'aerial/esri_top_down_annotated.jpg');
 });
@@ -137,7 +137,7 @@ test('context.md opens with the build that made it, then the prompt', () => {
   const lines = md.split('\n');
   assert.equal(lines[2], 'Made with Landscape Logics for Mac 0.1, build 272, commit c02b278, built 2026-12-11.');
   assert.equal(lines.find((l) => l.startsWith('## ')), '## Prompt: build this property in Landscape Logics');
-  assert.ok(md.indexOf('### Message 2: build') < md.indexOf('## About this capture'));
+  assert.ok(md.indexOf('### Message') < md.indexOf('## About this capture'));
   assert.ok(renderContextMarkdown(report([])).includes('Made with an unstamped development build of Landscape Logics.'));
   assert.ok(!/blender/i.test(md));
 });
@@ -243,21 +243,21 @@ test('the street contact sheet counts its photos by kind', () => {
   assert.equal(contactSheetDescription('3D views', [img('3d-orbit/a.jpg', 'G', 'orbit'), img('3d-orbit/b.jpg', 'G', 'orbit')]), '3D views: 2 images on one page, labeled with their file names');
 });
 
-test('the survey says which photos to use, to stop after it, and to stick to this property', () => {
+test('the prompt builds immediately, names the photos to use, and sticks to this property', () => {
   const r = report([img('street-level/closeups/pano1_front_ruler.jpg', 'Google Street View', 'street', { walls: [0] })]);
-  const survey = surveyCapturePrompt(r);
-  assert.ok(survey.includes("Read offsets and sizes only from the `_ruler` photos' meter ticks"));
-  assert.ok(survey.includes('every other image in the capture folder'));
-  assert.ok(survey.includes('list each image file you looked at'));
-  assert.ok(survey.includes("don't call any Landscape Logics tool that changes the design"));
-  assert.ok(survey.includes('First its massing'));
-  assert.ok(survey.includes('Walls with no `_ruler` photo keep their estimated windows'));
-  assert.ok(survey.includes('Stop when the survey is written'));
-  assert.ok(survey.includes("ignore any other capture you've seen"));
-  const build = buildCapturePrompt(r);
-  assert.ok(build.includes('1. Street, driveway and house massing'));
-  assert.ok(build.includes('Place things only from measurements'));
-  assert.ok(build.includes("don't go on while a big difference remains"));
-  assert.ok(build.includes('`save_project` only when the check is clean'));
-  assert.ok(!/blender/i.test(survey + build));
+  const prompt = capturePrompt(r);
+  assert.ok(prompt.includes('Build this property in Landscape Logics now'));
+  assert.ok(prompt.includes('Do not stop after a survey and do not wait for corrections'));
+  assert.ok(prompt.includes("Read opening offsets and sizes from the `_ruler` photos' meter ticks"));
+  assert.ok(prompt.includes('every other image in the capture folder'));
+  assert.ok(prompt.includes('Read the house massing from the photos'));
+  assert.ok(prompt.includes('The other walls keep their estimated windows'));
+  assert.ok(prompt.includes("ignore any other capture you've seen"));
+  assert.ok(prompt.includes('1. Street, driveway and house massing'));
+  assert.ok(prompt.includes('Place from measurements when the capture has them'));
+  assert.ok(prompt.includes('`save_project` when the property is built and checked'));
+  assert.ok(!prompt.includes("Don't change the design yet"));
+  assert.ok(!prompt.includes('Stop when the survey is written'));
+  assert.ok(!/claude/i.test(prompt));
+  assert.ok(!/blender/i.test(prompt));
 });

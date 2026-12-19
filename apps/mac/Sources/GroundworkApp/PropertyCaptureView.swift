@@ -1,5 +1,5 @@
 // Property Capture window: enter an address, collect imagery and facts about the property from public
-// sources into a folder named after it, with a context.md for building it in Landscape Logics through Claude or ChatGPT (MCP).
+// sources into a folder named after it, with a context.md for building it in Landscape Logics through an AI assistant (MCP).
 
 import AppKit
 import GroundworkCore

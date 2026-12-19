@@ -6,8 +6,7 @@ import { store, addObjects } from '@landscapelogics/studio/app/store';
 import { listProjects, openAndKeep, type ProjectMeta } from '@landscapelogics/studio/app/persistence';
 import type { Project } from '@landscapelogics/studio/model/types';
 import {
-  buildCapturePrompt,
-  surveyCapturePrompt,
+  capturePrompt as makeCapturePrompt,
   runPropertyCapture,
   searchAddresses,
   type AddressMatch,
@@ -318,9 +317,9 @@ export const captureMethods: Record<string, (args: any) => Promise<unknown>> = {
     store.toast('Loaded captured lot imagery, terrain, and buildings into editor', 'success');
   },
 
-  async capturePrompt(a: { which: 'survey' | 'build' }) {
+  async capturePrompt(_a?: { which?: string }) {
     if (!session.report) throw new Error('Capture a property first.');
-    return a.which === 'build' ? buildCapturePrompt(session.report) : surveyCapturePrompt(session.report);
+    return makeCapturePrompt(session.report);
   },
 };
 

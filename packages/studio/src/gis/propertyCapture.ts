@@ -43,10 +43,8 @@ import {
   bearingDeg,
   compass,
   renderContextMarkdown,
-  surveyCapturePrompt,
-  buildCapturePrompt,
-  SURVEY_PROMPT_FILE,
-  BUILD_PROMPT_FILE,
+  capturePrompt,
+  CAPTURE_PROMPT_FILE,
   type CapturedImage,
   type FootprintStats,
   type NearbyBuilding,
@@ -135,11 +133,12 @@ export {
   yardDescription,
   captureSources,
   captureWalls,
-  surveyCapturePrompt,
+  capturePrompt,
   buildCapturePrompt,
   renderContextMarkdown,
   startImages,
   generatorLabel,
+  CAPTURE_PROMPT_FILE,
   SURVEY_PROMPT_FILE,
   BUILD_PROMPT_FILE,
   type CapturedImage,
@@ -632,7 +631,7 @@ export async function searchAddresses(query: string): Promise<AddressMatch[]> {
   }));
 }
 
-/** The plain-text copies of the two messages, next to context.md. */
+/** The plain-text copy of the capture prompt, next to context.md. */
 /** What a platform source (Apple Flyover, Look Around, Apple satellite on the Mac) adds to a capture. */
 export interface CaptureSourceResult {
   images: CapturedImage[];
@@ -794,9 +793,8 @@ export async function runPropertyCapture(params: {
     await writeCaptureFileNative(folder, CAPTURE_LOG_MD, { text: renderCaptureLogMarkdown(log) });
     await writeCaptureFileNative(folder, 'metadata.json', { text: JSON.stringify(report, null, 2) });
     await writeCaptureFileNative(folder, 'context.md', { text: renderContextMarkdown(report) });
-    // The two messages as plain text, to paste into Claude without the quote marks.
-    await writeCaptureFileNative(folder, SURVEY_PROMPT_FILE, { text: surveyCapturePrompt(report) });
-    await writeCaptureFileNative(folder, BUILD_PROMPT_FILE, { text: buildCapturePrompt(report) });
+    // The prompt as plain text, to paste into an assistant without the quote marks.
+    await writeCaptureFileNative(folder, CAPTURE_PROMPT_FILE, { text: capturePrompt(report) });
   };
 
   let buildingSize: number | undefined;
