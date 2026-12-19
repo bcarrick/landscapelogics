@@ -82,6 +82,25 @@ export function clearApiKey(): Promise<ApiKeyStatus> {
   return keyCall(() => deleteApiKey({}));
 }
 
+export interface LeadIntakeKeyStatus {
+  set: boolean;
+  /** The key's last 4 characters; the key is shown once, when it's made, and never stored here. */
+  last4: string | null;
+  createdAt: number | null;
+  lastUsedAt: number | null;
+  /** Where the website form's script sends requests. */
+  url: string;
+  /** Only in the answer to 'create'. */
+  key?: string;
+}
+const leadIntakeKeyCall = callable<{ action: 'status' | 'create' | 'revoke' }, LeadIntakeKeyStatus>('leadIntakeKey');
+
+/** Settings → Website leads: check, make (shown once) or remove the signed-in person's lead intake key. */
+export function leadIntakeKey(action: 'status' | 'create' | 'revoke'): Promise<LeadIntakeKeyStatus> {
+  if (!auth.currentUser) return Promise.reject(new SignInRequiredError('website leads'));
+  return keyCall(() => leadIntakeKeyCall({ action }));
+}
+
 /**
  * The signed-in person's own Google Maps key, for one capture or browser map. Keys remain in memory only and are
  * never saved. Throws ApiKeyMissingError when the person hasn't set up their key yet.

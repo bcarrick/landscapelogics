@@ -44,6 +44,15 @@ export interface FieldVisitsInbox {
   };
 }
 
+/** Estimate requests from the designer's own website form (users/{uid}/leads), listed live on Home. */
+export interface LeadsInbox {
+  /** A hook: how many leads are new, and the inbox to show when Leads is picked on Home. */
+  useInbox(): {
+    newCount: number;
+    render(p: { clients: ClientRecord[]; query: string; onRefresh: () => void; onOpenClients: () => void }): ReactNode;
+  };
+}
+
 export interface Edition {
   id: 'web' | 'windows' | 'field';
   /** A hook: the screen to show before the app (sign-in, then the first sync with the account), or null once ready. */
@@ -56,6 +65,10 @@ export interface Edition {
   /** Settings → Google Maps key: the signed-in person's own Maps key (editions with the cloud account). */
   MapsKeySettings?: ComponentType;
   fieldVisits: FieldVisitsInbox | null;
+  /** Home → Leads: website estimate requests (editions with the cloud account). */
+  leads: LeadsInbox | null;
+  /** Settings → Website leads: the intake key for the website form (editions with the cloud account). */
+  LeadIntakeSettings?: ComponentType;
   /** Field note summaries reviewed in Landscape Logics Field, for the open project. */
   FieldSummariesList: ComponentType<{ variant?: 'desktop' | 'mobile' }> | null;
   AiDesignDialog: ComponentType<{ onClose: () => void; initialMode?: 'proposals' | 'edit' }> | null;

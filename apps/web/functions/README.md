@@ -11,6 +11,9 @@ Gemini or Maps key.
 | `mapsKey` | Web, Windows, Field, Mac | Hands out the signed-in person's own Google Maps key (see Per-user Maps keys) for a capture or the browser property map | 10 an hour, 30 a day (team 300 a day) |
 | `apiKeyStatus`, `setApiKey`, `clearApiKey` | Web, Windows (Settings → Google Maps key) | Whether the person's own key is set (last 4 characters only), replace it, or clear it | 60 an hour together |
 | `feedbackEmail` | Firestore trigger on `shares/{id}/feedback/{id}` | Emails the designer who owns a proposal link when a homeowner comments or picks a favorite (see Homeowner feedback email) | 10 an hour and 30 a day per link, 100 a day per designer |
+| `leadIntake` | A contractor's website form (HTTPS, intake key) | Saves an estimate request as a lead in `users/{uid}/leads` with its photos (see Website leads) | 20 an hour, 60 a day per key (all forms 500 a day) |
+| `leadRead` | Firestore trigger on `users/{uid}/leads/{id}` | Gemini reads the lead's message and photos into fixed fields | 100 a day per designer (team 1,000 a day) |
+| `leadIntakeKey` | Web, Windows (Settings → Website leads) | Makes (shown once), checks or removes the designer's intake key | 60 an hour, shared with the key settings |
 
 Each call must come from a verified Google account that is the owner or on the `access` list (the same list the
 Firestore rules use). Gemini runs on Vertex AI in `landscape-logics` with the functions' service
@@ -38,6 +41,29 @@ proposal (`{APP_URL}/p/{shareId}`) and a link to the app. Addresses and feedback
   designer at most 100 a day. Feedback past a limit is still saved and shown in the app.
 - **Once per entry.** `feedbackEmails/{shareId}_{feedbackId}` records each entry it handled (`sent` or `failed` with
   the provider's answer), so a repeated trigger doesn't email twice. The rules close it to every client.
+
+## Website leads
+
+Phase 1 of the email intake plan. A contractor's own website form (today the Armstrong Property Care estimate form,
+whose Apps Script lives in `bcarrick/armstrong-property-care`) keeps emailing the contractor as before, and also
+POSTs each request as JSON to `leadIntake` with `Authorization: Bearer <intake key>`.
+
+- **Keys.** Each designer makes a key in Settings → Website leads (`leadIntakeKey`). It's shown once; only its
+  SHA-256 is stored, at `leadIntakeKeys/{hash}` → `{ uid, last4, createdAt, lastUsedAt }`, which the rules close to
+  every client. Making a new key removes the old one.
+- **Intake.** `leadIntake` checks the key, its limits, the fields and photos (the form script's own limits: two
+  photos, 10 MB each, 18 MB together), drops honeypot hits, and uses the form's `requestId` as the lead's id so a resend
+  can't make a second lead. Photos go to Storage at `users/{uid}/leads/{leadId}/photo-N.ext`; if that fails the lead is
+  still saved (the photos are in the email). Logs carry ids and sizes only.
+- **Reading.** `leadRead` sends the message (as quoted data) and the photos to `SUMMARY_MODEL` with a fixed JSON
+  schema and no tools, and writes the answer to the lead's `ai` field: summary, requested work, an address found in
+  the message, budget, timeline, each photo's kind (their yard, inspiration, plan) and a requirements draft.
+- **Apps.** Home → Leads (web, Windows; the Mac's Projects & CRM → Leads) lists them. Accept saves the client with the
+  request as its requirements (or adds it to a client with the same email or phone); Not a lead sets it aside and the
+  app removes it after 30 days.
+- **Setup.** The functions' service account needs `roles/storage.objectAdmin` on the Storage bucket (`setup.sh`
+  step 2 adds it). Then deploy `functions:leadIntake,functions:leadRead,functions:leadIntakeKey`, `firestore:rules` and
+  `storage`.
 
 ## Per-user Maps keys
 

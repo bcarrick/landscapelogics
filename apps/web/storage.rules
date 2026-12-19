@@ -16,8 +16,11 @@ rules_version = '2';
 //                                                    by the Firestore document users/{uid}/siteFiles/{fileId}
 //                                                    (cloud/siteFiles.ts).
 //   users/{uid}/versions/{projectId}/{versionId}    a saved version of a design (JSON), listed by the Firestore document
-//                                                    users/{uid}/versions/{versionId} (cloud/versions.ts). Same access model as
-// Firestore: a verified Google account that is the owner or on the access list, and only its own folder.
+//                                                    users/{uid}/versions/{versionId} (cloud/versions.ts).
+//   users/{uid}/leads/{leadId}/{fileName}           a photo sent with a website lead, saved by the leadIntake Cloud Function
+//                                                    and listed by the Firestore document users/{uid}/leads/{leadId}.
+// Same access model as Firestore: a verified Google account that is the owner or on the access list, and only its own
+// folder.
 service firebase.storage {
   match /b/{bucket}/o {
     function signedIn() {
@@ -104,6 +107,12 @@ service firebase.storage {
         && request.resource.contentType == 'application/json'
         && request.resource.size <= 50 * 1024 * 1024;
       allow delete: if isMe(userId);
+    }
+
+    match /users/{userId}/leads/{leadId}/{fileName} {
+      // Written only by the leadIntake Cloud Function (the Admin SDK skips these rules); the person reads and deletes.
+      allow read, delete: if isMe(userId);
+      allow write: if false;
     }
 
     // Everything else is closed.

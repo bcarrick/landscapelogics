@@ -5924,3 +5924,121 @@ button.cap-chip:hover {
 .history-day-toggle:hover { background: var(--border); }
 .history-day-title { font-weight: 600; }
 .history-day .capture-data-list { padding: 2px 0 6px 22px; }
+
+/* Home → Leads (ui/LeadsView.tsx): website estimate requests. Reuses the Field visits list (.fv-*). */
+.leads-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.leads-tab-count {
+  margin-left: 6px;
+  font-size: 10.5px;
+  padding: 0 6px;
+  border-radius: 99px;
+  background: var(--panel-3);
+  color: var(--text-2);
+}
+.lead-contact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  margin-top: 3px;
+}
+.lead-missing {
+  color: var(--text-3);
+  font-style: italic;
+}
+.lead-guess {
+  color: var(--warning-text, #e9b44c);
+}
+.lead-ai {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--text);
+}
+.lead-ai-muted {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-3);
+}
+.lead-summary {
+  margin: 0;
+  line-height: 1.45;
+}
+.lead-summary > svg {
+  color: var(--accent-bright);
+  vertical-align: -1px;
+}
+.lead-work {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.lead-work .fv-stage {
+  margin-left: 0;
+}
+.lead-flag {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--warning-text, #e9b44c);
+}
+.lead-questions {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.lead-photos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+.lead-photo {
+  margin: 0;
+  width: 112px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.lead-photo img,
+.lead-photo-ph {
+  width: 112px;
+  height: 84px;
+  object-fit: cover;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  display: grid;
+  place-items: center;
+  background: var(--panel-2);
+  color: var(--text-3);
+}
+.lead-photo figcaption {
+  font-size: 11px;
+  color: var(--text-3);
+}
+.lead-message {
+  margin-top: 6px;
+  font-size: 12.5px;
+}
+.lead-message blockquote {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  border-left: 2px solid var(--border);
+  background: var(--panel-2);
+  border-radius: 0 7px 7px 0;
+  white-space: pre-wrap;
+  color: var(--text-2);
+  line-height: 1.45;
+}
+.lead-actions {
+  flex-direction: column;
+  align-items: stretch;
+}

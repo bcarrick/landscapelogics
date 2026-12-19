@@ -12,6 +12,7 @@ struct CRMHubView: View {
         case kanban = "Pipeline"
         case grid = "Projects"
         case clients = "Clients"
+        case leads = "Leads"
         case fieldVisits = "Field Visits"
         var id: Self { self }
     }
@@ -27,13 +28,14 @@ struct CRMHubView: View {
     @State private var dropStage: ProjectStage?
     @State private var account = AccountStore.shared
     @State private var fieldVisits = FieldVisitsStore.shared
+    @State private var leads = LeadsStore.shared
     private var features = FeatureFlagsStorage()
 
     /// The tabs Settings → Features leaves on: the pipeline board belongs to Estimates & proposals, the inbox to Field visits.
     private var tabs: [Tab] {
         Tab.allCases.filter { t in
             switch t {
-            case .kanban: features.isOn(.estimates)
+            case .kanban, .leads: features.isOn(.estimates)
             case .fieldVisits: features.isOn(.fieldVisits)
             case .grid, .clients: true
             }
@@ -69,7 +71,7 @@ struct CRMHubView: View {
         VStack(spacing: 0) {
             topBar
             Divider()
-            if shownTab != .clients && shownTab != .fieldVisits {
+            if shownTab != .clients && shownTab != .fieldVisits && shownTab != .leads {
                 kpiStrip
                 if !store.urgentFollowUps.isEmpty {
                     Divider()
@@ -81,6 +83,7 @@ struct CRMHubView: View {
             case .kanban: kanbanBoard
             case .grid: projectsGrid
             case .clients: ClientDirectoryView(store: store)
+            case .leads: LeadsListView(query: search)
             case .fieldVisits: FieldVisitsListView(query: search)
             }
         }
@@ -92,6 +95,7 @@ struct CRMHubView: View {
         .task {
             await AccountSync.shared.syncNow()
             await fieldVisits.refreshAndAutoImport()
+            await leads.refresh()
         }
         .sheet(isPresented: $showBrandSheet) { BrandProfileSheet(store: store) }
         .confirmationDialog(
@@ -129,13 +133,13 @@ struct CRMHubView: View {
 
             Picker("View", selection: Binding(get: { shownTab }, set: { tab = $0 })) {
                 ForEach(tabs) { t in
-                    let count = t == .fieldVisits ? fieldVisits.newCount(in: store.projects) : 0
+                    let count = t == .fieldVisits ? fieldVisits.newCount(in: store.projects) : t == .leads ? leads.newCount : 0
                     Text(count > 0 ? "\(t.rawValue) (\(count))" : t.rawValue).tag(t)
                 }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(minWidth: 300, maxWidth: 380)
+            .frame(minWidth: 360, maxWidth: 460)
             .help(fieldVisits.newCount(in: store.projects) > 0 ? "New Field visits are waiting to be imported" : "")
 
             Spacer()

@@ -25,7 +25,7 @@ import { pickFile, readFileAsDataURL, startAutosave } from '../app/persistence';
 import { tipsEnabled, setTipsEnabled, resetTips } from './tips';
 import { invalidateSnapCache } from '../app/hittest';
 import { FEATURES, allFeaturesOn } from '../app/features';
-import { featureOn, resetFeatures, setFeature, setFeatures } from '../app/featureState';
+import { featureOn, resetFeatures, setFeature, setFeatures, useFeature } from '../app/featureState';
 
 export function Modal(p: { title: string; children: React.ReactNode; foot?: React.ReactNode; wide?: boolean; onClose: () => void }) {
   return (
@@ -191,11 +191,13 @@ function NewProject({ onClose }: { onClose: () => void }) {
 
 function Config({ onClose }: { onClose: () => void }) {
   const c = useStore((s) => s.config);
+  const estimatesOn = useFeature('estimates');
   const set = (patch: Partial<typeof c>) => store.set((s) => ({ config: { ...s.config, ...patch } }));
   return (
     <Modal title="Settings" onClose={onClose} foot={<Button variant="primary" onClick={onClose}>Done</Button>}>
       {edition.AppearanceSettings && <edition.AppearanceSettings />}
       {edition.MapsKeySettings && <edition.MapsKeySettings />}
+      {edition.LeadIntakeSettings && estimatesOn && <edition.LeadIntakeSettings />}
       <FeatureSettings />
       <div className="settings-group">General</div>
       <Row label="Units">

@@ -115,7 +115,7 @@ internal sealed class HomePage : Grid
         }
         _nav.FooterMenuItems.Add(new NavigationViewItem
         {
-            Content = "Clients and field visits",
+            Content = "Clients, leads and field visits",
             Icon = new FontIcon { Glyph = "" },
             Tag = "studio-home",
         });
@@ -129,7 +129,7 @@ internal sealed class HomePage : Grid
         if (tag == "projects") ShowProjects();
         else if (tag == "studio-home")
         {
-            // The pipeline, client directory and Field visits inbox are still Studio's: show its Home for them.
+            // The pipeline, client directory, Leads and Field visits inboxes are still Studio's: show its Home for them.
             _nav.SelectedItem = _projectsItem;
             _window.ShowStudioHome();
         }
