@@ -198,7 +198,7 @@ function fieldSummary(visit: PackageVisit, report: PropertyReport) {
       ...views3D(visit).map(({ set, view }) => `- [${oneLine(view.description)}](${view.file}) · ${set.source} · camera ${view.camera.map((c) => c.toFixed(1)).join(', ')} m`)] : []),
     '',
     '### Landscape Logics field visit instructions', '',
-    'Paste the two messages under "Prompt: build this property in Landscape Logics" into Claude: the survey, then the build. Field photos and tape measurements outrank every map source; the field zones and trees are already in the design at their recorded points. Mark what is existing and what is proposed work.', '',
+    'Paste the message under "Prompt: build this property in Landscape Logics" into your AI assistant. It builds the property immediately from the capture. Field photos and tape measurements outrank every map source; the field zones and trees are already in the design at their recorded points. Mark what is existing and what is proposed work.', '',
   ].join('\n');
 }
 

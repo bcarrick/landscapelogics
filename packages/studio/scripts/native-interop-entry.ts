@@ -69,12 +69,11 @@ export function catalogDigest(zone?: number | null) {
   return catalogDigestFor({ plants: PLANTS, materials: MATERIALS, items: ITEMS }, zone);
 }
 
-// Property Capture's text (src/gis/captureReport.ts): context.md, the survey and build messages and the images to
+// Property Capture's text (src/gis/captureReport.ts): context.md, the capture prompt and the images to
 // attach, made from a capture's PropertyReport (its metadata.json), so a Mac capture reads exactly like Studio's.
 export {
   renderContextMarkdown as captureContextMarkdown,
-  surveyCapturePrompt as captureSurveyPrompt,
-  buildCapturePrompt as captureBuildPrompt,
+  capturePrompt as capturePrompt,
   startImages as captureStartImages,
 } from '../src/gis/captureReport';
 

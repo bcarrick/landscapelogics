@@ -17,7 +17,7 @@ import {
   type CaptureUploadJob,
 } from '../cloud/captureArchive';
 import { formatBytes, groupImages, isImagePath, type CaptureManifest, type CaptureRecord, type ManifestFile } from '../cloud/captureArchiveModel';
-import { BUILD_PROMPT_FILE, SURVEY_PROMPT_FILE } from '../gis/captureReport';
+import { BUILD_PROMPT_FILE, CAPTURE_PROMPT_FILE } from '../gis/captureReport';
 import { Button, Section } from './kit';
 
 function jobLine(job: CaptureUploadJob): string {
@@ -245,16 +245,15 @@ function CaptureViewer({
                   <Button small icon={copied === 'context.md' ? <Check size={13} /> : <Copy size={13} />} disabled={!context} onClick={() => void copyText('context.md', async () => context ?? '')}>
                     Copy context.md
                   </Button>
-                  {manifest.files.some((f) => f.path === SURVEY_PROMPT_FILE) && (
-                    <Button small icon={copied === 'the survey prompt' ? <Check size={13} /> : <Copy size={13} />} onClick={() => void copyText('the survey prompt', fileText(SURVEY_PROMPT_FILE))}>
-                      Copy survey prompt
+                  {manifest.files.some((f) => f.path === CAPTURE_PROMPT_FILE) ? (
+                    <Button small icon={copied === 'the capture prompt' ? <Check size={13} /> : <Copy size={13} />} onClick={() => void copyText('the capture prompt', fileText(CAPTURE_PROMPT_FILE))}>
+                      Copy prompt
                     </Button>
-                  )}
-                  {manifest.files.some((f) => f.path === BUILD_PROMPT_FILE) && (
-                    <Button small icon={copied === 'the build prompt' ? <Check size={13} /> : <Copy size={13} />} onClick={() => void copyText('the build prompt', fileText(BUILD_PROMPT_FILE))}>
-                      Copy build prompt
+                  ) : manifest.files.some((f) => f.path === BUILD_PROMPT_FILE) ? (
+                    <Button small icon={copied === 'the capture prompt' ? <Check size={13} /> : <Copy size={13} />} onClick={() => void copyText('the capture prompt', fileText(BUILD_PROMPT_FILE))}>
+                      Copy prompt
                     </Button>
-                  )}
+                  ) : null}
                 </div>
               </div>
 

@@ -43,7 +43,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Property Capture in the field: a crew member picks an address (or uses GPS) and the phone gathers the same capture
- * Studio does on the web (aerials, maps and parcel, Street View, Google 3D views, context.md and the two AI prompts).
+ * Studio does on the web (aerials, maps and parcel, Street View, Google 3D views, context.md and the AI prompt).
  * Then they add their own on-site photos, each with its GPS fix, compass heading and time, and the capture is saved to
  * the account in the same place as Studio's saved captures, so the property's Capture data panel in Studio shows it.
  *
@@ -61,7 +61,7 @@ final class FieldPropertyCaptures {
     }
 
     static final Set<String> TEXT_FILES = new HashSet<>(java.util.Arrays.asList(
-            "metadata.json", "context.md", "prompt-1-survey.txt", "prompt-2-build.txt"));
+            "metadata.json", "context.md", "prompt.txt", "prompt-1-survey.txt", "prompt-2-build.txt"));
 
     private final Context context;
     private final Listener listener;

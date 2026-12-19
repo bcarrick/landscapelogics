@@ -1,10 +1,10 @@
 // Landscape-first Property Capture (src/gis/propertyCapture.ts, lidar.ts), matching Landscape Logics for Mac:
 // plant IDs on the lot first then nearest, context.md sections in landscape-first order, and the
-// Copy Prompt asking for species before the house.
+// capture prompt asking for species before the house.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { assignPlantIDs, type LidarSummary } from '../../src/gis/lidar';
-import { buildCapturePrompt, captureWalls, renderContextMarkdown, startImages, surveyCapturePrompt, type PropertyReport } from '../../src/gis/propertyCapture';
+import { capturePrompt, captureWalls, renderContextMarkdown, startImages, type PropertyReport } from '../../src/gis/propertyCapture';
 
 const lidar: LidarSummary = assignPlantIDs({
   survey: 'T',
@@ -55,9 +55,8 @@ test('context.md reads landscape, yard, then house, with plant IDs', () => {
   } as unknown as PropertyReport;
   const md = renderContextMarkdown(report);
   const at = (s: string) => md.indexOf(s);
-  assert.ok(at('### Message 1: survey') > 0);
-  assert.ok(at('### Message 1: survey') < at('### Message 2: build'));
-  assert.ok(at('### Message 2: build') < at('## Images to attach'));
+  assert.ok(at('### Message') > 0);
+  assert.ok(at('### Message') < at('## Images to attach'));
   assert.ok(at('## Images to attach') < at('## Landscape'));
   assert.ok(at('## Landscape') < at('## Yard'));
   assert.ok(at('## Yard') < at('## House'));
@@ -68,13 +67,13 @@ test('context.md reads landscape, yard, then house, with plant IDs', () => {
   assert.ok(!md.includes('## Image index') && !md.includes('Google Earth') && !md.includes('| Camera'));
   assert.ok(!/blender/i.test(md));
   assert.deepEqual(startImages(report).map((im) => im.file), ['aerial/esri_top_down_annotated.jpg', 'street-level/streetview_01.jpg']);
-  const survey = surveyCapturePrompt(report);
-  assert.ok(survey.includes("Don't change the design yet"));
-  assert.ok(survey.indexOf('T1') < survey.indexOf('window'));
-  assert.ok(!survey.includes('`place_plants`'));
-  const build = buildCapturePrompt(report);
-  assert.ok(build.indexOf('`place_plants`') < build.indexOf('`add_opening`'));
-  assert.ok(build.includes('`save_project`') && build.includes('"Photo: …"'));
+  const prompt = capturePrompt(report);
+  assert.ok(prompt.includes('Build this property in Landscape Logics now') && prompt.includes('Landscape Logics tools'));
+  assert.ok(prompt.indexOf('2. Plants') < prompt.indexOf('4. Openings'));
+  assert.ok(prompt.includes('`place_plants`'));
+  assert.ok(prompt.indexOf('`place_plants`') < prompt.indexOf('`add_opening`'));
+  assert.ok(prompt.includes('`save_project`') && prompt.includes('"Photo: …"'));
+  assert.ok(!prompt.includes("Don't change the design yet"));
 });
 
 test('walls follow the design house edges, counter-clockwise', () => {
@@ -96,6 +95,6 @@ test('field photos lead the images and the trust order', () => {
   } as unknown as PropertyReport;
   // The annotated aerial stays the overview; site photos come before Street View.
   assert.deepEqual(startImages(report).map((im) => im.file), ['aerial/esri_top_down_annotated.jpg', 'photos/a.jpg', 'street-level/streetview_01.jpg']);
-  assert.match(surveyCapturePrompt(report), /Field photos taken on site outrank everything else/);
-  assert.match(buildCapturePrompt(report), /Field photo · …/);
+  assert.match(capturePrompt(report), /Field photos taken on site outrank everything else/);
+  assert.match(capturePrompt(report), /Field photo · …/);
 });

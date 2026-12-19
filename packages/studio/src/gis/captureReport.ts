@@ -1,5 +1,5 @@
 // Property Capture's report and the text made from it: the PropertyReport that metadata.json holds,
-// context.md, the two messages to Claude (survey, then build) and the images to attach. This is the one
+// context.md, the capture prompt that builds the property, and the images to attach. This is the one
 // copy every app uses: Studio (web, Windows, Field's Studio) imports it, and the Mac runs it through
 // JavaScriptCore (scripts/native-interop-entry.ts), so a capture reads the same wherever it was taken.
 //
@@ -312,6 +312,9 @@ export function yardDescription(
   return `${zone}, ${d.toFixed(0)} m ${dir} of the house center`;
 }
 
+/** Plain-text copy of the capture prompt, next to context.md. */
+export const CAPTURE_PROMPT_FILE = 'prompt.txt';
+/** Older captures wrote a survey message and a build message. Kept so saved captures can still be opened. */
 export const SURVEY_PROMPT_FILE = 'prompt-1-survey.txt';
 export const BUILD_PROMPT_FILE = 'prompt-2-build.txt';
 
@@ -386,19 +389,27 @@ export function captureWalls(report: Pick<PropertyReport, 'footprint' | 'street'
 }
 
 /**
- * Message 1: Claude reads the photos and writes down the landscape, the yard and the house without
- * touching the design, so the person can check it before anything is built.
+ * The capture prompt: build this property in the open Landscape Logics design now, from the photos,
+ * measurements, imagery, parcel/GIS data, notes and lidar. There is no survey-and-wait step.
  */
-export function surveyCapturePrompt(report: PropertyReport): string {
+export function capturePrompt(report: PropertyReport): string {
   const has = captureSources(report);
   const year = report.lidar ? captureSurveyYear(report.lidar.survey) : undefined;
+  const design = report.designFile ? `\`${report.designFile}\`` : "the capture's Landscape Logics design";
+  const field = has.field;
+  const ruled = has.ruledWalls;
   const p: string[] = [];
   if (report.addressCheck?.verdict === 'mismatch') {
-    p.push(`First: the address check found a mismatch (${report.addressCheck.summary}). Tell me whether the photos show the right house before anything else.`);
+    p.push(
+      `The address check found a mismatch (${report.addressCheck.summary}). If the photos are not this house, stop and say so. If they are, continue and build.`,
+    );
     p.push('');
   }
   p.push(
-    "Survey this property for a Landscape Logics design. Don't change the design yet: from the attached photos and the property context (context.md), write the survey below. Priority: the landscape first, then the yard, then the house. Mark anything you're guessing.",
+    'Build this property in Landscape Logics now, in full, with the Landscape Logics tools, from the attached photos, context.md, measurements, imagery, parcel and GIS data, notes and lidar. Start immediately: identify what is there and place it in the open design as you go. Do not stop after a survey and do not wait for corrections.',
+  );
+  p.push(
+    'Give every length and position with a unit, like "4.2m" (the design may be in feet); positions are x east, y north, in meters from the house center. Work in this order: the landscape first, then the yard, then the house.',
   );
   // Named as the photos' sources: Street View, Look Around, Google 3D, Apple Flyover.
   const seenNames = [
@@ -414,7 +425,30 @@ export function surveyCapturePrompt(report: PropertyReport): string {
     `Use the aerial, lidar${year ? ` (flown ${year}; plants may have changed since)` : ''} and records for positions and sizes.`,
   ].filter(Boolean);
   p.push(trust.join(' '));
+  const measured = [
+    has.boards ? "the zone boards' grid" : '',
+    'the aerial',
+    ruled.length ? 'the `_ruler` ticks' : '',
+    has.plantIDs ? 'lidar' : '',
+  ].filter(Boolean);
+  p.push(
+    `Place from measurements when the capture has them (${measured.join(', ')}). When a photo shows something the measurements do not pin down, still place it from the photos and list it as an estimate at the end.`,
+  );
+  p.push(
+    "Use every attached image, and every other image in the capture folder if you can open it. Work only on this property; ignore any other capture you've seen.",
+  );
+  if (ruled.length) {
+    p.push(
+      "Read opening offsets and sizes from the `_ruler` photos' meter ticks; use the other close-ups and the wide shots to tell what each opening is and to count them.",
+    );
+  }
   p.push('');
+  p.push(
+    `0. Call \`get_design\`. It should be ${design}, which already has the terrain, the aerial photo, the lot lines, the house from its outline with estimated windows${has.plantIDs ? ' and each measured tree and shrub as a placeholder named after its ID ("T1 (species to confirm)")' : ''}. If a different design is open, stop and ask me to open that file in Landscape Logics and connect an assistant.`,
+  );
+  p.push(
+    '1. Street, driveway and house massing. `add_object` the street and any cul-de-sac (hardscape, kind driveway, asphalt) and the driveway from the garage to the street: trace both on the aerial and check them against the photos that show them. Read the house massing from the photos: each part (main block, wings, garage, porch) with its extent, stories, wall height, roof style and pitch, which way the ridge runs, and whether it sits forward of or behind the others. If the house has more than one part, `delete_objects` the single estimated house and make each part its own house object with its own wall height, floor height and roof. Render the saved views that show the front and fix these before going on: everything else is placed against them.',
+  );
   const plantPhotos = [
     has.treePhotos ? '`street-level/trees/<ID>_*.jpg`' : '',
     has.boards ? 'the zone boards' : '',
@@ -422,90 +456,35 @@ export function surveyCapturePrompt(report: PropertyReport): string {
     has.street || has.field ? 'the street-level photos' : '',
   ].filter(Boolean);
   p.push(
-    '1. Plants. ' +
+    '2. Plants. Identify each tree and shrub from the photos (common and botanical name, and confidence: high when a photo shows leaves or bark clearly, low when only the aerial does)' +
+      (plantPhotos.length ? `, using ${plantPhotos.join(', ')}` : '') +
+      '. ' +
       (has.plantIDs
-        ? `A table of every tree (T1…) and shrub patch (S1…) in the Landscape section: ID, species (common and botanical name), confidence (high when a photo shows leaves or bark clearly, low when only the aerial does) and what you saw: leaves, needles, bark, form, flowers or fruit.${plantPhotos.length ? ` Use ${plantPhotos.join(', ')}.` : ''}`
-        : 'A table of every tree and shrub you can see: species (common and botanical name), confidence (high, medium, low), what you saw, x, y and rough height.') +
-      ' Then list plants lidar missed (perennials, groundcovers, small shrubs) with species and x, y.',
-  );
-  p.push(
-    `2. Yard. Each bed, lawn, driveway, walk, patio, fence and garden wall: kind, outline corners as x, y in meters (${has.boards ? "read them off the zone boards' 1 m grid" : 'measure them on the aerial; it has a scale bar'})${has.google3d ? ', using the Google 3D views (`3d-orbit/orbit_yard_*`) for the back and side yards' : ''}, material, edging, and what grows in each bed. Start with the street (its edge, any cul-de-sac or curve) and the driveway from the garage to the street: trace both on the aerial, and check them against the photos that show them.`,
-  );
-  const ruled = has.ruledWalls;
-  p.push(
-    '3. House. First its massing: each part (main block, wings, garage, porch) with its x, y extent, stories, wall height, roof style and pitch, which way the ridge runs, and whether it sits forward of or behind the others. Then the openings. ' +
-      (ruled.length
-        ? `For walls ${ruled.map((w) => `E${w}`).join(', ')}, from their \`_ruler\` photos: every window, door and garage door with kind, offset read off the meter ticks from the wall's start corner, width, height and sill above the floor.`
-        : "For each wall the photos show (E numbers from the House section): every window, door and garage door with kind, offset from the wall's start corner, width, height and sill above the floor.") +
-      ' Then the siding, trim and roof: materials and colors.',
-  );
-  p.push('4. Gaps. What no photo shows, and anything in context.md the photos contradict.');
-  p.push("5. Limits. Anything the Landscape Logics tools can't show as it is (two roof heights, a garage set forward, a porch), and how you'll model it, for example as separate house objects.");
-  p.push('');
-  // Answers to what Claude asked before starting on a real capture, so it doesn't have to ask.
-  const photoRule = [
-    'Use every photo you can see: the attached ones, and every other image in the capture folder if you can open it. Before the survey, list each image file you looked at with one line on what it shows, and name any you couldn\'t open; skipping one is a failure.',
-    ruled.length
-      ? "Read offsets and sizes only from the `_ruler` photos' meter ticks; use the other close-ups and the wide shots to tell what each opening is and to count them."
-      : '',
-    ruled.length ? 'Walls with no `_ruler` photo keep their estimated windows, so only note what the photos show of them.' : '',
-  ].filter(Boolean);
-  p.push(photoRule.join(' '));
-  p.push(
-    "Work only on this property; ignore any other capture you've seen. Landscape Logics doesn't need to be connected for the survey. Stop when the survey is written: don't call any Landscape Logics tool that changes the design until I've corrected it and sent the build message.",
-  );
-  return p.join('\n');
-}
-
-/** Message 2: build the surveyed property in the open Landscape Logics design through Landscape Logics' MCP tools. */
-export function buildCapturePrompt(report: PropertyReport): string {
-  const has = captureSources(report);
-  const design = report.designFile ? `\`${report.designFile}\`` : "the capture's Landscape Logics design";
-  const field = has.field;
-  const p: string[] = [];
-  p.push(
-    'Now build it with the Landscape Logics tools, from your survey and my corrections. Give every length and position with a unit, like "4.2m" (the design may be in feet); positions are x east, y north, in meters from the house center.',
-  );
-  const measured = [
-    has.boards ? "the zone boards' grid" : '',
-    'the aerial',
-    has.ruledWalls.length ? 'the `_ruler` ticks' : '',
-    has.plantIDs ? 'lidar' : '',
-  ].filter(Boolean);
-  p.push(
-    `Place things only from measurements (${measured.join(', ')}). Anything you'd have to guess goes on the guess list at the end, not silently into the design.`,
-  );
-  p.push('');
-  p.push(
-    `0. Call \`get_design\`. It should be ${design}, which already has the terrain, the aerial photo, the lot lines, the house from its outline with estimated windows${has.plantIDs ? ' and each measured tree and shrub as a placeholder named after its ID ("T1 (species to confirm)")' : ''}. If a different design is open, stop and ask me to open that file in Landscape Logics and connect Claude.`,
-  );
-  p.push(
-    '1. Street, driveway and house massing. `add_object` the street and any cul-de-sac (hardscape, kind driveway, asphalt) and the driveway as surveyed. If the house has more than one part (a lower wing, a garage, a porch), `delete_objects` the single estimated house and make each part its own house object with its own wall height, floor height and roof, matching the surveyed massing. Render the saved views that show the front and fix these before going on: everything else is placed against them.',
-  );
-  p.push(
-    '2. Plants. ' +
-      (has.plantIDs
-        ? 'For each surveyed plant, `delete_objects` its placeholder, `place_plants` the species (its catalog id from `search_catalog`) at the same x, y with scale = measured height ÷ the species\' mature height, and `update_object` its name to "<ID> <common name> (<confidence>)". Then place the plants lidar missed.'
+        ? 'For each tree (T1…) and shrub patch (S1…) in the Landscape section, `delete_objects` its placeholder, `place_plants` the species (its catalog id from `search_catalog`) at the same x, y with scale = measured height ÷ the species\' mature height, and `update_object` its name to "<ID> <common name> (<confidence>)". Then `place_plants` plants lidar missed (perennials, groundcovers, small shrubs) at their x, y.'
         : (field ? 'Trees marked on the field visit are already placed as placeholders: `delete_objects` each and place its species at the same point. ' : '') +
-          '`place_plants` each surveyed plant at its x, y with a scale that matches its size.'),
+          '`place_plants` each tree and shrub you can see at its x, y with a scale that matches its size.'),
   );
   p.push(
-    `3. Yard. ${field ? 'The field zones are already in the design; fix them to match the survey. ' : ''}\`add_object\` type hardscape for each surveyed area, kind bed, lawn, driveway, walkway, patio or gravel, with a matching material; fences and garden walls with type fence or wall.`,
+    `3. Yard. ${field ? 'The field zones are already in the design; fix them to match the photos. ' : ''}\`add_object\` type hardscape for each bed, lawn, driveway, walk, patio or gravel area, with a matching material; fences and garden walls with type fence or wall. Read outline corners as x, y in meters (${has.boards ? "from the zone boards' 1 m grid" : 'measured on the aerial; it has a scale bar'})${has.google3d ? ', using the Google 3D views (`3d-orbit/orbit_yard_*`) for the back and side yards' : ''}.`,
   );
   const opening = '(house id, `edge` = the E number, offset, width, height, sill, kind: window, picture, door, french, slider or garage)';
-  const ruled = has.ruledWalls;
   p.push(
     '4. Openings. ' +
       (ruled.length
-        ? `Walls ${ruled.map((w) => `E${w}`).join(', ')} start with no windows or doors. \`add_opening\` each surveyed opening ${opening}. The other walls keep their estimated windows. If step 1 split the house, put each opening on the part that has that wall (\`get_design\` lists each part's corners, so find the edge there) and give walls no photo shows windows in the style of the others.`
-        : `Clear the estimated windows with \`update_object\` on the house and \`properties: {"openings": []}\`, then \`add_opening\` each surveyed window, door and garage door ${opening}. Give walls no photo shows windows in the style of the others.`) +
-      ' Set the siding and roof materials with `update_object`.',
+        ? `Walls ${ruled.map((w) => `E${w}`).join(', ')} start with no windows or doors. \`add_opening\` each window, door and garage door those walls' \`_ruler\` photos show ${opening}. The other walls keep their estimated windows. If step 1 split the house, put each opening on the part that has that wall (\`get_design\` lists each part's corners, so find the edge there) and give walls no photo shows windows in the style of the others.`
+        : `Clear the estimated windows with \`update_object\` on the house and \`properties: {"openings": []}\`, then \`add_opening\` each window, door and garage door the photos show ${opening}. Give walls no photo shows windows in the style of the others.`) +
+      ' Set the siding, trim and roof materials with `update_object`.',
   );
   p.push(
-    `5. Check. \`render_3d\` every saved view named "${field ? 'Field photo · …' : 'Photo: …'}" and compare it with the photo of the same name, and \`render_plan\` against the aerial. For each, list every difference with where it is in both images. Move anything off by more than about 1 m (plants first, then beds and hardscape, then the house) and render again; don't go on while a big difference remains.`,
+    `5. Check. \`render_3d\` every saved view named "${field ? 'Field photo · …' : 'Photo: …'}" and compare it with the matching photo, and \`render_plan\` against the aerial. Move anything off by more than about 1 m (plants first, then beds and hardscape, then the house) and render again.`,
   );
-  p.push('6. `save_project` only when the check is clean, then list everything that is still a guess.');
+  p.push('6. `save_project` when the property is built and checked, then list anything that is still an estimate, what no photo shows, and anything in context.md the photos contradict.');
   return p.join('\n');
+}
+
+/** @deprecated Use capturePrompt. Kept so older callers still get the immediate-build prompt. */
+export function buildCapturePrompt(report: PropertyReport): string {
+  return capturePrompt(report);
 }
 
 /** The capture's day where it was taken (the machine's time zone), like 2026-12-11. */
@@ -567,22 +546,13 @@ export function renderContextMarkdown(report: PropertyReport): string {
   const design = report.designFile ? `\`${report.designFile}\`` : "the capture's Landscape Logics design";
   md.push('## Prompt: build this property in Landscape Logics');
   md.push('');
-  md.push(`Open ${design} in Landscape Logics and connect Claude (Assistants). Then, in one Claude chat:`);
-  md.push('');
   md.push(
-    `1. Attach this file and the images under "Images to attach", and paste the survey message (\`${SURVEY_PROMPT_FILE}\` holds it as plain text). Claude reads the photos and writes down what is there, without changing the design.`,
-  );
-  md.push(
-    `2. Check the survey and correct anything wrong in a reply. Then paste the build message (\`${BUILD_PROMPT_FILE}\`): Claude builds the design from the survey with the Landscape Logics tools.`,
+    `Open ${design} in Landscape Logics and connect an AI assistant (Assistants). Then attach this file and the images under "Images to attach", and paste the message below (\`${CAPTURE_PROMPT_FILE}\` holds it as plain text). The assistant builds the property immediately in the open design with Landscape Logics' tools.`,
   );
   md.push('');
-  md.push('### Message 1: survey');
+  md.push('### Message');
   md.push('');
-  md.push(...quote(surveyCapturePrompt(report)));
-  md.push('');
-  md.push('### Message 2: build');
-  md.push('');
-  md.push(...quote(buildCapturePrompt(report)));
+  md.push(...quote(capturePrompt(report)));
   md.push('');
 
   md.push('## About this capture');
@@ -813,7 +783,7 @@ function drawnOn(has: ReturnType<typeof captureSources>): string {
 }
 
 /**
- * The images to attach, most useful first and at most 19 (a claude.ai message takes 20 files, counting
+ * The images to attach, most useful first and at most 19 (a chat typically takes 20 files, counting
  * context.md): the numbered plant aerial (or the annotated one), Field photos, the zone boards, the tree
  * photos, the ruled front, then the close-ups, the Google yard views, the aerials, street photos, Apple
  * Flyover views and the contact sheets. Landscape first, then the yard, then the house.

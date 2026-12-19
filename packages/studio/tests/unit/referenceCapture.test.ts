@@ -18,20 +18,15 @@ const update = process.env.UPDATE_SNAPSHOTS === '1';
 const hasFixture = existsSync(new URL('metadata.json', dir));
 const report = hasFixture ? (JSON.parse(readFileSync(new URL('metadata.json', dir), 'utf8')) as PropertyReport) : undefined;
 
-/** Every text the capture writes for the assistant, by snapshot file name. Whichever generators this version
- *  of the capture has (one prompt, or a survey prompt and a build prompt) are snapshotted. */
+/** Every text the capture writes for the assistant, by snapshot file name. */
 function captureTexts(r: PropertyReport): Record<string, string> {
-  const c = capture as Record<string, unknown>;
-  const out: Record<string, string> = { 'context.md': capture.renderContextMarkdown(r) };
-  const gens: Array<[string, string]> = [
-    ['surveyCapturePrompt', 'prompt-1-survey.txt'],
-    ['buildCapturePrompt', 'prompt-2-build.txt'],
-  ];
-  for (const [fn, file] of gens) if (typeof c[fn] === 'function') out[file] = (c[fn] as (r: PropertyReport) => string)(r);
-  return out;
+  return {
+    'context.md': capture.renderContextMarkdown(r),
+    'prompt.txt': capture.capturePrompt(r),
+  };
 }
 
-test('reference capture: context.md and prompts match the snapshots', { skip: !hasFixture && 'no fixture yet' }, () => {
+test('reference capture: context.md and the prompt match the snapshots', { skip: !hasFixture && 'no fixture yet' }, () => {
   const snapDir = new URL('snapshots/', dir);
   if (update) mkdirSync(snapDir, { recursive: true });
   const stale: string[] = [];

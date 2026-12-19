@@ -128,7 +128,7 @@ export function cancelPropertyCapture(captureId?: string) {
 }
 
 /**
- * The capture's text files (metadata.json, context.md and the two prompts) written again with its on-site
+ * The capture's text files (metadata.json, context.md and the capture prompt) written again with its on-site
  * photos, as JSON `{ files }`, or `{ error }`. `metadata` is the capture's metadata.json.
  */
 export function onsiteTextFiles(metadata: string, photos: string): string {

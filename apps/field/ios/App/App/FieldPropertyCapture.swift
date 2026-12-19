@@ -1,5 +1,5 @@
 // Property Capture in the field: a crew member picks an address (or uses GPS) and the phone gathers the same capture
-// Studio does on the web (aerials, maps and parcel, Street View, Google 3D views, context.md and the two AI prompts).
+// Studio does on the web (aerials, maps and parcel, Street View, Google 3D views, context.md and the AI prompt).
 // Then they add their own on-site photos, each with its GPS fix, compass heading and time, and the capture is saved
 // to the account in the same place as Studio's saved captures, so the property's Capture data panel in Studio shows it.
 //
@@ -140,7 +140,7 @@ enum PropertyCaptureNames {
         return parts.joined(separator: "/")
     }
 
-    static let textFiles: Set<String> = ["metadata.json", "context.md", "prompt-1-survey.txt", "prompt-2-build.txt"]
+    static let textFiles: Set<String> = ["metadata.json", "context.md", "prompt.txt", "prompt-1-survey.txt", "prompt-2-build.txt"]
 }
 
 // MARK: - Engine page (WKWebView)

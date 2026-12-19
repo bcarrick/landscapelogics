@@ -1,6 +1,6 @@
 // Landscape-first capture extras, the drawing: the numbered plant aerial, a marker on each tree photo,
 // wall rulers on the front close-ups, and the zone boards. Each labels plants and walls with the IDs
-// context.md uses (T1…, S1…, E0…), so what Claude sees in a photo maps back to the model. Canvas 2D,
+// context.md uses (T1…, S1…, E0…), so what an assistant sees in a photo maps back to the model. Canvas 2D,
 // so it runs wherever the capture engine does (browser, Tauri, the Mac's and phones' web views).
 // The geometry is in captureExtras.ts. Ported from Landscape Logics for Mac (PlantShots.swift, ZoneBoards.swift).
 
