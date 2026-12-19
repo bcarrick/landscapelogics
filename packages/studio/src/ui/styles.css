@@ -1060,6 +1060,16 @@ textarea.input {
   display: flex;
   flex-direction: column;
 }
+/* The picker opened from a material field floats over the page (AnchoredMenu), so the inspector can't clip it. */
+.mat-browser-pop {
+  display: flex;
+  flex-direction: column;
+}
+.mat-browser-pop > .mat-browser {
+  position: static;
+  max-width: calc(100vw - 16px);
+  min-height: 0;
+}
 .mat-browser.inline {
   position: static;
   width: auto;
@@ -2878,6 +2888,7 @@ table.data input.input {
   top: calc(100% + 5px);
   right: 0;
   min-width: 205px;
+  max-width: calc(100vw - 16px);
   background: var(--floating-panel, rgba(26, 29, 34, 0.98));
   border: 1px solid var(--border-strong);
   border-radius: 9px;

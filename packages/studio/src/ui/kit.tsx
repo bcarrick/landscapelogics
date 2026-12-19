@@ -7,6 +7,7 @@ import { MATERIALS, MATERIAL_CATEGORY_LABELS } from '../materials/catalog';
 import type { MaterialCategory } from '../materials/types';
 import { materials } from '../three/materials';
 import { store, useStore } from '../app/store';
+import { AnchoredMenu } from './AnchoredMenu';
 
 export function cx(...a: (string | false | null | undefined)[]) {
   return a.filter(Boolean).join(' ');
@@ -318,23 +319,26 @@ export function materialName(id: string): string {
 
 export function MaterialField(p: { value: MatRef; onChange: (v: MatRef) => void; categories?: MaterialCategory[]; showAdjust?: boolean }) {
   const [open, setOpen] = useState(false);
+  const currentRef = useRef<HTMLDivElement>(null);
   return (
     <div className="mat-field">
-      <div className="mat-current" onClick={() => setOpen(!open)}>
+      <div ref={currentRef} className="mat-current" onClick={() => setOpen(!open)}>
         <Swatch id={p.value.id} tint={p.value.tint} size={30} />
         <span className="mat-name">{materialName(p.value.id)}</span>
         <ChevronDown size={14} />
       </div>
       {open && (
-        <MaterialBrowser
-          categories={p.categories}
-          selected={p.value.id}
-          onPick={(id) => {
-            p.onChange({ ...p.value, id });
-            setOpen(false);
-          }}
-          onClose={() => setOpen(false)}
-        />
+        <AnchoredMenu anchorRef={currentRef} className="mat-browser-pop" role="dialog" onClose={() => setOpen(false)}>
+          <MaterialBrowser
+            categories={p.categories}
+            selected={p.value.id}
+            onPick={(id) => {
+              p.onChange({ ...p.value, id });
+              setOpen(false);
+            }}
+            onClose={() => setOpen(false)}
+          />
+        </AnchoredMenu>
       )}
       {p.showAdjust !== false && (
         <div className="mat-adjust">
