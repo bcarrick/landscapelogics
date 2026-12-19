@@ -191,6 +191,33 @@ func hip(_ o: [Vec2], pitch: Double = 0.5, overhang: Double = 0, style: RoofStyl
         }
     }
 
+    @Test func gutterEdgesSkipGableEnds() {
+        // Gable: fascia and gutters only on the two long eaves; the rakes run corner, peak, corner.
+        let ov = 0.4, pitch = 0.5
+        let r = hip(RoofShapes.rect(10, 6), pitch: pitch, overhang: ov, style: .gable)
+        #expect(r.gableOutlineEdges.count == r.gableEnds.count)
+        #expect(r.gutterEdges.count == 2)
+        let o = r.eaveOutline
+        for k in r.gutterEdges {
+            let a = o[k], b = o[(k + 1) % o.count]
+            #expect(abs(hypot(b.x - a.x, b.y - a.y) - (10 + 2 * ov)) < 1e-9, "gutter on a long eave")
+        }
+        for k in r.gableOutlineEdges {
+            let a = o[k], b = o[(k + 1) % o.count]
+            #expect(abs(hypot(b.x - a.x, b.y - a.y) - (6 + 2 * ov)) < 1e-9, "gable on a short end")
+        }
+        #expect(r.rakes.count == 2)
+        for rake in r.rakes {
+            #expect(rake.count == 3)
+            #expect(abs(rake[0].z - r.eaveZ) < 1e-9 && abs(rake[2].z - r.eaveZ) < 1e-9)
+            #expect(abs(rake[1].z - 3 * pitch) < 1e-9)
+        }
+        // Hip: every eave gets a gutter and there are no rakes.
+        let h = hip(RoofShapes.rect(10, 6), pitch: pitch, overhang: ov)
+        #expect(h.gutterEdges == Array(h.eaveOutline.indices))
+        #expect(h.rakes.isEmpty)
+    }
+
     @Test func gableWithHipEdgeAndSquare() {
         // Hip forced on one end: a single gable at the other.
         let r = hip(RoofShapes.rect(10, 6), style: .gable, hipEdges: [3])

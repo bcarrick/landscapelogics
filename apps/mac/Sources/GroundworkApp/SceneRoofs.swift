@@ -33,13 +33,14 @@ extension SceneBuilder {
         if let m = mesh(res.faces, doubleSided: true) { e.addChild(model(m, material(h.roofMat, snow: site.project.env.season == "winter" ? site.project.env.snowCover ?? 0 : 0))) }
         // Gable walls above the wall top use the siding.
         if !h.roofOnly, let m = mesh(res.gableWalls, doubleSided: false) { e.addChild(model(m, material(h.wall))) }
-        // Fascia band + subtle half-round gutter channel along the eaves.
+        // Fascia band + subtle half-round gutter channel along the level eaves only. Gable ends get
+        // a sloped rake board instead, never a gutter.
         if h.roof.fascia > 0, res.eaveOutline.count >= 3 {
             var m = MeshData()
             var gutter = MeshData()
-            let ring = Mesh.ccw(res.eaveOutline)
+            let ring = res.eaveOutline // counter-clockwise; gutterEdges index into it
             let y1 = top + res.eaveZ, y0 = y1 - h.roof.fascia * 0.68
-            for i in ring.indices {
+            for i in res.gutterEdges {
                 let a = ring[i], b = ring[(i + 1) % ring.count]
                 let len = hypot(b.x - a.x, b.y - a.y)
                 guard len > 1e-6 else { continue }
@@ -54,6 +55,21 @@ extension SceneBuilder {
                 let gy1 = y1 - 0.015, gy0 = gy1 - 0.085
                 gutter.addFan([Mesh.p3(aOut, gy0), Mesh.p3(bOut, gy0), Mesh.p3(bOut, gy1), Mesh.p3(aOut, gy1)], normal: n)
                 gutter.addFan([Mesh.p3(a, gy0), Mesh.p3(b, gy0), Mesh.p3(bOut, gy0), Mesh.p3(aOut, gy0)], normal: [0, -1, 0])
+            }
+            // Rake boards along each gable's sloped edges, top flush with the roof edge.
+            for rake in res.rakes {
+                for i in 0..<(rake.count - 1) {
+                    let a = rake[i], b = rake[i + 1]
+                    let len = hypot(b.x - a.x, b.y - a.y)
+                    guard len > 1e-6 else { continue }
+                    let out = Vec2((b.y - a.y) / len, -(b.x - a.x) / len)
+                    let n = SIMD3<Float>(Float(out.x), 0, Float(-out.y))
+                    let pa = Vec2(a.x, a.y), pb = Vec2(b.x, b.y)
+                    let ta = top + a.z + 0.01, tb = top + b.z + 0.01
+                    let ba = top + a.z - h.roof.fascia * 0.68, bb = top + b.z - h.roof.fascia * 0.68
+                    m.addFan([Mesh.p3(pa, ba), Mesh.p3(pb, bb), Mesh.p3(pb, tb), Mesh.p3(pa, ta)], normal: n)
+                    m.addFan([Mesh.p3(pa, ta), Mesh.p3(pb, tb), Mesh.p3(pb, bb), Mesh.p3(pa, ba)], normal: -n)
+                }
             }
             if let r = m.resource() { e.addChild(model(r, material(h.trim))) }
             if let gr = gutter.resource() {
