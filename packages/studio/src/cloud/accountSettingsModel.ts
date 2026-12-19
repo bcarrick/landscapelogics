@@ -17,6 +17,7 @@ export const SYNCED_CONFIG_KEYS = [
   'designer',
   'logo',
   'features',
+  'prices',
 ] as const satisfies readonly (keyof Config)[];
 
 export type SyncedConfigKey = (typeof SYNCED_CONFIG_KEYS)[number];

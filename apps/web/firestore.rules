@@ -75,7 +75,7 @@ service cloud.firestore {
             && d.modified <= 8640000000000000;
         }
         // Settings that follow the account (accountSettings.ts): units, grid, tips, company, designer, logo,
-        // feature toggles and saved templates. Newest wins, like the appearance preference.
+        // feature toggles, the price list (read by the leadDraft Cloud Function too) and saved templates. Newest wins, like the appearance preference.
         function validAccountSettings(d) {
           return preferenceId == 'settings'
             && d.keys().hasOnly(['schemaVersion', 'modified', 'config', 'templates'])
@@ -87,8 +87,9 @@ service cloud.firestore {
             && d.config is map
             && d.config.keys().hasOnly([
               'units', 'gridSize', 'autosaveMinutes', 'quality', 'showTips', 'invertZoom', 'walkSpeed',
-              'presentationSpeed', 'company', 'designer', 'logo', 'features'
+              'presentationSpeed', 'company', 'designer', 'logo', 'features', 'prices'
             ])
+            && (!d.config.keys().hasAny(['prices']) || (d.config.prices is map && d.config.prices.size() <= 60))
             && (d.templates == null || d.templates is list);
         }
         // Email switches (Share with Homeowner → "Email me when the homeowner sends feedback"). The feedbackEmail

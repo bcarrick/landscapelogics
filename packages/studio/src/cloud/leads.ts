@@ -6,7 +6,7 @@ import { deleteObject, getDownloadURL, ref } from 'firebase/storage';
 import { useEffect, useState } from 'react';
 import { useAuth } from './auth';
 import { useOnline } from './fieldSummaries';
-import { expiredLeads, parseLeadDoc, sortLeads, type Lead, type LeadStatus } from './leadModel';
+import { expiredLeads, leadFiles, parseLeadDoc, sortLeads, type Lead, type LeadStatus } from './leadModel';
 
 export type LeadsState =
   | { status: 'loading' }
@@ -85,9 +85,8 @@ export async function decideLead(uid: string, leadId: string, status: LeadStatus
 /** Delete a lead and its photos from the account (the original email stays in the inbox it went to). */
 export async function removeLead(uid: string, lead: Lead): Promise<void> {
   const { db, storage } = await import('./firebase');
-  for (const p of lead.photos) {
-    if (!p.path.startsWith(`users/${uid}/leads/${lead.id}/`)) continue;
-    await deleteObject(ref(storage, p.path)).catch((e: { code?: string }) => {
+  for (const path of leadFiles(uid, lead)) {
+    await deleteObject(ref(storage, path)).catch((e: { code?: string }) => {
       if (e?.code !== 'storage/object-not-found') throw e;
     });
   }
@@ -100,4 +99,11 @@ export async function leadPhotoUrl(uid: string, lead: Lead, index: number): Prom
   if (!p || !p.path.startsWith(`users/${uid}/leads/${lead.id}/`)) return null;
   const { storage } = await import('./firebase');
   return getDownloadURL(ref(storage, p.path));
+}
+
+/** A signed URL for one of the lead's own files (a quick-look image). */
+export async function leadFileUrl(uid: string, lead: Lead, path: string): Promise<string | null> {
+  if (!path || !leadFiles(uid, lead).includes(path)) return null;
+  const { storage } = await import('./firebase');
+  return getDownloadURL(ref(storage, path));
 }

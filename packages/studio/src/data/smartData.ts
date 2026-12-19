@@ -408,6 +408,32 @@ export const DEFAULT_PRICES: Record<string, PriceDef> = {
   'object:allowance': { key: 'object:allowance', label: 'Furnishings / fixtures allowance', unit: 'ea', price: 0 },
 };
 
+let accountPriceList: Record<string, number> = {};
+
+/** A price list with only known keys and sensible numbers (Settings → Price list, and what the account stores). */
+export function cleanPrices(p: unknown): Record<string, number> {
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return {};
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(p as Record<string, unknown>)) {
+    if (DEFAULT_PRICES[k] && k !== 'object:allowance' && typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 1_000_000) out[k] = v;
+  }
+  return out;
+}
+
+/** Settings → Price list: the account's own unit prices, used where a design has no price of its own. */
+export function setAccountPrices(p: unknown): void {
+  accountPriceList = cleanPrices(p);
+}
+
+export function accountPrices(): Record<string, number> {
+  return accountPriceList;
+}
+
+/** The unit price for an estimate line: the design's own, else the account's price list, else the default. */
+export function unitPriceFor(projectPrices: Record<string, number> | undefined, key: string): number | undefined {
+  return projectPrices?.[key] ?? accountPriceList[key] ?? DEFAULT_PRICES[key]?.price;
+}
+
 const SQFT = FT * FT;
 const CUYD = 0.764555;
 
@@ -495,7 +521,7 @@ export function computeEstimate(project: Project, site: SiteModel): EstimateLine
   for (const [k, q] of qty) {
     const def = DEFAULT_PRICES[k];
     if (!def || q <= 0) continue;
-    const price = project.prices[k] ?? def.price;
+    const price = unitPriceFor(project.prices, k) ?? def.price;
     const rq = def.unit === 'ea' ? Math.round(q) : Math.round(q * 10) / 10;
     lines.push({ key: k, label: def.label, qty: rq, unit: def.unit, unitPrice: price, total: rq * price, category: k.split(':')[0] });
   }

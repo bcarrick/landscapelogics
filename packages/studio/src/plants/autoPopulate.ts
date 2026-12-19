@@ -9,7 +9,7 @@ import type { PlantDef } from './types';
 import { newPlant } from '../model/defaults';
 import { boundsOf, closestOnSegment, dist, pathArea, pointInPolygon, tessellate } from '../geom/path';
 import { computeSunMap } from '../analysis/siteAnalysis';
-import { DEFAULT_PRICES } from '../data/smartData';
+import { unitPriceFor } from '../data/smartData';
 
 export type AutoPopulateStyle =
   | 'modern'
@@ -221,7 +221,7 @@ export function estimatePlantPrice(container: string, project: Project): number 
         : container === '5gal' || container === '7gal'
           ? 'plant:medium'
           : 'plant:small';
-  return project.prices[key] ?? DEFAULT_PRICES[key]?.price ?? 55;
+  return unitPriceFor(project.prices, key) ?? 55;
 }
 
 function classifyRole(def: PlantDef): PlantLayerRole | null {

@@ -12,6 +12,7 @@ import './mobile.css';
 import { Dialogs } from './Dialogs';
 import { PropertyCaptureHost } from '../gis/PropertyCaptureDialog';
 import { edition } from '@landscapelogics/edition';
+import { setAccountPrices } from '../data/smartData';
 
 export function App() {
   const screen = useStore((s) => s.screen);
@@ -24,6 +25,9 @@ export function App() {
     document.documentElement.classList.toggle('mobile', mobile);
   }, [mobile]);
   const gate = edition.useAccountGate();
+  // Settings → Price list follows the config (and the account), and feeds every estimate.
+  const accountPriceList = useStore((s) => s.config.prices);
+  useEffect(() => setAccountPrices(accountPriceList), [accountPriceList]);
 
   useEffect(() => {
     const title = screen === 'editor' ? `${dirty ? '● ' : ''}${projectName || 'Untitled'} — Landscape Logics` : 'Landscape Logics';

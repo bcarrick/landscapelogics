@@ -20,6 +20,7 @@ import { importDXF } from '../construction/dxf';
 import { keepSiteFile } from './SiteFilesPanel';
 import { VersionHistoryDialog } from './VersionHistory';
 import { SyncClashDialog } from './SyncClashDialog';
+import { PriceListSettings } from './PriceListSettings';
 import { bearingsFileName } from '../cloud/siteFilesModel';
 import { pickFile, readFileAsDataURL, startAutosave } from '../app/persistence';
 import { tipsEnabled, setTipsEnabled, resetTips } from './tips';
@@ -198,6 +199,7 @@ function Config({ onClose }: { onClose: () => void }) {
       {edition.AppearanceSettings && <edition.AppearanceSettings />}
       {edition.MapsKeySettings && <edition.MapsKeySettings />}
       {edition.LeadIntakeSettings && estimatesOn && <edition.LeadIntakeSettings />}
+      {estimatesOn && <PriceListSettings />}
       <FeatureSettings />
       <div className="settings-group">General</div>
       <Row label="Units">

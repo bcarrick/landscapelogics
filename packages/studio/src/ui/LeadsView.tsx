@@ -1,11 +1,11 @@
 // The Leads inbox on Home: estimate requests from the designer's own website form, each with what AI read from the
 // message and photos, and Accept / Not a lead. Purely presentational (no Firebase or storage imports), so tests/unit
 // renders it directly. Container: LeadsInbox.tsx. Data: cloud/leads.ts and cloud/leadModel.ts.
-import { AlertTriangle, CheckCircle2, CloudOff, Image as ImageIcon, Inbox, Loader2, Lock, RotateCcw, Sparkles, Trash2, UserPlus, XCircle } from 'lucide-react';
+import { AlertTriangle, Camera, CheckCircle2, CloudOff, Copy, Image as ImageIcon, Inbox, Loader2, Lock, Mail, RefreshCw, RotateCcw, Sparkles, Trash2, UserPlus, XCircle } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import type { ClientRecord } from '../crm/types';
 import type { LeadsState } from '../cloud/leads';
-import { leadAddress, matchClient, type Lead, type LeadStatus } from '../cloud/leadModel';
+import { costRangeText, leadAddress, matchClient, replyMailto, type Lead, type LeadStatus } from '../cloud/leadModel';
 import { cx } from './kit';
 
 const dateFmt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -23,6 +23,16 @@ export interface LeadsViewProps {
   onDecide: (lead: Lead, status: LeadStatus) => void;
   onDelete: (lead: Lead) => void;
   onOpenClients: () => void;
+  /** Signed URLs for the quick look's aerial and street view, by Storage path. */
+  fileUrls?: Record<string, string>;
+  /** What's running for a lead besides accept/decide: 'redraft' or 'reply'. */
+  working?: Record<string, string>;
+  onRedraft?: (lead: Lead, style: 'ideas' | 'sizes') => void;
+  onDraftReply?: (lead: Lead) => void;
+  /** Property Capture is on (Settings → Features) and the app can run it. */
+  captureOn?: boolean;
+  onCapture?: (lead: Lead) => void;
+  onCopy?: (text: string) => void;
 }
 
 type Tab = 'new' | 'accepted' | 'rejected';
@@ -93,7 +103,8 @@ export function LeadsView(p: LeadsViewProps) {
   );
 }
 
-function LeadCard({ lead, clients, busy, errors, photoUrls, offline, onAccept, onDecide, onDelete, onOpenClients }: LeadsViewProps & { lead: Lead; offline: boolean }) {
+function LeadCard(props: LeadsViewProps & { lead: Lead; offline: boolean }) {
+  const { lead, clients, busy, errors, photoUrls, offline, onAccept, onDecide, onDelete, onOpenClients } = props;
   const [showMessage, setShowMessage] = useState(false);
   const ai = lead.ai;
   const { address, fromMessage } = leadAddress(lead);
@@ -156,6 +167,9 @@ function LeadCard({ lead, clients, busy, errors, photoUrls, offline, onAccept, o
           </div>
         )}
 
+        <LeadConcepts {...props} />
+        <LeadReply {...props} />
+
         {lead.message && (
           <div className="lead-message">
             <button className="link-btn" onClick={() => setShowMessage((v) => !v)}>{showMessage ? 'Hide their message' : 'Show their message'}</button>
@@ -185,9 +199,125 @@ function LeadCard({ lead, clients, busy, errors, photoUrls, offline, onAccept, o
             <button className="btn btn-sm btn-ghost" disabled={isBusy || offline} onClick={() => onDelete(lead)} title="Delete now (the email stays in your inbox)"><Trash2 size={13} /> Delete</button>
           </>
         ) : (
-          <span className="fv-badge"><CheckCircle2 size={12} /> Accepted</span>
+          <>
+            <span className="fv-badge"><CheckCircle2 size={12} /> Accepted</span>
+            {props.captureOn && address && props.onCapture && (
+              <button className="btn btn-sm btn-primary" disabled={offline} onClick={() => props.onCapture!(lead)} title="Capture the property; its design opens with the concepts ready to build">
+                <Camera size={13} /> Capture property
+              </button>
+            )}
+          </>
         )}
       </div>
     </li>
+  );
+}
+
+const STYLE_LABEL = { ideas: 'three different ideas', sizes: 'one plan at three sizes' } as const;
+const TIER_LABEL = { good: 'Good', better: 'Better', best: 'Best' } as const;
+
+/** Phase 2: the quick look and the three concept drafts. */
+function LeadConcepts({ lead, fileUrls = {}, working = {}, offline, onRedraft }: LeadsViewProps & { lead: Lead; offline: boolean }) {
+  const [openScope, setOpenScope] = useState<number | null>(null);
+  const d = lead.draft;
+  if (!d) return null;
+  const other = d.style === 'ideas' ? 'sizes' : 'ideas';
+  const redrafting = working[lead.id] === 'redraft' || d.status === 'pending';
+  const aerial = d.look.aerialPath ? fileUrls[d.look.aerialPath] : undefined;
+  const street = d.look.streetPath ? fileUrls[d.look.streetPath] : undefined;
+  return (
+    <div className="lead-concepts">
+      <div className="lead-concepts-head">
+        <span><Sparkles size={12} /> Concepts</span>
+        <span className="lead-draft-tag">Draft, not reviewed</span>
+      </div>
+      {d.status === 'pending' && <div className="lead-ai lead-ai-muted"><Loader2 size={12} className="spin" /> Looking at the property and drafting three concepts…</div>}
+      {(d.status === 'failed' || d.status === 'skipped') && <div className="lead-ai lead-ai-muted"><AlertTriangle size={12} /> {d.error || 'No concepts were drafted.'}</div>}
+      {(d.look.aerialPath || d.look.streetPath || d.look.note) && (
+        <div className="lead-photos">
+          {d.look.aerialPath && (
+            <figure className="lead-photo lead-look">
+              {aerial ? <a href={aerial} target="_blank" rel="noreferrer"><img src={aerial} alt="Aerial view of the property" /></a> : <div className="lead-photo-ph"><ImageIcon size={16} /></div>}
+              <figcaption>From above</figcaption>
+            </figure>
+          )}
+          {d.look.streetPath && (
+            <figure className="lead-photo lead-look">
+              {street ? <a href={street} target="_blank" rel="noreferrer"><img src={street} alt="Street view of the property" /></a> : <div className="lead-photo-ph"><ImageIcon size={16} /></div>}
+              <figcaption>From the street</figcaption>
+            </figure>
+          )}
+          {(d.look.note || d.look.streetNote) && <span className="fv-meta">{d.look.note || d.look.streetNote}</span>}
+        </div>
+      )}
+      {d.status === 'done' && (
+        <>
+          {d.brief && <p className="lead-summary">{d.brief}</p>}
+          <ol className="lead-options">
+            {d.options.map((o, i) => (
+              <li key={`${o.tier}-${o.name}`} className="lead-option">
+                <div className="lead-option-head">
+                  <span className="fv-stage">{TIER_LABEL[o.tier]}</span>
+                  <strong>{o.name}</strong>
+                  <span className="lead-option-range">{costRangeText(o)}</span>
+                </div>
+                {o.summary && <div className="lead-option-summary">{o.summary}</div>}
+                {o.scope.length > 0 && (
+                  <button className="link-btn" onClick={() => setOpenScope(openScope === i ? null : i)}>{openScope === i ? 'Hide scope' : `Show scope (${o.scope.length} items)`}</button>
+                )}
+                {openScope === i && <ul className="lead-scope">{o.scope.map((line) => <li key={line}>{line}</li>)}</ul>}
+              </li>
+            ))}
+          </ol>
+          <div className="fv-meta">
+            Drafted as {STYLE_LABEL[d.style]}, priced from {d.ownPrices ? 'your price list' : 'the built-in prices (set yours in Settings → Price list)'}, before any site visit.
+          </div>
+        </>
+      )}
+      {onRedraft && d.status !== 'skipped' && (
+        <div className="lead-row-actions">
+          <button className="btn btn-sm" disabled={redrafting || offline} onClick={() => onRedraft(lead, d.style)}>
+            {redrafting ? <Loader2 size={13} className="spin" /> : <RefreshCw size={13} />} Draft again
+          </button>
+          <button className="btn btn-sm btn-ghost" disabled={redrafting || offline} onClick={() => onRedraft(lead, other)}>
+            Draft as {STYLE_LABEL[other]}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Phase 3: a reply to the homeowner, drafted on request, for the designer to edit and send themselves. */
+function LeadReply({ lead, working = {}, offline, onDraftReply, onCopy }: LeadsViewProps & { lead: Lead; offline: boolean }) {
+  const [text, setText] = useState<string | null>(null);
+  if (!onDraftReply || lead.status === 'rejected') return null;
+  const drafting = working[lead.id] === 'reply';
+  const value = text ?? lead.replyDraft;
+  if (!lead.replyDraft) {
+    return (
+      <div className="lead-row-actions">
+        <button className="btn btn-sm" disabled={drafting || offline} onClick={() => onDraftReply(lead)}>
+          {drafting ? <Loader2 size={13} className="spin" /> : <Mail size={13} />} {drafting ? 'Drafting a reply…' : 'Draft a reply'}
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="lead-reply">
+      <div className="lead-concepts-head">
+        <span><Mail size={12} /> Reply to {lead.email}</span>
+        <span className="lead-draft-tag">Not sent</span>
+      </div>
+      <textarea className="input" rows={7} value={value} onChange={(e) => setText(e.target.value)} aria-label={`Reply to ${lead.name || lead.email}`} />
+      <div className="lead-row-actions">
+        <a className="btn btn-sm btn-primary" href={replyMailto(lead, value)}><Mail size={13} /> Open in my email</a>
+        {onCopy && <button className="btn btn-sm" onClick={() => onCopy(value)}><Copy size={13} /> Copy</button>}
+        <button className="btn btn-sm btn-ghost" disabled={drafting || offline} onClick={() => { setText(null); onDraftReply(lead); }}>
+          {drafting ? <Loader2 size={13} className="spin" /> : <RefreshCw size={13} />} Draft again
+        </button>
+      </div>
+      <div className="fv-meta">Landscape Logics never sends it. It opens in your own email app for you to edit and send.</div>
+    </div>
   );
 }

@@ -167,6 +167,9 @@ test('account settings are owner-only, newest-wins, limited to the synced keys a
   await assertSucceeds(getDoc(ref));
   await assertFails(setDoc(ref, settings(100)));
   await assertSucceeds(setDoc(ref, { ...settings(101), templates: null }));
+  // Settings → Price list follows the account (the leadDraft Cloud Function reads it too).
+  await assertSucceeds(setDoc(ref, settings(102, { units: 'imperial', prices: { 'hardscape:pavers': 24, 'plant:tree': 700 } })));
+  await assertFails(setDoc(ref, settings(103, { units: 'imperial', prices: 'cheap' })));
   await assertFails(deleteDoc(ref));
   const invalid = [
     settings(200, { units: 'metric', webTheme: 'dark' }),

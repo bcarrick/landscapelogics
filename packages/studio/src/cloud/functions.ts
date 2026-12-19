@@ -101,6 +101,21 @@ export function leadIntakeKey(action: 'status' | 'create' | 'revoke'): Promise<L
   return keyCall(() => leadIntakeKeyCall({ action }));
 }
 
+const leadRedraftCall = callable<{ leadId: string; style: 'ideas' | 'sizes' }, { ok: boolean }>('leadRedraft', { timeout: 200_000 });
+const leadReplyCall = callable<{ leadId: string }, { text: string }>('leadReplyDraft', { timeout: 200_000 });
+
+/** Leads: draft a lead's three concepts again (three ideas, or one plan at three sizes). The lead updates live. */
+export async function redraftLead(leadId: string, style: 'ideas' | 'sizes'): Promise<void> {
+  if (!auth.currentUser) throw new SignInRequiredError('website leads');
+  await keyCall(() => leadRedraftCall({ leadId, style }));
+}
+
+/** Leads: draft a reply to the homeowner (saved on the lead). Nothing is sent. */
+export function draftLeadReply(leadId: string): Promise<{ text: string }> {
+  if (!auth.currentUser) return Promise.reject(new SignInRequiredError('website leads'));
+  return keyCall(() => leadReplyCall({ leadId }));
+}
+
 /**
  * The signed-in person's own Google Maps key, for one capture or browser map. Keys remain in memory only and are
  * never saved. Throws ApiKeyMissingError when the person hasn't set up their key yet.

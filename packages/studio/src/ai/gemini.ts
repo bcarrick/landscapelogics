@@ -9,7 +9,7 @@ import { callable, SignInRequiredError, hasErrorCode, APP_CHECK_TRACKING_UNAVAIL
 import { auth } from '../cloud/firebase';
 import { runAgentTool } from '../agent/agentTools';
 import { store } from '../app/store';
-import { computeEstimate } from '../data/smartData';
+import { accountPrices, computeEstimate } from '../data/smartData';
 import {
   DEFAULT_MODEL,
   FALLBACK_MODELS,
@@ -64,9 +64,9 @@ export function explainAiError(e: unknown): string {
   return explainAiErrorFor(e, modelName());
 }
 
-/** Installed unit prices the estimate uses (the project's own prices override the defaults). */
+/** Installed unit prices the estimate uses (the project's own prices, then the account's price list, then the defaults). */
 function priceList(): string {
-  return priceListFor(store.get().project.prices ?? {});
+  return priceListFor({ ...accountPrices(), ...(store.get().project.prices ?? {}) });
 }
 
 /** Compact catalog so Gemini never spends a request searching for ids. Plants are filtered to the site's zone. */

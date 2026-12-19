@@ -70,4 +70,30 @@ import Testing
         #expect(merged.requirements?.hasPrefix("Front beds.\n\nWebsite request") == true)
         #expect(merged.notes.hasPrefix("Met at the fair.\n\nFrom Armstrong Property Care"))
     }
+
+    @Test func readsConceptDraftsAndReplies() throws {
+        let lead = try #require(WebsiteLeads.parse(id: "lead-1", fields: fields {
+            $0["draft"] = .object([
+                "status": .string("done"), "style": .string("ideas"), "brief": .string("A patio and beds."), "ownPrices": .bool(true),
+                "look": .object(["aerialPath": .string("users/u1/leads/lead-1/aerial.jpg")]),
+                "options": .array([
+                    .object(["tier": .string("good"), "name": .string("Patio Start"), "summary": .string("Basic."), "scope": .array([.string("300 sq ft paver patio")]),
+                             "budget": .number(12000), "low": .number(10000), "high": .number(14500)]),
+                    .object(["tier": .string("better"), "name": .string("Patio and Beds"), "summary": .string(""), "scope": .array([]),
+                             "budget": .number(22000), "low": .number(18500), "high": .number(26500)]),
+                ]),
+            ])
+            $0["replyDraft"] = .object(["text": .string("Hi Juniper")])
+        }))
+        let draft = try #require(lead.draft)
+        #expect(draft.status == "done")
+        #expect(draft.options.count == 2)
+        #expect(draft.options[0].rangeText == "$10k to $14.5k")
+        #expect(draft.options[1].rangeText == "$18.5k to $26.5k")
+        #expect(lead.replyDraft == "Hi Juniper")
+        #expect(WebsiteLeads.fileURL(uid: "u1", lead: lead, path: draft.aerialPath) != nil)
+        #expect(WebsiteLeads.fileURL(uid: "u2", lead: lead, path: draft.aerialPath) == nil)
+        let mail = try #require(WebsiteLeads.replyMailto(lead, text: "Hi there"))
+        #expect(mail.absoluteString == "mailto:Juniper@Example.com?subject=Your%20estimate%20request%3A%20Landscaping%20%26%20design&body=Hi%20there")
+    }
 }

@@ -1,6 +1,7 @@
 // The Leads inbox list, matching the web app's (src/ui/LeadsView.tsx there): website estimate requests with what AI
 // read from the message and photos, and Accept / Not a lead.
 
+import AppKit
 import GroundworkCore
 import SwiftUI
 
@@ -95,6 +96,8 @@ struct LeadsListView: View {
                 .textSelection(.enabled)
                 reading(lead)
                 if lead.photosAttached > 0 { photoStrip(lead) }
+                if let draft = lead.draft { concepts(lead, draft) }
+                if lead.status != .rejected { reply(lead) }
                 if !lead.message.isEmpty {
                     Button(expanded.contains(lead.id) ? "Hide their message" : "Show their message") {
                         if expanded.contains(lead.id) { expanded.remove(lead.id) } else { expanded.insert(lead.id) }
@@ -177,6 +180,111 @@ struct LeadsListView: View {
             if lead.photos.count < lead.photosAttached {
                 Text("More in the email.").font(.caption).foregroundStyle(.secondary)
             }
+        }
+    }
+
+    private static let tierLabel = ["good": "Good", "better": "Better", "best": "Best"]
+
+    @ViewBuilder private func concepts(_ lead: WebsiteLead, _ d: WebsiteLead.Draft) -> some View {
+        let busy = leads.working[lead.id] == "redraft" || d.status == "pending"
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Label("Concepts", systemImage: "sparkles").font(.caption.weight(.semibold))
+                Spacer()
+                Text("Draft, not reviewed").font(.caption2).foregroundStyle(.secondary)
+                    .padding(.horizontal, 6).background(Capsule().stroke(.quaternary))
+            }
+            if d.status == "pending" {
+                Label("Looking at the property and drafting three concepts…", systemImage: "hourglass").font(.caption).foregroundStyle(.secondary)
+            } else if d.status != "done" {
+                Label(d.error.isEmpty ? "No concepts were drafted." : d.error, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.secondary)
+            }
+            if !d.aerialPath.isEmpty || !d.streetPath.isEmpty {
+                HStack(spacing: 8) {
+                    ForEach([(d.aerialPath, "From above"), (d.streetPath, "From the street")].filter { !$0.0.isEmpty }, id: \.0) { path, label in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Group {
+                                if let image = leads.photos[path] {
+                                    Image(nsImage: image).resizable().scaledToFill()
+                                } else {
+                                    Image(systemName: "photo").foregroundStyle(.secondary)
+                                }
+                            }
+                            .frame(width: 112, height: 84)
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .background(RoundedRectangle(cornerRadius: 6).fill(.quaternary))
+                            Text(label).font(.caption2).foregroundStyle(.secondary)
+                        }
+                        .onAppear { leads.loadFile(lead, path: path) }
+                    }
+                }
+            }
+            if !d.note.isEmpty { Text(d.note).font(.caption).foregroundStyle(.secondary) }
+            if d.status == "done" {
+                if !d.brief.isEmpty { Text(d.brief).font(.callout) }
+                ForEach(Array(d.options.enumerated()), id: \.offset) { _, o in
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack {
+                            Text(Self.tierLabel[o.tier] ?? o.tier).font(.caption2).padding(.horizontal, 5).background(Capsule().fill(.quaternary))
+                            Text(o.name).font(.callout.weight(.semibold))
+                            Spacer()
+                            Text(o.rangeText).font(.callout.weight(.semibold))
+                        }
+                        if !o.summary.isEmpty { Text(o.summary).font(.caption).foregroundStyle(.secondary) }
+                        if !o.scope.isEmpty {
+                            Text(o.scope.map { "• \($0)" }.joined(separator: "\n")).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                Text("Drafted as \(d.style == "sizes" ? "one plan at three sizes" : "three different ideas"), priced from \(d.ownPrices ? "your price list" : "the built-in prices"), before any site visit.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if d.status != "skipped" {
+                HStack {
+                    Button("Draft Again") { Task { await leads.redraft(lead, style: d.style) } }
+                    Button(d.style == "sizes" ? "Draft as Three Ideas" : "Draft as One Plan, Three Sizes") {
+                        Task { await leads.redraft(lead, style: d.style == "sizes" ? "ideas" : "sizes") }
+                    }
+                    if busy { ProgressView().controlSize(.small) }
+                }
+                .disabled(busy || leads.offline)
+            }
+        }
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 8).fill(.quinary))
+    }
+
+    @ViewBuilder private func reply(_ lead: WebsiteLead) -> some View {
+        let busy = leads.working[lead.id] == "reply"
+        if lead.replyDraft.isEmpty {
+            HStack {
+                Button("Draft a Reply") { Task { await leads.draftReply(lead) } }.disabled(busy || leads.offline)
+                if busy { ProgressView().controlSize(.small) }
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Label("Reply to \(lead.email)", systemImage: "envelope").font(.caption.weight(.semibold))
+                    Spacer()
+                    Text("Not sent").font(.caption2).foregroundStyle(.secondary)
+                }
+                Text(lead.replyDraft).font(.callout).textSelection(.enabled)
+                HStack {
+                    if let url = WebsiteLeads.replyMailto(lead, text: lead.replyDraft) {
+                        Link("Open in My Email", destination: url).buttonStyle(.borderedProminent)
+                    }
+                    Button("Copy") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(lead.replyDraft, forType: .string)
+                    }
+                    Button("Draft Again") { Task { await leads.draftReply(lead) } }.disabled(busy || leads.offline)
+                    if busy { ProgressView().controlSize(.small) }
+                }
+                Text("Landscape Logics never sends it. It opens in your own email app for you to edit and send.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(8)
+            .background(RoundedRectangle(cornerRadius: 8).fill(.quinary))
         }
     }
 

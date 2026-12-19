@@ -98,11 +98,51 @@ final class LeadsStore {
         }
     }
 
+    /// Work on the server for a lead besides accept/decide: "redraft" or "reply".
+    private(set) var working: [String: String] = [:]
+
+    func redraft(_ lead: WebsiteLead, style: String) async {
+        await serverJob(lead, "redraft") { token, appCheck, http in
+            try await WebsiteLeads.redraft(leadID: lead.id, style: style, idToken: token, appCheckToken: appCheck, http: http)
+        }
+    }
+
+    func draftReply(_ lead: WebsiteLead) async {
+        await serverJob(lead, "reply") { token, appCheck, http in
+            _ = try await WebsiteLeads.draftReply(leadID: lead.id, idToken: token, appCheckToken: appCheck, http: http)
+        }
+    }
+
+    private func serverJob(_ lead: WebsiteLead, _ what: String, _ job: (String, String?, CloudHTTP) async throws -> Void) async {
+        let account = AccountStore.shared
+        guard account.uid == ownerUID, working[lead.id] == nil else { return }
+        working[lead.id] = what
+        errors[lead.id] = nil
+        defer { working[lead.id] = nil }
+        do {
+            let session = try await account.validSession()
+            try await job(session.idToken, await AppCheck.limitedUseToken(http: account.http), account.http)
+            await refresh()
+        } catch {
+            errors[lead.id] = error.localizedDescription
+        }
+    }
+
+    /// Loads a quick-look image (aerial or street view) once, keyed by its path.
+    func loadFile(_ lead: WebsiteLead, path: String) {
+        guard let uid = ownerUID, let url = WebsiteLeads.fileURL(uid: uid, lead: lead, path: path) else { return }
+        load(key: path, url: url, uid: uid)
+    }
+
     /// Loads a photo once, with the account's sign-in (Storage needs it).
     func loadPhoto(_ lead: WebsiteLead, index: Int) {
         let key = "\(lead.id):\(index)"
-        guard photos[key] == nil, !photoLoads.contains(key), let uid = ownerUID,
-              let url = WebsiteLeads.photoURL(uid: uid, lead: lead, index: index) else { return }
+        guard let uid = ownerUID, let url = WebsiteLeads.photoURL(uid: uid, lead: lead, index: index) else { return }
+        load(key: key, url: url, uid: uid)
+    }
+
+    private func load(key: String, url: URL, uid: String) {
+        guard photos[key] == nil, !photoLoads.contains(key) else { return }
         photoLoads.insert(key)
         Task {
             let account = AccountStore.shared

@@ -34847,6 +34847,11 @@ var GroundworkInterop = (function(exports) {
 			price: 0
 		}
 	};
+	let accountPriceList = {};
+	/** The unit price for an estimate line: the design's own, else the account's price list, else the default. */
+	function unitPriceFor(projectPrices, key) {
+		return projectPrices?.[key] ?? accountPriceList[key] ?? DEFAULT_PRICES[key]?.price;
+	}
 	const SQFT = FT * FT;
 	const CUYD = .764555;
 	function hardscapeKey(o) {
@@ -34925,7 +34930,7 @@ var GroundworkInterop = (function(exports) {
 		for (const [k, q] of qty) {
 			const def = DEFAULT_PRICES[k];
 			if (!def || q <= 0) continue;
-			const price = project.prices[k] ?? def.price;
+			const price = unitPriceFor(project.prices, k) ?? def.price;
 			const rq = def.unit === "ea" ? Math.round(q) : Math.round(q * 10) / 10;
 			lines.push({
 				key: k,

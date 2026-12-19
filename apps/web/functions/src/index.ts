@@ -15,12 +15,16 @@
 //                   designer's intake key as a Bearer token). Writes users/{uid}/leads/{leadId} (leads.ts).
 //   leadRead        Firestore trigger: Gemini reads a new lead's message and photos into fixed fields.
 //   leadIntakeKey   Settings → Website leads: make, check or remove the designer's intake key.
+//   leadDraft       Firestore trigger: once a lead is read, a quick look at the property (aerial, Street View) and
+//                   three concept options with cost ranges from the designer's price list (leadDraft.ts).
+//   leadRedraft     The Leads inbox: draft a lead's concepts again (as three ideas, or one plan at three sizes).
+//   leadReplyDraft  The Leads inbox: draft a reply to the homeowner for the designer to edit and send themselves.
 //
 // Gemini runs on Vertex AI with this function's service account, so no Gemini key exists anywhere.
 import { initializeApp } from 'firebase-admin/app';
 import { logger, setGlobalOptions } from 'firebase-functions/v2';
 import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
-import { onDocumentCreated } from 'firebase-functions/v2/firestore';
+import { onDocumentCreated, onDocumentUpdated } from 'firebase-functions/v2/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { defineSecret, defineString, projectID } from 'firebase-functions/params';
@@ -59,6 +63,22 @@ import {
   parseIntake,
   parseLeadReading,
 } from './leads.js';
+import {
+  LEAD_DRAFT_ALL_LIMITS,
+  LEAD_DRAFT_INSTRUCTIONS,
+  LEAD_DRAFT_LIMITS,
+  LEAD_REPLY_INSTRUCTIONS,
+  accountPrices,
+  censusGeocodeUrl,
+  esriAerialUrl,
+  headingTo,
+  leadDraftPrompt,
+  leadReplyPrompt,
+  parseCensusGeocode,
+  parseConceptPlan,
+  priceListText,
+  type PlanStyle,
+} from './leadDraft.js';
 
 initializeApp();
 
@@ -564,4 +584,238 @@ export const leadIntakeKey = onCall(keySettings, async (req) => {
   await batch.commit();
   logger.info('leadIntakeKey created', { uid: member.uid });
   return { ...status({ last4: record.last4 }), createdAt: Date.now(), key };
+});
+
+// ------------------------------------------------------------------ website leads, phase 2 and 3
+
+const CONCEPT_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    brief: { type: Type.STRING },
+    options: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          tier: { type: Type.STRING, enum: ['good', 'better', 'best'] },
+          name: { type: Type.STRING },
+          summary: { type: Type.STRING },
+          scope: { type: Type.ARRAY, items: { type: Type.STRING } },
+          budget: { type: Type.NUMBER },
+        },
+        required: ['tier', 'name', 'summary', 'scope', 'budget'],
+      },
+    },
+  },
+  required: ['brief', 'options'],
+};
+
+async function fetchWithTimeout(url: string, ms = 12_000, init: RequestInit = {}): Promise<Response> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  try {
+    return await fetch(url, { ...init, signal: ctrl.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchImage(url: string): Promise<Buffer | null> {
+  const r = await fetchWithTimeout(url);
+  if (!r.ok || !(r.headers.get('content-type') ?? '').startsWith('image/')) return null;
+  const buf = Buffer.from(await r.arrayBuffer());
+  return buf.length > 1_000 && buf.length < 8 * 1024 * 1024 ? buf : null;
+}
+
+function leadRequestText(data: FirebaseFirestore.DocumentData): string {
+  const ai = data.ai ?? {};
+  const photos = Array.isArray(ai.photos) ? ai.photos : [];
+  return [
+    typeof ai.requirements === 'string' && ai.requirements ? ai.requirements : '',
+    ...photos.filter((p: { description?: unknown }) => typeof p?.description === 'string' && p.description)
+      .map((p: { kind?: unknown; description: string }) => `Photo (${String(p.kind ?? 'photo')}): ${p.description}`),
+    typeof data.message === 'string' && data.message ? `In their words: ${data.message}` : '',
+  ].filter(Boolean).join('\n');
+}
+
+/**
+ * Phase 2 for one lead: the quick look (address → Census geocoder → Esri aerial, and Street View with the designer's
+ * own Maps key) saved next to the lead's photos, then three concept options priced from the designer's price list.
+ * Writes the lead's `draft` field; never throws for an expected failure.
+ */
+async function draftLead(uid: string, leadId: string, style: PlanStyle): Promise<void> {
+  const db = getFirestore();
+  const ref = db.doc(`users/${uid}/leads/${leadId}`);
+  const data = (await ref.get()).data();
+  if (!data) return;
+  const ai = data.ai ?? {};
+  if (ai.isLead === false) {
+    await ref.update({ draft: { status: 'skipped', style, error: 'AI marked this request as not a lead, so no concepts were drafted.' } });
+    return;
+  }
+  await ref.update({ draft: { status: 'pending', style } });
+
+  const bucket = getStorage().bucket();
+  const look: Record<string, unknown> = {};
+  const parts: { text?: string; inlineData?: { mimeType: string; data: string } }[] = [];
+  const imageNames: string[] = [];
+  const address = String(data.address || ai.addressFromMessage || '').trim();
+  if (address) {
+    try {
+      const g = await fetchWithTimeout(censusGeocodeUrl(address));
+      const point = g.ok ? parseCensusGeocode(await g.json()) : null;
+      if (!point) {
+        look.note = 'The address couldn’t be found on the map, so there’s no aerial or street view.';
+      } else {
+        Object.assign(look, { lat: point.lat, lon: point.lon, label: point.label });
+        const aerial = await fetchImage(esriAerialUrl(point.lat, point.lon)).catch(() => null);
+        if (aerial) {
+          const path = `users/${uid}/leads/${leadId}/aerial.jpg`;
+          await bucket.file(path).save(aerial, { resumable: false, contentType: 'image/jpeg', metadata: { metadata: { firebaseStorageDownloadTokens: randomUUID() } } });
+          look.aerialPath = path;
+          parts.push({ inlineData: { mimeType: 'image/jpeg', data: aerial.toString('base64') } });
+          imageNames.push('an aerial photo about 80 m (260 ft) across, north up, the property in the middle');
+        }
+        try {
+          const user = await getAuth().getUser(uid);
+          if (user.email) {
+            const { key } = await userKeys.resolve(user.email.toLowerCase());
+            const meta = await (await fetchWithTimeout(`https://maps.googleapis.com/maps/api/streetview/metadata?location=${point.lat},${point.lon}&radius=60&source=outdoor&key=${encodeURIComponent(key)}`)).json() as { status?: string; pano_id?: string; location?: { lat: number; lng: number } };
+            if (meta.status === 'OK' && meta.pano_id && meta.location) {
+              const heading = headingTo({ lat: meta.location.lat, lon: meta.location.lng }, point);
+              const street = await fetchImage(`https://maps.googleapis.com/maps/api/streetview?size=640x400&pano=${encodeURIComponent(meta.pano_id)}&heading=${heading.toFixed(1)}&pitch=5&fov=75&return_error_code=true&key=${encodeURIComponent(key)}`);
+              if (street) {
+                const path = `users/${uid}/leads/${leadId}/street.jpg`;
+                await bucket.file(path).save(street, { resumable: false, contentType: 'image/jpeg', metadata: { metadata: { firebaseStorageDownloadTokens: randomUUID() } } });
+                look.streetPath = path;
+                parts.push({ inlineData: { mimeType: 'image/jpeg', data: street.toString('base64') } });
+                imageNames.push('a Street View photo from the street toward the house');
+              }
+            } else {
+              look.streetNote = 'Google has no street view near this address.';
+            }
+          }
+        } catch (error) {
+          // No Maps key of their own (api-key-missing), or Street View failed: the aerial is enough to go on.
+          look.streetNote = error instanceof HttpsError && error.code === 'failed-precondition'
+            ? 'Set up your Google Maps key in Settings to add a street view.'
+            : 'The street view couldn’t be loaded.';
+        }
+      }
+    } catch (error) {
+      look.note = 'The property images couldn’t be loaded.';
+      logger.warn('leadDraft: quick look failed', { uid, leadId, error: String((error as Error)?.message ?? error).slice(0, 300) });
+    }
+  } else {
+    look.note = 'No address was given, so there’s no aerial or street view.';
+  }
+
+  const settings = (await db.doc(`users/${uid}/preferences/settings`).get()).data();
+  const own = accountPrices(settings);
+  parts.unshift({
+    text: leadDraftPrompt({
+      request: leadRequestText(data),
+      service: String(data.service ?? ''),
+      budget: String(ai.budget ?? ''),
+      timeline: String(ai.timeline ?? ''),
+      address,
+      style,
+      prices: priceListText(own),
+      images: imageNames,
+    }),
+  });
+
+  try {
+    const response = await gemini().models.generateContent({
+      model: LEAD_MODEL,
+      contents: [{ role: 'user', parts }],
+      config: {
+        systemInstruction: LEAD_DRAFT_INSTRUCTIONS,
+        temperature: 0.5,
+        responseMimeType: 'application/json',
+        responseSchema: CONCEPT_SCHEMA,
+        maxOutputTokens: 8_192,
+      },
+    });
+    const plan = parseConceptPlan(response.text ?? '', style);
+    if (!plan) throw new Error('Gemini returned options in the wrong shape.');
+    await ref.update({
+      draft: { status: 'done', model: LEAD_MODEL, ownPrices: Object.keys(own).length > 0, draftedAt: FieldValue.serverTimestamp(), look, ...plan },
+    });
+    logger.info('leadDraft', { uid, leadId, style, images: imageNames.length, ownPrices: Object.keys(own).length });
+  } catch (error) {
+    logger.error('leadDraft failed', { uid, leadId, error: String((error as Error)?.message ?? error).slice(0, 300) });
+    await ref.update({ draft: { status: 'failed', style, look, error: 'AI couldn’t draft concepts for this request. Try Draft again.' } });
+  }
+}
+
+export const leadDraft = onDocumentUpdated(
+  { document: 'users/{uid}/leads/{leadId}', timeoutSeconds: 180, memory: '512MiB', maxInstances: 3 },
+  async (event) => {
+    const { uid, leadId } = event.params;
+    const before = event.data?.before.data();
+    const after = event.data?.after.data();
+    if (!after || after.ai?.status !== 'done' || before?.ai?.status === 'done' || after.draft) return;
+    if (!(await tryQuota(uid, 'leadDraft', LEAD_DRAFT_LIMITS)) || !(await tryQuota('all', 'leadDraft', LEAD_DRAFT_ALL_LIMITS))) {
+      await event.data!.after.ref.update({ draft: { status: 'skipped', style: 'ideas', error: 'The daily limit for drafting concepts was reached.' } });
+      return;
+    }
+    await draftLead(uid, leadId, 'ideas');
+  },
+);
+
+const leadCallOptions = { ...guarded, timeoutSeconds: 180, memory: '512MiB', maxInstances: 3 } as const;
+
+function leadIdFrom(data: unknown): string {
+  const id = (data as { leadId?: unknown } | null)?.leadId;
+  if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,120}$/.test(id)) throw new HttpsError('invalid-argument', 'Unknown lead.');
+  return id;
+}
+
+/** Draft a lead's concepts again, as three ideas or one plan at three sizes. */
+export const leadRedraft = onCall(leadCallOptions, async (req) => {
+  const member = await requireMember(req, 'leadRedraft');
+  const leadId = leadIdFrom(req.data);
+  const style = (req.data as { style?: unknown }).style === 'sizes' ? 'sizes' : 'ideas';
+  const snap = await getFirestore().doc(`users/${member.uid}/leads/${leadId}`).get();
+  if (!snap.exists) throw new HttpsError('not-found', 'That lead isn’t in your account.');
+  await takeQuota(member.uid, 'leadDraft', LEAD_DRAFT_LIMITS);
+  await takeQuota('all', 'leadDraft', LEAD_DRAFT_ALL_LIMITS);
+  await draftLead(member.uid, leadId, style);
+  return { ok: true };
+});
+
+/** Draft a reply to the homeowner. Saved on the lead and returned; nothing is sent. */
+export const leadReplyDraft = onCall(leadCallOptions, async (req) => {
+  const member = await requireMember(req, 'leadReplyDraft');
+  const leadId = leadIdFrom(req.data);
+  const db = getFirestore();
+  const ref = db.doc(`users/${member.uid}/leads/${leadId}`);
+  const data = (await ref.get()).data();
+  if (!data) throw new HttpsError('not-found', 'That lead isn’t in your account.');
+  await takeQuota(member.uid, 'leadReply', [{ name: 'per day', windowSeconds: 86_400, max: 100 }]);
+  const settings = (await db.doc(`users/${member.uid}/preferences/settings`).get()).data();
+  const config = (settings?.config ?? {}) as { designer?: unknown; company?: unknown };
+  const ai = data.ai ?? {};
+  try {
+    const response = await gemini().models.generateContent({
+      model: LEAD_MODEL,
+      contents: leadReplyPrompt({
+        customerName: String(data.name ?? '').replace(/^TEST\s+/i, ''),
+        signOff: typeof config.designer === 'string' ? config.designer : '',
+        company: typeof config.company === 'string' ? config.company : '',
+        request: String(data.message ?? ''),
+        summary: String(ai.summary ?? ''),
+        questions: Array.isArray(ai.openQuestions) ? ai.openQuestions.map(String).slice(0, 3) : [],
+      }),
+      config: { systemInstruction: LEAD_REPLY_INSTRUCTIONS, temperature: 0.4, maxOutputTokens: 1_024 },
+    });
+    const text = (response.text ?? '').trim().slice(0, 4000);
+    if (!text) throw new HttpsError('internal', 'Gemini returned an empty reply.');
+    await ref.update({ replyDraft: { text, model: LEAD_MODEL, draftedAt: FieldValue.serverTimestamp() } });
+    logger.info('leadReplyDraft', { uid: member.uid, leadId, chars: text.length });
+    return { text };
+  } catch (error) {
+    throw geminiError('leadReplyDraft', member.uid, error);
+  }
 });
