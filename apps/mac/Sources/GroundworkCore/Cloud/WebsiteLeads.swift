@@ -48,6 +48,45 @@ public struct WebsiteLead: Equatable, Sendable, Identifiable {
     public let requirements: String
     public let openQuestions: [String]
     public var clientId: String
+    /// Phase 2: the quick look and three concept options (nil until the server starts drafting).
+    public var draft: Draft? = nil
+    /// A reply to the homeowner, drafted on request; the app never sends it.
+    public var replyDraft: String = ""
+
+    public struct Concept: Equatable, Sendable {
+        public let tier: String
+        public let name: String
+        public let summary: String
+        public let scope: [String]
+        public let budget: Int
+        public let low: Int
+        public let high: Int
+
+        /// "$18k to $24k", like the web app's costRangeText.
+        public var rangeText: String {
+            func k(_ n: Int) -> String {
+                guard n >= 1000 else { return "$\(n)" }
+                let tenths = Int((Double(n) / 100).rounded())
+                return tenths % 10 == 0 ? "$\(tenths / 10)k" : "$\(tenths / 10).\(tenths % 10)k"
+            }
+            if low > 0, high > 0 { return "\(k(low)) to \(k(high))" }
+            return budget > 0 ? "about \(k(budget))" : ""
+        }
+    }
+
+    public struct Draft: Equatable, Sendable {
+        /// pending, done, failed or skipped
+        public let status: String
+        public let error: String
+        /// ideas or sizes
+        public let style: String
+        public let brief: String
+        public let options: [Concept]
+        public let ownPrices: Bool
+        public let aerialPath: String
+        public let streetPath: String
+        public let note: String
+    }
 
     /// The form's address box, else one AI found in the message.
     public var bestAddress: (address: String, fromMessage: Bool) {
@@ -116,8 +155,84 @@ public enum WebsiteLeads {
             photoReadings: readings,
             requirements: ai?["requirements"]?.stringValue ?? "",
             openQuestions: Array(strings(ai?["openQuestions"]).prefix(3)),
-            clientId: f["clientId"]?.stringValue ?? ""
+            clientId: f["clientId"]?.stringValue ?? "",
+            draft: parseDraft(f["draft"]),
+            replyDraft: f["replyDraft"]?["text"]?.stringValue ?? ""
         )
+    }
+
+    static func parseDraft(_ v: JSONValue?) -> WebsiteLead.Draft? {
+        guard let v, case .object = v else { return nil }
+        let tiers = ["good", "better", "best"]
+        var options: [WebsiteLead.Concept] = []
+        if case .array(let list)? = v["options"] {
+            for (i, o) in list.enumerated() {
+                guard let name = o["name"]?.stringValue, !name.isEmpty else { continue }
+                let tier = o["tier"]?.stringValue.flatMap { tiers.contains($0) ? $0 : nil } ?? tiers[min(i, 2)]
+                func whole(_ x: JSONValue?) -> Int { Int(max(0, (x?.doubleValue ?? 0).rounded())) }
+                options.append(.init(tier: tier, name: name, summary: o["summary"]?.stringValue ?? "", scope: strings(o["scope"]),
+                                     budget: whole(o["budget"]), low: whole(o["low"]), high: whole(o["high"])))
+            }
+        }
+        let look = v["look"]
+        let status = v["status"]?.stringValue ?? "pending"
+        return WebsiteLead.Draft(
+            status: ["done", "failed", "skipped"].contains(status) ? status : "pending",
+            error: v["error"]?.stringValue ?? "",
+            style: v["style"]?.stringValue == "sizes" ? "sizes" : "ideas",
+            brief: v["brief"]?.stringValue ?? "",
+            options: options,
+            ownPrices: v["ownPrices"]?.boolValue ?? false,
+            aerialPath: look?["aerialPath"]?.stringValue ?? "",
+            streetPath: look?["streetPath"]?.stringValue ?? "",
+            note: look?["note"]?.stringValue ?? look?["streetNote"]?.stringValue ?? ""
+        )
+    }
+
+    /// A mailto: link that opens the reply in the designer's own email app (the web app's replyMailto). Nothing is sent.
+    public static func replyMailto(_ lead: WebsiteLead, text: String) -> URL? {
+        let strict = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
+        func enc(_ v: String) -> String { v.addingPercentEncoding(withAllowedCharacters: strict) ?? "" }
+        let subject = "Your estimate request\(lead.service.isEmpty ? "" : ": \(lead.service)")"
+        let to = lead.email.addingPercentEncoding(withAllowedCharacters: strict.union(CharacterSet(charactersIn: "@+"))) ?? ""
+        return URL(string: "mailto:\(to)?subject=\(enc(subject))&body=\(enc(text))")
+    }
+
+    /// The leadRedraft and leadReplyDraft Cloud Functions, over the callable protocol (like MapsKey).
+    static func callable(_ name: String, data: [String: Any], idToken: String, appCheckToken: String?, http: CloudHTTP) async throws -> [String: Any] {
+        var request = URLRequest(url: URL(string: "https://us-central1-\(CloudConfig.projectID).cloudfunctions.net/\(name)")!)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 200
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(idToken)", forHTTPHeaderField: "Authorization")
+        AppCheck.apply(appCheckToken, to: &request)
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["data": data])
+        let (body, response) = try await http.send(request)
+        let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
+        guard (200..<300).contains(response.statusCode) else {
+            let message = (json["error"] as? [String: Any])?["message"] as? String
+            throw CloudError.server(response.statusCode, message.map(AppCheck.explain) ?? "Landscape Logics couldn’t do that just now (HTTP \(response.statusCode)).")
+        }
+        return json["result"] as? [String: Any] ?? [:]
+    }
+
+    /// Drafts a lead's three concepts again (style "ideas" or "sizes"); the lead updates in the account.
+    public static func redraft(leadID: String, style: String, idToken: String, appCheckToken: String?, http: CloudHTTP) async throws {
+        _ = try await callable("leadRedraft", data: ["leadId": leadID, "style": style == "sizes" ? "sizes" : "ideas"],
+                               idToken: idToken, appCheckToken: appCheckToken, http: http)
+    }
+
+    /// Drafts a reply to the homeowner (saved on the lead). Nothing is sent.
+    public static func draftReply(leadID: String, idToken: String, appCheckToken: String?, http: CloudHTTP) async throws -> String {
+        let result = try await callable("leadReplyDraft", data: ["leadId": leadID], idToken: idToken, appCheckToken: appCheckToken, http: http)
+        return result["text"] as? String ?? ""
+    }
+
+    /// A Storage URL for one of the lead's own files (a quick-look image).
+    public static func fileURL(uid: String, lead: WebsiteLead, path: String) -> URL? {
+        guard !path.isEmpty, path.hasPrefix("users/\(uid)/leads/\(lead.id)/") else { return nil }
+        let encoded = path.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._~"))) ?? path
+        return URL(string: "https://firebasestorage.googleapis.com/v0/b/\(CloudConfig.storageBucket)/o/\(encoded)?alt=media")
     }
 
     /// Newest first; a lead the server hasn't stamped yet is the newest of all.

@@ -14,6 +14,9 @@ Gemini or Maps key.
 | `leadIntake` | A contractor's website form (HTTPS, intake key) | Saves an estimate request as a lead in `users/{uid}/leads` with its photos (see Website leads) | 20 an hour, 60 a day per key (all forms 500 a day) |
 | `leadRead` | Firestore trigger on `users/{uid}/leads/{id}` | Gemini reads the lead's message and photos into fixed fields | 100 a day per designer (team 1,000 a day) |
 | `leadIntakeKey` | Web, Windows (Settings → Website leads) | Makes (shown once), checks or removes the designer's intake key | 60 an hour, shared with the key settings |
+| `leadDraft` | Firestore trigger on `users/{uid}/leads/{id}` (once read) | Quick look (Census geocoder, Esri aerial, Street View with the designer's own key) and three concept options with cost ranges | 60 a day per designer (team 600 a day), shared with `leadRedraft` |
+| `leadRedraft` | Web, Windows, Mac (Leads) | Drafts a lead's concepts again, as three ideas or one plan at three sizes | as `leadDraft` |
+| `leadReplyDraft` | Web, Windows, Mac (Leads) | Drafts a reply to the homeowner, saved on the lead; nothing is sent | 100 a day |
 
 Each call must come from a verified Google account that is the owner or on the `access` list (the same list the
 Firestore rules use). Gemini runs on Vertex AI in `landscape-logics` with the functions' service
@@ -61,9 +64,20 @@ POSTs each request as JSON to `leadIntake` with `Authorization: Bearer <intake k
 - **Apps.** Home → Leads (web, Windows; the Mac's Projects & CRM → Leads) lists them. Accept saves the client with the
   request as its requirements (or adds it to a client with the same email or phone); Not a lead sets it aside and the
   app removes it after 30 days.
+- **Concepts (phase 2).** Once a lead is read (and isn't marked not a lead), `leadDraft` geocodes the address with
+  the US Census geocoder (free, no key), saves an Esri World Imagery aerial about 80 m across and, when the designer
+  has their own Google Maps key, a Street View photo aimed at the house, next to the lead's photos. It then asks Gemini
+  for good, better and best options (three ideas by default, or one plan at three sizes from `leadRedraft`) priced from
+  the designer's price list (Settings → Price list, `config.prices` in `users/{uid}/preferences/settings`, else the
+  built-in prices in `leadDraft.ts`, which a Studio unit test keeps equal to the app's). Each option shows a range,
+  85% to 120% of its target, rounded to $500, and is labelled a draft. No parcel lookup yet.
+- **Capture and reply (phase 3).** On an accepted lead, Capture property opens Property Capture with the lead's
+  address; the captured design is saved for the client at the Lead stage with the concepts as a Design with AI option
+  set, and Design with AI opens on them (web, Windows). `leadReplyDraft` drafts a reply that opens in the designer's
+  own email app; the app never sends it.
 - **Setup.** The functions' service account needs `roles/storage.objectAdmin` on the Storage bucket (`setup.sh`
-  step 2 adds it). Then deploy `functions:leadIntake,functions:leadRead,functions:leadIntakeKey`, `firestore:rules` and
-  `storage`.
+  step 2 adds it). Then deploy `functions:leadIntake,functions:leadRead,functions:leadIntakeKey,functions:leadDraft,`
+  `functions:leadRedraft,functions:leadReplyDraft`, `firestore:rules` and `storage`.
 
 ## Per-user Maps keys
 

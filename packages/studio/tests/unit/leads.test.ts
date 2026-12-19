@@ -16,7 +16,16 @@ import {
   phoneKey,
   sortLeads,
   type Lead,
+  costRangeText,
+  conceptPlan,
+  leadFiles,
+  replyMailto,
 } from '../../src/cloud/leadModel';
+import { DEFAULT_PRICES as SERVER_PRICES } from '../../../../apps/web/functions/src/leadDraft';
+import { DEFAULT_PRICES, cleanPrices, setAccountPrices, unitPriceFor } from '../../src/data/smartData';
+import { applyCaptureHandoff, leadHandoff } from '../../src/app/captureHandoff';
+import { readOptionSets } from '../../src/crm/aiHistory';
+import { newProject } from '../../src/model/defaults';
 import { LeadsView, type LeadsViewProps } from '../../src/ui/LeadsView';
 
 const doc = (over: Record<string, unknown> = {}) => ({
@@ -120,4 +129,89 @@ test('the inbox offers to add to a matching client, and shows its other states',
   assert.match(render({ state: { status: 'ready', items: [], skipped: 0, offline: false } }), /No leads yet/);
   assert.match(render({ state: { status: 'signed-out' } }), /Sign in to see leads/);
   assert.match(render({ state: { status: 'ready', items: [lead({ status: 'accepted' })], skipped: 0, offline: false } }), /No new leads/);
+});
+
+const draft = {
+  status: 'done', style: 'ideas', brief: 'A patio and beds.', model: 'gemini-3.1-flash-lite', ownPrices: true,
+  look: { lat: 43.2, lon: -77.4, label: '12 MAPLE CT', aerialPath: 'users/u1/leads/lead-1/aerial.jpg', streetPath: 'users/u1/leads/lead-1/street.jpg' },
+  options: [
+    { tier: 'good', name: 'Patio Start', summary: 'Basic.', scope: ['300 sq ft paver patio'], budget: 12000, low: 10000, high: 14500 },
+    { tier: 'better', name: 'Patio and Beds', summary: 'More.', scope: ['400 sq ft paver patio', 'two 20 ft beds'], budget: 22000, low: 18500, high: 26500 },
+    { tier: 'best', name: 'Full Retreat', summary: 'All in.', scope: ['600 sq ft stone patio'], budget: 40000, low: 34000, high: 48000 },
+  ],
+};
+
+test('the server prices the lead concepts with the same list as the app', () => {
+  const app = Object.values(DEFAULT_PRICES).filter((d) => d.key !== 'object:allowance');
+  assert.deepEqual(SERVER_PRICES, app.map(({ key, label, unit, price }) => ({ key, label, unit, price })));
+});
+
+test("the account price list sits between a design's prices and the defaults", () => {
+  assert.deepEqual(cleanPrices({ 'hardscape:pavers': 24, 'object:allowance': 9, 'made:up': 1, 'plant:tree': -5 }), { 'hardscape:pavers': 24 });
+  setAccountPrices({ 'hardscape:pavers': 24 });
+  try {
+    assert.equal(unitPriceFor({}, 'hardscape:pavers'), 24);
+    assert.equal(unitPriceFor({ 'hardscape:pavers': 30 }, 'hardscape:pavers'), 30);
+    assert.equal(unitPriceFor({}, 'hardscape:concrete'), 10);
+  } finally {
+    setAccountPrices({});
+  }
+  assert.equal(unitPriceFor({}, 'hardscape:pavers'), 22);
+});
+
+test('drafts parse into concepts with ranges, files and a Design with AI plan', () => {
+  const l = lead({ draft, replyDraft: { text: 'Hi Juniper, thanks for reaching out.' } });
+  assert.equal(l.draft?.status, 'done');
+  assert.equal(l.draft?.options.length, 3);
+  assert.equal(costRangeText(l.draft!.options[1]), '$18.5k to $26.5k');
+  assert.equal(costRangeText({ low: 0, high: 0, budget: 900 }), 'about $900');
+  assert.deepEqual(leadFiles('u1', l), ['users/u1/leads/lead-1/photo-1.jpg', 'users/u1/leads/lead-1/aerial.jpg', 'users/u1/leads/lead-1/street.jpg']);
+  assert.deepEqual(leadFiles('u2', l), []);
+  const plan = conceptPlan(l);
+  assert.equal(plan?.options[2].name, 'Full Retreat');
+  assert.equal(conceptPlan(lead({ draft: { ...draft, status: 'pending' } })), null);
+  assert.equal(l.replyDraft, 'Hi Juniper, thanks for reaching out.');
+  assert.match(replyMailto(l, 'Hi there'), /^mailto:Juniper%40Example\.com\?subject=Your%20estimate%20request%3A%20Landscaping%20%26%20design&body=Hi%20there$/);
+});
+
+test("a captured lead design is the client's, at the Lead stage, with the concepts ready to build", () => {
+  const l = lead({ draft, status: 'accepted', clientId: 'cli_1' });
+  const h = leadHandoff(l, { id: 'cli_1', name: 'Juniper Lane' });
+  assert.equal(h.address, '12 Maple Ct');
+  const captured = newProject('12 Maple Ct');
+  const out = applyCaptureHandoff(captured, h, 1_766_100_000_000);
+  assert.equal(out.info.client, 'Juniper Lane');
+  assert.equal(out.crm?.status, 'lead');
+  assert.equal(out.crm?.clientId, 'cli_1');
+  assert.equal(out.crm?.leadSource, 'Website');
+  const sets = readOptionSets(out.crm);
+  assert.equal(sets.length, 1);
+  assert.deepEqual(sets[0].options.map((o) => o.name), ['Patio Start', 'Patio and Beds', 'Full Retreat']);
+  assert.equal(sets[0].style, 'ideas');
+  assert.match(sets[0].input, /In their words:/);
+  assert.match(out.crm?.activities?.[0].text ?? '', /Lead from the Armstrong Property Care form/);
+  assert.equal(captured.crm?.clientId, undefined, 'the captured design itself is left as it was');
+  const noConcepts = applyCaptureHandoff(captured, leadHandoff(lead({ status: 'accepted' }), { id: 'cli_1', name: 'Juniper Lane' }));
+  assert.equal(readOptionSets(noConcepts.crm).length, 0);
+});
+
+test('the inbox shows concepts, the quick look and a reply that is never sent', () => {
+  const html = render({
+    state: { status: 'ready', items: [lead({ draft, replyDraft: { text: 'Hi Juniper' } })], skipped: 0, offline: false },
+    onRedraft: () => {}, onDraftReply: () => {}, onCopy: () => {},
+  });
+  assert.match(html, /Draft, not reviewed/);
+  assert.match(html, /Patio and Beds/);
+  assert.match(html, /\$18\.5k to \$26\.5k/);
+  assert.match(html, /From above/);
+  assert.match(html, /priced from your price list/);
+  assert.match(html, /Draft as one plan at three sizes/);
+  assert.match(html, /Not sent/);
+  assert.match(html, /Open in my email/);
+  assert.match(html, /never sends it/);
+  const accepted = render({
+    state: { status: 'ready', items: [lead({ draft, status: 'accepted' })], skipped: 0, offline: false },
+    captureOn: true, onCapture: () => {},
+  });
+  assert.match(accepted, /No new leads/);
 });

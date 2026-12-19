@@ -61,3 +61,5 @@ export interface LeadIntakeKeyStatus {
 export const leadIntakeKey = async (): Promise<LeadIntakeKeyStatus> => ({
   set: false, last4: null, createdAt: null, lastUsedAt: null, url: 'https://us-central1-demo.cloudfunctions.net/leadIntake',
 });
+export const redraftLead = async (): Promise<void> => {};
+export const draftLeadReply = async (): Promise<{ text: string }> => ({ text: 'Hi, thanks for reaching out.' });

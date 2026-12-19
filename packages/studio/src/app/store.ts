@@ -1,4 +1,5 @@
 // Global application store: project document (with undo/redo), UI state, selection and tools.
+import type { CaptureHandoff } from './captureHandoff';
 import { produce, setAutoFreeze, type Draft } from 'immer';
 import { upgradeSavedFeatures, type FeatureFlags } from './features';
 import { useSyncExternalStore, useRef } from 'react';
@@ -82,6 +83,8 @@ export interface Config {
   webThemeModified: number;
   /** Settings → Features: which feature groups are shown. Missing entries use the defaults in features.ts. */
   features?: FeatureFlags;
+  /** Settings → Price list: the account's own installed unit prices (DEFAULT_PRICES keys). A design's own prices win. */
+  prices?: Record<string, number>;
 }
 
 /** What a drawing tool will create when a shape is finished. */
@@ -132,7 +135,7 @@ export interface AppState {
   panel: { left: boolean; right: boolean };
   dialog: null | { kind: string; data?: any };
   /** Property Capture runs in its own window (not the single dialog slot) so it can be minimized and keep going. */
-  capture: null | { minimized: boolean };
+  capture: null | { minimized: boolean; handoff?: CaptureHandoff };
   presentation: boolean;
   walk: null | 'walk' | 'fly';
   constructionView: 'markup' | 'pages';

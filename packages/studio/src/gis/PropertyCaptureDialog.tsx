@@ -7,6 +7,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Camera, Download, FileText, FolderOpen, MapPin, Search, X, CheckCircle2, Layers, AlertTriangle, Minus, Maximize2, Copy, Check } from 'lucide-react';
 import { store, addObjects, useStore } from '../app/store';
 import { listProjects, openAndKeep, type ProjectMeta } from '../app/persistence';
+import { applyCaptureHandoff, type CaptureHandoff } from '../app/captureHandoff';
+import { edition } from '@landscapelogics/edition';
 import { Button, Row, Segmented, Toggle } from '../ui/kit';
 import {
   captureFolderFileCount,
@@ -60,13 +62,18 @@ export function PropertyCaptureHost() {
   const dialog = useStore((s) => s.dialog);
   const capture = useStore((s) => s.capture);
   useEffect(() => {
-    if (dialog?.kind === 'property-capture') store.set({ dialog: null, capture: { minimized: false } });
+    if (dialog?.kind === 'property-capture') {
+      // A capture already running keeps its own hand-off; a new one takes the request's (a website lead's).
+      const handoff = (dialog.data?.handoff as CaptureHandoff | undefined) ?? store.get().capture?.handoff;
+      store.set({ dialog: null, capture: { minimized: false, ...(handoff ? { handoff } : {}) } });
+    }
   }, [dialog]);
   if (!capture) return null;
   return (
     <PropertyCaptureDialog
       minimized={capture.minimized}
-      onMinimize={(minimized) => store.set({ capture: { minimized } })}
+      handoff={capture.handoff}
+      onMinimize={(minimized) => store.set((st) => ({ capture: st.capture ? { ...st.capture, minimized } : null }))}
       onClose={() => store.set({ capture: null })}
     />
   );
@@ -76,13 +83,16 @@ export function PropertyCaptureDialog({
   onClose,
   minimized = false,
   onMinimize,
+  handoff,
 }: {
   onClose: () => void;
   minimized?: boolean;
   onMinimize?: (minimized: boolean) => void;
+  /** Capturing an accepted website lead's property: its design becomes the lead's (app/captureHandoff.ts). */
+  handoff?: CaptureHandoff;
 }) {
   const projectAddress = store.get().project.info.address;
-  const [address, setAddress] = useState(projectAddress || '');
+  const [address, setAddress] = useState(handoff?.address || projectAddress || '');
   const [matches, setMatches] = useState<AddressMatch[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [targetPick, setTargetPick] = useState<{ lat: number; lon: number } | undefined>(undefined);
@@ -326,7 +336,7 @@ export function PropertyCaptureDialog({
       setOutputFolder(res.folder);
       setLastReport(res.report);
       setHealth(healthHeadline(res.log));
-      setDesign(res.design ?? null);
+      setDesign(res.design ? (handoff ? applyCaptureHandoff(res.design, handoff) : res.design) : null);
       setEndedAt(Date.now());
       setPhase('finished');
       // Keep the capture with the property: its files are only in this browser's memory until the window closes.
@@ -382,8 +392,17 @@ export function PropertyCaptureDialog({
 
   const openDesign = () => {
     if (!design) return;
-    void openAndKeep(structuredClone(design));
-    store.toast(`Opened ${lastReport?.designFile ?? 'the captured design'} — it's in your projects`, 'success');
+    const withConcepts = !!handoff?.plan?.options.length;
+    void openAndKeep(structuredClone(design)).then(() => {
+      // A lead's design opens Design with AI on its saved concepts, ready to build one.
+      if (withConcepts && edition.AiDesignDialog) store.set({ dialog: { kind: 'ai-design', data: { mode: 'history' } } });
+    });
+    store.toast(
+      handoff
+        ? `Opened ${handoff.clientName}'s design at the Lead stage${withConcepts ? ', with the lead\u2019s three concepts ready to build' : ''}`
+        : `Opened ${lastReport?.designFile ?? 'the captured design'} — it's in your projects`,
+      'success',
+    );
     onClose();
   };
 

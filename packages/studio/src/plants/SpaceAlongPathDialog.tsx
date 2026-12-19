@@ -12,7 +12,7 @@ import { tessellate, dist } from '../geom/path';
 import { Button, LengthInput, NumberInput, Segmented, Slider, Toggle, cx } from '../ui/kit';
 import { FT, fmtLen, fmtMoney } from '../lib/units';
 import { estimatePlantPrice } from './autoPopulate';
-import { DEFAULT_PRICES } from '../data/smartData';
+import { unitPriceFor } from '../data/smartData';
 
 type TargetKind = 'plant' | 'item';
 type SpacingMode = 'distance' | 'count';
@@ -220,7 +220,7 @@ export function SpaceAlongPathDialog({ objectId, onClose }: { objectId?: string;
     } else {
       const def = getItemDef(itemId);
       const key = def?.light ? 'light:fixture' : 'object:allowance';
-      unitCost = project.prices[key] ?? DEFAULT_PRICES[key]?.price ?? 185;
+      unitCost = unitPriceFor(project.prices, key) ?? 185;
     }
 
     return { objects: out, pts, closed, totalLen, cost: out.length * unitCost };

@@ -29,6 +29,29 @@ export interface LeadReading {
   openQuestions: string[];
 }
 
+export interface ConceptOption {
+  tier: 'good' | 'better' | 'best';
+  name: string;
+  summary: string;
+  scope: string[];
+  budget: number;
+  low: number;
+  high: number;
+}
+
+/** Phase 2 (the leadDraft Cloud Function): a quick look at the property and three concept options with cost ranges. */
+export interface LeadDraft {
+  status: 'pending' | 'done' | 'failed' | 'skipped';
+  error: string;
+  style: 'ideas' | 'sizes';
+  brief: string;
+  options: ConceptOption[];
+  /** priced from the designer's own price list (Settings → Price list) */
+  ownPrices: boolean;
+  model: string;
+  look: { lat: number | null; lon: number | null; label: string; aerialPath: string; streetPath: string; note: string; streetNote: string };
+}
+
 export interface Lead {
   id: string;
   status: LeadStatus;
@@ -48,6 +71,10 @@ export interface Lead {
   ai: LeadReading;
   decidedAt: number | null;
   clientId: string;
+  /** null until the server starts drafting */
+  draft: LeadDraft | null;
+  /** a reply to the homeowner, drafted on request; never sent by the app */
+  replyDraft: string;
 }
 
 /** Not-a-lead entries go for good this long after they were set aside. */
@@ -96,6 +123,38 @@ function parseReading(v: unknown): LeadReading {
   };
 }
 
+const TIERS = ['good', 'better', 'best'] as const;
+
+function parseDraft(v: unknown): LeadDraft | null {
+  if (!v || typeof v !== 'object') return null;
+  const d = v as Record<string, unknown>;
+  const status = d.status === 'done' || d.status === 'failed' || d.status === 'skipped' ? d.status : 'pending';
+  const num = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.round(n) : 0);
+  const options: ConceptOption[] = (Array.isArray(d.options) ? d.options : []).flatMap((o, i) => {
+    if (!o || typeof o !== 'object') return [];
+    const x = o as Record<string, unknown>;
+    const name = str(x.name, 120);
+    if (!name) return [];
+    const tier = TIERS.includes(x.tier as ConceptOption['tier']) ? (x.tier as ConceptOption['tier']) : TIERS[Math.min(i, 2)];
+    return [{ tier, name, summary: str(x.summary, 500), scope: strList(x.scope).slice(0, 12), budget: num(x.budget), low: num(x.low), high: num(x.high) }];
+  });
+  const l = (d.look && typeof d.look === 'object' ? d.look : {}) as Record<string, unknown>;
+  const coord = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? n : null);
+  return {
+    status,
+    error: str(d.error, 300),
+    style: d.style === 'sizes' ? 'sizes' : 'ideas',
+    brief: str(d.brief, 1500),
+    options,
+    ownPrices: d.ownPrices === true,
+    model: str(d.model, 80),
+    look: {
+      lat: coord(l.lat), lon: coord(l.lon), label: str(l.label, 300), aerialPath: str(l.aerialPath, 500),
+      streetPath: str(l.streetPath, 500), note: str(l.note, 300), streetNote: str(l.streetNote, 300),
+    },
+  };
+}
+
 /** A lead document, or null when this version can't read it (newer schema or malformed). */
 export function parseLeadDoc(id: string, d: Record<string, unknown> | undefined): Lead | null {
   if (!d || d.schemaVersion !== 1) return null;
@@ -128,6 +187,8 @@ export function parseLeadDoc(id: string, d: Record<string, unknown> | undefined)
     ai: parseReading(d.ai),
     decidedAt: millis(d.decidedAt),
     clientId: str(d.clientId, 200),
+    draft: parseDraft(d.draft),
+    replyDraft: str((d.replyDraft as { text?: unknown } | undefined)?.text, 4000),
   };
 }
 
@@ -227,4 +288,38 @@ export function clientFromLead(lead: Lead, match: ClientRecord | null): Partial<
     notes: leadNote(lead),
     requirements: leadRequirements(lead).slice(0, REQUIREMENTS_MAX),
   };
+}
+
+/** Every Storage file that belongs to a lead: the homeowner's photos and the quick look's aerial and street view. */
+export function leadFiles(uid: string, lead: Lead): string[] {
+  const prefix = `users/${uid}/leads/${lead.id}/`;
+  return [...lead.photos.map((p) => p.path), lead.draft?.look.aerialPath ?? '', lead.draft?.look.streetPath ?? '']
+    .filter((p) => p.startsWith(prefix));
+}
+
+/** "$18k to $24k" */
+export function costRangeText(o: Pick<ConceptOption, 'low' | 'high' | 'budget'>): string {
+  const k = (n: number) => (n >= 1000 ? `$${(Math.round(n / 100) / 10).toString()}k` : `$${n}`);
+  if (o.low && o.high) return `${k(o.low)} to ${k(o.high)}`;
+  return o.budget ? `about ${k(o.budget)}` : '';
+}
+
+/**
+ * Phase 3: the concepts as a Design with AI option set (crm/aiHistory.ts addOptionSet), so the dialog opens with them
+ * on the lead's design and can build any one without planning again.
+ */
+export function conceptPlan(lead: Lead): { brief: string; options: { tier: 'good' | 'better' | 'best'; name: string; summary: string; scope: string[]; budget: number }[]; style: 'ideas' | 'sizes' } | null {
+  const d = lead.draft;
+  if (!d || d.status !== 'done' || d.options.length === 0) return null;
+  return {
+    brief: d.brief,
+    style: d.style,
+    options: d.options.map((o) => ({ tier: o.tier, name: o.name, summary: o.summary, scope: o.scope, budget: o.budget })),
+  };
+}
+
+/** A mailto: link that opens the reply in the designer's own email app, addressed to the homeowner. Nothing is sent. */
+export function replyMailto(lead: Lead, text: string): string {
+  const subject = `Your estimate request${lead.service ? `: ${lead.service}` : ''}`;
+  return `mailto:${encodeURIComponent(lead.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
 }
