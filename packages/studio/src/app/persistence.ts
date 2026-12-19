@@ -11,6 +11,7 @@ import { uid } from '../lib/random';
 import { isTauri, openProjectTextNative, saveBlobNative } from '@landscapelogics/platform';
 import { projectFileText } from './interop';
 import { metaFromProject, type ProjectMeta } from './projectMeta';
+import { stackLinksOf, stackSourceOf } from '../crm/projectStacks';
 import { migrate, parseProjectText } from './projectFile';
 import { saveNewProjectCompensated } from './newProjectPersistence';
 import {
@@ -86,6 +87,7 @@ export class UserStorage implements LocalStore {
   }
 
   listProjects(): Promise<ProjectMeta[]> {
+    backfillStackLinks(this.databases.projects, this.databases.meta, () => this.isCurrent());
     return listProjectsFrom(this.databases.meta);
   }
 
@@ -97,7 +99,7 @@ export class UserStorage implements LocalStore {
     if (!stillCurrent(this, guard)) return;
     await set(p.id, p, this.databases.projects);
     if (!stillCurrent(this, guard)) return;
-    await writeIndexRecord(meta, this.databases.meta);
+    await writeIndexRecord(withStackLink(meta, p), this.databases.meta);
     if (!this.isCurrent()) return;
     emitProjectListChange();
   }
@@ -266,7 +268,7 @@ export const localStore: LocalStore = {
   getProject: (id) => get(id, projectsDB) as Promise<Project | null>,
   putProject: async (p, meta) => {
     await set(p.id, p, projectsDB);
-    await writeIndex(meta, { upload: false });
+    await writeIndex(withStackLink(meta, p), { upload: false });
   },
   removeProject: (id) => deleteProject(id, { cloud: false }),
   listClients: () => listClients(),
@@ -314,12 +316,58 @@ async function saveMediaItem({ blob, ...item }: MediaItem, database = mediaDB) {
   }, database);
 }
 
+/**
+ * A project's line in this device's project list: its summary (the account's record, metaFromProject) plus the
+ * design Design with AI built it from, which only this device's list keeps (ProjectMeta.stackOf).
+ */
+function indexMeta(p: Project, thumb?: string): ProjectMeta {
+  return withStackLink(metaFromProject(p, thumb), p);
+}
+
+function withStackLink(meta: ProjectMeta, p: Pick<Project, 'id' | 'crm'>): ProjectMeta {
+  const src = stackSourceOf(p);
+  // A design whose link was found from its before's option sets (backfillStackLinks) keeps it: the list merges.
+  return src ? { ...meta, stackOf: src } : meta;
+}
+
+const STACK_LINKS_DONE = 'stackLinks:v1';
+const stackLinksRun = new WeakMap<Store, Promise<void>>();
+
+/**
+ * Once per project list: fill in ProjectMeta.stackOf for designs saved before the list kept it, from the designs
+ * themselves (each body read once). Runs in the background; the list updates when it's done.
+ */
+function backfillStackLinks(projects: Store, meta: Store, isCurrent: () => boolean = () => true): void {
+  if (stackLinksRun.has(meta)) return;
+  const job = (async () => {
+    if (await get(STACK_LINKS_DONE, meta)) return;
+    const list = ((await get('index', meta)) as ProjectMeta[] | undefined) ?? [];
+    const bodies: Pick<Project, 'id' | 'crm'>[] = [];
+    for (const m of list) {
+      const p = (await get(m.id, projects)) as Project | undefined;
+      if (p) bodies.push({ id: p.id, crm: p.crm });
+    }
+    const links = stackLinksOf(bodies);
+    if (!isCurrent()) return;
+    if (links.size) {
+      await update('index', (current: ProjectMeta[] | undefined) =>
+        (current ?? []).map((m) => (links.has(m.id) && !m.stackOf ? { ...m, stackOf: links.get(m.id) } : m)), meta);
+    }
+    await set(STACK_LINKS_DONE, true, meta);
+    if (links.size && isCurrent()) emitProjectListChange();
+  })().catch(() => {
+    stackLinksRun.delete(meta);
+  });
+  stackLinksRun.set(meta, job);
+}
+
 async function listProjectsFrom(database: Store): Promise<ProjectMeta[]> {
   const list = ((await get('index', database)) as ProjectMeta[] | undefined) ?? [];
   return list.sort((a, b) => b.modified - a.modified);
 }
 
 export async function listProjects(): Promise<ProjectMeta[]> {
+  backfillStackLinks(projectsDB, metaDB);
   return listProjectsFrom(metaDB);
 }
 
@@ -378,7 +426,7 @@ export async function saveProject(p: Project = store.get().project, opts: { thum
     }
   }
   if (!stillCurrent()) abortStorageOperation();
-  await writeIndexRecord(metaFromProject(copy, thumb), indexDatabase);
+  await writeIndexRecord(indexMeta(copy, thumb), indexDatabase);
   if (!stillCurrent()) abortStorageOperation();
   emitProjectListChange();
   edition.cloud?.scheduleProjectUpload(copy.id, accountId);
@@ -417,7 +465,7 @@ export async function updateProjectCrmFromHome(
   }
   const updated: Project = { ...existing, crm, modified: Date.now() };
   await set(updated.id, updated, projectsDB);
-  const meta = metaFromProject(updated);
+  const meta = indexMeta(updated);
   await writeIndex(meta);
   return meta;
 }
@@ -445,7 +493,7 @@ export async function updateSavedProjectCrm(id: string, change: (crm: ProjectCrm
   const updated: Project = { ...existing, crm, modified: Date.now() };
   await set(updated.id, updated, projectsDB);
   const list = ((await get('index', metaDB)) as ProjectMeta[] | undefined) ?? [];
-  await writeIndex(metaFromProject(updated, list.find((m) => m.id === id)?.thumb));
+  await writeIndex(indexMeta(updated, list.find((m) => m.id === id)?.thumb));
   return true;
 }
 
@@ -467,7 +515,7 @@ export async function saveNewProject(p: Project): Promise<void> {
         }, projectsDB);
         return inserted;
       },
-      writeIndex: (project) => writeIndexRecord(metaFromProject(project)),
+      writeIndex: (project) => writeIndexRecord(indexMeta(project)),
       rollback: rollbackNewProjectBody,
     });
     emitProjectListChange();
@@ -493,7 +541,7 @@ async function saveNewProjectForStorage(handle: UserStorage, p: Project, signal?
       },
       writeIndex: async (project) => {
         if (!isActive()) abortStorageOperation();
-        await writeIndexRecord(metaFromProject(project), databases.meta);
+        await writeIndexRecord(indexMeta(project), databases.meta);
         if (!isActive()) abortStorageOperation();
       },
       rollback: (project) => rollbackNewProjectForStorage(project, databases),
@@ -599,7 +647,7 @@ async function addProjectActivityOnceFrom(
   if (guard && !guard()) return;
   const list = ((await get('index', databases.meta)) as ProjectMeta[] | undefined) ?? [];
   if (guard && !guard()) return;
-  await writeIndexRecord(metaFromProject(updated, list.find((m) => m.id === id)?.thumb), databases.meta);
+  await writeIndexRecord(indexMeta(updated, list.find((m) => m.id === id)?.thumb), databases.meta);
   if (guard && !guard()) return;
   emitProjectListChange();
   edition.cloud?.scheduleProjectUpload(id, activeUserStorage?.userId);
@@ -629,7 +677,7 @@ export async function duplicateProjectAsOption(
   await set(copy.id, copy, projectsDB);
   const existingList = ((await get('index', metaDB)) as ProjectMeta[] | undefined) ?? [];
   const srcThumb = existingList.find((m) => m.id === sourceId)?.thumb;
-  await writeIndex(metaFromProject(copy, srcThumb));
+  await writeIndex(indexMeta(copy, srcThumb));
   return copy;
 }
 
@@ -640,7 +688,7 @@ export async function renameProject(id: string, name: string): Promise<void> {
   if (!p || !clean || clean === p.name) return;
   const updated: Project = { ...p, name: clean, modified: Date.now() };
   await set(id, updated, projectsDB);
-  await writeIndex({ ...metaFromProject(updated), modified: updated.modified });
+  await writeIndex({ ...indexMeta(updated), modified: updated.modified });
   if (store.get().project.id === id) store.update((d) => void (d.name = clean), { history: false });
 }
 
@@ -658,7 +706,7 @@ export async function duplicateProject(id: string): Promise<string | null> {
   copy.crm = { ...copiedProjectCrm(src.crm, copy.id), optionTier: '', optionLabel: '' };
   await set(copy.id, copy, projectsDB);
   const list = ((await get('index', metaDB)) as ProjectMeta[] | undefined) ?? [];
-  await writeIndex(metaFromProject(copy, list.find((m) => m.id === id)?.thumb));
+  await writeIndex(indexMeta(copy, list.find((m) => m.id === id)?.thumb));
   return copy.id;
 }
 
@@ -701,7 +749,7 @@ export async function readProjectForTrash(id: string): Promise<{ project: Projec
   const databases = currentDatabases();
   const project = await getProjectFrom(id, databases.projects);
   if (!project) return null;
-  const meta = (await listProjectsFrom(databases.meta)).find((m) => m.id === id) ?? metaFromProject(project);
+  const meta = (await listProjectsFrom(databases.meta)).find((m) => m.id === id) ?? indexMeta(project);
   return { project, meta };
 }
 
@@ -731,7 +779,7 @@ export async function restoreProjectFromTrash(p: Project, thumb?: string): Promi
       return p;
     }, databases.projects);
     if (!inserted) return;
-    await writeIndexRecord(metaFromProject(p, thumb), databases.meta);
+    await writeIndexRecord(indexMeta(p, thumb), databases.meta);
   });
   if (!inserted) return false;
   if (!handle || handle.isCurrent()) emitProjectListChange();
@@ -1074,7 +1122,7 @@ async function updateFieldVisitMediaReferenceForStorage(
   }));
   if (!handle.isCurrent() || signal?.aborted) abortStorageOperation();
   if (!updated) return;
-  await writeIndexRecord(metaFromProject(updated), handle.databases.meta);
+  await writeIndexRecord(indexMeta(updated), handle.databases.meta);
   if (!handle.isCurrent() || signal?.aborted) abortStorageOperation();
   const open = store.get();
   if (open.project.id === projectId && open.project.fieldVisit) {

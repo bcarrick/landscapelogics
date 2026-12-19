@@ -112,7 +112,7 @@ struct AIDesignSheet: View {
         .onDisappear { if phase == .review, let plan { keepPlan(plan) } }
         .interactiveDismissDisabled(busy)
         .sheet(item: $showcase) { set in
-            AIOptionShowcase(set: set, client: clientName, property: project.name, open: openDesign)
+            AIOptionShowcase(set: set, client: clientName, property: project.name, open: openDesign, isGone: designGone)
         }
         .alert("Rename these options", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $renameText)
@@ -381,15 +381,28 @@ struct AIDesignSheet: View {
         historyRev &+= 1
     }
 
-    /// Reopens a saved set for review, with no AI call; options not built yet are ticked.
-    private func openSet(_ set: AIOptionSet) {
+    /// Whether a built design is no longer in the projects (deleted, or moved to the Trash). Until the projects have
+    /// been read, every built design counts as there.
+    private func designGone(_ id: String) -> Bool {
+        let store = CRMStore.shared
+        guard store.lastScanDate != nil, !store.isScanning else { return false }
+        return !store.projects.contains { $0.projectID == id }
+    }
+
+    /// Reopens a saved set for review, with no AI call; options not built yet, or whose design was deleted, are
+    /// ticked. With `only`, just that option is ticked (Build Again).
+    private func openSet(_ set: AIOptionSet, only: Int? = nil) {
         error = nil
         if !set.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { input = set.input }
         setID = set.id
         plan = set.plan
         if let s = set.style { style = s }
-        include = set.options.map { !$0.isBuilt }
-        if !include.contains(true) { include = set.options.map { _ in true } }
+        if let only {
+            include = set.options.indices.map { $0 == only }
+        } else {
+            include = set.options.map { !$0.isBuilt || designGone($0.designId ?? "") }
+            if !include.contains(true) { include = set.options.map { _ in true } }
+        }
         mode = .proposals
         phase = .review
     }
@@ -398,7 +411,7 @@ struct AIDesignSheet: View {
     private func builtDesign(_ i: Int) -> (id: String, name: String)? {
         guard let set = sets.first(where: { $0.id == setID }), set.options.indices.contains(i),
               let id = set.options[i].designId, let current = plan, current.options.indices.contains(i),
-              current.options[i].tier == set.options[i].tier else { return nil }
+              current.options[i].tier == set.options[i].tier, !designGone(id) else { return nil }
         return (id, set.options[i].designName ?? "the design")
     }
 
@@ -415,7 +428,7 @@ struct AIDesignSheet: View {
     }
 
     private func setMeta(_ set: AIOptionSet) -> String {
-        let built = set.options.filter(\.isBuilt).count
+        let built = set.options.filter { $0.isBuilt && !designGone($0.designId ?? "") }.count
         return [set.style?.label ?? "", "\(set.options.count) option\(set.options.count == 1 ? "" : "s")", set.budgetRange,
                 built > 0 ? "\(built) built" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
     }
@@ -691,7 +704,15 @@ struct AIDesignSheet: View {
                     Text(o.name).lineLimit(1)
                     Spacer()
                     if o.budget > 0 { Text(AIHistory.money(o.budget)).monospacedDigit().foregroundStyle(.secondary) }
-                    if let id = o.designId { Button("Open Design") { openDesign(id) }.controlSize(.small) }
+                    if let id = o.designId, !id.isEmpty {
+                        if designGone(id) {
+                            Text("Deleted").font(.caption).foregroundStyle(.secondary)
+                                .help("This design isn\u{2019}t in your projects any more (deleted, or in the Trash).")
+                            Button("Build Again") { openSet(set, only: i) }.controlSize(.small)
+                        } else {
+                            Button("Open Design") { openDesign(id) }.controlSize(.small)
+                        }
+                    }
                 }
                 .font(.callout)
             }
@@ -751,6 +772,8 @@ struct AIOptionShowcase: View {
     let client: String
     let property: String
     let open: (String) -> Void
+    /// a built design no longer in the projects: no Open button for it
+    var isGone: (String) -> Bool = { _ in false }
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -797,7 +820,7 @@ struct AIOptionShowcase: View {
                 }
             }
             Spacer(minLength: 0)
-            if let id = o.designId { Button("Open This Design") { dismiss(); open(id) } }
+            if let id = o.designId, !id.isEmpty, !isGone(id) { Button("Open This Design") { dismiss(); open(id) } }
         }
         .padding(16)
         .frame(maxWidth: .infinity, minHeight: 260, alignment: .topLeading)

@@ -91,13 +91,16 @@ export function makeAiPlan(plan: ProposalPlan, input: string, now = Date.now()):
   };
 }
 
-export function makeAiBrief(plan: ProposalPlan, option: ProposalOption, now = Date.now(), from?: { sourceId: string; setId: string }): SavedAiBrief {
+export function makeAiBrief(plan: ProposalPlan, option: ProposalOption, now = Date.now(), from?: { sourceId: string; setId?: string }): SavedAiBrief {
   const b: SavedAiBrief = {
     brief: plan.brief,
     option: { tier: option.tier, name: option.name, summary: option.summary, scope: [...option.scope], budget: option.budget },
     created: now,
   };
-  if (from) Object.assign(b, from);
+  if (from) {
+    b.sourceId = from.sourceId;
+    if (from.setId) b.setId = from.setId;
+  }
   return b;
 }
 

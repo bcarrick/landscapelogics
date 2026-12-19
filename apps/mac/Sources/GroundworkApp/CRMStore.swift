@@ -17,6 +17,12 @@ struct ProjectSummary: Identifiable, Equatable, Sendable {
     var clientID: String?
     var address: String
     var optionLabel: String?
+    /// good, better or best, for ordering a stack of AI options
+    var optionTier: String?
+    /// the design Design with AI built this one from (ProjectStacks)
+    var stackOf: String?
+    /// the designs built from this one's saved AI option sets, for options that don't name their before themselves
+    var builtDesignIDs: [String] = []
     var stage: ProjectStage
     var estimateTotal: Double
     var hardscapeTotal: Double
@@ -372,6 +378,9 @@ final class CRMStore {
             clientID: crm.clientID,
             address: project.info.address.isEmpty ? project.site.address : project.info.address,
             optionLabel: crm.optionLabel,
+            optionTier: ClientRequirements.savedBrief(in: project.crm)?.option.tier.rawValue ?? crm.otherFields["optionTier"]?.stringValue,
+            stackOf: ProjectStacks.source(of: project),
+            builtDesignIDs: AIHistory.sets(in: project.crm).flatMap { $0.options.compactMap(\.designId) }.filter { !$0.isEmpty && $0 != project.id },
             stage: crm.stage,
             estimateTotal: total,
             hardscapeTotal: hardscape,
