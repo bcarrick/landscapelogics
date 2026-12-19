@@ -3,9 +3,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FEATURES, featureOn, allFeaturesOn, defaultFeatures, upgradeSavedFeatures } from '../../src/app/features';
 
-test('the core selling flow and AI assistants are on by default and specialist tools are off', () => {
-  for (const id of ['propertyCapture', 'presentation', 'estimates', 'assistants'] as const) assert.equal(featureOn(undefined, id), true, id);
-  for (const id of ['construction', 'analysis', 'camera', 'precision', 'fieldVisits'] as const) {
+test('the core selling flow, AI assistants and precision aids are on by default and specialist tools are off', () => {
+  for (const id of ['propertyCapture', 'presentation', 'estimates', 'assistants', 'precision'] as const) {
+    assert.equal(featureOn(undefined, id), true, id);
+  }
+  for (const id of ['construction', 'analysis', 'camera', 'fieldVisits'] as const) {
     assert.equal(featureOn(undefined, id), false, id);
   }
 });
@@ -33,6 +35,11 @@ test('feature ids are unique and every feature explains itself', () => {
 test('people who never chose follow the new defaults; their own choices are kept', () => {
   assert.equal(featureOn(upgradeSavedFeatures(undefined), 'assistants'), true);
   assert.equal(featureOn(upgradeSavedFeatures({}), 'assistants'), true);
+  assert.equal(featureOn(upgradeSavedFeatures(undefined), 'precision'), true);
+  assert.equal(featureOn(upgradeSavedFeatures({}), 'precision'), true);
+  // Switched precision aids off themselves: stays off.
+  assert.deepEqual(upgradeSavedFeatures({ precision: false }), { precision: false });
+  assert.equal(featureOn(upgradeSavedFeatures({ precision: false }), 'precision'), false);
   // Switched assistants off themselves: stays off.
   assert.deepEqual(upgradeSavedFeatures({ assistants: false }), { assistants: false });
   // Turned on one specialist tool: kept as is.
@@ -46,6 +53,7 @@ test('a saved press of the old Defaults button is cleared so the new defaults ap
     const up = upgradeSavedFeatures({ ...old, fieldVisits });
     assert.deepEqual(up, {});
     assert.equal(featureOn(up, 'assistants'), true);
+    assert.equal(featureOn(up, 'precision'), true);
     assert.equal(featureOn(up, 'fieldVisits', { fieldVisits: true }), true);
   }
   // Any difference from the old defaults is a real choice and is kept.

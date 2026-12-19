@@ -46,12 +46,12 @@ public enum StudioFeature: String, CaseIterable, Identifiable, Codable, Sendable
         }
     }
 
-    /// On for new users. The core selling flow and the AI assistants are on; specialist tools start off to keep the
-    /// screen calm. Field visits starts off, as in the Windows and web editions.
+    /// On for new users. The core selling flow, the AI assistants and the precision drawing aids are on; specialist
+    /// tools start off to keep the screen calm. Field visits starts off, as in the Windows and web editions.
     public var defaultOn: Bool {
         switch self {
-        case .propertyCapture, .presentation, .estimates, .assistants: true
-        case .construction, .analysis, .camera, .precision, .fieldVisits: false
+        case .propertyCapture, .presentation, .estimates, .assistants, .precision: true
+        case .construction, .analysis, .camera, .fieldVisits: false
         }
     }
 }

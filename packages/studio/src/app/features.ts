@@ -17,7 +17,7 @@ export interface FeatureDef {
   id: FeatureId;
   label: string;
   description: string;
-  /** On for new users. The core selling flow and the AI assistants are on; specialist tools start off to keep the screen calm. */
+  /** On for new users. The core selling flow, the AI assistants and the precision drawing aids are on; specialist tools start off to keep the screen calm. */
   default: boolean;
 }
 
@@ -68,7 +68,7 @@ export const FEATURES: FeatureDef[] = [
     id: 'precision',
     label: 'Precision drawing aids',
     description: 'Snap toggles in the status bar, the 2D layers popover and cycling through overlapping objects.',
-    default: false,
+    default: true,
   },
   {
     id: 'fieldVisits',
@@ -99,7 +99,11 @@ export function defaultFeatures(defaults?: FeatureFlags): FeatureFlags {
   return Object.fromEntries(FEATURES.map((f) => [f.id, featureOn(undefined, f.id, defaults)])) as FeatureFlags;
 }
 
-/** The defaults before AI assistants came on (Dec 2026). Field visits is left out: its default depends on the edition. */
+/**
+ * The defaults before AI assistants came on (Dec 2026). Field visits is left out: its default depends on the edition.
+ * Since that change the Defaults button clears the saved choices instead, so later default changes (precision drawing
+ * aids came on, Dec 2026) need no snapshot of their own: an empty or partial saved set already follows them.
+ */
 const DEFAULTS_BEFORE_ASSISTANTS: FeatureFlags = {
   propertyCapture: true,
   presentation: true,
