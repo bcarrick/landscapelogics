@@ -88,12 +88,15 @@ export function LeadsInbox({ uid, state, clients, query, onRefresh, onOpenClient
     const client = await saveClient(clientFromLead(lead, match));
     await decideLead(uid!, lead.id, 'accepted', client.id);
     onRefresh();
-    const canCapture = captureOn && !!leadAddress(lead).address;
-    store.toast(
-      match ? `Added the request to ${client.name}` : `Added ${client.name} to your clients`,
-      'success',
-      canCapture ? { label: 'Capture property', run: () => capture(lead, client) } : { label: 'Open Clients', run: onOpenClients },
-    );
+    const added = match ? `Added the request to ${client.name}` : `Added ${client.name} to your clients`;
+    // With an address, accepting goes straight on to the property: Property capture opens on it, looks it up and
+    // starts when the lookup finds one property. The captured design becomes the lead's design (captureHandoff).
+    if (captureOn && leadAddress(lead).address) {
+      store.toast(`${added}. Looking up the property…`, 'success');
+      capture(lead, client);
+    } else {
+      store.toast(added, 'success', { label: 'Open Clients', run: onOpenClients });
+    }
   });
 
   const onCapture = (lead: Lead) => {

@@ -375,6 +375,26 @@ export function PropertyCaptureDialog({
     }
   };
 
+  // A lead's hand-off: look its address up as soon as the dialog opens, and when the lookup finds exactly one
+  // property, start the capture on it. Several matches (or none) wait for the designer to pick.
+  const leadAuto = useRef<'search' | 'start' | 'done'>(handoff?.address?.trim() ? 'search' : 'done');
+  useEffect(() => {
+    if (leadAuto.current !== 'search' || phase !== 'setup') return;
+    leadAuto.current = 'start';
+    void doSearch(handoff!.address);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (leadAuto.current !== 'start' || searching || phase !== 'setup') return;
+    if (matches.length === 1 && selectedMatch) {
+      leadAuto.current = 'done';
+      void startCapture();
+    } else if (matches.length > 1 || searchError || suggestions.length) {
+      leadAuto.current = 'done';
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [matches, searching, searchError, suggestions, selectedMatch, phase]);
+
   useEffect(() => {
     if (isTauri() && !baseFolder) void defaultCaptureFolder().then((f) => setBaseFolder(f));
   }, [baseFolder]);
