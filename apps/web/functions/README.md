@@ -70,7 +70,8 @@ POSTs each request as JSON to `leadIntake` with `Authorization: Bearer <intake k
   for good, better and best options (three ideas by default, or one plan at three sizes from `leadRedraft`) priced from
   the designer's price list (Settings → Price list, `config.prices` in `users/{uid}/preferences/settings`, else the
   built-in prices in `leadDraft.ts`, which a Studio unit test keeps equal to the app's). Each option shows a range,
-  85% to 120% of its target, rounded to $500, and is labelled a draft. No parcel lookup yet.
+  85% to 120% of its target, rounded to $500, and is labelled a draft. No parcel lookup yet. A request the AI reads
+  as not a lead gets no automatic draft; Draft concepts anyway on the lead (`leadRedraft`) drafts it regardless.
 - **Capture and reply (phase 3).** Accepting a lead with an address opens Property Capture on it, looks the address
   up and starts the capture when the lookup finds one property (several matches wait for a pick; Capture property on
   the lead opens it again); the captured design is saved for the client at the Lead stage with the concepts as a Design with AI option
