@@ -1,5 +1,5 @@
 // Central Client Directory with Good / Better / Best Multi-Option Design Comparison.
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   Users,
   UserPlus,
@@ -37,6 +37,7 @@ import { edition } from '@landscapelogics/edition';
 import { currentUser } from '../cloud/auth';
 import { findShareForClient, setShareRevoked } from '../share/shareCloud';
 import { ClientSavedDocuments } from './SavedDocuments';
+import { AnchoredMenu } from '../ui/AnchoredMenu';
 
 function clientProjects(c: ClientRecord, projects: ProjectMeta[]): ProjectMeta[] {
   const nl = c.name.trim().toLowerCase();
@@ -67,6 +68,7 @@ export function ClientDirectory({
   const [selectedId, setSelectedId] = useState<string | null>(clients[0]?.id ?? null);
   const [editing, setEditing] = useState<Partial<ClientRecord> | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  const exportBtnRef = useRef<HTMLButtonElement>(null);
 
   const q = query.trim().toLowerCase();
   const filtered = useMemo(() => {
@@ -198,11 +200,11 @@ export function ClientDirectory({
           </span>
           <div style={{ display: 'flex', gap: 6 }}>
             <div style={{ position: 'relative' }}>
-              <button className="btn btn-sm" onClick={() => setExportOpen((v) => !v)} title="Export Clients CSV">
+              <button ref={exportBtnRef} className="btn btn-sm" onClick={() => setExportOpen((v) => !v)} title="Export Clients CSV">
                 <Download size={12} />
               </button>
               {exportOpen && (
-                <div className="crm-export-menu" onMouseLeave={() => setExportOpen(false)}>
+                <AnchoredMenu anchorRef={exportBtnRef} className="crm-export-menu" role="menu" closeOnMouseLeave onClose={() => setExportOpen(false)}>
                   {(
                     [
                       ['jobber', 'Jobber Clients CSV'],
@@ -222,7 +224,7 @@ export function ClientDirectory({
                       {label}
                     </button>
                   ))}
-                </div>
+                </AnchoredMenu>
               )}
             </div>
             <button

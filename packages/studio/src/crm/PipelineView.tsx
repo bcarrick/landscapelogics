@@ -1,5 +1,6 @@
 // Visual Project Pipeline: KPI bar, Follow-Ups Due strip, 1-click status filters, Grid cards & drag-and-drop Kanban board.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { AnchoredMenu } from '../ui/AnchoredMenu';
 import {
   LayoutGrid,
   Kanban,
@@ -162,6 +163,7 @@ export function PipelineView({
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropStage, setDropStage] = useState<ProjectStatus | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  const exportBtnRef = useRef<HTMLButtonElement>(null);
   const mobile = useMobileLayout();
   const [renaming, setRenaming] = useState<string | null>(null);
   const [hidden, setHidden] = useState<Set<string>>(() => new Set());
@@ -433,6 +435,7 @@ export function PipelineView({
           {pipeline && !mobile && (
           <div style={{ position: 'relative' }}>
             <button
+              ref={exportBtnRef}
               className="btn btn-sm"
               onClick={() => setExportOpen((v) => !v)}
               title="Export Pipeline & Clients CSV for Jobber, QuickBooks, HubSpot, or Excel"
@@ -440,7 +443,7 @@ export function PipelineView({
               <Download size={13} /> Export CRM
             </button>
             {exportOpen && (
-              <div className="crm-export-menu" onMouseLeave={() => setExportOpen(false)}>
+              <AnchoredMenu anchorRef={exportBtnRef} className="crm-export-menu" role="menu" closeOnMouseLeave onClose={() => setExportOpen(false)}>
                 {(
                   [
                     ['jobber', 'Jobber (Clients CSV)'],
@@ -460,7 +463,7 @@ export function PipelineView({
                     {label}
                   </button>
                 ))}
-              </div>
+              </AnchoredMenu>
             )}
           </div>
 
