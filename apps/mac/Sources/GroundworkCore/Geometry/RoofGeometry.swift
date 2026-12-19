@@ -67,12 +67,37 @@ public struct RoofResult: Sendable {
     /// The gable ends moved in by the overhang to the wall line and clipped at z >= 0, ready to
     /// use as the gable wall above the wall top (outward winding).
     public var gableWalls: [RoofFace] = []
+    /// For each entry of `gableEnds`, the index of its edge in `eaveOutline`.
+    public var gableOutlineEdges: [Int] = []
     /// The outline grown by the overhang (counter-clockwise).
     public var eaveOutline: [Vec2] = []
     /// Height of the eave outline relative to the wall top (-overhang * pitch for sloped roofs).
     public var eaveZ: Double = 0
     /// True when the skeleton failed and a flat slab was returned instead.
     public var usedFallback = false
+
+    /// Edges of `eaveOutline` that run level along the bottom of a roof slope: the only ones that
+    /// get fascia and gutters (never a gable end's sloped rake).
+    public var gutterEdges: [Int] {
+        let g = Set(gableOutlineEdges)
+        return eaveOutline.indices.filter { !g.contains($0) }
+    }
+
+    /// Each gable end's top outline (the rake) on the eave outline, from one eave corner over the
+    /// peak to the other, in outline order. Rake boards follow these.
+    public var rakes: [[Vec3]] {
+        zip(gableEnds, gableOutlineEdges).compactMap { face, k in
+            guard eaveOutline.count >= 3, k >= 0, k < eaveOutline.count else { return nil }
+            let p = eaveOutline[k], q = eaveOutline[(k + 1) % eaveOutline.count]
+            let l = hypot(q.x - p.x, q.y - p.y)
+            guard l > 0 else { return nil }
+            let ux = (q.x - p.x) / l, uy = (q.y - p.y) / l
+            let sorted = face.points.sorted { ($0.x - p.x) * ux + ($0.y - p.y) * uy < ($1.x - p.x) * ux + ($1.y - p.y) * uy }
+            guard let minZ = sorted.map(\.z).min() else { return nil }
+            let line = sorted.enumerated().filter { i, v in i == 0 || i == sorted.count - 1 || v.z > minZ + 1e-6 }.map(\.element)
+            return line.count >= 2 ? line : nil
+        }
+    }
 }
 
 public enum RoofGeometry {
@@ -205,6 +230,7 @@ public enum RoofGeometry {
             let edge = gSrc[k].first ?? -1
             if gables.contains(k) {
                 result.gableEnds.append(RoofFace(points: pts, edge: edge, isGableEnd: true))
+                result.gableOutlineEdges.append(k)
                 // Gable wall: move in to the wall line and keep the part above the wall top.
                 let du = unit(grown[k], grown[(k + 1) % m])
                 let moved = pts.map { Vec3(x: $0.x - du.y * ov, y: $0.y + du.x * ov, z: $0.z) }

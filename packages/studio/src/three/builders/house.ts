@@ -6,10 +6,11 @@ import type { HouseObj, Opening, Vec2, PathPoint } from '../../model/types';
 import type { SiteModel } from '../../model/site';
 import { prepared } from '../../model/site';
 import { Multi, Geo, sideBand, topFace, box, beam } from './geo';
-import { offsetShape } from '../../geom/clip';
+import { offsetShape, boolean as clipBoolean } from '../../geom/clip';
 import { polyArea, tessellate, arcInfo, reversePath } from '../../geom/path';
 import { colorMat, materials, uvScale } from '../materials';
 import { triangulateFlat } from '../../geom/triangulate';
+import { type RoofFace, eaveRuns, gableEdgeSet, gableStrips, gableWall, offsetPolyline, rakeLine, rakeSoffit, runPoints } from './roofTrim';
 
 let skeletonReady = false;
 let skeletonPromise: Promise<void> | null = null;
@@ -213,12 +214,6 @@ function shade(hex: string, f: number): string {
   const c = new THREE.Color(hex);
   c.multiplyScalar(f);
   return '#' + c.getHexString();
-}
-
-interface RoofFace {
-  pts: { x: number; y: number; z: number }[];
-  edge: number;
-  vertical: boolean;
 }
 
 /** Straight-skeleton roof faces for a CCW ring (plan coords). z = time * pitch + eave. */
@@ -433,17 +428,10 @@ export function buildHouse(orig: HouseObj, site: SiteModel): THREE.Group {
       const wallG = multi.mat(wallRef);
       for (const f of faces) {
         if (f.vertical) {
-          // gable end: draw wall triangle at the wall line (inset by overhang) and a rake board
-          const e = f.edge;
-          const p = eaveRing[e],
-            q = eaveRing[(e + 1) % eaveRing.length];
-          const L = Math.hypot(q.x - p.x, q.y - p.y) || 1;
-          const nIn = { x: -(q.y - p.y) / L, y: (q.x - p.x) / L }; // left of CCW travel = inside
-          const ins = r.overhang;
-          const pts2 = f.pts.map((v) => ({ x: v.x + nIn.x * ins, y: v.y + nIn.y * ins, z: v.z }));
-          // clamp gable wall bottom to wall top
-          const tri = pts2.map((v) => ({ ...v, z: Math.max(v.z, wallTop - 0.001) }));
-          addPlanarPoly(wallG, tri, wuv, true);
+          // gable end: the wall triangle moved in to the wall line and cut at the wall top, so its
+          // sides run right under the roof (the rake overhang covers it)
+          const tri = gableWall(f, eaveRing, r.overhang, wallTop);
+          if (tri.length >= 3) addPlanarPoly(wallG, tri, wuv, true);
           continue;
         }
         if (f.edge < 0) continue;
@@ -483,11 +471,45 @@ export function buildHouse(orig: HouseObj, site: SiteModel): THREE.Group {
           beam(capMat, pa.x, pa.y, pa.z + 0.035, pb.x, pb.y, pb.z + 0.035, 0.16, 0.075);
         }
       }
-      // fascia, soffit, and rain gutters + corner downspouts
-      sideBand(fasc, eaveRing, eaveZ + 0.01, eaveZ - r.fascia, fasciaRef);
+      // fascia, soffit, and rain gutters + corner downspouts. Fascia and gutters run only along the
+      // level eaves; gable ends get a sloped rake board and soffit instead.
+      const gables = gableEdgeSet(faces);
       const gutterG = multi.geo(colorMat(shade(trimColor, 0.88), 0.35, 0.45), 'gutter');
-      const gutterRing = offsetShape(eaveRing, [], 0.055)[0]?.outer ?? eaveRing;
-      sideBand(gutterG, gutterRing, eaveZ - 0.02, eaveZ - Math.min(0.13, r.fascia * 0.75), o.trim);
+      const gutterTop = eaveZ - 0.02,
+        gutterBottom = eaveZ - Math.min(0.13, r.fascia * 0.75);
+      for (const run of eaveRuns(eaveRing.length, gables)) {
+        const pts = runPoints(eaveRing, run);
+        sideBand(fasc, pts, eaveZ + 0.01, eaveZ - r.fascia, fasciaRef, run.closed);
+        sideBand(gutterG, offsetPolyline(pts, 0.055, run.closed), gutterTop, gutterBottom, o.trim, run.closed);
+      }
+      const soffit = multi.geo(colorMat('#f1ede4', 0.85), 'soffit');
+      for (const f of faces) {
+        if (!f.vertical || f.edge < 0) continue;
+        // rake board along the sloped gable edge, its top flush with the roof edge
+        const rake = rakeLine(f, eaveRing);
+        const zAt = (x: number, y: number) => {
+          let best = rake[0],
+            bd = Infinity;
+          for (const v of rake) {
+            const d = Math.hypot(v.x - x, v.y - y);
+            if (d < bd) {
+              bd = d;
+              best = v;
+            }
+          }
+          return best.z;
+        };
+        sideBand(fasc, rake, (x, y) => zAt(x, y) + 0.01, (x, y) => zAt(x, y) - r.fascia, fasciaRef, false);
+        // sloped soffit under the rake overhang (both sides, so it reads from any angle)
+        for (const q of rakeSoffit(f, eaveRing, r.overhang, 0.03)) {
+          const b = soffit.count;
+          for (const v of q) soffit.vert(v.x, v.z, v.y);
+          soffit.tri(b, b + 1, b + 2);
+          soffit.tri(b, b + 2, b + 3);
+          soffit.tri(b, b + 2, b + 1);
+          soffit.tri(b, b + 3, b + 2);
+        }
+      }
       // subtle corner downspouts on exterior corners
       if (!o.roofOnly && ring.length >= 4) {
         for (let ci = 0; ci < ring.length; ci += Math.max(2, Math.floor(ring.length / 4))) {
@@ -502,11 +524,16 @@ export function buildHouse(orig: HouseObj, site: SiteModel): THREE.Group {
           box(gutterG, px, py, gH + 0.05, eaveZ - 0.08, 0.065, 0.065, 0);
         }
       }
-      const soffit = multi.geo(colorMat('#f1ede4', 0.85), 'soffit');
-      const sTri = triangulateFlat(eaveRing, [ring.slice().reverse()]);
-      const sb = soffit.count;
-      for (const v2 of sTri.pts) soffit.vert(v2.x, eaveZ - r.fascia * 0.6, v2.y);
-      for (let i = 0; i < sTri.idx.length; i += 3) soffit.tri(sb + sTri.idx[i], sb + sTri.idx[i + 2], sb + sTri.idx[i + 1]);
+      // level soffit under the eaves, minus the strips under each rake
+      const soffitAreas = gables.size
+        ? clipBoolean([eaveRing], [ring, ...gableStrips(eaveRing, gables, r.overhang)], 'difference')
+        : [{ outer: eaveRing, holes: [ring] }];
+      for (const ex of soffitAreas) {
+        const sTri = triangulateFlat(ex.outer, ex.holes);
+        const sb = soffit.count;
+        for (const v2 of sTri.pts) soffit.vert(v2.x, eaveZ - r.fascia * 0.6, v2.y);
+        for (let i = 0; i < sTri.idx.length; i += 3) soffit.tri(sb + sTri.idx[i], sb + sTri.idx[i + 2], sb + sTri.idx[i + 1]);
+      }
     } else {
       // fallback (skeleton not ready): flat roof slab
       topFace(rg, eaveRing, [], wallTop + 0.15, roofRef);
