@@ -33,6 +33,12 @@ done
 # Website leads (leadIntake, leadRead) save and read lead photos under users/{uid}/leads/ in the Storage bucket only.
 gcloud storage buckets add-iam-policy-binding "gs://$PROJECT.firebasestorage.app" \
   --member "serviceAccount:$SA_EMAIL" --role roles/storage.objectAdmin --quiet >/dev/null
+# Firestore triggers (leadRead, leadDraft, feedbackEmail) run through Eventarc as this account. Without these two roles
+# Eventarc's push to the function is refused (HTTP 403) and the trigger never runs.
+for role in roles/run.invoker roles/eventarc.eventReceiver; do
+  gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:$SA_EMAIL" --role "$role" \
+    --condition None --quiet >/dev/null
+done
 
 echo "3/7 Capture key limited to Map Tiles, Maps Static and Street View Static"
 CAPTURE_KEY_ID=$(gcloud services api-keys list --project "$PROJECT" --filter "displayName=\"$CAPTURE_KEY_NAME\"" --format 'value(uid)' | head -1)
