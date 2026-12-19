@@ -40,16 +40,10 @@ final class GroundworkAppDelegate: NSObject, NSApplicationDelegate {
 
         switch alert.runModal() {
         case .alertFirstButtonReturn:
-            for handle in dirty {
-                handle.window?.makeKeyAndOrderFront(nil)
-                if let doc = handle.window?.windowController?.document as? NSDocument {
-                    doc.save(nil)
-                } else {
-                    NSApp.sendAction(#selector(NSDocument.save(_:)), to: nil, from: nil)
-                }
-                handle.clearUnsavedChanges()
-            }
-            return .terminateNow
+            // Saving finishes after this returns (and an untitled project asks where to save), so quit only once every
+            // save is done. A cancelled or failed save keeps the app open with that window in front.
+            saveInTurn(dirty) { allSaved in sender.reply(toApplicationShouldTerminate: allSaved) }
+            return .terminateLater
         case .alertThirdButtonReturn:
             for handle in dirty {
                 handle.clearUnsavedChanges()
@@ -59,6 +53,47 @@ final class GroundworkAppDelegate: NSObject, NSApplicationDelegate {
         default:
             return .terminateCancel
         }
+    }
+
+    /// Saves each project one after another, then calls `done` with whether every save went through.
+    private func saveInTurn(_ handles: [EditorHandle], done: @escaping (Bool) -> Void) {
+        guard let handle = handles.first else { return done(true) }
+        let rest = Array(handles.dropFirst())
+        handle.window?.makeKeyAndOrderFront(nil)
+        guard let doc = handle.window?.windowController?.document as? NSDocument else {
+            NSApp.sendAction(#selector(NSDocument.save(_:)), to: nil, from: nil)
+            handle.clearUnsavedChanges()
+            return saveInTurn(rest, done: done)
+        }
+        DocumentSaveRequest.save(doc) { [weak self] saved in
+            guard saved else { return done(false) }
+            handle.clearUnsavedChanges()
+            guard let self else { return done(true) }
+            self.saveInTurn(rest, done: done)
+        }
+    }
+}
+
+/// Runs NSDocument's own save (the save panel for an untitled project) and reports when it has finished.
+/// `NSDocument.save(_:)` returns before the file is written, so checking right after it can't tell whether it worked.
+@MainActor
+final class DocumentSaveRequest: NSObject {
+    private static var pending: [ObjectIdentifier: DocumentSaveRequest] = [:]
+    private let done: (Bool) -> Void
+
+    private init(done: @escaping (Bool) -> Void) {
+        self.done = done
+    }
+
+    static func save(_ doc: NSDocument, then done: @escaping (Bool) -> Void) {
+        let request = DocumentSaveRequest(done: done)
+        pending[ObjectIdentifier(request)] = request
+        doc.save(withDelegate: request, didSave: #selector(DocumentSaveRequest.document(_:didSave:contextInfo:)), contextInfo: nil)
+    }
+
+    @objc func document(_ document: NSDocument, didSave: Bool, contextInfo: UnsafeMutableRawPointer?) {
+        Self.pending.removeValue(forKey: ObjectIdentifier(self))
+        done(didSave)
     }
 }
 
@@ -99,16 +134,17 @@ final class WindowCloseProxy: NSObject, NSWindowDelegate {
 
         switch alert.runModal() {
         case .alertFirstButtonReturn:
-            if let doc = sender.windowController?.document as? NSDocument {
-                doc.save(nil)
-            } else {
+            guard let doc = sender.windowController?.document as? NSDocument else {
                 NSApp.sendAction(#selector(NSDocument.save(_:)), to: nil, from: nil)
+                return false
             }
-            // If save succeeded (for an already-saved file) clear dirty and close;
-            // for an untitled file where the save panel was cancelled, keep window open.
-            if !handle.hasUnsavedChanges() {
+            // The save finishes after this returns (an untitled project first asks where to save), so the window
+            // stays open for now and closes once the save has gone through. A cancelled or failed save keeps it open.
+            DocumentSaveRequest.save(doc) { [weak sender, weak handle] saved in
+                guard saved, let sender else { return }
+                handle?.clearUnsavedChanges()
                 sender.isDocumentEdited = false
-                return true
+                sender.performClose(nil)
             }
             return false
         case .alertThirdButtonReturn:
