@@ -206,19 +206,39 @@ export function forceCloseApp() {
 }
 
 /** Saves any pending changes, then runs `proceed`. Projects autosave, so there's nothing to ask; the
- *  Save / Don't Save / Cancel dialog only appears if saving fails. */
-export function guardUnsaved(kind: UnsavedActionKind, proceed: () => void | Promise<void>) {
+ *  Save / Don't Save / Cancel dialog only appears if saving fails, or takes longer than `timeoutMs` when given. */
+export function guardUnsaved(kind: UnsavedActionKind, proceed: () => void | Promise<void>, timeoutMs?: number) {
   const s = store.get();
   if (s.screen !== 'editor' || !s.dirty) {
     void proceed();
     return;
   }
-  flushSave()
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const save = timeoutMs
+    ? Promise.race([
+        flushSave(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('saving is taking too long')), timeoutMs);
+        }),
+      ]).finally(() => clearTimeout(timer))
+    : flushSave();
+  save
     .then(() => {
       if (store.get().dirty) throw new Error('changes are still unsaved');
       void proceed();
     })
-    .catch(() => store.set({ dialog: { kind: 'unsaved-changes', data: { action: kind, proceed } } }));
+    .catch(() => store.set({ presentation: false, dialog: { kind: 'unsaved-changes', data: { action: kind, proceed } } }));
+}
+
+/** How long closing the window waits for pending changes to save before asking Save / Don't Save / Cancel. The
+ *  Windows app gives the page 6 seconds to answer a close before it offers "Close anyway". */
+export const CLOSE_SAVE_TIMEOUT_MS = 4000;
+
+/** The window's close button, Alt+F4 or File → Exit (Windows): save what's pending and close. The Save / Don't Save /
+ *  Cancel dialog appears only when that save fails or hangs, so a change made a second before closing isn't lost
+ *  and nobody is asked about changes that save on their own. */
+export function closeAppFlow() {
+  guardUnsaved('close-app', () => forceCloseApp(), CLOSE_SAVE_TIMEOUT_MS);
 }
 
 export function goHomeFlow() {

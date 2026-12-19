@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { store, useStore } from '../app/store';
-import { forceCloseApp, isCloseBypassed } from '../app/commands';
+import { closeAppFlow, isCloseBypassed } from '../app/commands';
 import { flushSave } from '../app/persistence';
 import { onCloseRequestedNative, setWindowTitleNative } from '@landscapelogics/platform';
 import { Home } from './Home';
@@ -53,19 +53,8 @@ export function App() {
         const s = store.get();
         return !isCloseBypassed() && s.screen === 'editor' && s.dirty;
       },
-      () => {
-        // Show the Save / Don't Save / Cancel modal in the foreground
-        store.set({
-          presentation: false,
-          dialog: {
-            kind: 'unsaved-changes',
-            data: {
-              action: 'close-app',
-              proceed: () => forceCloseApp(),
-            },
-          },
-        });
-      },
+      // Save what's pending and close; the Save / Don't Save / Cancel modal shows only if that save fails.
+      () => closeAppFlow(),
     ).then((fn) => {
       if (active) unlisten = fn;
       else fn();
