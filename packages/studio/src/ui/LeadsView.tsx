@@ -274,6 +274,13 @@ function LeadConcepts({ lead, fileUrls = {}, working = {}, offline, onRedraft }:
           </div>
         </>
       )}
+      {onRedraft && d.status === 'skipped' && (
+        <div className="lead-row-actions">
+          <button className="btn btn-sm" disabled={redrafting || offline} onClick={() => onRedraft(lead, d.style)}>
+            {redrafting ? <Loader2 size={13} className="spin" /> : <Sparkles size={13} />} Draft concepts anyway
+          </button>
+        </div>
+      )}
       {onRedraft && d.status !== 'skipped' && (
         <div className="lead-row-actions">
           <button className="btn btn-sm" disabled={redrafting || offline} onClick={() => onRedraft(lead, d.style)}>

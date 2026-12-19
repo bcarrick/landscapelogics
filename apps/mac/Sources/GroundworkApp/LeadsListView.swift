@@ -239,7 +239,13 @@ struct LeadsListView: View {
                 Text("Drafted as \(d.style == "sizes" ? "one plan at three sizes" : "three different ideas"), priced from \(d.ownPrices ? "your price list" : "the built-in prices"), before any site visit.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            if d.status != "skipped" {
+            if d.status == "skipped" {
+                HStack {
+                    Button("Draft Concepts Anyway") { Task { await leads.redraft(lead, style: d.style) } }
+                    if busy { ProgressView().controlSize(.small) }
+                }
+                .disabled(busy || leads.offline)
+            } else {
                 HStack {
                     Button("Draft Again") { Task { await leads.redraft(lead, style: d.style) } }
                     Button(d.style == "sizes" ? "Draft as Three Ideas" : "Draft as One Plan, Three Sizes") {

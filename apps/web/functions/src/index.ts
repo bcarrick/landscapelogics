@@ -641,15 +641,16 @@ function leadRequestText(data: FirebaseFirestore.DocumentData): string {
 /**
  * Phase 2 for one lead: the quick look (address → Census geocoder → Esri aerial, and Street View with the designer's
  * own Maps key) saved next to the lead's photos, then three concept options priced from the designer's price list.
- * Writes the lead's `draft` field; never throws for an expected failure.
+ * Writes the lead's `draft` field; never throws for an expected failure. The automatic draft skips a request the AI
+ * read as not a lead; `asked` (the designer pressed a draft button) drafts it anyway.
  */
-async function draftLead(uid: string, leadId: string, style: PlanStyle): Promise<void> {
+async function draftLead(uid: string, leadId: string, style: PlanStyle, asked = false): Promise<void> {
   const db = getFirestore();
   const ref = db.doc(`users/${uid}/leads/${leadId}`);
   const data = (await ref.get()).data();
   if (!data) return;
   const ai = data.ai ?? {};
-  if (ai.isLead === false) {
+  if (ai.isLead === false && !asked) {
     await ref.update({ draft: { status: 'skipped', style, error: 'AI marked this request as not a lead, so no concepts were drafted.' } });
     return;
   }
@@ -781,7 +782,7 @@ export const leadRedraft = onCall(leadCallOptions, async (req) => {
   if (!snap.exists) throw new HttpsError('not-found', 'That lead isn’t in your account.');
   await takeQuota(member.uid, 'leadDraft', LEAD_DRAFT_LIMITS);
   await takeQuota('all', 'leadDraft', LEAD_DRAFT_ALL_LIMITS);
-  await draftLead(member.uid, leadId, style);
+  await draftLead(member.uid, leadId, style, true);
   return { ok: true };
 });
 
