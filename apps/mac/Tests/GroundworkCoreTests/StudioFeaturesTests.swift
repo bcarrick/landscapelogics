@@ -13,7 +13,7 @@ import Testing
             ("analysis", "Site analysis", false),
             ("camera", "Advanced camera", false),
             ("assistants", "AI assistants", true),
-            ("precision", "Precision drawing aids", false),
+            ("precision", "Precision drawing aids", true),
             ("fieldVisits", "Field visits", false),
         ]
         #expect(StudioFeature.allCases.map { ($0.rawValue) } == expected.map(\.0))
@@ -26,7 +26,8 @@ import Testing
     @Test func choicesOverrideDefaultsAndRoundTripAsJSON() {
         var flags = StudioFeatureFlags()
         #expect(flags.isOn(.estimates) && !flags.isOn(.construction))
-        #expect(flags.onCount == 4)
+        #expect(flags.onCount == 5)
+        #expect(flags.isOn(.precision))
         flags.set(.construction, true)
         flags.set(.estimates, false)
         let back = StudioFeatureFlags(json: flags.json)

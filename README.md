@@ -135,9 +135,9 @@ The page is part of the web app (`apps/web/main.ts` routes `/p/…` to `packages
 
 | On by default | Off by default (listed under "Specialist tools") |
 |---|---|
-| Property capture, Presentation, Estimates & proposals, AI assistants (Design with AI, AI proposal options, Claude and ChatGPT connectors) | Construction plans, Site analysis, Advanced camera, Precision drawing aids, Field visits |
+| Property capture, Presentation, Estimates & proposals, AI assistants (Design with AI, AI proposal options, Claude and ChatGPT connectors), Precision drawing aids (snap toggles, the 2D **Layers** button, cycling overlapping objects) | Construction plans, Site analysis, Advanced camera, Field visits |
 
-AI assistants came on by default in Dec 2026. Anyone who never touched it, or who last pressed the old **Defaults** button, now has it on; anyone who switched it (or anything else) themselves keeps their choice (`upgradeSavedFeatures` in `features.ts`).
+AI assistants and Precision drawing aids came on by default in Dec 2026. Anyone who never touched them, or who last pressed the old **Defaults** button, now has them on; anyone who switched them (or anything else) themselves keeps their choice (`upgradeSavedFeatures` in `features.ts`).
 
 The list is in `packages/studio/src/app/features.ts` and the store wiring in `featureState.ts`. Gate new optional UI with `useFeature('<id>')` (or `isFeatureOn` outside React). Field's Studio starts with Field visits on. Landscape Logics for Mac has the same nine toggles, names and defaults in its own **Settings → Features** (`StudioFeature` in `apps/mac/Sources/GroundworkCore/StudioFeatures.swift`, stored as JSON under `groundwork.features`), and so does its **Invert zoom** setting. A few things behind the toggles aren't on the Mac yet: the status-bar snap toggles (Precision), the slope map overlay (Site analysis), fast edit mode (Advanced camera), and the full-screen client walkthrough and media viewer (Presentation).
 
