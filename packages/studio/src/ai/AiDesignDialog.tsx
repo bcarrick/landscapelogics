@@ -18,6 +18,7 @@ import {
   addAiEdit,
   addOptionSet,
   markOptionBuilt,
+  optionsToBuild,
   readAiEdits,
   readOptionSets,
   removeAiEdit,
@@ -32,7 +33,8 @@ import {
 import { loadVersionProject, saveVersionToAccount } from '../cloud/versions';
 import type { DesignVersion } from '../cloud/versionsModel';
 import { restoreInto } from '../ui/VersionHistory';
-import { OptionSetShowcase, SavedAiEdits, SavedOptionSets } from './AiHistory';
+import { OptionSetShowcase, SavedAiEdits, SavedOptionSets, useBuiltDesigns } from './AiHistory';
+import { restoreTrashItem, trashKey } from '../app/trash';
 import { saveOpenProjectRequirements } from '../crm/requirementsActions';
 import { defaultProjectCrm } from '../crm/types';
 import { uid } from '../lib/random';
@@ -116,6 +118,7 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
   const beforeName = useRef(project.name);
 
   const sets = readOptionSets(project.crm);
+  const builtNow = useBuiltDesigns(sets);
   const edits = readAiEdits(project.crm);
   const latest = sets[0] ?? null;
   const brief = readAiBrief(project.crm);
@@ -237,7 +240,7 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
   };
 
   // ---- proposals: reopen a set drafted earlier (no AI call). Options already built start unticked.
-  const openSet = (s: AiOptionSet) => {
+  const openSet = (s: AiOptionSet, only?: number) => {
     setError('');
     setMode('proposals');
     if (s.input.trim()) setInput(s.input);
@@ -245,9 +248,18 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
     setSetId(s.id);
     setPlan(planOfSet(s));
     if (s.style) setStyle(s.style);
-    const unbuilt = s.options.map((o) => !o.designId);
-    setInclude(unbuilt.some(Boolean) ? unbuilt : s.options.map(() => true));
+    // Options whose design was deleted for good count as not built; one in the Trash can be restored instead.
+    setInclude(only === undefined ? optionsToBuild(s, builtNow.states) : s.options.map((_, i) => i === only));
     setPhase('review');
+  };
+
+  const restoreBuilt = async (designId: string) => {
+    try {
+      await restoreTrashItem(trashKey('project', designId));
+      store.toast('Restored the design to your projects.', 'success');
+    } catch (e) {
+      store.toast(e instanceof Error ? e.message : String(e), 'error');
+    }
   };
 
   const openDesign = async (id: string) => {
@@ -318,13 +330,17 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
           await flushSave();
         }
         store.loadProject(copy);
+        // The copy says which design it was built from straight away, so it stacks with it on the Projects page
+        // even if the build stops part way (crm/projectStacks.ts).
+        const from = { sourceId: before.id, ...(currentSet ? { setId: currentSet } : {}) };
+        store.update((d) => void (d.crm && (d.crm.aiBrief = makeAiBrief(plan, opt, Date.now(), from))), { history: false });
         try {
           const summary = await runDesignAgent({ instructions: optionInstructions(plan, opt, input), budget: opt.budget, onEvent, signal: ctl.signal });
           push(summary, 'say');
           store.update(
             (d) => {
               if (!d.crm) return;
-              d.crm.aiBrief = makeAiBrief(plan, opt, Date.now(), currentSet ? { sourceId: before.id, setId: currentSet } : undefined);
+              d.crm.aiBrief = makeAiBrief(plan, opt, Date.now(), from);
               d.crm.activities = [
                 { id: uid('act'), date: Date.now(), kind: 'revision', text: `AI (${lastModelUsed()}) built "${opt.name}" from "${before.name}". ${summary.slice(0, 400)}` },
                 ...(d.crm.activities ?? []),
@@ -559,6 +575,8 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
                       onOpenDesign={(id) => void openDesign(id)}
                       onRename={renameSet}
                       onRemove={removeSet}
+                      onRestore={(id) => void restoreBuilt(id)}
+                      onRebuild={(set, i) => openSet(set, i)}
                     />
                   ) : (
                     <>
@@ -570,7 +588,7 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
                           Open “{sourceSets.name}”
                         </Button>
                       </div>
-                      <SavedOptionSets readOnly sets={sourceSets.sets} currentDesignId={project.id} onPresent={setShowing} onOpenDesign={(id) => void openDesign(id)} />
+                      <SavedOptionSets readOnly sets={sourceSets.sets} currentDesignId={project.id} onPresent={setShowing} onOpenDesign={(id) => void openDesign(id)} onRestore={(id) => void restoreBuilt(id)} />
                     </>
                   ))}
                 {historyTab === 'edits' && (
@@ -662,7 +680,14 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
                   </span>
                 </div>
                 <div className="muted" style={{ fontSize: 12.5 }}>{o.summary}</div>
-                {reviewedSet?.options[i]?.designId && reviewedSet.options[i].tier === o.tier && (
+                {reviewedSet?.options[i]?.designId && reviewedSet.options[i].tier === o.tier && builtNow.states.get(reviewedSet.options[i].designId as string) !== 'live' && (
+                  <div className="muted" style={{ fontSize: 12 }}>
+                    {builtNow.states.get(reviewedSet.options[i].designId as string) === 'trash'
+                      ? `Built as “${reviewedSet.options[i].designName || 'a design option'}”, which is in the Trash. Restore it from Saved, or tick this to build a new one.`
+                      : `Built as “${reviewedSet.options[i].designName || 'a design option'}”, which was deleted. Tick this to build it again.`}
+                  </div>
+                )}
+                {reviewedSet?.options[i]?.designId && reviewedSet.options[i].tier === o.tier && builtNow.states.get(reviewedSet.options[i].designId as string) === 'live' && (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
                     <Check size={13} color="#2f9e44" />
                     <span className="grow">

@@ -24,6 +24,10 @@ struct CRMHubView: View {
     @State private var showBrandSheet = false
     @State private var showNewProject = false
     @State private var deleting: ProjectSummary?
+    /// A design being deleted together with the AI options built from it.
+    @State private var deletingStack: (root: ProjectSummary, options: [ProjectSummary])?
+    /// The designs whose AI options are fanned out in the grid (ids, comma-separated).
+    @AppStorage("projectStacksOpen") private var openStacksRaw = ""
     /// The board column a card is being dragged over.
     @State private var dropStage: ProjectStage?
     @State private var account = AccountStore.shared
@@ -108,6 +112,19 @@ struct CRMHubView: View {
             Text(store.isAccountProject(s)
                  ? "It’s removed from your account, so it’s gone from the web app and Landscape Logics for Windows too. This Mac’s copy goes to the Trash."
                  : "The project file goes to the Trash.")
+        }
+        .confirmationDialog(
+            "Delete “\(deletingStack?.root.name ?? "")” and its \(ProjectStacks.countLabel(deletingStack?.options.count ?? 0))?",
+            isPresented: Binding(get: { deletingStack != nil }, set: { if !$0 { deletingStack = nil } }),
+            presenting: deletingStack
+        ) { stack in
+            Button("Delete All", role: .destructive) {
+                for s in [stack.root] + stack.options where !s.isOpenInEditor { store.deleteProject(s) }
+            }
+        } message: { stack in
+            Text(stack.options.contains(where: \.isOpenInEditor) || stack.root.isOpenInEditor
+                 ? "Designs open in a window stay; close them to delete them too. The rest go to the Trash, and account designs are removed from your account."
+                 : "They all go to the Trash, and account designs are removed from your account, so they’re gone from the web app and Landscape Logics for Windows too.")
         }
         .sheet(isPresented: $showNewProject) {
             NewOptionSheet(client: nil, source: nil) { name, optionLabel, stage in
@@ -397,14 +414,62 @@ struct CRMHubView: View {
             } else {
                 ScrollView {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 270, maximum: 340), spacing: 12)], spacing: 12) {
-                        ForEach(filteredProjects) { summary in
-                            projectCard(summary, compact: false)
+                        ForEach(gridCells) { cell in
+                            projectCard(cell.summary, compact: false, stack: cell.stack, inStack: cell.inStack)
                         }
                     }
                     .padding(16)
                 }
             }
         }
+    }
+
+    // MARK: - Stacks of AI options
+
+    private struct GridCell: Identifiable {
+        var summary: ProjectSummary
+        /// the AI options built from this design, when it heads a stack
+        var stack: [ProjectSummary]?
+        var inStack = false
+        var id: String { summary.id }
+    }
+
+    private var openStacks: Set<String> { Set(openStacksRaw.split(separator: ",").map(String.init)) }
+
+    private func setStack(_ id: String, open: Bool) {
+        var ids = openStacks
+        if open { ids.insert(id) } else { ids.remove(id) }
+        openStacksRaw = ids.sorted().joined(separator: ",")
+    }
+
+    /// The grid's cards: a design and the AI options built from it make one stacked card that fans out, as on the web
+    /// app's Projects page (ProjectStacks).
+    private var gridCells: [GridCell] {
+        let list = filteredProjects
+        var parentOfBuilt: [String: String] = [:]
+        for s in list { for d in s.builtDesignIDs { parentOfBuilt[d] = s.projectID } }
+        var byID: [String: ProjectSummary] = [:]
+        for s in list where byID[s.projectID] == nil { byID[s.projectID] = s }
+        let members = list.map { ProjectStacks.Member(id: $0.projectID, name: $0.name, stackOf: $0.stackOf ?? parentOfBuilt[$0.projectID], tier: $0.optionTier) }
+        var cells: [GridCell] = []
+        var used = Set<String>()
+        for item in ProjectStacks.group(members) {
+            switch item {
+            case .single(let id):
+                // Two files of one design (in two watched folders) each keep their card.
+                for s in list where s.projectID == id && used.insert(s.id).inserted { cells.append(GridCell(summary: s)) }
+            case .stack(let root, let optionIDs):
+                guard let r = byID[root] else { continue }
+                let options = optionIDs.compactMap { byID[$0] }
+                used.insert(r.id)
+                cells.append(GridCell(summary: r, stack: options))
+                for o in options {
+                    used.insert(o.id)
+                    if openStacks.contains(root) { cells.append(GridCell(summary: o, inStack: true)) }
+                }
+            }
+        }
+        return cells
     }
 
     private func filterPill(label: String, active: Bool, action: @escaping () -> Void) -> some View {
@@ -422,8 +487,9 @@ struct CRMHubView: View {
 
     // MARK: - Shared Project Card
 
-    private func projectCard(_ s: ProjectSummary, compact: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
+    private func projectCard(_ s: ProjectSummary, compact: Bool, stack: [ProjectSummary]? = nil, inStack: Bool = false) -> some View {
+        let stackOpen = stack != nil && openStacks.contains(s.projectID)
+        return VStack(alignment: .leading, spacing: 7) {
             // The project's picture, as the web app's cards show it (76 pt on the board, larger in the grid).
             if let image = ProjectThumbnails.shared.image(for: s) {
                 Color.clear
@@ -494,6 +560,19 @@ struct CRMHubView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
 
+                if let stack, !stack.isEmpty {
+                    Button {
+                        setStack(s.projectID, open: !stackOpen)
+                    } label: {
+                        Label(stackOpen ? "Stack" : ProjectStacks.countLabel(stack.count),
+                              systemImage: stackOpen ? "rectangle.compress.vertical" : "square.stack")
+                            .font(.caption)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .help(stackOpen ? "Stack the AI options under this design again" : "Fan out the \(ProjectStacks.countLabel(stack.count)) built from this design")
+                }
+
                 Menu {
                     ForEach(ProjectStage.allCases) { st in
                         Button {
@@ -522,7 +601,7 @@ struct CRMHubView: View {
                     .help("Reveal file in Finder")
 
                     Button {
-                        deleting = s
+                        if let stack, !stack.isEmpty { deletingStack = (s, stack) } else { deleting = s }
                     } label: {
                         Image(systemName: "trash")
                     }
@@ -538,13 +617,38 @@ struct CRMHubView: View {
             if let url = s.url {
                 Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                 Divider()
-                Button("Delete Project…", role: .destructive) { deleting = s }
-                    .disabled(s.isOpenInEditor)
+                if let stack, !stack.isEmpty {
+                    Button("Delete with Its \(ProjectStacks.countLabel(stack.count))…", role: .destructive) { deletingStack = (s, stack) }
+                        .disabled(s.isOpenInEditor)
+                    Button("Delete Only This Design…", role: .destructive) { deleting = s }
+                        .disabled(s.isOpenInEditor)
+                } else {
+                    Button("Delete Project…", role: .destructive) { deleting = s }
+                        .disabled(s.isOpenInEditor)
+                }
             }
         }
         .padding(11)
         .background(GroundworkStyle.surface, in: RoundedRectangle(cornerRadius: 10))
-        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(GroundworkStyle.border) }
+        .overlay {
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(inStack || stackOpen ? GroundworkStyle.accent.opacity(0.6) : GroundworkStyle.border)
+        }
+        // Folded: two card edges behind this one, so it reads as a stack of designs.
+        .background {
+            if let stack, !stack.isEmpty, !stackOpen {
+                ZStack {
+                    ForEach([10.0, 5.0], id: \.self) { d in
+                        RoundedRectangle(cornerRadius: 10)
+                            .fill(GroundworkStyle.raisedSurface)
+                            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(GroundworkStyle.border) }
+                            .offset(x: d, y: d)
+                    }
+                }
+            }
+        }
+        .padding(.trailing, stack != nil && !stackOpen ? 10 : 0)
+        .padding(.bottom, stack != nil && !stackOpen ? 10 : 0)
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { store.openProject(s) }
     }

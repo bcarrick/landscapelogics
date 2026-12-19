@@ -6142,3 +6142,64 @@ button.cap-chip:hover {
   font-size: 12.5px;
   line-height: 1.45;
 }
+
+/* A design with AI options built from it: one stacked card on the Projects page that fans out (crm/projectStacks.ts) */
+.recent-card.is-stack {
+  margin: 0 10px 10px 0;
+  box-shadow:
+    5px 5px 0 -1px var(--panel),
+    5px 5px 0 0 var(--border-strong, var(--border)),
+    10px 10px 0 -2px var(--panel),
+    10px 10px 0 -1px var(--border-strong, var(--border));
+}
+.card-stack-btn {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text);
+  background: rgba(18, 20, 24, 0.88);
+  border: 1px solid var(--accent-line, rgba(166, 203, 176, 0.45));
+  backdrop-filter: blur(6px);
+  cursor: pointer;
+}
+.card-stack-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent-bright, var(--text));
+}
+.project-stack-open {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--accent-line, rgba(166, 203, 176, 0.35));
+  border-radius: 14px;
+  background: rgb(var(--overlay-rgb) / 0.03);
+}
+.project-stack-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  padding: 0 2px;
+}
+.project-stack-head b {
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project-stack-head .grow {
+  flex: 1;
+}
+.recent-card.in-stack {
+  border-color: var(--accent-line, rgba(166, 203, 176, 0.35));
+}

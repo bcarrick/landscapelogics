@@ -33,6 +33,8 @@ internal sealed class HomePage : Grid
     private readonly ProgressRing _projectsLoading = new() { IsActive = false, Width = 32, Height = 32, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _projectCount = new() { Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center };
     private List<JsonObject> _projects = new();
+    /// <summary>Designs whose AI options are fanned out (homeBridge.ts openStacks; the same memory as Studio's Projects page).</summary>
+    private HashSet<string> _openStacks = new();
 
     // Folder view
     private readonly Grid _folderView = new();
@@ -91,7 +93,7 @@ internal sealed class HomePage : Grid
 
     private static void UpdateCardCorners(ItemCollection items)
     {
-        foreach (var item in items.OfType<Border>())
+        foreach (var item in items.OfType<FrameworkElement>().Select(i => i is Grid { Children.Count: > 0 } g && g.Children[^1] is Border top ? top : i).OfType<Border>())
         {
             item.CornerRadius = NativeThemes.CardCorners();
             if (item.Child is Grid { Children.Count: > 0 } layout && layout.Children[0] is Border image)
@@ -225,6 +227,15 @@ internal sealed class HomePage : Grid
         {
             var value = await _bridge()!.CallPageAsync("listProjects");
             _projects = (value as JsonArray)?.OfType<JsonObject>().ToList() ?? new List<JsonObject>();
+            try
+            {
+                var open = await _bridge()!.CallPageAsync("openStacks");
+                _openStacks = (open as JsonArray)?.Select(n => n is JsonValue v && v.TryGetValue<string>(out var sid) ? sid : null).OfType<string>().ToHashSet() ?? new HashSet<string>();
+            }
+            catch
+            {
+                // An older page without stacks: none are fanned out.
+            }
             RenderProjects();
         }
         catch (Exception e)
@@ -256,16 +267,76 @@ internal sealed class HomePage : Grid
         };
         var shown = list.ToList();
         _projectGrid.Items.Clear();
-        foreach (var p in shown) _projectGrid.Items.Add(ProjectCard(p));
+        foreach (var (p, stack, inStack) in Stacked(shown))
+            _projectGrid.Items.Add(ProjectCard(p, stack, inStack));
         _projectCount.Text = _projects.Count == 0 ? "" : shown.Count == _projects.Count ? $"{_projects.Count}" : $"{shown.Count} of {_projects.Count}";
         _empty.Visibility = _projects.Count == 0 && !_loadingProjects ? Visibility.Visible : Visibility.Collapsed;
         _projectGrid.Visibility = _projects.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private FrameworkElement ProjectCard(JsonObject p)
+    /// <summary>
+    /// The cards in order: a design with AI options built from it (stackOf on each option) shows as one stacked card
+    /// where its first member falls, and its options follow it, Good, Better, Best, when the stack is fanned out. An
+    /// option whose design isn't shown stands alone. The same rules as Studio's Projects page (crm/projectStacks.ts).
+    /// </summary>
+    private IEnumerable<(JsonObject Project, List<JsonObject>? Stack, bool InStack)> Stacked(List<JsonObject> shown)
+    {
+        var byId = new Dictionary<string, JsonObject>();
+        foreach (var p in shown) byId.TryAdd(Str(p, "id") ?? "", p);
+        string RootOf(JsonObject p)
+        {
+            var self = Str(p, "id") ?? "";
+            var seen = new HashSet<string> { self };
+            var at = p;
+            while (true)
+            {
+                var up = Str(at, "stackOf");
+                if (up == null || !byId.TryGetValue(up, out var parent)) return Str(at, "id") ?? self;
+                if (!seen.Add(up)) return self; // two designs naming each other: leave them single
+                at = parent;
+            }
+        }
+        var roots = new Dictionary<JsonObject, string>(ReferenceEqualityComparer.Instance);
+        foreach (var p in shown) roots[p] = RootOf(p);
+        var options = new Dictionary<string, List<JsonObject>>();
+        foreach (var p in shown)
+        {
+            var r = roots[p];
+            if (r == (Str(p, "id") ?? "")) continue;
+            if (!options.TryGetValue(r, out var l)) options[r] = l = new List<JsonObject>();
+            l.Add(p);
+        }
+        static int Tier(JsonObject o) => Str(o, "optionTier") switch { "good" => 0, "better" => 1, "best" => 2, _ => 3 };
+        var placed = new HashSet<string>();
+        foreach (var p in shown)
+        {
+            var r = roots[p];
+            if (!options.TryGetValue(r, out var opts))
+            {
+                yield return (p, null, false);
+                continue;
+            }
+            if (!placed.Add(r)) continue;
+            var sorted = opts.OrderBy(Tier).ThenBy(o => Str(o, "name") ?? "", StringComparer.CurrentCultureIgnoreCase).ToList();
+            yield return (byId[r], sorted, false);
+            if (_openStacks.Contains(r))
+                foreach (var o in sorted) yield return (o, null, true);
+        }
+    }
+
+    private async Task SetStackOpenAsync(string id, bool open)
+    {
+        if (open) _openStacks.Add(id);
+        else _openStacks.Remove(id);
+        RenderProjects();
+        await CallAsync("setStackOpen", new JsonObject { ["id"] = id, ["open"] = open });
+    }
+
+    private FrameworkElement ProjectCard(JsonObject p, List<JsonObject>? stack = null, bool inStack = false)
     {
         var id = Str(p, "id") ?? "";
         var name = Str(p, "name") ?? "Untitled";
+        var stackOpen = stack != null && _openStacks.Contains(id);
         var layout = new Grid { Width = 248 };
         layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(140) });
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -275,7 +346,7 @@ internal sealed class HomePage : Grid
             Tag = id,
             CornerRadius = NativeThemes.CardCorners(),
             Background = NativeThemes.Surface,
-            BorderBrush = NativeThemes.Border,
+            BorderBrush = inStack || stackOpen ? NativeThemes.Accent : NativeThemes.Border,
             BorderThickness = new Thickness(1),
         };
 
@@ -288,6 +359,26 @@ internal sealed class HomePage : Grid
         var thumb = Str(p, "thumb");
         if (thumb != null) _ = Images.SetFromDataUrlAsync(thumbBox, thumb, 496);
         layout.Children.Add(thumbBox);
+        if (stack != null)
+        {
+            // "3 AI options" fans the stack out; "Stack" puts it back. A button, so it doesn't open the design.
+            var label = stackOpen ? "Stack" : $"{stack.Count} AI option{(stack.Count == 1 ? "" : "s")}";
+            var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            content.Children.Add(new FontIcon { Glyph = stackOpen ? "\uE73F" : "\uE8FD", FontSize = 12 });
+            content.Children.Add(new TextBlock { Text = label, Style = Res("CaptionTextBlockStyle") });
+            var toggle = new Button
+            {
+                Content = content,
+                Padding = new Thickness(8, 3, 8, 4),
+                CornerRadius = new CornerRadius(12),
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Bottom,
+                Margin = new Thickness(0, 0, 8, 8),
+            };
+            ToolTipService.SetToolTip(toggle, stackOpen ? "Stack the AI options under this design again" : $"Fan out the {label} built from this design");
+            toggle.Click += (_, _) => _ = SetStackOpenAsync(id, !stackOpen);
+            layout.Children.Add(toggle);
+        }
 
         var text = new StackPanel { Padding = new Thickness(12, 10, 12, 12), Spacing = 2 };
         text.Children.Add(new TextBlock { Text = name, Style = Res("BodyStrongTextBlockStyle"), TextTrimming = TextTrimming.CharacterEllipsis });
@@ -326,11 +417,53 @@ internal sealed class HomePage : Grid
         menu.Items.Add(MenuItem("Duplicate", "", () => _ = MutateAsync("duplicateProject", id, "Duplicated")));
         menu.Items.Add(MenuItem("Save a copy as .gwnative…", "", () => _ = CallAsync("exportProject", new JsonObject { ["id"] = id })));
         menu.Items.Add(new MenuFlyoutSeparator());
-        menu.Items.Add(MenuItem("Delete…", "", () => _ = DeleteAsync(id, name)));
+        if (stack is { Count: > 0 })
+        {
+            var options = stack.Select(o => Str(o, "id") ?? "").Where(o => o.Length > 0).ToList();
+            menu.Items.Add(MenuItem($"Delete with its {stack.Count} AI option{(stack.Count == 1 ? "" : "s")}…", "", () => _ = DeleteStackAsync(id, name, options)));
+            menu.Items.Add(MenuItem("Delete only this design…", "", () => _ = DeleteAsync(id, name)));
+        }
+        else
+        {
+            menu.Items.Add(MenuItem("Delete…", "", () => _ = DeleteAsync(id, name)));
+        }
         card.ContextFlyout = menu;
-        ToolTipService.SetToolTip(card, name);
+        ToolTipService.SetToolTip(card, inStack ? $"{name} (AI option)" : name);
         card.Child = layout;
-        return card;
+        if (stack == null || stackOpen) return card;
+
+        // Folded: two card edges behind this one, so it reads as a stack of designs.
+        card.Margin = new Thickness(0, 0, 10, 10);
+        var stacked = new Grid { Tag = id };
+        foreach (var offset in new[] { 10, 5 })
+        {
+            stacked.Children.Add(new Border
+            {
+                Margin = new Thickness(offset, offset, 10 - offset, 10 - offset),
+                CornerRadius = NativeThemes.CardCorners(),
+                Background = NativeThemes.Surface2,
+                BorderBrush = NativeThemes.BorderStrong,
+                BorderThickness = new Thickness(1),
+            });
+        }
+        stacked.Children.Add(card);
+        return stacked;
+    }
+
+    private async Task DeleteStackAsync(string id, string name, List<string> options)
+    {
+        var count = options.Count;
+        var dialog = Dialog($"Delete \"{name}\" and its {count} AI option{(count == 1 ? "" : "s")}?",
+            new TextBlock { Text = "They all move to the Trash on every device signed in to your account. You can restore each from Trash for 30 days, then they're deleted for good.", TextWrapping = TextWrapping.Wrap },
+            "Move to Trash");
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        var ids = new JsonArray { id };
+        foreach (var o in options) ids.Add(o);
+        if (await CallAsync("deleteProjects", new JsonObject { ["ids"] = ids }))
+        {
+            ShowNotice(InfoBarSeverity.Success, $"Moved \"{name}\" and its AI options to the Trash", "");
+            await RefreshProjectsAsync();
+        }
     }
 
     private async Task OpenProjectAsync(string id) => await CallAsync("openProject", new JsonObject { ["id"] = id });

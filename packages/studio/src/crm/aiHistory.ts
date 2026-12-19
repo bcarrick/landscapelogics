@@ -311,3 +311,34 @@ export function optionsByBudget(set: Pick<AiOptionSet, 'options'>): { option: Se
     .map((option, index) => ({ option, index }))
     .sort((a, b) => (a.option.budget || Infinity) - (b.option.budget || Infinity) || order[a.option.tier] - order[b.option.tier]);
 }
+
+// ---- what became of the designs built from a set
+
+/** A built option's design: in the projects, in the Trash, or deleted for good (or never reached this device). */
+export type BuiltState = 'live' | 'trash' | 'gone';
+
+/**
+ * Where each built design is now. `live` and `trashed` are the project ids in the list and in the Trash; with
+ * `known` false (the list hasn't been read yet) every built design counts as live, as before.
+ */
+export function builtStates(sets: AiOptionSet[], live: Set<string>, trashed: Set<string>, known = true): Map<string, BuiltState> {
+  const out = new Map<string, BuiltState>();
+  for (const s of sets) {
+    for (const o of s.options) {
+      if (!o.designId) continue;
+      out.set(o.designId, !known || live.has(o.designId) ? 'live' : trashed.has(o.designId) ? 'trash' : 'gone');
+    }
+  }
+  return out;
+}
+
+/** The options of a set whose design is still in the projects ("3 built"). */
+export function liveBuiltCount(set: AiOptionSet, states: Map<string, BuiltState>): number {
+  return set.options.filter((o) => o.designId && (states.get(o.designId) ?? 'live') === 'live').length;
+}
+
+/** Which options to tick when a set is opened again: those never built, or whose design is gone for good. */
+export function optionsToBuild(set: AiOptionSet, states: Map<string, BuiltState>): boolean[] {
+  const unbuilt = set.options.map((o) => !o.designId || states.get(o.designId) === 'gone');
+  return unbuilt.some(Boolean) ? unbuilt : set.options.map(() => true);
+}

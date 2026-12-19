@@ -22,6 +22,7 @@ import {
   trashProject,
 } from '@landscapelogics/studio/app/trash';
 import { stageMeta } from '@landscapelogics/studio/crm/types';
+import { readOpenStacks, writeOpenStack } from '@landscapelogics/studio/crm/projectStacks';
 import { buildDemoProject } from '@landscapelogics/studio/demo/demo';
 import { desktopAppCheckToken } from '@landscapelogics/studio/cloud/appCheckToken';
 import { notifyHost, onHostEvent } from './host';
@@ -42,6 +43,10 @@ export interface HomeProject {
   estimateTotal: number | null;
   objects: number;
   optionLabel: string | null;
+  /** good, better or best, for ordering a stack's options */
+  optionTier: string | null;
+  /** the design Design with AI built this one from: Home shows them as one stack (studio crm/projectStacks.ts) */
+  stackOf: string | null;
 }
 
 /** A row of the native Home's Trash. */
@@ -86,6 +91,8 @@ const methods: Record<string, (args: any) => Promise<unknown>> = {
         estimateTotal: typeof m.estimateTotal === 'number' ? m.estimateTotal : null,
         objects: m.objects ?? 0,
         optionLabel: m.optionLabel || null,
+        optionTier: m.optionTier || null,
+        stackOf: m.stackOf || null,
       };
     });
   },
@@ -103,6 +110,20 @@ const methods: Record<string, (args: any) => Promise<unknown>> = {
   /** Delete moves the project to the Trash for 30 days (app/trash.ts). */
   async deleteProject(a: { id: string }) {
     if (!(await trashProject(a.id))) throw new Error('That project is no longer on this computer.');
+  },
+  /** A design and the AI options built from it, to the Trash together. Answers how many moved. */
+  async deleteProjects(a: { ids: string[] }) {
+    let moved = 0;
+    for (const id of Array.isArray(a.ids) ? a.ids.map(String) : []) if (await trashProject(id)) moved++;
+    if (!moved) throw new Error('Those projects are no longer on this computer.');
+    return moved;
+  },
+  /** The stacks of AI options fanned out on Home, remembered with the page (the same memory as Studio's Projects). */
+  async openStacks() {
+    return [...readOpenStacks()];
+  },
+  async setStackOpen(a: { id: string; open: boolean }) {
+    writeOpenStack(String(a.id ?? ''), !!a.open);
   },
   /** Home → Trash: what's there, newest first, and how many days each has left. */
   async listTrash() {

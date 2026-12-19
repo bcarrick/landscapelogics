@@ -15,6 +15,8 @@ import {
   Copy,
   FolderOpen,
   ArrowDownUp,
+  Layers,
+  ChevronsDownUp,
 } from 'lucide-react';
 import {
   PIPELINE_STAGES,
@@ -34,6 +36,7 @@ import { store } from '../app/store';
 import { useMobileLayout } from '../ui/device';
 import { fmtMoney } from '../lib/units';
 import { IconButton, cx } from '../ui/kit';
+import { optionCountLabel, readOpenStacks, stackMembersOf, stackProjects, writeOpenStack } from './projectStacks';
 
 /** "Edited just now", "Edited 5 min ago", "Edited yesterday", "Edited Mar 3". */
 function fmtEdited(ms: number) {
@@ -89,7 +92,24 @@ function EditableTitle({ m, editing, onDone, className }: { m: ProjectMeta; edit
 }
 
 /** The "⋯" menu on a project card. */
-function CardMenu({ m, onOpen, onRename, onDuplicate, onDelete }: { m: ProjectMeta; onOpen: () => void; onRename: () => void; onDuplicate: () => void; onDelete: () => void }) {
+function CardMenu({
+  m,
+  onOpen,
+  onRename,
+  onDuplicate,
+  onDelete,
+  stackCount = 0,
+  onDeleteStack,
+}: {
+  m: ProjectMeta;
+  onOpen: () => void;
+  onRename: () => void;
+  onDuplicate: () => void;
+  onDelete: () => void;
+  /** AI options built from this design (it heads a stack on the Projects page) */
+  stackCount?: number;
+  onDeleteStack?: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -131,7 +151,14 @@ function CardMenu({ m, onOpen, onRename, onDuplicate, onDelete }: { m: ProjectMe
           {item(<Copy size={13} />, 'Duplicate', onDuplicate)}
           {item(<Download size={13} />, 'Download file', () => void exportSavedProject(m.id))}
           <div className="card-menu-sep" />
-          {item(<Trash2 size={13} />, 'Delete', onDelete, true)}
+          {stackCount > 0 && onDeleteStack ? (
+            <>
+              {item(<Trash2 size={13} />, `Delete with its ${optionCountLabel(stackCount)}`, onDeleteStack, true)}
+              {item(<Trash2 size={13} />, 'Delete only this design', onDelete, true)}
+            </>
+          ) : (
+            item(<Trash2 size={13} />, 'Delete', onDelete, true)
+          )}
         </div>
       )}
     </div>
@@ -252,6 +279,11 @@ export function PipelineView({
     return list.sort(by[sort]);
   }, [projects, statusFilter, q, hidden, sort]);
 
+  // AI options built from a design show as one stacked card with it, which fans out (crm/projectStacks.ts).
+  const stacked = useMemo(() => stackProjects(filtered), [filtered]);
+  const [openStacks, setOpenStacks] = useState<Set<string>>(() => readOpenStacks());
+  const toggleStack = (id: string) => setOpenStacks(writeOpenStack(id, !openStacks.has(id)));
+
   const boardStages: ProjectStatus[] = filtered.some((p) => p.status === 'archived') ? [...ACTIVE_BOARD_STAGES, 'archived'] : ACTIVE_BOARD_STAGES;
 
   const moveStage = async (id: string, nextStatus: ProjectStatus) => {
@@ -274,23 +306,32 @@ export function PipelineView({
     onRefresh();
   };
 
-  // Delete moves the project to the Trash (Home → Trash) for 30 days; Undo puts it straight back.
-  const handleDelete = (m: ProjectMeta) => {
-    setHidden((h) => new Set(h).add(m.id));
+  // Delete moves the project to the Trash (Home → Trash) for 30 days; Undo puts it straight back. A design that heads
+  // a stack of AI options can go with its options (they'd otherwise be left as cards of their own): all of them move
+  // to the Trash together, and Undo brings them all back.
+  const handleDelete = (m: ProjectMeta, alsoIds: ProjectMeta[] = []) => {
+    const all = [m, ...alsoIds];
+    const ids = all.map((x) => x.id);
+    setHidden((h) => new Set([...h, ...ids]));
     const unhide = () => setHidden((h) => {
       const n = new Set(h);
-      n.delete(m.id);
+      for (const id of ids) n.delete(id);
       return n;
     });
-    void trashProject(m.id).then(
+    void (async () => {
+      const moved: ProjectMeta[] = [];
+      for (const x of all) if (await trashProject(x.id)) moved.push(x);
+      return moved;
+    })().then(
       (moved) => {
         onRefresh();
         unhide();
-        if (!moved) return;
-        store.toast(`Moved "${m.name}" to the Trash. It's kept for ${TRASH_DAYS} days.`, 'info', {
+        if (!moved.length) return;
+        const what = moved.length === 1 ? `"${moved[0].name}"` : `"${m.name}" and its ${optionCountLabel(moved.length - (moved[0] === m ? 1 : 0))}`;
+        store.toast(`Moved ${what} to the Trash. ${moved.length === 1 ? "It's" : "They're"} kept for ${TRASH_DAYS} days.`, 'info', {
           label: 'Undo',
           run: () => {
-            void restoreTrashItem(trashKey('project', m.id))
+            void Promise.all(moved.map((x) => restoreTrashItem(trashKey('project', x.id))))
               .then(onRefresh)
               .catch((e: unknown) => store.toast(e instanceof Error ? e.message : String(e), 'error'));
           },
@@ -309,18 +350,97 @@ export function PipelineView({
       store.toast(`Made a copy of "${m.name}"`, 'success');
     }
   };
-  const menuFor = (m: ProjectMeta) => (
-    <CardMenu
-      m={m}
-      onOpen={() => onOpen(m.id)}
-      onRename={() => setRenaming(m.id)}
-      onDuplicate={() => void handleDuplicate(m)}
-      onDelete={() => handleDelete(m)}
-    />
-  );
+  const menuFor = (m: ProjectMeta) => {
+    const options = stackMembersOf(m.id, live);
+    return (
+      <CardMenu
+        m={m}
+        onOpen={() => onOpen(m.id)}
+        onRename={() => setRenaming(m.id)}
+        onDuplicate={() => void handleDuplicate(m)}
+        onDelete={() => handleDelete(m)}
+        stackCount={options.length}
+        onDeleteStack={() => handleDelete(m, options)}
+      />
+    );
+  };
   const finishRename = () => {
     setRenaming(null);
     onRefresh();
+  };
+
+  const renderCard = (m: ProjectMeta, stack?: { count: number; open: boolean }, inStack = false) => {
+    const st = stageMeta(m.status);
+    const fu = formatFollowUpBadge(m.followUpDate);
+    const opt = optionTierLabel(m.optionTier, m.optionLabel);
+    return (
+      <div key={m.id} className={cx('recent-card crm-card', stack && !stack.open && 'is-stack', inStack && 'in-stack')} onClick={() => onOpen(m.id)}>
+        <div
+          className="recent-thumb"
+          style={m.thumb ? { backgroundImage: `url(${m.thumb})` } : undefined}
+        >
+          {pipeline && <span className="card-stage-badge" style={{ color: st.color, background: 'rgba(18, 20, 24, 0.88)', borderColor: st.color + '55' }}>
+            <span className="stage-dot" style={{ background: st.color }} />
+            {st.label}
+          </span>}
+          {pipeline && opt && <span className="card-opt-badge">{opt}</span>}
+          {stack && (
+            <button
+              className="card-stack-btn"
+              title={stack.open ? 'Stack the AI options under this design again' : `Fan out the ${optionCountLabel(stack.count)} built from this design`}
+              aria-expanded={stack.open}
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleStack(m.id);
+              }}
+            >
+              {stack.open ? <ChevronsDownUp size={12} /> : <Layers size={12} />}
+              {stack.open ? 'Stack' : optionCountLabel(stack.count)}
+            </button>
+          )}
+        </div>
+        <div className="recent-meta">
+          <div className="crm-card-top">
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <EditableTitle m={m} editing={renaming === m.id} onDone={finishRename} className="crm-card-title" />
+            </div>
+            {pipeline && (m.estimateTotal ?? 0) > 0 && (
+              <span className="crm-card-price">{fmtMoney(m.estimateTotal!)}</span>
+            )}
+          </div>
+          <span className="crm-card-sub">
+            {m.client ? `${m.client} · ` : ''}
+            {fmtEdited(m.modified)}
+          </span>
+          <div className="crm-card-foot" onClick={(e) => e.stopPropagation()}>
+            {pipeline && <select
+              className="card-stage-select"
+              value={m.status ?? 'designing'}
+              onChange={(e) => void moveStage(m.id, e.target.value as ProjectStatus)}
+              title="Change pipeline stage"
+            >
+              {PIPELINE_STAGES.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                </option>
+              ))}
+            </select>}
+            <div className="grow" />
+            {(m.pendingRevisions ?? 0) > 0 && (
+              <span className="card-mini-chip" title={`${m.pendingRevisions} open revision items`}>
+                <ListChecks size={11} /> {m.pendingRevisions}
+              </span>
+            )}
+            {pipeline && fu && (
+              <span className={cx('fu-badge', fu.tone)} title={m.followUpNote || 'Next follow-up'}>
+                <CalendarClock size={10} /> {fu.text}
+              </span>
+            )}
+          </div>
+        </div>
+        {menuFor(m)}
+      </div>
+    );
   };
 
   return (
@@ -490,62 +610,30 @@ export function PipelineView({
           <div className="empty">No projects match this filter or search.</div>
         ) : (
           <div className="recent-grid">
-            {filtered.map((m) => {
-              const st = stageMeta(m.status);
-              const fu = formatFollowUpBadge(m.followUpDate);
-              const opt = optionTierLabel(m.optionTier, m.optionLabel);
+            {stacked.map((item) => {
+              if (item.kind === 'single') return renderCard(item.meta);
+              const { root, options } = item;
+              const open = openStacks.has(root.id);
+              if (!open) return renderCard(root, { count: options.length, open });
+              const prices = options.map((o) => o.estimateTotal ?? 0).filter((v) => v > 0);
               return (
-                <div key={m.id} className="recent-card crm-card" onClick={() => onOpen(m.id)}>
-                  <div
-                    className="recent-thumb"
-                    style={m.thumb ? { backgroundImage: `url(${m.thumb})` } : undefined}
-                  >
-                    {pipeline && <span className="card-stage-badge" style={{ color: st.color, background: 'rgba(18, 20, 24, 0.88)', borderColor: st.color + '55' }}>
-                      <span className="stage-dot" style={{ background: st.color }} />
-                      {st.label}
-                    </span>}
-                    {pipeline && opt && <span className="card-opt-badge">{opt}</span>}
-                  </div>
-                  <div className="recent-meta">
-                    <div className="crm-card-top">
-                      <div style={{ minWidth: 0, flex: 1 }}>
-                        <EditableTitle m={m} editing={renaming === m.id} onDone={finishRename} className="crm-card-title" />
-                      </div>
-                      {pipeline && (m.estimateTotal ?? 0) > 0 && (
-                        <span className="crm-card-price">{fmtMoney(m.estimateTotal!)}</span>
-                      )}
-                    </div>
-                    <span className="crm-card-sub">
-                      {m.client ? `${m.client} · ` : ''}
-                      {fmtEdited(m.modified)}
+                <div key={`stack-${root.id}`} className="project-stack-open" role="group" aria-label={`${root.name} and its ${optionCountLabel(options.length)}`}>
+                  <div className="project-stack-head">
+                    <Layers size={13} />
+                    <b>{root.name}</b>
+                    <span>
+                      {optionCountLabel(options.length)}
+                      {pipeline && prices.length > 0 ? ` · ${fmtMoney(Math.min(...prices))} to ${fmtMoney(Math.max(...prices))}` : ''}
                     </span>
-                    <div className="crm-card-foot" onClick={(e) => e.stopPropagation()}>
-                      {pipeline && <select
-                        className="card-stage-select"
-                        value={m.status ?? 'designing'}
-                        onChange={(e) => void moveStage(m.id, e.target.value as ProjectStatus)}
-                        title="Change pipeline stage"
-                      >
-                        {PIPELINE_STAGES.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.label}
-                          </option>
-                        ))}
-                      </select>}
-                      <div className="grow" />
-                      {(m.pendingRevisions ?? 0) > 0 && (
-                        <span className="card-mini-chip" title={`${m.pendingRevisions} open revision items`}>
-                          <ListChecks size={11} /> {m.pendingRevisions}
-                        </span>
-                      )}
-                      {pipeline && fu && (
-                        <span className={cx('fu-badge', fu.tone)} title={m.followUpNote || 'Next follow-up'}>
-                          <CalendarClock size={10} /> {fu.text}
-                        </span>
-                      )}
-                    </div>
+                    <div className="grow" />
+                    <button className="btn btn-sm" onClick={() => toggleStack(root.id)} title="Stack the AI options under this design again">
+                      <ChevronsDownUp size={12} /> Stack
+                    </button>
                   </div>
-                  {menuFor(m)}
+                  <div className="recent-grid">
+                    {renderCard(root, { count: options.length, open })}
+                    {options.map((o) => renderCard(o, undefined, true))}
+                  </div>
                 </div>
               );
             })}

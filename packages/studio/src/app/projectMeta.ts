@@ -26,6 +26,21 @@ export interface ProjectMeta {
   optionLabel?: string;
   quoteNumber?: string;
   pendingRevisions?: number;
+  /**
+   * This device's project list only, never the account's records (other app versions refuse keys they don't know):
+   * the design Design with AI built this one from, so the Projects page can stack them (crm/projectStacks.ts).
+   */
+  stackOf?: string;
+}
+
+/** The keys of ProjectMeta kept only in this device's project list. */
+const LOCAL_ONLY_META_KEYS = ['stackOf'] as const;
+
+/** A project's summary as the account's record holds it: without the keys kept only on this device. */
+export function cloudMeta(meta: ProjectMeta): ProjectMeta {
+  const out = { ...meta };
+  for (const k of LOCAL_ONLY_META_KEYS) delete out[k];
+  return out;
 }
 
 function computeProjectEstimateTotal(p: Project): number {

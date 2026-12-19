@@ -3,8 +3,9 @@
 //   SavedAiEdits      every "Edit this design" request, with what Gemini did and a way back to before it
 //   OptionSetShowcase a set laid out for the client: the brief and each option side by side, lowest budget first
 import { useEffect, useState } from 'react';
-import { Check, ChevronDown, ChevronRight, FolderOpen, MonitorPlay, Pencil, RotateCcw, Trash2, Wand2, X } from 'lucide-react';
-import { listProjects } from '../app/persistence';
+import { Check, ChevronDown, ChevronRight, FolderOpen, Hammer, MonitorPlay, Pencil, RotateCcw, Trash2, Undo2, Wand2, X } from 'lucide-react';
+import { listProjects, onProjectListChange } from '../app/persistence';
+import { listTrash, onTrashChange } from '../app/trash';
 import { Button } from '../ui/kit';
 import { Markdown } from './Markdown';
 import {
@@ -12,9 +13,12 @@ import {
   TIER_LABEL,
   money,
   optionsByBudget,
+  builtStates,
+  liveBuiltCount,
   setBudgetRange,
   setTitle,
   type AiEditRecord,
+  type BuiltState,
   type AiOptionSet,
   type SetOption,
 } from '../crm/aiHistory';
@@ -53,26 +57,46 @@ function TierPill({ tier }: { tier: SetOption['tier'] }) {
 
 const when = (ms: number) => (ms ? new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
 
-/** The saved thumbnails of the designs built from options, by design id. */
-export function useDesignThumbs(ids: string[]): Map<string, string> {
+export interface BuiltDesigns {
+  /** the saved thumbnails of the built designs still in the projects, by design id */
+  thumbs: Map<string, string>;
+  /** where each built design is now: in the projects, in the Trash, or deleted */
+  states: Map<string, BuiltState>;
+}
+
+/** What became of the designs built from these sets, kept up to date as projects are deleted and restored. */
+export function useBuiltDesigns(sets: AiOptionSet[]): BuiltDesigns {
+  const ids = builtIds(sets);
   const key = ids.join(',');
-  const [thumbs, setThumbs] = useState<Map<string, string>>(new Map());
+  const [found, setFound] = useState<{ live: Map<string, string | undefined>; trashed: Set<string> } | null>(null);
   useEffect(() => {
     if (!ids.length) return;
     let live = true;
-    void listProjects()
-      .then((list) => {
-        if (!live) return;
-        const want = new Set(ids);
-        setThumbs(new Map(list.filter((m) => want.has(m.id) && m.thumb).map((m) => [m.id, m.thumb as string])));
-      })
-      .catch(() => undefined);
+    const read = () =>
+      void Promise.all([listProjects(), listTrash().catch(() => [])])
+        .then(([list, trash]) => {
+          if (!live) return;
+          const want = new Set(ids);
+          setFound({
+            live: new Map(list.filter((m) => want.has(m.id)).map((m) => [m.id, m.thumb])),
+            trashed: new Set(trash.filter((t) => t.kind === 'project' && want.has(t.itemId)).map((t) => t.itemId)),
+          });
+        })
+        .catch(() => undefined);
+    read();
+    const offList = onProjectListChange(read);
+    const offTrash = onTrashChange(read);
     return () => {
       live = false;
+      offList();
+      offTrash();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
-  return thumbs;
+  const liveIds = new Set(found?.live.keys() ?? []);
+  const thumbs = new Map<string, string>();
+  for (const [id, t] of found?.live ?? []) if (t) thumbs.set(id, t);
+  return { thumbs, states: builtStates(sets, liveIds, found?.trashed ?? new Set(), !!found) };
 }
 
 export const builtIds = (sets: AiOptionSet[]) => sets.flatMap((s) => s.options.flatMap((o) => (o.designId ? [o.designId] : [])));
@@ -89,7 +113,12 @@ export function SavedOptionSets(p: {
   onOpenDesign: (id: string) => void;
   onRename?: (set: AiOptionSet, title: string) => void;
   onRemove?: (set: AiOptionSet) => void;
+  /** put a built design back from the Trash */
+  onRestore?: (designId: string) => void;
+  /** build one option again, after its design was deleted for good */
+  onRebuild?: (set: AiOptionSet, option: number) => void;
 }) {
+  const { states } = useBuiltDesigns(p.sets);
   const [expanded, setExpanded] = useState<string | null>(p.sets[0]?.id ?? null);
   const [renaming, setRenaming] = useState<{ id: string; text: string } | null>(null);
   if (!p.sets.length)
@@ -103,7 +132,8 @@ export function SavedOptionSets(p: {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       {p.sets.map((s, n) => {
         const open = expanded === s.id;
-        const built = s.options.filter((o) => o.designId).length;
+        const built = liveBuiltCount(s, states);
+        const binned = s.options.filter((o) => o.designId && states.get(o.designId) === 'trash').length;
         const range = setBudgetRange(s);
         return (
           <div key={s.id} style={card}>
@@ -151,6 +181,7 @@ export function SavedOptionSets(p: {
                   {s.options.length} option{s.options.length === 1 ? '' : 's'}
                   {range ? ` · ${range}` : ''}
                   {built ? ` · ${built} built` : ''}
+                  {binned ? ` · ${binned} in the Trash` : ''}
                 </div>
               </div>
               <Button small variant="primary" icon={<MonitorPlay size={13} />} onClick={() => p.onPresent(s)} title="Show these options to the client">
@@ -187,7 +218,25 @@ export function SavedOptionSets(p: {
                       </div>
                       <div className="muted" style={{ fontSize: 12.5, lineHeight: 1.45 }}>{o.summary}</div>
                     </div>
-                    {o.designId ? (
+                    {o.designId && states.get(o.designId) === 'trash' ? (
+                      <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', whiteSpace: 'nowrap' }}>
+                        <span className="muted" style={{ fontSize: 12 }}>In Trash</span>
+                        {p.onRestore && (
+                          <Button small icon={<Undo2 size={13} />} onClick={() => p.onRestore?.(o.designId as string)} title={`Put "${o.designName || o.name}" back in your projects`}>
+                            Restore
+                          </Button>
+                        )}
+                      </span>
+                    ) : o.designId && states.get(o.designId) === 'gone' ? (
+                      <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', whiteSpace: 'nowrap' }}>
+                        <span className="muted" style={{ fontSize: 12 }}>Deleted</span>
+                        {!p.readOnly && p.onRebuild && (
+                          <Button small icon={<Hammer size={13} />} onClick={() => p.onRebuild?.(s, i)} title="Build this option again on a new copy of this design">
+                            Build again
+                          </Button>
+                        )}
+                      </span>
+                    ) : o.designId ? (
                       <Button
                         small
                         icon={<FolderOpen size={13} />}
@@ -291,7 +340,7 @@ export function OptionSetShowcase(p: {
   onOpenDesign: (id: string) => void;
   onClose: () => void;
 }) {
-  const thumbs = useDesignThumbs(builtIds([p.set]));
+  const { thumbs, states } = useBuiltDesigns([p.set]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && p.onClose();
     window.addEventListener('keydown', onKey);
@@ -351,7 +400,7 @@ export function OptionSetShowcase(p: {
                     </ul>
                   )}
                   <span style={{ flex: 1 }} />
-                  {o.designId && (
+                  {o.designId && states.get(o.designId) === 'live' && (
                     <Button icon={<FolderOpen size={14} />} onClick={() => p.onOpenDesign(o.designId as string)}>
                       Open this design
                     </Button>

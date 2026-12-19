@@ -17,6 +17,7 @@ import { useSyncExternalStore } from 'react';
 import { db } from './firebase';
 import type { Project } from '../model/types';
 import type { LocalStore, ProjectMeta } from '../app/persistence';
+import { cloudMeta } from '../app/projectMeta';
 import type { ClientRecord } from '../crm/types';
 import { store } from '../app/store';
 import {
@@ -211,7 +212,7 @@ async function uploadProject(session: SyncSession, id: string): Promise<void> {
     scheduleSessionProjectUpload(session, id);
     return;
   }
-  const rec: CloudProject = { meta, modified: meta.modified, version, chunks: n, deleted: false };
+  const rec: CloudProject = { meta: cloudMeta(meta), modified: meta.modified, version, chunks: n, deleted: false };
   if (!sessionCurrent(session)) return;
   // Look again right before the record is replaced: another device may have saved while the chunks went up.
   const latestCloud = await freshCloudProject(session, id);
