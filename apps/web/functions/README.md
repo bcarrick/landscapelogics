@@ -71,8 +71,9 @@ POSTs each request as JSON to `leadIntake` with `Authorization: Bearer <intake k
   the designer's price list (Settings → Price list, `config.prices` in `users/{uid}/preferences/settings`, else the
   built-in prices in `leadDraft.ts`, which a Studio unit test keeps equal to the app's). Each option shows a range,
   85% to 120% of its target, rounded to $500, and is labelled a draft. No parcel lookup yet.
-- **Capture and reply (phase 3).** On an accepted lead, Capture property opens Property Capture with the lead's
-  address; the captured design is saved for the client at the Lead stage with the concepts as a Design with AI option
+- **Capture and reply (phase 3).** Accepting a lead with an address opens Property Capture on it, looks the address
+  up and starts the capture when the lookup finds one property (several matches wait for a pick; Capture property on
+  the lead opens it again); the captured design is saved for the client at the Lead stage with the concepts as a Design with AI option
   set, and Design with AI opens on them (web, Windows). `leadReplyDraft` drafts a reply that opens in the designer's
   own email app; the app never sends it.
 - **Setup.** The functions' service account needs `roles/storage.objectAdmin` on the Storage bucket (`setup.sh`
