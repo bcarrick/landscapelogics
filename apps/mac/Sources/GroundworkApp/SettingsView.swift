@@ -1,4 +1,5 @@
-// Settings: Features (the same groups as Studio on Windows and the web), General and Tool Tips.
+// Settings: Appearance, AI Routing (AIRoutingSettingsView.swift), Features (the same groups as Studio on Windows and
+// the web), General and Tool Tips.
 
 import GroundworkCore
 import SwiftUI
@@ -223,13 +224,14 @@ struct GroundworkSettingsView: View {
     var body: some View {
         Form {
             AppearanceSettings()
+            AIRoutingSettings()
             FeatureSettings()
             GeneralSettings()
             ToolTipsSettings()
         }
         .formStyle(.grouped)
         .background(GroundworkStyle.background)
-        .frame(width: 620)
+        .frame(width: 720)
         .frame(minHeight: 700)
     }
 }

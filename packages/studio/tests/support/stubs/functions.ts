@@ -39,6 +39,7 @@ export function hasErrorCode(e: unknown, code: string): boolean {
 }
 export const APP_CHECK_TRACKING_UNAVAILABLE = 'APP_CHECK_TRACKING_UNAVAILABLE';
 export const TRY_AGAIN_MESSAGE = 'Landscape Logics couldn’t verify this request right now. Please try again in a moment.';
+export const AI_LOCAL_FAILED = 'ai-local-failed';
 export interface ApiKeyStatus {
   set: boolean;
   last4: string | null;

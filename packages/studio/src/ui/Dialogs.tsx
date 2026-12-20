@@ -199,6 +199,7 @@ function Config({ onClose }: { onClose: () => void }) {
       {edition.AppearanceSettings && <edition.AppearanceSettings />}
       {edition.MapsKeySettings && <edition.MapsKeySettings />}
       {edition.LeadIntakeSettings && estimatesOn && <edition.LeadIntakeSettings />}
+      {edition.AIRoutingSettings && <edition.AIRoutingSettings />}
       {estimatesOn && <PriceListSettings />}
       <FeatureSettings />
       <div className="settings-group">General</div>

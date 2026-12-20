@@ -114,6 +114,45 @@ is already tied to each person by the sign-in and the per-person limits.
   so it has API restrictions only. Set daily quota caps per API, and rotate a key by running the script for a new
   key name or pasting a new key in Settings.
 
+## AI routing (Gemini or a local endpoint)
+
+Each designer can run each AI feature on Vertex AI Gemini or on their own OpenAI-compatible endpoint, such as LiteLLM
+on a Mac Studio, from Settings → AI Routing on the web, Windows and Mac apps.
+
+- **One way in.** `summarizeNotes`, `designGenerate`, `leadRead`, `leadDraft`/`leadRedraft` and `leadReplyDraft` all
+  call `src/aiRouter.ts`. It reads `users/{uid}/preferences/aiRouting` (`src/aiRoutingPrefs.ts`; the apps write
+  it, `firestore.rules` checks its shape). No document means every feature on Gemini with its production model,
+  exactly as before. Features: `designGenerate` (proposals and design edits), `summarizeNotes` (Field),
+  `leadRead`, `leadDraft` (also `leadRedraft`), `leadReplyDraft`.
+- **Local calls.** The Gemini-shaped request becomes `POST {baseUrl}/chat/completions`: the system instruction as a
+  system message, turns as user and assistant messages, photos as `data:` image URLs, `response_format`
+  `json_schema` (or `json_object`) when JSON is asked for, and `reasoning_effort` (low by default). A server that
+  rejects `reasoning_effort` or `json_schema` is asked again without it. Markdown fences are stripped and the JSON
+  is checked against the schema.
+- **Fallback.** With "Fall back to Gemini" on (the default), a local timeout, refused connection, HTTP error, empty
+  answer, invalid JSON or wrong shape reruns the request on the feature's Gemini model. Answers report
+  `{ model, route, fallbackUsed, fallbackReason?, latencyMs }`, and leads store `model`, `route` and
+  `fallbackUsed` on `ai`, `draft` and `replyDraft`. Logs carry the route, model, timing and reason only.
+- **Timeouts.** `localTimeoutMs` (default 45 s, 5 to 120 s). Design requests wait the full setting, lead concepts up
+  to 90 s, and summaries, lead reading and replies 25/45 of it (25 s at the default, at most 60 s), so a Gemini
+  fallback still fits inside each function's own timeout.
+- **The endpoint and its key** live only in Secret Manager, one secret per person:
+  `user-ai-local-<first 16 hex characters of SHA-256(lowercase email)>` holding `{ v, baseUrl, apiKey }`
+  (`src/aiLocalConfig.ts`). `aiLocalConfigStatus`, `setAiLocalConfig` and `clearAiLocalConfig` return
+  `{ configured, baseUrl, keySet, last4 }`, never the key. `testAiRouting` lists the endpoint's models
+  (`GET /models`) and times a tiny JSON answer from it and from Gemini.
+- **Addresses.** `https://` only, with no user name, query or fragment, on a public host: no localhost, `.local`,
+  `.internal`, metadata names, or private, loopback, link-local, carrier-grade NAT or reserved IPs, checked again
+  through DNS at save and before every call, and redirects are refused. A home Mac Studio therefore needs a public
+  HTTPS address, such as a Cloudflare Tunnel or Tailscale Funnel in front of LiteLLM, with LiteLLM's key set.
+- **Giving someone a slot.** The service account can't create secrets, so someone without one gets
+  `ai-local-slot-missing` when they save. `bash scripts/provision-ai-local-slot.sh <email> [label]` (gcloud as a
+  project Owner) creates the empty secret and grants the functions' service account Secret Accessor and Secret
+  Version Manager on it only.
+- **Deploy.** `functions:summarizeNotes,functions:designGenerate,functions:leadRead,functions:leadDraft,`
+  `functions:leadRedraft,functions:leadReplyDraft,functions:aiLocalConfigStatus,functions:setAiLocalConfig,`
+  `functions:clearAiLocalConfig,functions:testAiRouting` and `firestore:rules`.
+
 ## App Check
 
 Every function asks for a one-time App Check token. While `ENFORCE_APP_CHECK` is `false` (the default) a call

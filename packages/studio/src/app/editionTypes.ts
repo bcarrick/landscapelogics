@@ -69,6 +69,8 @@ export interface Edition {
   leads: LeadsInbox | null;
   /** Settings → Website leads: the intake key for the website form (editions with the cloud account). */
   LeadIntakeSettings?: ComponentType;
+  /** Settings → AI Routing: Gemini or the designer's own endpoint for each AI feature (editions with the cloud account). */
+  AIRoutingSettings?: ComponentType;
   /** Field note summaries reviewed in Landscape Logics Field, for the open project. */
   FieldSummariesList: ComponentType<{ variant?: 'desktop' | 'mobile' }> | null;
   AiDesignDialog: ComponentType<{ onClose: () => void; initialMode?: 'proposals' | 'edit' }> | null;

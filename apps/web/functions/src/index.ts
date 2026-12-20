@@ -19,7 +19,13 @@
 //                   three concept options with cost ranges from the designer's price list (leadDraft.ts).
 //   leadRedraft     The Leads inbox: draft a lead's concepts again (as three ideas, or one plan at three sizes).
 //   leadReplyDraft  The Leads inbox: draft a reply to the homeowner for the designer to edit and send themselves.
+//   aiLocalConfigStatus, setAiLocalConfig, clearAiLocalConfig
+//                   Settings → AI Routing: the designer's own OpenAI-compatible endpoint and its key (aiLocalConfig.ts),
+//                   kept in Secret Manager; the apps see the address and the key's last 4 characters only.
+//   testAiRouting   Settings → AI Routing: reach the local endpoint, list its models, and time it against Gemini.
 //
+// Every AI call goes through aiRouter.ts, which runs it on Gemini or on the designer's local endpoint per
+// Settings → AI Routing (users/{uid}/preferences/aiRouting), falling back to Gemini when the local one fails.
 // Gemini runs on Vertex AI with this function's service account, so no Gemini key exists anywhere.
 import { initializeApp } from 'firebase-admin/app';
 import { logger, setGlobalOptions } from 'firebase-functions/v2';
@@ -28,7 +34,8 @@ import { onDocumentCreated, onDocumentUpdated } from 'firebase-functions/v2/fire
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { defineSecret, defineString, projectID } from 'firebase-functions/params';
-import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import { GoogleGenAI, Type } from '@google/genai';
+import { lookup } from 'node:dns/promises';
 import { getStorage } from 'firebase-admin/storage';
 import { randomUUID } from 'node:crypto';
 import { defineBoolean } from 'firebase-functions/params';
@@ -36,7 +43,10 @@ import { ENFORCE_APP_CHECK, OWNER_EMAIL, requireMember } from './guard.js';
 import { KEY_PATTERN, UserKeys } from './userKeys.js';
 import { SecretManagerKeyStore } from './secretStore.js';
 import { takeQuota, tryQuota } from './rateLimit.js';
-import { SUMMARY_INSTRUCTIONS, SUMMARY_MAX_BYTES, SUMMARY_MODEL, THINKING_MODELS } from './model.js';
+import { SUMMARY_INSTRUCTIONS, SUMMARY_MAX_BYTES, SUMMARY_MODEL } from './model.js';
+import { AiRouter, LocalAiError, callLocal, listLocalModels, type RouteResult } from './aiRouter.js';
+import { AI_LOCAL_SLOT_MISSING, AI_LOCAL_SLOT_MISSING_MESSAGE, AiLocalConfigs, assertPublicHost, normalizeBaseUrl } from './aiLocalConfig.js';
+import { parseAiRouting } from './aiRoutingPrefs.js';
 import { validateDesignRequest } from './validate.js';
 import { parseMapsKeyPurpose } from './mapsKey.js';
 import {
@@ -112,6 +122,42 @@ function gemini(): GoogleGenAI {
   return genai;
 }
 
+const aiLocal = new AiLocalConfigs(
+  new SecretManagerKeyStore(() => projectID.value(), { message: AI_LOCAL_SLOT_MISSING_MESSAGE, code: AI_LOCAL_SLOT_MISSING }),
+);
+
+/** Every address the host resolves to, so aiLocalConfig can refuse private ones. */
+async function resolveHost(host: string): Promise<string[]> {
+  return (await lookup(host, { all: true, verbatim: true })).map((a) => a.address);
+}
+
+/** The person's email for a uid (Firestore triggers only know the uid). */
+async function emailFor(uid: string): Promise<string | null> {
+  try {
+    const user = await getAuth().getUser(uid);
+    return user.email ? user.email.toLowerCase() : null;
+  } catch {
+    return null;
+  }
+}
+
+const aiRouter = new AiRouter({
+  loadPrefs: async (uid) => (await getFirestore().doc(`users/${uid}/preferences/aiRouting`).get()).data(),
+  loadLocal: async (uid, email) => {
+    const who = email ?? (await emailFor(uid));
+    return who ? aiLocal.get(who) : null;
+  },
+  gemini: (call) => gemini().models.generateContent(call as Parameters<GoogleGenAI['models']['generateContent']>[0]),
+  fetch: (...args) => fetch(...args),
+  resolve: resolveHost,
+  log: (message, data) => logger.info(message, data),
+});
+
+/** What every AI answer reports about where it ran. */
+function routeInfo(r: RouteResult) {
+  return { model: r.model, route: r.route, fallbackUsed: r.fallbackUsed, ...(r.fallbackReason ? { fallbackReason: r.fallbackReason } : {}), latencyMs: r.latencyMs };
+}
+
 /** Gemini's own error text is passed on, so the apps can tell a rate limit, a timeout and a missing model apart. */
 function geminiError(fn: string, uid: string, error: unknown): HttpsError {
   if (error instanceof HttpsError) return error;
@@ -143,16 +189,21 @@ export const summarizeNotes = onCall(
     await takeQuota('all', 'summary', [{ name: 'team per day', windowSeconds: 86_400, max: 1_000 }]);
 
     try {
-      const response = await gemini().models.generateContent({
-        model: SUMMARY_MODEL,
+      const r = await aiRouter.generate({
+        uid: member.uid,
+        email: member.email,
+        feature: 'summarizeNotes',
+        systemInstruction: SUMMARY_INSTRUCTIONS,
         contents: text,
-        config: { systemInstruction: SUMMARY_INSTRUCTIONS, temperature: 0.2, maxOutputTokens: 2_048 },
+        requestedGeminiModel: SUMMARY_MODEL,
+        temperature: 0.2,
+        maxOutputTokens: 2_048,
       });
-      const summary = response.text?.trim() ?? '';
+      const summary = r.text.trim();
       // Sizes only: client notes never go to the logs.
-      logger.info('summarizeNotes', { uid: member.uid, inputBytes: bytes, outputChars: summary.length });
-      if (!summary) throw new HttpsError('internal', 'Gemini returned no summary for this context.');
-      return { summary, model: SUMMARY_MODEL };
+      logger.info('summarizeNotes', { uid: member.uid, inputBytes: bytes, outputChars: summary.length, route: r.route, model: r.model });
+      if (!summary) throw new HttpsError('internal', 'The AI returned no summary for this context.');
+      return { summary, ...routeInfo(r) };
     } catch (error) {
       throw geminiError('summarizeNotes', member.uid, error);
     }
@@ -173,21 +224,21 @@ export const designGenerate = onCall(
     await takeQuota('all', 'design', [{ name: 'team per day', windowSeconds: 86_400, max: 2_000 }]);
 
     try {
-      const response = await gemini().models.generateContent({
-        model: r.model,
+      const out = await aiRouter.generate({
+        uid: member.uid,
+        email: member.email,
+        feature: 'designGenerate',
+        systemInstruction: r.systemInstruction,
         contents: r.contents,
-        config: {
-          systemInstruction: r.systemInstruction,
-          responseMimeType: 'application/json',
-          responseSchema: r.responseSchema,
-          maxOutputTokens: 32_768,
-          ...(r.thinking && THINKING_MODELS.includes(r.model) ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
-        },
+        responseMimeType: 'application/json',
+        responseSchema: r.responseSchema,
+        requestedGeminiModel: r.model,
+        thinking: r.thinking,
+        maxOutputTokens: 32_768,
       });
-      const text = response.text ?? '';
-      logger.info('designGenerate', { uid: member.uid, model: r.model, turns: r.contents.length, outputChars: text.length });
-      if (!text) throw new HttpsError('internal', 'Gemini returned an empty answer.');
-      return { text, model: r.model };
+      logger.info('designGenerate', { uid: member.uid, model: out.model, route: out.route, turns: r.contents.length, outputChars: out.text.length });
+      if (!out.text) throw new HttpsError('internal', 'The AI returned an empty answer.');
+      return { text: out.text, ...routeInfo(out) };
     } catch (error) {
       throw geminiError('designGenerate', member.uid, error);
     }
@@ -250,6 +301,152 @@ export const clearApiKey = onCall(keySettings, async (req) => {
   const status = await userKeys.clear(member.email);
   logger.info('clearApiKey', { uid: member.uid });
   return status;
+});
+
+// ------------------------------------------------------------------ Settings → AI Routing
+
+function plainObject(data: unknown, allowed: string[]): Record<string, unknown> {
+  if (data === null || data === undefined) return {};
+  if (typeof data !== 'object' || Array.isArray(data) || Object.keys(data).some((k) => !allowed.includes(k))) {
+    throw new HttpsError('invalid-argument', `Send only { ${allowed.join(', ')} }.`);
+  }
+  return data as Record<string, unknown>;
+}
+
+/** Settings → AI Routing: is a local endpoint set up? The address, and the key's last 4 characters only. */
+export const aiLocalConfigStatus = onCall(keySettings, async (req) => {
+  const member = await requireMember(req, 'aiLocalConfigStatus');
+  await takeQuota(member.uid, 'keySettings', [{ name: 'per hour', windowSeconds: 3_600, max: 60 }]);
+  return aiLocal.status(member.email);
+});
+
+/** Settings → AI Routing: save the local endpoint's address and, when given, its API key ('' removes the key). */
+export const setAiLocalConfig = onCall(keySettings, async (req) => {
+  const member = await requireMember(req, 'setAiLocalConfig');
+  const data = plainObject(req.data, ['baseUrl', 'apiKey']);
+  // Checked before the quota and before anything is written.
+  const baseUrl = normalizeBaseUrl(data.baseUrl);
+  if (data.apiKey !== undefined && typeof data.apiKey !== 'string') throw new HttpsError('invalid-argument', 'The API key must be text.');
+  await takeQuota(member.uid, 'keySettings', [{ name: 'per hour', windowSeconds: 3_600, max: 60 }]);
+  await assertPublicHost(baseUrl, resolveHost);
+  const status = await aiLocal.set(member.email, { baseUrl, apiKey: data.apiKey });
+  // Never the address or the key.
+  logger.info('setAiLocalConfig', { uid: member.uid, keySet: status.keySet });
+  return status;
+});
+
+/** Settings → AI Routing: forget the local endpoint (its Secret Manager versions are disabled, not destroyed). */
+export const clearAiLocalConfig = onCall(keySettings, async (req) => {
+  const member = await requireMember(req, 'clearAiLocalConfig');
+  await takeQuota(member.uid, 'keySettings', [{ name: 'per hour', windowSeconds: 3_600, max: 60 }]);
+  const status = await aiLocal.clear(member.email);
+  logger.info('clearAiLocalConfig', { uid: member.uid });
+  return status;
+});
+
+const PING_SCHEMA = { type: Type.OBJECT, properties: { ok: { type: Type.BOOLEAN } }, required: ['ok'] };
+const PING_PROMPT = 'This is a connection test. Reply with exactly this JSON and nothing else: {"ok": true}';
+
+function testError(error: unknown): { reason: string; error: string } {
+  if (error instanceof LocalAiError) return { reason: error.reason, error: error.message };
+  if (error instanceof HttpsError) return { reason: error.code, error: error.message };
+  return { reason: 'error', error: String((error as Error)?.message ?? error).slice(0, 300) };
+}
+
+/**
+ * Settings → AI Routing → Test & Refresh Models: reaches the local endpoint, lists its models (GET /models), times
+ * a tiny JSON answer from it, and (compare, the default) times the same answer from Gemini. Nothing is saved.
+ * { model?: string, compare?: boolean }
+ */
+export const testAiRouting = onCall({ ...guarded, timeoutSeconds: 120, maxInstances: 2 }, async (req) => {
+  const member = await requireMember(req, 'testAiRouting');
+  const data = plainObject(req.data, ['model', 'compare']);
+  if (data.model !== undefined && (typeof data.model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}$/.test(data.model))) {
+    throw new HttpsError('invalid-argument', 'That model name isn’t allowed.');
+  }
+  await takeQuota(member.uid, 'aiTest', [
+    { name: 'per hour', windowSeconds: 3_600, max: 30 },
+    { name: 'per day', windowSeconds: 86_400, max: 200 },
+  ]);
+  const prefs = parseAiRouting((await getFirestore().doc(`users/${member.uid}/preferences/aiRouting`).get()).data());
+
+  const localTest = async () => {
+    const config = await aiLocal.get(member.email);
+    if (!config) return { configured: false as const };
+    const out: Record<string, unknown> = { configured: true, baseUrl: config.baseUrl };
+    try {
+      await assertPublicHost(config.baseUrl, resolveHost);
+    } catch (error) {
+      return { ...out, reachable: false, ...testError(error) };
+    }
+    let models: string[] = [];
+    const listStart = Date.now();
+    try {
+      models = await listLocalModels(config, fetch);
+      Object.assign(out, { reachable: true, models, modelsLatencyMs: Date.now() - listStart });
+    } catch (error) {
+      Object.assign(out, { reachable: error instanceof LocalAiError && !!error.status, models: [], modelsLatencyMs: Date.now() - listStart, modelsError: testError(error).error, reason: testError(error).reason });
+    }
+    const model = (data.model as string | undefined) ?? (models.includes(prefs.features.designGenerate.localModel) ? prefs.features.designGenerate.localModel : models[0] ?? prefs.features.designGenerate.localModel);
+    const chatStart = Date.now();
+    try {
+      const text = await callLocal(
+        {
+          baseUrl: config.baseUrl,
+          apiKey: config.apiKey,
+          model,
+          messages: [{ role: 'user', content: PING_PROMPT }],
+          json: true,
+          schema: PING_SCHEMA,
+          schemaName: 'connection_test',
+          reasoningEffort: prefs.localReasoningEffort,
+          maxTokens: 512,
+          timeoutMs: Math.min(prefs.localTimeoutMs, 60_000),
+        },
+        fetch,
+      );
+      let ok = false;
+      try {
+        ok = (JSON.parse(text) as { ok?: unknown }).ok === true;
+      } catch {
+        ok = false;
+      }
+      out.chat = { ok: true, model, latencyMs: Date.now() - chatStart, jsonOk: ok };
+      out.reachable = true;
+    } catch (error) {
+      out.chat = { ok: false, model, latencyMs: Date.now() - chatStart, ...testError(error) };
+    }
+    return out;
+  };
+
+  const geminiTest = async () => {
+    const start = Date.now();
+    try {
+      const response = await gemini().models.generateContent({
+        model: SUMMARY_MODEL,
+        contents: PING_PROMPT,
+        config: { responseMimeType: 'application/json', responseSchema: PING_SCHEMA, maxOutputTokens: 64, temperature: 0 },
+      });
+      let jsonOk = false;
+      try {
+        jsonOk = (JSON.parse(response.text ?? '') as { ok?: unknown }).ok === true;
+      } catch {
+        jsonOk = false;
+      }
+      return { ok: true, model: SUMMARY_MODEL, latencyMs: Date.now() - start, jsonOk };
+    } catch (error) {
+      return { ok: false, model: SUMMARY_MODEL, latencyMs: Date.now() - start, ...testError(error) };
+    }
+  };
+
+  const [local, geminiResult] = await Promise.all([localTest(), data.compare === false ? Promise.resolve(null) : geminiTest()]);
+  logger.info('testAiRouting', {
+    uid: member.uid,
+    localConfigured: local.configured,
+    localOk: (local as { chat?: { ok?: boolean } }).chat?.ok ?? false,
+    geminiOk: geminiResult?.ok ?? null,
+  });
+  return { local, gemini: geminiResult };
 });
 
 // ------------------------------------------------------------------ homeowner feedback email
@@ -525,21 +722,23 @@ export const leadRead = onDocumentCreated(
     });
 
     try {
-      const response = await gemini().models.generateContent({
-        model: LEAD_MODEL,
+      const r = await aiRouter.generate({
+        uid,
+        feature: 'leadRead',
+        systemInstruction: LEAD_READ_INSTRUCTIONS,
         contents: [{ role: 'user', parts }],
-        config: {
-          systemInstruction: LEAD_READ_INSTRUCTIONS,
-          temperature: 0.2,
-          responseMimeType: 'application/json',
-          responseSchema: LEAD_READ_SCHEMA,
-          maxOutputTokens: 4_096,
-        },
+        requestedGeminiModel: LEAD_MODEL,
+        temperature: 0.2,
+        responseMimeType: 'application/json',
+        responseSchema: LEAD_READ_SCHEMA,
+        maxOutputTokens: 4_096,
       });
-      const reading = parseLeadReading(response.text ?? '', photoCount);
-      if (!reading) throw new Error('Gemini returned an answer in the wrong shape.');
-      await ref.update({ ai: { status: 'done', model: LEAD_MODEL, photosRead: photoCount, readAt: FieldValue.serverTimestamp(), ...reading } });
-      logger.info('leadRead', { uid, leadId, photos: photoCount, isLead: reading.isLead });
+      const reading = parseLeadReading(r.text, photoCount);
+      if (!reading) throw new Error('The AI returned an answer in the wrong shape.');
+      await ref.update({
+        ai: { status: 'done', model: r.model, route: r.route, fallbackUsed: r.fallbackUsed, photosRead: photoCount, readAt: FieldValue.serverTimestamp(), ...reading },
+      });
+      logger.info('leadRead', { uid, leadId, photos: photoCount, isLead: reading.isLead, route: r.route, model: r.model });
     } catch (error) {
       const text = String((error as Error)?.message ?? error).slice(0, 300);
       logger.error('leadRead failed', { uid, leadId, error: text });
@@ -727,23 +926,26 @@ async function draftLead(uid: string, leadId: string, style: PlanStyle, asked = 
   });
 
   try {
-    const response = await gemini().models.generateContent({
-      model: LEAD_MODEL,
+    const r = await aiRouter.generate({
+      uid,
+      feature: 'leadDraft',
+      systemInstruction: LEAD_DRAFT_INSTRUCTIONS,
       contents: [{ role: 'user', parts }],
-      config: {
-        systemInstruction: LEAD_DRAFT_INSTRUCTIONS,
-        temperature: 0.5,
-        responseMimeType: 'application/json',
-        responseSchema: CONCEPT_SCHEMA,
-        maxOutputTokens: 8_192,
+      requestedGeminiModel: LEAD_MODEL,
+      temperature: 0.5,
+      responseMimeType: 'application/json',
+      responseSchema: CONCEPT_SCHEMA,
+      maxOutputTokens: 8_192,
+    });
+    const plan = parseConceptPlan(r.text, style);
+    if (!plan) throw new Error('The AI returned options in the wrong shape.');
+    await ref.update({
+      draft: {
+        status: 'done', model: r.model, route: r.route, fallbackUsed: r.fallbackUsed, ownPrices: Object.keys(own).length > 0,
+        draftedAt: FieldValue.serverTimestamp(), look, ...plan,
       },
     });
-    const plan = parseConceptPlan(response.text ?? '', style);
-    if (!plan) throw new Error('Gemini returned options in the wrong shape.');
-    await ref.update({
-      draft: { status: 'done', model: LEAD_MODEL, ownPrices: Object.keys(own).length > 0, draftedAt: FieldValue.serverTimestamp(), look, ...plan },
-    });
-    logger.info('leadDraft', { uid, leadId, style, images: imageNames.length, ownPrices: Object.keys(own).length });
+    logger.info('leadDraft', { uid, leadId, style, images: imageNames.length, ownPrices: Object.keys(own).length, route: r.route, model: r.model });
   } catch (error) {
     logger.error('leadDraft failed', { uid, leadId, error: String((error as Error)?.message ?? error).slice(0, 300) });
     await ref.update({ draft: { status: 'failed', style, look, error: 'AI couldn’t draft concepts for this request. Try Draft again.' } });
@@ -799,8 +1001,14 @@ export const leadReplyDraft = onCall(leadCallOptions, async (req) => {
   const config = (settings?.config ?? {}) as { designer?: unknown; company?: unknown };
   const ai = data.ai ?? {};
   try {
-    const response = await gemini().models.generateContent({
-      model: LEAD_MODEL,
+    const r = await aiRouter.generate({
+      uid: member.uid,
+      email: member.email,
+      feature: 'leadReplyDraft',
+      requestedGeminiModel: LEAD_MODEL,
+      systemInstruction: LEAD_REPLY_INSTRUCTIONS,
+      temperature: 0.4,
+      maxOutputTokens: 1_024,
       contents: leadReplyPrompt({
         customerName: String(data.name ?? '').replace(/^TEST\s+/i, ''),
         signOff: typeof config.designer === 'string' ? config.designer : '',
@@ -809,13 +1017,12 @@ export const leadReplyDraft = onCall(leadCallOptions, async (req) => {
         summary: String(ai.summary ?? ''),
         questions: Array.isArray(ai.openQuestions) ? ai.openQuestions.map(String).slice(0, 3) : [],
       }),
-      config: { systemInstruction: LEAD_REPLY_INSTRUCTIONS, temperature: 0.4, maxOutputTokens: 1_024 },
     });
-    const text = (response.text ?? '').trim().slice(0, 4000);
-    if (!text) throw new HttpsError('internal', 'Gemini returned an empty reply.');
-    await ref.update({ replyDraft: { text, model: LEAD_MODEL, draftedAt: FieldValue.serverTimestamp() } });
-    logger.info('leadReplyDraft', { uid: member.uid, leadId, chars: text.length });
-    return { text };
+    const text = r.text.trim().slice(0, 4000);
+    if (!text) throw new HttpsError('internal', 'The AI returned an empty reply.');
+    await ref.update({ replyDraft: { text, model: r.model, route: r.route, fallbackUsed: r.fallbackUsed, draftedAt: FieldValue.serverTimestamp() } });
+    logger.info('leadReplyDraft', { uid: member.uid, leadId, chars: text.length, route: r.route, model: r.model });
+    return { text, ...routeInfo(r) };
   } catch (error) {
     throw geminiError('leadReplyDraft', member.uid, error);
   }

@@ -27,6 +27,7 @@ import { ShareButton } from '@landscapelogics/studio/share/ShareButton';
 import { AppearanceSettings, useStudioTheme } from '@landscapelogics/studio/ui/AppearanceSettings';
 import { MapsKeySettings } from '@landscapelogics/studio/ui/MapsKeySettings';
 import { LeadIntakeSettings } from '@landscapelogics/studio/ui/LeadIntakeSettings';
+import { AIRoutingSettings } from '@landscapelogics/studio/ui/AIRoutingSettings';
 import { LeadsInbox } from '@landscapelogics/studio/ui/LeadsInbox';
 import { useLeads } from '@landscapelogics/studio/cloud/leads';
 import { newLeadCount } from '@landscapelogics/studio/cloud/leadModel';
@@ -98,6 +99,7 @@ export const edition: Edition = {
   AppearanceSettings: AccountAppearanceSettings,
   MapsKeySettings,
   LeadIntakeSettings,
+  AIRoutingSettings,
   leads: {
     useInbox() {
       const leads = useLeads();
