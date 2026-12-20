@@ -33,7 +33,7 @@ struct RootFieldView: View {
     var body: some View {
         VStack(spacing: 0) {
             HeaderBar(palette: palette)
-                .disabled(store.audio.isRecording)
+                .disabled(store.audio.isRecording || store.isWalking)
             if store.page == .workspace, let visit = store.activeVisit {
                 VisitWorkspaceView(visit: visit, palette: palette)
                     .id(visit.id)
@@ -633,6 +633,13 @@ private struct VisitWorkspaceView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     FieldStatusView(palette: palette)
+                    if store.isWalking {
+                        WalkTalkBar(palette: palette) {
+                            store.walkWillTakePhoto()
+                            activeCheckpoint = nil
+                            showCamera = true
+                        }
+                    }
                     tabContent
                 }
                 .padding(.horizontal, 14)
@@ -642,13 +649,14 @@ private struct VisitWorkspaceView: View {
             .id(store.tab)
             .scrollDismissesKeyboard(.interactively)
         }
-        .sheet(isPresented: $showCamera) {
+        .sheet(isPresented: $showCamera, onDismiss: { store.walkCameraClosed() }) {
             CameraCaptureSheet(
                 title: activeCheckpoint?.title ?? visit.title,
                 fix: (visit.practice ?? false) ? nil : store.location.fix,
                 palette: palette
             ) { jpeg, fix, pose in
-                store.savePhoto(jpegData: jpeg, fix: fix, pose: pose, checkpointId: activeCheckpoint?.id)
+                let photo = store.savePhoto(jpegData: jpeg, fix: fix, pose: pose, checkpointId: activeCheckpoint?.id)
+                if let photo, store.isWalking { store.walkSavedPhoto(photo) }
             }
         }
     }
@@ -659,7 +667,7 @@ private struct VisitWorkspaceView: View {
                 Button("← My visits") { store.go(.visits) }
                     .font(.subheadline.bold())
                     .foregroundColor(palette.ink)
-                    .disabled(store.audio.isRecording)
+                    .disabled(store.audio.isRecording || store.isWalking)
                 Spacer()
                 PillBadge(text: store.syncLabel(for: visit), palette: palette)
             }
@@ -1037,6 +1045,12 @@ private struct PhotosTabView: View {
                         : ph.parcelMatch == "visit" ? "Tagged to visit parcel" : "Parcel unavailable"
                     Text(match + (ph.checkpointId.map { " · Perimeter \($0)" } ?? ""))
                         .font(.caption2).foregroundColor(palette.muted)
+                    let said = visit.notes.filter { $0.walkId != nil && $0.photoId == ph.id }.sorted { $0.created < $1.created }
+                    if !said.isEmpty {
+                        let words = said.map(\.text).filter { !$0.isEmpty }.joined(separator: " ")
+                        Text(words.isEmpty ? "Walk and talk recording · transcript pending" : "“\(words)”")
+                            .font(.caption.italic()).foregroundColor(palette.ink)
+                    }
                 }
                 .padding(10)
                 .background(palette.well)
@@ -1088,6 +1102,42 @@ private struct NoteDraft {
     var editingId: String?
 }
 
+/// Shown on every tab while a walk and talk is on: keep talking, take photos, end the walk.
+private struct WalkTalkBar: View {
+    @EnvironmentObject var store: FieldStore
+    let palette: FieldPalette
+    let onTakePhoto: () -> Void
+
+    var body: some View {
+        FieldCard(palette: palette) {
+            HStack(spacing: 8) {
+                Circle().fill(Color.red).frame(width: 10, height: 10).accessibilityHidden(true)
+                Text("Walk and talk").font(.headline).foregroundColor(palette.ink)
+            }
+            Text("Listening. Talk about what you see, then take the photo: what you said goes with it."
+                 + (store.walkPhotos > 0 ? " \(store.walkPhotos) photo\(store.walkPhotos == 1 ? "" : "s") so far." : ""))
+                .font(.caption).foregroundColor(palette.muted)
+            HStack(spacing: 8) {
+                Button(action: onTakePhoto) {
+                    Label("Take photo", systemImage: "camera.fill")
+                        .font(.caption.bold())
+                        .padding(.horizontal, 12).padding(.vertical, 9)
+                        .background(palette.primaryBg).foregroundColor(palette.primaryInk)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+                Button { store.endWalk() } label: {
+                    Label("End walk", systemImage: "stop.fill")
+                        .font(.caption.bold())
+                        .padding(.horizontal, 12).padding(.vertical, 9)
+                        .background(palette.secondaryBg).foregroundColor(palette.secondaryInk)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+}
+
 private struct NotesTabView: View {
     @EnvironmentObject var store: FieldStore
     let visit: Visit
@@ -1098,6 +1148,21 @@ private struct NotesTabView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            if !store.isWalking {
+                FieldCard(palette: palette) {
+                    Text("Walk and talk").font(.headline).foregroundColor(palette.ink)
+                    Text("Walk the yard and talk about what you see: trees, drainage, what the client wants. Take a photo whenever you point something out, and what you said goes with that photo.")
+                        .font(.caption).foregroundColor(palette.muted)
+                    Button { store.startWalk() } label: {
+                        Label("Start walk and talk", systemImage: "mic.fill")
+                            .font(.caption.bold())
+                            .padding(.horizontal, 12).padding(.vertical, 9)
+                            .background(palette.primaryBg).foregroundColor(palette.primaryInk)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                    }
+                    .disabled(store.audio.isRecording)
+                }
+            }
             FieldCard(palette: palette) {
                 Text("Visit notes & offline voice memos").font(.headline).foregroundColor(palette.ink)
 
@@ -1129,6 +1194,7 @@ private struct NotesTabView: View {
                             .foregroundColor(store.audio.isRecording ? palette.dangerInk : palette.secondaryInk)
                             .clipShape(RoundedRectangle(cornerRadius: 8))
                     }
+                    .disabled(store.isWalking)
                     Button(draft.editingId != nil ? "Update note" : "Save note") {
                         store.saveNote(text: draft.text, editingId: draft.editingId)
                         draft = NoteDraft()
@@ -1158,8 +1224,13 @@ private struct NotesTabView: View {
                 }
                 ForEach(Array(scoped)) { n in
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("\(n.file == nil ? "Observation" : "Voice memo") · \(formatDate(n.created))")
+                        Text("\(n.walkId != nil ? (n.photoId != nil ? "Walk and talk · with photo" : "Walk and talk") : n.file == nil ? "Observation" : "Voice memo") · \(formatDate(n.created))")
                             .font(.caption2.bold()).foregroundColor(palette.muted)
+                        if let pid = n.photoId, let photo = visit.photos.first(where: { $0.id == pid }) {
+                            FieldPhotoThumbnail { try? store.mediaURL(visitId: visit.id, relative: photo.file) }
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                                .accessibilityLabel("Photo taken after this")
+                        }
                         if !n.text.isEmpty {
                             Text(n.text).font(.subheadline).foregroundColor(palette.ink)
                         }
@@ -1303,6 +1374,7 @@ private struct PackTabView: View {
                             .foregroundColor(palette.primaryInk)
                             .clipShape(RoundedRectangle(cornerRadius: 9))
                     }
+                    .disabled(store.isWalking)
                 }
             }
         }

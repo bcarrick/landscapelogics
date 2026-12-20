@@ -59,3 +59,5 @@
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
 
 .field-address-options{display:grid;gap:5px}.field-address-options small{display:block;color:var(--muted)}
+.field-talk h2{display:flex;align-items:center;gap:8px}.field-talk.active{border-color:#8d332e}.field-talk-dot{width:10px;height:10px;border-radius:50%;background:#c0392b;animation:field-talk-pulse 1.2s ease-in-out infinite}@keyframes field-talk-pulse{50%{opacity:.35}}.field-said{display:block;font-style:italic;white-space:normal}
+@media (prefers-reduced-motion:reduce){.field-talk-dot{animation:none}}

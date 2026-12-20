@@ -170,6 +170,10 @@ struct FieldNote: Codable, Identifiable, Equatable {
     var text: String
     var file: String?
     var transcription: String? // "recorded" | "transcribed"
+    /// Walk and talk: the walk this stretch of talk belongs to, and the photo taken right after it (what was said goes
+    /// with that photo). Both nil on ordinary notes and memos. See walk.ts and docs/field-visit-package.md.
+    var walkId: String? = nil
+    var photoId: String? = nil
 }
 
 struct FieldTask: Codable, Equatable, Identifiable {

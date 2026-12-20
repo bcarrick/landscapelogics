@@ -55,6 +55,10 @@ When it finishes, tap **Take on-site photo** to add photos of the yard as it is 
 
 Signed in, each capture saves to the account in the same place as Studio's saved captures (`fieldArchivePlan` in `packages/studio/src/gis/fieldCapture.ts`): files under `users/{uid}/captures/{captureId}/{captureId}/` in Storage with `capture-manifest.json`, and the record at `users/{uid}/captures/{captureId}` in Firestore. Studio's **Capture data** panel finds it on any project at the same address. Adding or removing an on-site photo saves it again, uploading only what changed; a capture that couldn't be saved retries when the connection returns. Captures are kept on the phone (iPhone: Application Support/native-field/captures; Android: app files/captures) until **Remove from phone**.
 
+### Walk and talk
+
+On a visit's **Notes** tab, **Start walk and talk** records while the crew walks the yard and talks about what they see. **Take photo** ends the stretch of talk and opens the camera, and what was said goes with that photo; the recording then carries on until **End walk**. Each stretch is saved as a voice memo note (with `walkId` and `photoId`, `src/field/walk.ts`) and transcribed offline in the background, so it works with no signal. The photo list shows the words under each photo, and the visit package adds a **Walk and talk** section to `context.md` and the design's notes, which Studio's AI proposal options start from. Same on iPhone (`FieldStore.swift`) and Android (`MainActivity.java`).
+
 ### Sync visits to the Landscape Logics cloud
 
 Sign in to the same Google account as the Landscape Logics web app in **Field settings**. In a regular visit’s **Job pack → Handoff**, optionally choose **Link CRM project**, then tap **Finish & sync**. Use **Sync visit to Studio** to upload without closing the visit. A queued visit stays on the phone and retries when the connection returns or the app reopens. Only that account can upload a visit already queued for it. Practice visits can be exported for training.
