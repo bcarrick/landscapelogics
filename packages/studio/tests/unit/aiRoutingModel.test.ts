@@ -7,8 +7,10 @@ import {
   AI_FEATURES,
   GEMINI_MODELS,
   LOCAL_MODEL_PRESETS,
+  AI_ROUTING_SETTINGS_EMAIL,
   aiRoutingDocument,
   baseUrlProblem,
+  canConfigureAiRouting,
   defaultAiRouting,
   formatMs,
   localModelChoices,
@@ -104,6 +106,18 @@ test('timeouts shown match the server: proposals the full setting, short jobs 25
   assert.equal(formatMs(null), '–');
 });
 
+test('AI routing Settings is limited to one account, case-insensitively', () => {
+  assert.equal(AI_ROUTING_SETTINGS_EMAIL, 'brett.carrick@gmail.com');
+  assert.equal(canConfigureAiRouting('brett.carrick@gmail.com'), true);
+  assert.equal(canConfigureAiRouting('Brett.Carrick@Gmail.com'), true);
+  assert.equal(canConfigureAiRouting('  brett.carrick@gmail.com  '), true);
+  assert.equal(canConfigureAiRouting('armstrongpropertycareco@gmail.com'), false);
+  assert.equal(canConfigureAiRouting('dan@example.com'), false);
+  assert.equal(canConfigureAiRouting(''), false);
+  assert.equal(canConfigureAiRouting(null), false);
+  assert.equal(canConfigureAiRouting(undefined), false);
+});
+
 test('in step with the Cloud Functions and firestore.rules', () => {
   const model = read('../../apps/web/functions/src/model.ts');
   const server = [...(/DESIGN_MODELS = \[([^\]]*)\]/.exec(model)?.[1] ?? '').matchAll(/'(gemini-[^']+)'/g)].map((m) => m[1]);
@@ -112,6 +126,7 @@ test('in step with the Cloud Functions and firestore.rules', () => {
   assert.deepEqual(ids, features);
   const prefs = read('../../apps/web/functions/src/aiRoutingPrefs.ts');
   assert.match(prefs, /LOCAL_MODEL_PRESETS = \['big', 'muse-glimmer-1\.5', 'qwen3\.8-27b', 'fast'\]/);
+  assert.match(prefs, /AI_ROUTING_SETTINGS_EMAIL = 'brett\.carrick@gmail\.com'/);
   for (const [f, cap] of [['designGenerate', '120_000'], ['summarizeNotes', '60_000'], ['leadRead', '60_000'], ['leadDraft', '90_000'], ['leadReplyDraft', '60_000']]) {
     assert.match(prefs, new RegExp(`${f}: ${cap},`), `${f} cap`);
   }

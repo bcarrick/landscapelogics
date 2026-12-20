@@ -8,7 +8,7 @@
 import { HttpsError } from 'firebase-functions/v2/https';
 import { ThinkingLevel } from '@google/genai';
 import { DESIGN_MODELS, THINKING_MODELS, type AiFeature } from './model.js';
-import { geminiModelFor, localTimeoutFor, parseAiRouting, type AiRoute, type AiRoutingPrefs, type ReasoningEffort } from './aiRoutingPrefs.js';
+import { canConfigureAiRouting, defaultAiRouting, geminiModelFor, localTimeoutFor, parseAiRouting, type AiRoute, type AiRoutingPrefs, type ReasoningEffort } from './aiRoutingPrefs.js';
 import { assertPublicHost, type LocalConfig, type Resolver } from './aiLocalConfig.js';
 
 export type Part = { text?: string; inlineData?: { mimeType: string; data: string } };
@@ -55,6 +55,8 @@ export interface RouterDeps {
   loadPrefs(uid: string): Promise<unknown>;
   /** The person's local endpoint, or null. */
   loadLocal(uid: string, email?: string): Promise<LocalConfig | null>;
+  /** The person's email when a Firestore trigger only knows the uid. */
+  emailFor?(uid: string): Promise<string | null | undefined>;
   /** Vertex AI generateContent. */
   gemini(call: GeminiCall): Promise<{ text?: string | null }>;
   fetch: typeof fetch;
@@ -413,7 +415,9 @@ export class AiRouter {
   /** Runs one AI request on the route the designer chose. Gemini errors are thrown as they come (geminiError maps them). */
   async generate(req: RouteRequest): Promise<RouteResult> {
     const started = this.now();
-    const prefs = await this.prefs(req.uid);
+    const email = req.email ?? (this.deps.emailFor ? ((await this.deps.emailFor(req.uid)) ?? undefined) : undefined);
+    // Local vs Gemini routing is limited to one account; everyone else stays on the default Gemini path.
+    const prefs = canConfigureAiRouting(email) ? await this.prefs(req.uid) : defaultAiRouting();
     const log = (r: RouteResult) =>
       this.deps.log?.('aiRoute', {
         uid: req.uid,

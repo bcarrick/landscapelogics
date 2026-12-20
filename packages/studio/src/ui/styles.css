@@ -1398,6 +1398,14 @@ textarea.input {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-height: 0;
+}
+/* Flex items shrink by default. overflow other than visible also drops a child's
+   automatic minimum size to 0, so a bordered block (the AI routing table) can
+   collapse to a sliver while the rest of Settings keeps its height. Keep every
+   dialog block at its content size; the body itself scrolls. */
+.modal-body > * {
+  flex-shrink: 0;
 }
 .modal-foot {
   display: flex;
@@ -6399,6 +6407,9 @@ button.cap-chip:hover {
   border: 1px solid var(--border);
   border-radius: 6px;
   overflow: hidden;
+  flex-shrink: 0;
+  min-width: 0;
+  width: 100%;
 }
 .ai-route-head,
 .ai-route-row {
@@ -6438,4 +6449,16 @@ button.cap-chip:hover {
 .ai-route-model {
   width: 100%;
   min-width: 0;
+}
+@media (max-width: 520px) {
+  .ai-route-head,
+  .ai-route-row {
+    grid-template-columns: minmax(0, 1fr) 48px 48px;
+  }
+  .ai-route-head span:nth-child(4) {
+    display: none;
+  }
+  .ai-route-row > span:nth-child(4) {
+    grid-column: 1 / -1;
+  }
 }

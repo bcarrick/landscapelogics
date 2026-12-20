@@ -13,6 +13,7 @@ import {
   LOCAL_TIMEOUT_CHOICES,
   baseUrlProblem,
   clearLocalEndpoint,
+  canConfigureAiRouting,
   fetchLocalEndpoint,
   formatMs,
   getAiRouting,
@@ -103,6 +104,7 @@ function TestResults({ result }: { result: AiRoutingTestResult }) {
 export function AIRoutingSettings() {
   const auth = useAuth();
   const uid = auth.status === 'signed-in' ? auth.user?.uid ?? null : null;
+  const allowed = canConfigureAiRouting(auth.user?.email);
   const [prefs, setPrefs] = useState<AiRouting | null>(null);
   const [endpoint, setEndpoint] = useState<LocalEndpointStatus | null>(null);
   const [url, setUrl] = useState('');
@@ -115,7 +117,7 @@ export function AIRoutingSettings() {
   const saveSeq = useRef(0);
 
   useEffect(() => {
-    if (!uid) return;
+    if (!uid || !allowed) return;
     let cancelled = false;
     getAiRouting(uid)
       .then((p) => !cancelled && setPrefs(p))
@@ -130,7 +132,9 @@ export function AIRoutingSettings() {
     return () => {
       cancelled = true;
     };
-  }, [uid]);
+  }, [uid, allowed]);
+
+  if (!allowed) return null;
 
   if (!uid) {
     return (

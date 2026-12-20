@@ -184,6 +184,14 @@ public struct AIRoutingPreferences: Equatable, Sendable {
 }
 
 public enum CloudAIRoutingPreferences {
+    /// Settings → AI Routing (local endpoint, Local vs Gemini) is limited to this account.
+    public static let settingsEmail = "brett.carrick@gmail.com"
+
+    /// Case-insensitive match for the account that may see and change Local vs Gemini routing.
+    public static func canConfigure(email: String?) -> Bool {
+        (email ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == settingsEmail
+    }
+
     /// The Gemini models the functions allow (DESIGN_MODELS in apps/web/functions/src/model.ts).
     public static let geminiModels = ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini-3.8-flash"]
     public static let geminiAuto = "auto"

@@ -29,6 +29,14 @@ export interface AiFeatureInfo {
   description: string;
 }
 
+/** Settings → AI Routing (local endpoint, Local vs Gemini) is limited to this account. */
+export const AI_ROUTING_SETTINGS_EMAIL = 'brett.carrick@gmail.com';
+
+/** Case-insensitive match for the account that may see and change Local vs Gemini routing. */
+export function canConfigureAiRouting(email: string | null | undefined): boolean {
+  return (email ?? '').trim().toLowerCase() === AI_ROUTING_SETTINGS_EMAIL;
+}
+
 export const AI_FEATURES: AiFeatureInfo[] = [
   { id: 'designGenerate', label: 'Design & Proposals', description: 'AI proposal options and Edit design with AI, on the web, Windows and Mac.' },
   { id: 'summarizeNotes', label: 'Field Note Summaries', description: 'Site note and recording summaries in the iPhone and Android Field app.' },

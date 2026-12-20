@@ -46,7 +46,7 @@ import { takeQuota, tryQuota } from './rateLimit.js';
 import { SUMMARY_INSTRUCTIONS, SUMMARY_MAX_BYTES, SUMMARY_MODEL } from './model.js';
 import { AiRouter, LocalAiError, callLocal, listLocalModels, type RouteResult } from './aiRouter.js';
 import { AI_LOCAL_SLOT_MISSING, AI_LOCAL_SLOT_MISSING_MESSAGE, AiLocalConfigs, assertPublicHost, normalizeBaseUrl } from './aiLocalConfig.js';
-import { parseAiRouting } from './aiRoutingPrefs.js';
+import { canConfigureAiRouting, parseAiRouting } from './aiRoutingPrefs.js';
 import { validateDesignRequest } from './validate.js';
 import { parseMapsKeyPurpose } from './mapsKey.js';
 import {
@@ -147,6 +147,7 @@ const aiRouter = new AiRouter({
     const who = email ?? (await emailFor(uid));
     return who ? aiLocal.get(who) : null;
   },
+  emailFor,
   gemini: (call) => gemini().models.generateContent(call as Parameters<GoogleGenAI['models']['generateContent']>[0]),
   fetch: (...args) => fetch(...args),
   resolve: resolveHost,
@@ -313,9 +314,16 @@ function plainObject(data: unknown, allowed: string[]): Record<string, unknown> 
   return data as Record<string, unknown>;
 }
 
+function requireAiRoutingAccount(member: { email: string }) {
+  if (!canConfigureAiRouting(member.email)) {
+    throw new HttpsError('permission-denied', 'AI routing isn’t available on this account.');
+  }
+}
+
 /** Settings → AI Routing: is a local endpoint set up? The address, and the key's last 4 characters only. */
 export const aiLocalConfigStatus = onCall(keySettings, async (req) => {
   const member = await requireMember(req, 'aiLocalConfigStatus');
+  requireAiRoutingAccount(member);
   await takeQuota(member.uid, 'keySettings', [{ name: 'per hour', windowSeconds: 3_600, max: 60 }]);
   return aiLocal.status(member.email);
 });
@@ -323,6 +331,7 @@ export const aiLocalConfigStatus = onCall(keySettings, async (req) => {
 /** Settings → AI Routing: save the local endpoint's address and, when given, its API key ('' removes the key). */
 export const setAiLocalConfig = onCall(keySettings, async (req) => {
   const member = await requireMember(req, 'setAiLocalConfig');
+  requireAiRoutingAccount(member);
   const data = plainObject(req.data, ['baseUrl', 'apiKey']);
   // Checked before the quota and before anything is written.
   const baseUrl = normalizeBaseUrl(data.baseUrl);
@@ -338,6 +347,7 @@ export const setAiLocalConfig = onCall(keySettings, async (req) => {
 /** Settings → AI Routing: forget the local endpoint (its Secret Manager versions are disabled, not destroyed). */
 export const clearAiLocalConfig = onCall(keySettings, async (req) => {
   const member = await requireMember(req, 'clearAiLocalConfig');
+  requireAiRoutingAccount(member);
   await takeQuota(member.uid, 'keySettings', [{ name: 'per hour', windowSeconds: 3_600, max: 60 }]);
   const status = await aiLocal.clear(member.email);
   logger.info('clearAiLocalConfig', { uid: member.uid });
@@ -360,6 +370,7 @@ function testError(error: unknown): { reason: string; error: string } {
  */
 export const testAiRouting = onCall({ ...guarded, timeoutSeconds: 120, maxInstances: 2 }, async (req) => {
   const member = await requireMember(req, 'testAiRouting');
+  requireAiRoutingAccount(member);
   const data = plainObject(req.data, ['model', 'compare']);
   if (data.model !== undefined && (typeof data.model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}$/.test(data.model))) {
     throw new HttpsError('invalid-argument', 'That model name isn’t allowed.');
@@ -724,6 +735,7 @@ export const leadRead = onDocumentCreated(
     try {
       const r = await aiRouter.generate({
         uid,
+        email: (await emailFor(uid)) ?? undefined,
         feature: 'leadRead',
         systemInstruction: LEAD_READ_INSTRUCTIONS,
         contents: [{ role: 'user', parts }],
@@ -928,6 +940,7 @@ async function draftLead(uid: string, leadId: string, style: PlanStyle, asked = 
   try {
     const r = await aiRouter.generate({
       uid,
+      email: (await emailFor(uid)) ?? undefined,
       feature: 'leadDraft',
       systemInstruction: LEAD_DRAFT_INSTRUCTIONS,
       contents: [{ role: 'user', parts }],
