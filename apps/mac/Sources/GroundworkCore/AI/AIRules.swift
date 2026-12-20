@@ -91,8 +91,10 @@ public enum AIRules {
     public static func priceList(_ prices: [String: Double]) -> String { string("priceList", [prices]) }
     public static func catalogDigest(zone: Double?) -> String { string("catalogDigest", [zone.map { $0 as Any } ?? NSNull()]) }
 
-    public static func planPromptText(customerInput: String, tiers: [AITier], budget: String?, zone: Double?, prices: String, designText: String, style: AIPlanStyle = .ideas) -> String {
+    /// `picks`: idea cards the designer picked (AIIdeas); each steers an option, or all of them the one plan.
+    public static func planPromptText(customerInput: String, tiers: [AITier], budget: String?, zone: Double?, prices: String, designText: String, style: AIPlanStyle = .ideas, picks: [DesignIdea] = []) -> String {
         var input: [String: Any] = ["customerInput": customerInput, "tiers": tiers.map(\.rawValue), "style": style.rawValue]
+        if !picks.isEmpty { input["picks"] = picks.map { ["name": $0.name, "pitch": $0.pitch, "scope": $0.scope] as [String: Any] } }
         if let budget, !budget.isEmpty { input["budget"] = budget }
         if let zone { input["zone"] = zone }
         return string("planPromptText", [input, prices, designText])

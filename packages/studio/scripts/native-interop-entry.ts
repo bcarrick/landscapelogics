@@ -65,6 +65,26 @@ export function normalizePlanJson(text: string, tiers: Tier[], style: PlanStyle)
   }
 }
 
+// Idea cards for AI proposal options (src/ai/ideas.ts): the instant starters, the fresh-ideas request and the
+// one-option redraft, so the Mac's options form offers the same ideas the web app does.
+export { IDEAS_SCHEMA, VIBES, hasVibe, toggleVibe, ideasPromptText, remixPromptText } from '../src/ai/ideas';
+export { siteLayoutText } from '../src/ai/designPrompts';
+import { normalizeIdeas, starterIdeas } from '../src/ai/ideas';
+
+/** starterIdeas as JSON text (an array of ideas). */
+export function starterIdeasJson(designText: string, customerInput: string, max?: number): string {
+  return JSON.stringify(starterIdeas(designText, customerInput, max));
+}
+
+/** normalizeIdeas on a model reply, as JSON text (an array of ideas), or '' when the reply isn't JSON. */
+export function normalizeIdeasJson(text: string, avoid: string[]): string {
+  try {
+    return JSON.stringify(normalizeIdeas(parseModelJson(text), avoid ?? []));
+  } catch {
+    return '';
+  }
+}
+
 export function catalogDigest(zone?: number | null) {
   return catalogDigestFor({ plants: PLANTS, materials: MATERIALS, items: ITEMS }, zone);
 }

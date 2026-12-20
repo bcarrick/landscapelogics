@@ -42,9 +42,12 @@ import {
   planRetryText,
   BAD_REPLY_TEXT,
   DEFAULT_PLAN_STYLE,
+  siteLayoutText,
   type PlanInput,
   type ProposalPlan,
+  type ProposalOption,
 } from './designPrompts';
+import { IDEAS_SCHEMA, ideasPromptText, normalizeIdeas, remixBudget, remixPromptText, type DesignIdea, type IdeasInput, type RemixKind } from './ideas';
 
 // The rules, schemas and prompt text live in designPrompts.ts so Landscape Logics for Mac sends Gemini exactly the same.
 export { DEFAULT_MODEL, FALLBACK_MODELS, BUILD_MODEL, isBillingError } from './designPrompts';
@@ -281,6 +284,34 @@ export async function planProposals(input: PlanInput, signal?: AbortSignal): Pro
   }
   if (!got.plan.options.length) throw new Error('Gemini returned no options. Try adding more detail to the customer input.');
   return got.plan;
+}
+
+/**
+ * Fresh idea cards for this property (ideas.ts), from one quick request on the default (fast) model. Nothing in the
+ * design changes. Ideas named in `input.avoid` aren't repeated.
+ */
+export async function suggestIdeas(input: IdeasInput, signal?: AbortSignal): Promise<DesignIdea[]> {
+  const design = await runAgentTool('get_design', {});
+  const contents: Content[] = [{ role: 'user', parts: [{ text: ideasPromptText(input, priceList(), design.text, siteLayoutText(design.text)) }] }];
+  const text = await abortable(withFallback((model) => generate(model, IDEAS_SCHEMA, contents)), signal);
+  const ideas = normalizeIdeas(parseModelJson(text), input.avoid ?? []);
+  if (!ideas.length) throw new Error('Gemini sent no usable ideas. Try again.');
+  return ideas;
+}
+
+/**
+ * Redraft option `index` of a plan: another idea at the same budget, a cheaper version or a bigger one. Returns the
+ * new option on the same tier (its budget kept near the target when the model leaves it out).
+ */
+export async function remixOption(plan: ProposalPlan, index: number, how: RemixKind, customerInput: string, signal?: AbortSignal): Promise<ProposalOption> {
+  const opt = plan.options[index];
+  if (!opt) throw new Error('That option is no longer in the set.');
+  const design = await runAgentTool('get_design', {});
+  const contents: Content[] = [{ role: 'user', parts: [{ text: remixPromptText(plan, index, how, customerInput, priceList(), design.text, siteLayoutText(design.text)) }] }];
+  const text = await abortable(withFallback((model) => generate(model, PLAN_SCHEMA, contents)), signal);
+  const got = normalizePlan(parseModelJson(text), [opt.tier], plan.style ?? DEFAULT_PLAN_STYLE).plan.options[0];
+  if (!got) throw new Error('Gemini sent no option back. Try again.');
+  return { ...got, tier: opt.tier, budget: got.budget || remixBudget(opt.budget, how) || opt.budget };
 }
 
 /** A promise that rejects with an AbortError as soon as `signal` aborts (the request itself keeps running on the server). */

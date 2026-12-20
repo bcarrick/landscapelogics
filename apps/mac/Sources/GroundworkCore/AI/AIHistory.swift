@@ -280,5 +280,6 @@ public enum AIHistory {
         crm.otherFields["aiPlan"] = nil
         crm.otherFields["aiOptionSets"] = nil
         crm.otherFields["aiEdits"] = nil
+        crm.otherFields["aiIdeas"] = nil
     }
 }

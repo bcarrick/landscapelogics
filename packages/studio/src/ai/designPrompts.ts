@@ -5,6 +5,7 @@
 import { DESIGN_TOOL_DECLARATIONS } from './toolDeclarations';
 import { DEFAULT_PRICES } from '../data/smartData';
 import { appCheckMessage, isAppCheckError } from '../cloud/appCheckToken';
+import { picksText } from './ideas';
 
 // ------------------------------------------------------------------ models
 
@@ -184,6 +185,8 @@ export interface PlanInput {
   zone?: number;
   /** default 'ideas' */
   style?: PlanStyle;
+  /** idea cards the designer picked (ideas.ts): each steers an option, or all of them the one plan */
+  picks?: { name: string; pitch: string; scope: string[] }[];
 }
 
 // ------------------------------------------------------------------ pricing and catalog
@@ -280,6 +283,7 @@ export function planPromptText(input: PlanInput, prices: string, designText: str
     'Write proposal options for this property. Do not edit anything yet; another step will build each option.',
     `Options wanted: exactly ${input.tiers.length}, one for each of these tiers, in this order: ${input.tiers.join(', ')}.`,
     styleText(style, input.tiers),
+    picksText(input.picks ?? [], input.tiers, style),
     input.budget
       ? ladder.length > 1
         ? `Client budget: ${input.budget}. Keep "${ladder[0]}" below or at the low end of it, ${ladder.length > 2 ? `"${ladder[1]}" near it, ` : ''}and "${ladder[ladder.length - 1]}" at the top of it or up to 25% above.`

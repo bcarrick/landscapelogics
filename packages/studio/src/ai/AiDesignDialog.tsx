@@ -1,5 +1,7 @@
 // AI Design dialog (Gemini via Firebase AI Logic).
-//   Proposals: customer input → Gemini drafts a brief and Good / Better / Best options → you edit them → each
+//   Proposals: idea cards for this yard show at once (instant starters, then fresh ideas from Gemini, ai/ideas.ts);
+//              the designer picks some, adds the client's wishes and how the options should differ →
+//              Gemini drafts a brief and Good / Better / Best options → you edit or remix them, or add more ideas → each
 //              option is built on its own copy of the "before" (the captured design stays untouched), live in
 //              the editor, saved as a linked design option for the same client.
 //   Edit:      a plain request ("move the patio 4 ft east, add a fire pit") applied to the open design.
@@ -8,7 +10,7 @@
 // The customer input is kept as the client's requirements and every drafted set of options in the design's history
 // as soon as Gemini drafts it, with the designer's edits as they're made, so closing the dialog loses nothing and
 // reopening needs no new AI call. Each built option keeps its brief and a link back (crm/requirements.ts).
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Sparkles, Square, Check, AlertTriangle, Wrench, FolderOpen, History, MonitorPlay } from 'lucide-react';
 import { store, useStore } from '../app/store';
 import { flushSave, duplicateProjectAsOption, loadProject, updateSavedProjectCrm } from '../app/persistence';
@@ -27,6 +29,7 @@ import {
   setPlan as planOfSet,
   setTitle,
   updateOptionSet,
+  MAX_OPTIONS,
   type AiEditRecord,
   type AiOptionSet,
 } from '../crm/aiHistory';
@@ -40,8 +43,11 @@ import { defaultProjectCrm } from '../crm/types';
 import { uid } from '../lib/random';
 import { Modal } from '../ui/Dialogs';
 import { Markdown } from './Markdown';
-import { Button, Segmented, TextInput, Toggle } from '../ui/kit';
-import { planProposals, runDesignAgent, optionInstructions, explainAiError, isBillingError, lastModelUsed, modelOrder, BUILD_MODEL, DEFAULT_PLAN_STYLE, type ProposalPlan, type PlanStyle, type Tier, type AgentEvent } from './gemini';
+import { Button, Segmented } from '../ui/kit';
+import { planProposals, runDesignAgent, optionInstructions, explainAiError, isBillingError, lastModelUsed, modelOrder, suggestIdeas, remixOption, BUILD_MODEL, DEFAULT_PLAN_STYLE, type ProposalPlan, type PlanStyle, type Tier, type AgentEvent } from './gemini';
+import { IDEAS_FRESH_MS, ideaToOption, readSavedIdeas, starterIdeas, writeSavedIdeas, type DesignIdea, type RemixKind } from './ideas';
+import { IdeaBoard, MoreIdeas, OptionBoard, StyleCards, VibeChips, TIER_COLOR as TIER_COLOR_OF, type BuiltNote } from './ProposalIdeas';
+import { runAgentTool } from '../agent/agentTools';
 
 type Mode = 'proposals' | 'edit' | 'history';
 type Phase = 'input' | 'planning' | 'review' | 'building' | 'done';
@@ -116,6 +122,19 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
   const logRef = useRef<HTMLDivElement>(null);
   const nextId = useRef(1);
   const beforeName = useRef(project.name);
+  // Idea cards (ai/ideas.ts): instant starters from the design and the input, plus fresh ideas from Gemini, asked
+  // for as soon as the form opens and kept on the design (crm.aiIdeas) so reopening shows them with no new call.
+  const [designText, setDesignText] = useState('');
+  const [aiIdeas, setAiIdeas] = useState<DesignIdea[]>(() => readSavedIdeas(project.crm)?.ideas ?? []);
+  const [ideasBusy, setIdeasBusy] = useState(false);
+  const [ideasNote, setIdeasNote] = useState('');
+  const [picked, setPicked] = useState<DesignIdea[]>([]);
+  const [starterInput, setStarterInput] = useState('');
+  const [prefilled, setPrefilled] = useState(false);
+  const [remixing, setRemixing] = useState<{ index: number; how: RemixKind } | null>(null);
+  const [progress, setProgress] = useState<{ name: string; state: 'wait' | 'now' | 'ok' | 'err' }[]>([]);
+  const ideasAsked = useRef(false);
+  const ideasAbort = useRef<AbortController | null>(null);
 
   const sets = readOptionSets(project.crm);
   const builtNow = useBuiltDesigns(sets);
@@ -146,7 +165,7 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
       if (live && cli?.name) setClientName(cli.name);
       const text = aiDialogPrefill(project.info.notes, crm, cli);
       if (live && text) setInput((v) => v || text);
-    })();
+    })().finally(() => live && setPrefilled(true));
     return () => {
       live = false;
     };
@@ -156,6 +175,86 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
   }, [log]);
+
+  // The design summary the starter ideas read (what the yard has and lacks). A local call, no AI.
+  useEffect(() => {
+    let live = true;
+    setAiIdeas(readSavedIdeas(store.get().project.crm)?.ideas ?? []);
+    setPicked([]);
+    void runAgentTool('get_design', {})
+      .then((r) => live && setDesignText(r.text))
+      .catch(() => null);
+    return () => {
+      live = false;
+    };
+  }, [project.id]);
+
+  // Starters follow the customer input as it's typed ("kids" brings Play lawn), a moment after the last keystroke.
+  useEffect(() => {
+    const t = window.setTimeout(() => setStarterInput(input), 350);
+    return () => window.clearTimeout(t);
+  }, [input]);
+  const starters = useMemo(() => starterIdeas(designText, starterInput), [designText, starterInput]);
+  /** every idea on screen: picked ones stay even when the input no longer suggests them */
+  const allIdeas = useMemo(() => {
+    const seen = new Set<string>();
+    const key = (i: DesignIdea) => i.name.toLowerCase();
+    return [...starters, ...aiIdeas.slice(0, 12), ...picked].filter((i) => (seen.has(key(i)) ? false : (seen.add(key(i)), true)));
+  }, [starters, aiIdeas, picked]);
+  const latestIdeas = useRef(allIdeas);
+  latestIdeas.current = allIdeas;
+  const latestAi = useRef(aiIdeas);
+  latestAi.current = aiIdeas;
+
+  /** Ask Gemini for fresh ideas; `more` adds a new batch to the ones shown, otherwise they replace the saved ones. */
+  const askIdeas = async (more: boolean) => {
+    ideasAbort.current?.abort();
+    const ctl = (ideasAbort.current = new AbortController());
+    const designId = store.get().project.id;
+    setIdeasBusy(true);
+    setIdeasNote('');
+    try {
+      const avoid = [...latestIdeas.current, ...latestAi.current].map((i) => i.name);
+      const got = await suggestIdeas({ customerInput: input, budget, zone: project.site.zone ?? undefined, avoid }, ctl.signal);
+      if (ctl.signal.aborted || store.get().project.id !== designId) return;
+      const next = more ? [...got, ...latestAi.current] : got;
+      setAiIdeas(next);
+      store.update(
+        (d) => {
+          if (!d.crm) d.crm = defaultProjectCrm(d.id);
+          writeSavedIdeas(d.crm, next);
+        },
+        { history: false },
+      );
+      void flushSave();
+    } catch (e) {
+      if ((e as Error)?.name === 'AbortError' || ctl.signal.aborted) return;
+      setIdeasNote(explainAiError(e));
+    } finally {
+      if (ideasAbort.current === ctl) {
+        ideasAbort.current = null;
+        setIdeasBusy(false);
+      }
+    }
+  };
+
+  // Fresh ideas the moment the options form opens (once the client's requirements are filled in), unless this
+  // design already has recent ones.
+  useEffect(() => {
+    if (!prefilled || mode !== 'proposals' || ideasAsked.current) return;
+    ideasAsked.current = true;
+    const saved = readSavedIdeas(store.get().project.crm);
+    if (saved && Date.now() - saved.created < IDEAS_FRESH_MS) return;
+    void askIdeas(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefilled, mode]);
+  useEffect(() => () => ideasAbort.current?.abort(), []);
+
+  const togglePick = (id: string) => {
+    const idea = allIdeas.find((i) => i.id === id);
+    if (!idea) return;
+    setPicked((list) => (list.some((i) => i.id === id) ? list.filter((i) => i.id !== id) : [...list, idea]));
+  };
 
   const budget = project.crm?.budgetRange || (project.crm?.budgetTarget ? `$${project.crm.budgetTarget.toLocaleString()}` : '');
   const pickedTiers = (Object.keys(tiers) as Tier[]).filter((t) => tiers[t]);
@@ -210,12 +309,13 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
   const makePlan = async () => {
     setError('');
     setPhase('planning');
-    setStatus('Reading the property and the customer input…');
+    setStatus(picked.length ? `Turning ${picked.length === 1 ? 'your idea' : `your ${picked.length} ideas`} into options…` : 'Reading the property and coming up with options…');
     const ctl = (abort.current = new AbortController());
     try {
       // The customer input is the client's requirements: keep it before the AI call, so it's saved even if that fails.
       await saveOpenProjectRequirements(input).catch(() => null);
-      const p = await planProposals({ customerInput: input, tiers: pickedTiers, budget, zone: project.site.zone ?? undefined, style }, ctl.signal);
+      const picks = picked.map((i) => ({ name: i.name, pitch: i.pitch, scope: i.scope }));
+      const p = await planProposals({ customerInput: input, tiers: pickedTiers, budget, zone: project.site.zone ?? undefined, style, picks }, ctl.signal);
       // Saved in the design's history right away: closing the dialog now loses nothing.
       const id = uid('aiset');
       store.update(
@@ -314,10 +414,13 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
       beforeName.current = before.name;
       const currentSet = setId && setHome.current === before.id ? setId : null;
       const chosen = plan.options.map((opt, at) => ({ opt, at })).filter((_, i) => include[i]);
+      setProgress(chosen.map(({ opt }) => ({ name: opt.name, state: 'wait' })));
+      const mark = (i: number, state: 'now' | 'ok' | 'err') => setProgress((list) => list.map((x, j) => (j === i ? { ...x, state } : x)));
       for (const [i, { opt, at }] of chosen.entries()) {
         if (ctl.signal.aborted) break;
         setStatus(`Building option ${i + 1} of ${chosen.length}: ${opt.name}`);
         push(`— ${TIER_LABEL[opt.tier]}: ${opt.name} —`, 'ok');
+        mark(i, 'now');
         const copy = await duplicateProjectAsOption(before.id, {
           name: `${before.name} – ${opt.name}`,
           optionTier: opt.tier === 'custom' ? '' : opt.tier,
@@ -350,11 +453,13 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
             { history: false },
           );
           doneCount.current++;
+          mark(i, 'ok');
           setBuilt((b) => [...b, { id: copy.id, name: copy.name, summary }]);
         } catch (e) {
           if ((e as Error)?.name === 'AbortError') throw e;
           const msg = explainAiError(e);
           push(msg, 'err');
+          mark(i, 'err');
           setBuilt((b) => [...b, { id: copy.id, name: copy.name, summary: '', error: msg }]);
           // Billing, quota, App Check and setup errors will fail every remaining option the same way: stop here.
           if (isBillingError(e) || /\b429\b|RESOURCE_EXHAUSTED|quota|appCheck\/|App attestation|SERVICE_DISABLED/i.test((e as Error)?.message ?? '')) {
@@ -435,7 +540,65 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
   const editOption = (i: number, patch: Partial<ProposalPlan['options'][number]>) =>
     setPlan((p) => (p ? { ...p, options: p.options.map((o, j) => (j === i ? { ...o, ...patch } : o)) } : p));
 
+  /** Redraft one option with Gemini (another idea, cheaper, bigger); the rest of the set stays as it is. */
+  const remix = async (i: number, how: RemixKind) => {
+    if (!plan || remixing) return;
+    setError('');
+    setRemixing({ index: i, how });
+    const ctl = (abort.current = new AbortController());
+    try {
+      const o = await remixOption(plan, i, how, input, ctl.signal);
+      setPlan((p) => (p ? { ...p, options: p.options.map((x, j) => (j === i ? o : x)) } : p));
+      setInclude((s) => s.map((x, j) => (j === i ? true : x)));
+    } catch (e) {
+      if ((e as Error)?.name !== 'AbortError') setError(explainAiError(e));
+    } finally {
+      if (abort.current === ctl) abort.current = null;
+      setRemixing(null);
+    }
+  };
+
+  /** An idea added to the set as one more option (Custom tier), with no AI call. */
+  const addIdea = (idea: DesignIdea) => {
+    if (!plan || plan.options.length >= MAX_OPTIONS) return;
+    setPlan((p) => (p ? { ...p, options: [...p.options, ideaToOption(idea)] } : p));
+    setInclude((s) => [...s, true]);
+  };
+
+  // Only an added option nothing built follows can go, so built options keep their place (crm/aiHistory.ts links them by position).
+  const canRemove = (i: number) => {
+    if (!plan || plan.options[i]?.tier !== 'custom' || plan.options.length < 2) return false;
+    const saved = setId && setHome.current === project.id ? sets.find((x) => x.id === setId) : null;
+    return !saved?.options.slice(i).some((o) => o.designId);
+  };
+  const removeOption = (i: number) => {
+    setPlan((p) => (p ? { ...p, options: p.options.filter((_, j) => j !== i) } : p));
+    setInclude((s) => s.filter((_, j) => j !== i));
+  };
+
   const reviewedSet = setId && setHome.current === project.id ? sets.find((x) => x.id === setId) ?? null : null;
+
+  /** What became of an option already built from the set under review. */
+  const builtNote = (i: number): BuiltNote | null => {
+    const was = reviewedSet?.options[i];
+    if (!plan || !was?.designId || was.tier !== plan.options[i]?.tier) return null;
+    const name = was.designName || 'a design option';
+    const state = builtNow.states.get(was.designId);
+    if (state === 'live') return { tone: 'ok', text: `Built as “${name}”. Tick Build for another copy.`, onOpen: () => void openDesign(was.designId as string) };
+    return {
+      tone: 'warn',
+      text: state === 'trash' ? `Built as “${name}”, now in the Trash. Restore it from Saved, or build a new one.` : `Built as “${name}”, which was deleted. Tick Build to make it again.`,
+    };
+  };
+
+  /** Ideas not in the set yet, for "Also worth a look". */
+  const moreIdeas = (() => {
+    if (!plan) return [];
+    const used = new Set(plan.options.map((o) => o.name.toLowerCase()));
+    for (const p of picked) used.add(p.name.toLowerCase());
+    const seen = new Set<string>();
+    return [...aiIdeas, ...starters].filter((i) => !used.has(i.name.toLowerCase()) && (seen.has(i.id) ? false : (seen.add(i.id), true))).slice(0, 8);
+  })();
   const canStart = mode === 'edit' ? input.trim().length > 3 : pickedTiers.length > 0;
 
   const foot = (() => {
@@ -458,7 +621,7 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
             </span>
           )}
           <span className="grow" />
-          <Button variant="primary" icon={<Wrench size={14} />} onClick={() => void buildOptions()} disabled={!include.some(Boolean)}>
+          <Button variant="primary" icon={<Wrench size={14} />} onClick={() => void buildOptions()} disabled={!include.some(Boolean) || !!remixing}>
             Build {include.filter(Boolean).length} option{include.filter(Boolean).length === 1 ? '' : 's'}
           </Button>
         </>
@@ -492,7 +655,7 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
         </span>
         <Button onClick={onClose}>Cancel</Button>
         <Button variant="primary" icon={<Sparkles size={14} />} disabled={!canStart} onClick={() => void (mode === 'edit' ? applyEdit() : makePlan())}>
-          {mode === 'edit' ? 'Apply changes' : 'Draft options'}
+          {mode === 'edit' ? 'Apply changes' : picked.length ? `Create options from ${picked.length} idea${picked.length === 1 ? '' : 's'}` : 'Create options'}
         </Button>
       </>
     );
@@ -519,17 +682,15 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
               value={mode}
               onChange={setMode}
               options={[
-                { value: 'proposals', label: 'New proposal options', title: 'Draft Good / Better / Best options from the customer input' },
+                { value: 'proposals', label: 'Proposal options', title: 'Pick ideas and draft Good / Better / Best options for the client' },
                 { value: 'edit', label: 'Edit this design', title: 'Apply a change request to the open design' },
                 { value: 'history', label: `Saved${savedCount ? ` (${savedCount})` : ''}`, title: 'Every set of options and every AI edit made on this design' },
               ]}
             />
-            {mode !== 'history' && (
-            <div className="muted" style={{ fontSize: 12.5, lineHeight: 1.45 }}>
-              {mode === 'proposals'
-                ? `Each option is built on its own copy of "${project.name}", so this design stays as the "before". The copies are saved as linked design options for the same client. The customer input is saved as the client's requirements.`
-                : 'Gemini edits the open design with the same tools as the Claude connector. The whole change is one undo step (⌘Z).'}
-            </div>
+            {mode === 'edit' && (
+              <div className="muted" style={{ fontSize: 12.5, lineHeight: 1.45 }}>
+                Gemini edits the open design with the same tools as the Claude connector. The whole change is one undo step (⌘Z).
+              </div>
             )}
             {mode === 'proposals' && latest && (
               <div style={{ display: 'flex', gap: 10, alignItems: 'center', border: '1px solid var(--border-strong)', borderRadius: 8, padding: '8px 10px', fontSize: 12.5 }}>
@@ -554,6 +715,19 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
                   </Button>
                 )}
               </div>
+            )}
+            {mode === 'proposals' && (
+              <IdeaBoard
+                ideas={allIdeas}
+                picked={picked.map((i) => i.id)}
+                onToggle={togglePick}
+                loading={ideasBusy}
+                note={ideasNote}
+                onMore={() => void askIdeas(true)}
+                onClearPicks={() => setPicked([])}
+                tiers={pickedTiers.length}
+                style={style}
+              />
             )}
             {mode === 'history' && (
               <>
@@ -604,16 +778,16 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
             )}
             {mode !== 'history' && (
             <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <span style={{ fontWeight: 600 }}>{mode === 'proposals' ? 'Customer input (client requirements)' : 'What should change?'}</span>
+              <span style={{ fontWeight: 600 }}>{mode === 'proposals' ? 'What does the client want?' : 'What should change?'}</span>
               <textarea
                 className="input"
-                rows={7}
+                rows={mode === 'proposals' ? 4 : 7}
                 value={input}
-                autoFocus
+                autoFocus={mode === 'edit'}
                 onChange={(e) => setInput(e.target.value)}
                 placeholder={
                   mode === 'proposals'
-                    ? 'What the client said: how they use the yard, must-haves, style, plants they like or hate, kids/pets, problem areas, timeline…'
+                    ? 'In their words: how they use the yard, must-haves, style, plants they love or hate, kids or pets, problem spots, timeline… (saved as the client\'s requirements)'
                     : 'e.g. Make the patio 4 ft deeper, swap the pavers for flagstone, and add a fire pit with four chairs.'
                 }
               />
@@ -630,24 +804,33 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
                 </Button>
               </div>
             )}
+            {mode === 'proposals' && <VibeChips input={input} onChange={setInput} />}
+            {mode === 'proposals' && <StyleCards style={style} onStyle={setStyle} tiers={tiers} onTier={(t, v) => setTiers((s) => ({ ...s, [t]: v }))} budget={budget} />}
             {mode === 'proposals' && (
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-                <span style={{ fontWeight: 600 }}>Options</span>
-                <Segmented value={style} onChange={setStyle} options={(Object.keys(STYLE_LABEL) as PlanStyle[]).map((v) => ({ value: v, label: STYLE_LABEL[v].label, title: STYLE_LABEL[v].title }))} />
-              </div>
-            )}
-            {mode === 'proposals' && (
-              <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
-                {(Object.keys(TIER_LABEL) as Tier[]).map((t) => (
-                  <Toggle key={t} value={tiers[t]} label={TIER_LABEL[t]} onChange={(v) => setTiers((s) => ({ ...s, [t]: v }))} />
-                ))}
-                {budget && <span className="muted" style={{ marginLeft: 'auto', fontSize: 12 }}>Budget: {budget}</span>}
+              <div className="muted" style={{ fontSize: 11.5, lineHeight: 1.4 }}>
+                Each option is built on its own copy of “{project.name}”, so this design stays as the “before”.
               </div>
             )}
           </>
         )}
 
-        {phase === 'planning' && <div className="muted">Reading the property and drafting options…</div>}
+        {phase === 'planning' && (
+          <div className="ai-section">
+            <div className="muted">{status || 'Drafting options…'}</div>
+            <div className="ai-option-grid">
+              {pickedTiers.map((t) => (
+                <div key={t} className="ai-option" style={{ ['--tier' as string]: TIER_COLOR_OF[t], minHeight: 150 }}>
+                  <div className="ai-option-band" />
+                  <span className="ai-option-tier" style={{ paddingTop: 6 }}>{TIER_LABEL[t]}</span>
+                  <span className="ai-shimmer-line" style={{ width: '60%', height: 14 }} />
+                  <span className="ai-shimmer-line" style={{ width: '35%', height: 18 }} />
+                  <span className="ai-shimmer-line" style={{ width: '90%' }} />
+                  <span className="ai-shimmer-line" style={{ width: '80%' }} />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {phase === 'review' && plan && (
           <>
@@ -655,53 +838,47 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
                 <History size={14} />
                 <span className="grow muted">
-                  {setTitle(reviewedSet)} · kept with this design, with your edits. Untick the options you don't want built now.
+                  {setTitle(reviewedSet)} · kept with this design, with your edits. Untick Build on any you don't want built now.
                 </span>
                 <Button small icon={<MonitorPlay size={13} />} onClick={() => setShowing({ ...reviewedSet, brief: plan.brief, options: plan.options.map((o, j) => ({ ...reviewedSet.options[j], ...o })) })}>
                   Show client
                 </Button>
               </div>
             )}
-            <div style={{ fontSize: 13, lineHeight: 1.5 }}>
+            <div className="ai-brief">
               <b>Brief.</b> {plan.brief}
+              {plan.style && <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>{STYLE_LABEL[plan.style].note}. Click any name, price or line to change it, or remix an option with AI.</div>}
             </div>
-            {plan.style && <div className="muted" style={{ fontSize: 12 }}>{STYLE_LABEL[plan.style].note}.</div>}
-            {plan.options.map((o, i) => (
-              <div key={i} style={{ border: '1px solid var(--border, rgba(127,127,127,0.3))', borderRadius: 8, padding: 10, opacity: include[i] ? 1 : 0.5, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <Toggle value={include[i]} onChange={(v) => setInclude((s) => s.map((x, j) => (j === i ? v : x)))} />
-                  <b style={{ minWidth: 52 }}>{TIER_LABEL[o.tier]}</b>
-                  <div style={{ flex: 1 }}>
-                    <TextInput value={o.name} onChange={(v) => editOption(i, { name: v })} />
-                  </div>
-                  <span className="muted" style={{ whiteSpace: 'nowrap' }}>
-                    ~$
-                    <input className="input" style={{ width: 90 }} type="number" value={Math.round(o.budget)} onChange={(e) => editOption(i, { budget: Number(e.target.value) || 0 })} />
-                  </span>
-                </div>
-                <div className="muted" style={{ fontSize: 12.5 }}>{o.summary}</div>
-                {reviewedSet?.options[i]?.designId && reviewedSet.options[i].tier === o.tier && builtNow.states.get(reviewedSet.options[i].designId as string) !== 'live' && (
-                  <div className="muted" style={{ fontSize: 12 }}>
-                    {builtNow.states.get(reviewedSet.options[i].designId as string) === 'trash'
-                      ? `Built as “${reviewedSet.options[i].designName || 'a design option'}”, which is in the Trash. Restore it from Saved, or tick this to build a new one.`
-                      : `Built as “${reviewedSet.options[i].designName || 'a design option'}”, which was deleted. Tick this to build it again.`}
-                  </div>
-                )}
-                {reviewedSet?.options[i]?.designId && reviewedSet.options[i].tier === o.tier && builtNow.states.get(reviewedSet.options[i].designId as string) === 'live' && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
-                    <Check size={13} color="#2f9e44" />
-                    <span className="grow">
-                      Built as “{reviewedSet.options[i].designName || 'a design option'}”. Tick it to build another copy.
-                    </span>
-                    <Button small icon={<FolderOpen size={13} />} onClick={() => void openDesign(reviewedSet.options[i].designId as string)}>
-                      Open
-                    </Button>
-                  </div>
-                )}
-                <textarea className="input" rows={Math.min(8, o.scope.length + 1)} value={o.scope.join('\n')} onChange={(e) => editOption(i, { scope: e.target.value.split('\n') })} />
-              </div>
-            ))}
+            <OptionBoard
+              plan={plan}
+              include={include}
+              onInclude={(i, v) => setInclude((s) => s.map((x, j) => (j === i ? v : x)))}
+              onEdit={editOption}
+              onRemix={(i, how) => void remix(i, how)}
+              remixing={remixing}
+              canRemove={canRemove}
+              onRemove={removeOption}
+              built={builtNote}
+            />
+            <MoreIdeas
+              ideas={moreIdeas}
+              onAdd={addIdea}
+              full={plan.options.length >= MAX_OPTIONS}
+              loading={ideasBusy}
+              onMore={() => void askIdeas(true)}
+            />
           </>
+        )}
+
+        {phase === 'building' && progress.length > 0 && (
+          <div className="ai-progress">
+            {progress.map((x, i) => (
+              <span key={i} className={`ai-progress-step ${x.state}`}>
+                {x.state === 'ok' ? <Check size={12} color="#2f9e44" /> : x.state === 'err' ? <AlertTriangle size={12} color="#e03131" /> : x.state === 'now' ? <Sparkles size={12} /> : null}
+                {x.name}
+              </span>
+            ))}
+          </div>
         )}
 
         {(phase === 'building' || (phase === 'done' && log.length > 0)) && (

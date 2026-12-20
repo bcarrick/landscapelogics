@@ -15,7 +15,8 @@ import { REQUIREMENTS_MAX } from './requirements';
 export const MAX_OPTION_SETS = 30;
 /** Edit records kept on a design. */
 export const MAX_AI_EDITS = 60;
-const MAX_OPTIONS = 8;
+/** Options kept in one set. */
+export const MAX_OPTIONS = 8;
 
 export interface SetOption extends ProposalOption {
   /** the design option this was built into */

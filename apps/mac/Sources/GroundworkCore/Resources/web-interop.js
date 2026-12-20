@@ -35279,6 +35279,485 @@ var GroundworkInterop = (function(exports) {
 		if (desktopAppCheckToken()) return "Landscape Logics couldn’t verify this Windows install (Firebase App Check). Choose Help → Copy App Check token for this PC, and have an admin add it in the Firebase console under App Check → Apps → the web app → Manage debug tokens. Treat the token like a password.";
 		return "Firebase App Check rejected the request. On app.landscapelogics.com, reload and try again. On localhost, register this browser’s debug token (see the browser console) under App Check → Manage debug tokens.";
 	}
+	// src/ai/ideas.ts
+	function yardFeatures(designText) {
+		let objs = [];
+		try {
+			const d = JSON.parse(designText);
+			if (Array.isArray(d?.objects)) objs = d.objects.filter((o) => o && typeof o === "object");
+		} catch {}
+		const text = (o) => [
+			o.type,
+			o.kind,
+			o.name,
+			o.item,
+			o.label,
+			o.common
+		].filter((v) => typeof v === "string").join(" ").toLowerCase();
+		const any = (re) => objs.some((o) => re.test(text(o)));
+		const kind = (k) => objs.some((o) => o.type === "hardscape" && o.kind === k);
+		return {
+			patio: kind("patio") || objs.some((o) => o.type === "deck") || any(/\bpatio\b/),
+			walkway: kind("walkway") || kind("step") || any(/\b(walk|path|stepping)/),
+			fire: any(/fire/),
+			lights: objs.some((o) => o.type === "stringLights") || any(/\b(light|lantern|sconce|lamp)/),
+			shade: objs.some((o) => o.type === "pergola") || any(/\b(pergola|umbrella|gazebo|shade sail|awning)/),
+			kitchen: objs.some((o) => o.type === "kitchen") || kind("kitchen") || any(/\b(grill|kitchen|bbq)/),
+			water: kind("pond") || kind("stream") || any(/\b(fountain|pond|water feature|birdbath)/),
+			beds: kind("bed") || objs.some((o) => o.type === "planter"),
+			plants: objs.filter((o) => o.type === "plant" && !/estimated|existing/i.test(String(o.name ?? ""))).length,
+			lawn: kind("lawn"),
+			play: any(/\b(swing|play|slide|trampoline|sandbox)/),
+			pool: kind("pool") || kind("spa")
+		};
+	}
+	const STARTERS = [
+		{
+			id: "patio-retreat",
+			emoji: "🪑",
+			name: "Patio retreat",
+			pitch: "A roomy patio off the back door for dining and lounging.",
+			scope: [
+				"16 x 20 ft paver patio off the back door",
+				"Dining set for six",
+				"Low planting bed along the patio edge"
+			],
+			budget: 16e3,
+			words: /\b(patio|entertain|dining|hosting|guests|outdoor living|lounge|seating)/,
+			gap: (f) => !f.patio,
+			base: 3
+		},
+		{
+			id: "fire-pit",
+			emoji: "🔥",
+			name: "Fire pit circle",
+			pitch: "A round gathering spot with a fire pit and seating for evenings.",
+			scope: [
+				"14 ft round flagstone pad in the back yard",
+				"Fire pit at the center",
+				"Four Adirondack chairs"
+			],
+			budget: 6500,
+			words: /\b(fire|s'?mores|evening|night|cozy|gather)/,
+			gap: (f) => !f.fire,
+			base: 2
+		},
+		{
+			id: "evening-glow",
+			emoji: "✨",
+			name: "Evening glow",
+			pitch: "Path lights, uplights on the trees and string lights over the patio.",
+			scope: [
+				"Low-voltage path lights along the walk",
+				"Uplights on the two largest trees",
+				"String lights over the seating area"
+			],
+			budget: 4500,
+			words: /\b(light|lighting|night|evening|dark|safety)/,
+			gap: (f) => !f.lights,
+			base: 2
+		},
+		{
+			id: "privacy-screen",
+			emoji: "🌲",
+			name: "Privacy screen",
+			pitch: "Evergreens and a slatted screen to block the neighbors' view.",
+			scope: [
+				"Row of evergreen screening shrubs along the back lot line",
+				"Two 6 ft slatted wood privacy panels by the patio",
+				"Mulched bed under the screen"
+			],
+			budget: 8e3,
+			words: /\b(privacy|private|neighbou?rs?|screen|block|view|noise|seclud)/,
+			base: 1
+		},
+		{
+			id: "pollinator-garden",
+			emoji: "🦋",
+			name: "Pollinator garden",
+			pitch: "A colorful native border that hums with bees and butterflies.",
+			scope: [
+				"Curved 4 ft deep native perennial border",
+				"Flowering shrubs for spring to fall color",
+				"Stepping stones through the planting"
+			],
+			budget: 5500,
+			words: /\b(pollinator|butterfl|bees?\b|native|wildlife|birds?|flowers?|colou?r)/,
+			gap: (f) => f.plants < 6,
+			base: 1
+		},
+		{
+			id: "low-maintenance",
+			emoji: "🧹",
+			name: "Easy-care makeover",
+			pitch: "Less mowing and weeding: hardy shrubs, mulch and gravel accents.",
+			scope: [
+				"Replace part of the lawn with mulched shrub beds",
+				"Pea gravel side yard",
+				"Drip irrigation for the beds"
+			],
+			budget: 7500,
+			words: /\b(low[- ]?maint|easy|busy|no time|less (mowing|work)|weed|drought|xeri)/,
+			onlyIfAsked: true
+		},
+		{
+			id: "play-lawn",
+			emoji: "⚽",
+			name: "Play lawn",
+			pitch: "Open lawn for games, with a play set tucked to one side.",
+			scope: [
+				"Level open lawn in the back yard",
+				"Play set on a mulch pad at the side",
+				"Bench where parents can watch"
+			],
+			budget: 9e3,
+			words: /\b(kids?|child|children|play|swing|games?|family|toddler|soccer)/,
+			gap: (f) => !f.play,
+			onlyIfAsked: true
+		},
+		{
+			id: "dog-friendly",
+			emoji: "🐕",
+			name: "Dog-friendly yard",
+			pitch: "Tough turf, a run along the fence and plants dogs can't wreck.",
+			scope: [
+				"Durable lawn area for the dog",
+				"Gravel run along the side fence",
+				"Raised beds to keep paws out of plantings"
+			],
+			budget: 6e3,
+			words: /\b(dogs?|pets?|puppy)/,
+			onlyIfAsked: true
+		},
+		{
+			id: "outdoor-kitchen",
+			emoji: "🍔",
+			name: "Grill station",
+			pitch: "A built-in grill and counter right next to the dining area.",
+			scope: [
+				"L-shaped grill island with counter space",
+				"Paver pad joining the patio",
+				"Bar seating for four"
+			],
+			budget: 18e3,
+			words: /\b(grill|bbq|barbecue|cook|kitchen|entertain|hosting)/,
+			gap: (f) => !f.kitchen
+		},
+		{
+			id: "shade-pergola",
+			emoji: "⛱️",
+			name: "Shade pergola",
+			pitch: "A pergola over the seating so the patio works on hot afternoons.",
+			scope: [
+				"12 x 14 ft cedar pergola over the patio",
+				"Climbing vines on two posts",
+				"Ceiling fan or string lights under it"
+			],
+			budget: 11e3,
+			words: /\b(shade|sun|hot|heat|pergola|cover)/,
+			gap: (f) => !f.shade,
+			base: 1
+		},
+		{
+			id: "water-feature",
+			emoji: "💧",
+			name: "Water feature",
+			pitch: "A bubbling fountain or small pond for sound and calm.",
+			scope: [
+				"Bubbling urn fountain beside the patio",
+				"River rock surround",
+				"Shade-loving planting around it"
+			],
+			budget: 5e3,
+			words: /\b(water|fountain|pond|calm|relax|zen|peace|sound)/,
+			gap: (f) => !f.water
+		},
+		{
+			id: "kitchen-garden",
+			emoji: "🥕",
+			name: "Kitchen garden",
+			pitch: "Raised beds for vegetables and herbs in the sunniest spot.",
+			scope: [
+				"Four 4 x 8 ft cedar raised beds in full sun",
+				"Gravel paths between the beds",
+				"Hose bib and drip line"
+			],
+			budget: 4800,
+			words: /\b(vegetables?|veggies?|herbs?|grow|tomato|garden(ing)?|edible|harvest)/,
+			onlyIfAsked: true
+		},
+		{
+			id: "curb-appeal",
+			emoji: "🏡",
+			name: "Curb appeal refresh",
+			pitch: "New foundation planting and a welcoming walk at the front of the house.",
+			scope: [
+				"Layered foundation beds along the front of the house",
+				"Widened front walk in bluestone",
+				"Accent tree by the drive"
+			],
+			budget: 9500,
+			words: /\b(front|curb|entry|entrance|sell|listing|welcome)/,
+			base: 1
+		},
+		{
+			id: "rain-garden",
+			emoji: "🌧️",
+			name: "Rain garden",
+			pitch: "A planted dip that soaks up runoff where the yard stays wet.",
+			scope: [
+				"Shallow rain garden at the low spot",
+				"Dry creek bed from the downspout",
+				"Water-loving native plants"
+			],
+			budget: 5200,
+			words: /\b(drain|drainage|wet|puddl|soggy|flood|runoff|downspout|standing water)/,
+			onlyIfAsked: true
+		},
+		{
+			id: "garden-path",
+			emoji: "🪨",
+			name: "Garden path",
+			pitch: "A stepping-stone path that ties the yard together.",
+			scope: [
+				"Flagstone stepping-stone path from the patio to the back of the yard",
+				"Low groundcover between the stones",
+				"Two path lights"
+			],
+			budget: 3800,
+			words: /\b(path|walk|stepping|mud)/,
+			gap: (f) => !f.walkway,
+			base: 1
+		},
+		{
+			id: "shade-trees",
+			emoji: "🌳",
+			name: "Shade trees",
+			pitch: "Two or three well-placed trees for shade and height in years to come.",
+			scope: [
+				"Two shade trees on the south and west sides",
+				"Ornamental tree near the patio",
+				"Mulch rings and staking"
+			],
+			budget: 4200,
+			words: /\b(trees?|shade|bare|empty|height)/,
+			gap: (f) => f.plants < 3
+		}
+	];
+	const normal = (s) => s.toLowerCase();
+	/**
+	* Up to `max` ideas for this yard with no AI call, strongest first: those the customer input asks for, then those
+	* that fill a gap in the design (no patio, no lighting...), then a balanced default list.
+	*/
+	function starterIdeas(designText, customerInput, max = 6) {
+		const f = yardFeatures(designText);
+		const text = normal(customerInput);
+		return STARTERS.map((s, order) => {
+			const asked = !!s.words && s.words.test(text);
+			const gap = !!s.gap && s.gap(f);
+			if (s.onlyIfAsked && !asked) return null;
+			if (s.gap && !gap && !asked) return null;
+			const score = (asked ? 10 : 0) + (gap ? 3 : 0) + (s.base ?? 0);
+			const why = asked ? "Matches what the client asked for" : gap ? "The yard doesn’t have one yet" : "A popular upgrade";
+			return {
+				score,
+				order,
+				idea: {
+					id: s.id,
+					emoji: s.emoji,
+					name: s.name,
+					pitch: s.pitch,
+					why,
+					scope: [...s.scope],
+					budget: s.budget,
+					source: "starter"
+				}
+			};
+		}).filter((x) => !!x && x.score > 0).sort((a, b) => b.score - a.score || a.order - b.order).slice(0, max).map((x) => x.idea);
+	}
+	const VIBES = [
+		{
+			label: "Low maintenance",
+			text: "Low maintenance"
+		},
+		{
+			label: "Kid friendly",
+			text: "Kid friendly, room to play"
+		},
+		{
+			label: "Privacy",
+			text: "More privacy from the neighbors"
+		},
+		{
+			label: "Entertaining",
+			text: "Space to entertain guests"
+		},
+		{
+			label: "Native plants",
+			text: "Native, pollinator-friendly plants"
+		},
+		{
+			label: "Evening lighting",
+			text: "Lighting for evenings"
+		},
+		{
+			label: "Dog friendly",
+			text: "Dog friendly"
+		},
+		{
+			label: "Budget friendly",
+			text: "Keep it budget friendly"
+		}
+	];
+	/** Whether the input already holds a wish (case and punctuation ignored). */
+	function hasVibe(input, text) {
+		const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+		return norm(input).includes(norm(text));
+	}
+	/** The input with a wish added on its own line, or taken out again. */
+	function toggleVibe(input, text) {
+		if (hasVibe(input, text)) {
+			const esc = text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+			const line = input.replace(new RegExp(`(^|\\n)[ \\t]*[-•]?[ \\t]*${esc}\\.?[ \\t]*(?=\\n|$)`, "i"), "");
+			return (line !== input ? line : input.replace(new RegExp(`${esc}[.,;]?\\s?`, "i"), "")).replace(/^\n+/, "").trimEnd();
+		}
+		const base = input.trimEnd();
+		return base ? `${base}\n${text}` : text;
+	}
+	const IDEAS_SCHEMA = {
+		type: "object",
+		properties: { ideas: {
+			type: "array",
+			items: {
+				type: "object",
+				properties: {
+					emoji: {
+						type: "string",
+						description: "one emoji that pictures the idea"
+					},
+					name: {
+						type: "string",
+						description: "2-4 word catchy name, e.g. \"Moonlit Dining Terrace\""
+					},
+					pitch: {
+						type: "string",
+						description: "one short sentence the homeowner would get excited about"
+					},
+					why: {
+						type: "string",
+						description: "why it suits this particular yard, under 14 words"
+					},
+					scope: {
+						type: "array",
+						items: { type: "string" },
+						description: "2-5 concrete build items with sizes, materials and where they go relative to the house"
+					},
+					budget: {
+						type: "number",
+						description: "rough installed cost in USD"
+					}
+				},
+				required: [
+					"emoji",
+					"name",
+					"pitch",
+					"why",
+					"scope",
+					"budget"
+				]
+			}
+		} },
+		required: ["ideas"]
+	};
+	function ideasPromptText(input, prices, designText, siteLayout = "") {
+		return [
+			`Suggest ${input.count ?? 6} fresh landscape design ideas a designer could show this homeowner. Do not edit anything; these are idea cards, not plans.`,
+			"Make them specific to this property (its layout, what it already has, what is missing, the climate) and to what the client said. Make them varied: mix small quick wins with bigger showpieces, and cover different parts of the yard and different moods (relaxing, entertaining, family, garden, curb appeal). Make at least one a surprising idea the client would not think of themselves.",
+			"Give each a short, catchy name and one exciting sentence a homeowner would understand, with no jargon.",
+			input.budget ? `Client budget for the whole job: ${input.budget}. Ideas can be smaller than that; none should be far above it.` : "",
+			input.zone ? `USDA zone: ${input.zone}.` : "",
+			input.avoid?.length ? `Already suggested (do not repeat these or close variations): ${input.avoid.slice(0, 40).join("; ")}.` : "",
+			`${prices}\nPrice each idea's scope at these prices.`,
+			`Customer input:\n"""${input.customerInput.trim() || "(none yet)"}"""`,
+			siteLayout,
+			`Current design (the "before"):\n${designText}`
+		].filter(Boolean).join("\n\n");
+	}
+	function money$1(v) {
+		const n = typeof v === "number" ? v : typeof v === "string" ? Number(v.replace(/[^0-9.]/g, "")) : NaN;
+		return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+	}
+	function slug(s) {
+		return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "idea";
+	}
+	/** A Gemini ideas reply made safe to show: named ideas with a scope, no repeats (by name, or of `avoid`), at most `max`. */
+	function normalizeIdeas(raw, avoid = [], max = 8) {
+		const list = raw && typeof raw === "object" && Array.isArray(raw.ideas) ? raw.ideas : Array.isArray(raw) ? raw : [];
+		const seen = new Set(avoid.map((a) => slug(a)));
+		const out = [];
+		for (const r of list) {
+			if (!r || typeof r !== "object") continue;
+			const x = r;
+			const name = typeof x.name === "string" ? x.name.trim().slice(0, 80) : "";
+			if (!name || seen.has(slug(name))) continue;
+			const scope = (Array.isArray(x.scope) ? x.scope : typeof x.scope === "string" ? x.scope.split("\n") : []).map((s) => String(s ?? "").replace(/^\s*[-•*]\s*/, "").trim()).filter(Boolean).slice(0, 8);
+			const pitch = typeof x.pitch === "string" ? x.pitch.trim().slice(0, 300) : "";
+			if (!scope.length && !pitch) continue;
+			seen.add(slug(name));
+			const emoji = typeof x.emoji === "string" && x.emoji.trim() ? [...x.emoji.trim()].slice(0, 2).join("") : "💡";
+			const why = typeof x.why === "string" && x.why.trim() ? x.why.trim().slice(0, 200) : void 0;
+			out.push({
+				id: `ai-${slug(name)}`,
+				emoji,
+				name,
+				pitch,
+				...why ? { why } : {},
+				scope,
+				budget: money$1(x.budget),
+				source: "ai"
+			});
+			if (out.length >= max) break;
+		}
+		return out;
+	}
+	/**
+	* The planning prompt's note on the ideas the designer picked. With different ideas, each option is built around
+	* one pick (cheapest pick on the lowest tier); with one plan at three sizes, the picks are combined into one plan.
+	* Empty with no picks.
+	*/
+	function picksText(picks, tiers, style) {
+		if (!picks.length) return "";
+		return `The designer picked these ideas to show the client:\n${picks.map((p, i) => `${i + 1}. ${p.name}: ${p.pitch}${p.scope.length ? ` (${p.scope.join("; ")})` : ""}`).join("\n")}\n${style === "sizes" ? "Combine these into the one plan: the smallest size has the core of each, the larger sizes grow them." : picks.length >= tiers.length ? `Base each option on one of these ideas, in budget order (the least costly idea on the lowest tier).${picks.length > tiers.length ? " Fold any extra ideas into the option they fit best." : ""}` : `Base ${picks.length === 1 ? "one option" : `${picks.length} of the options`} on ${picks.length === 1 ? "this idea" : "these ideas, one each"}, and make the other${tiers.length - picks.length === 1 ? "" : "s"} your own ideas for the client.`} Adapt sizes and places to this yard.`;
+	}
+	/** The budget a remix aims at: about 30% less, 40% more, or the same. */
+	function remixBudget(budget, how) {
+		if (!(budget > 0)) return 0;
+		return Math.round(budget * (how === "cheaper" ? .7 : how === "bigger" ? 1.4 : 1) / 100) * 100;
+	}
+	/**
+	* The request to redraft option `index` of a plan. Answered with PLAN_SCHEMA holding one option on the same tier,
+	* read with normalizePlan(raw, [tier]).
+	*/
+	function remixPromptText(plan, index, how, customerInput, prices, designText, siteLayout = "") {
+		const opt = plan.options[index];
+		if (!opt) return "";
+		const others = plan.options.filter((_, i) => i !== index);
+		const target = remixBudget(opt.budget, how);
+		const ask = how === "new" ? `Replace it with a completely different design idea at about the same budget (${target ? `$${target.toLocaleString()}` : "similar"}). Do not reuse its concept or the other options' concepts.` : how === "cheaper" ? `Make a smaller, less costly version of it, about $${target.toLocaleString()}: keep its concept and the best parts, cut or downsize the rest.` : `Make a bigger, more impressive version of it, about $${target.toLocaleString()}: keep its concept and add features, size and finish.`;
+		return [
+			"Redraft one proposal option. Do not edit anything yet.",
+			`Answer with a brief (repeat this one) and exactly one option, tier "${opt.tier}".`,
+			`Design brief: ${plan.brief}`,
+			`The option to redraft:\n${opt.name}: ${opt.summary}\nBudget: $${Math.round(opt.budget).toLocaleString()}\nScope:\n${opt.scope.map((s) => `- ${s}`).join("\n")}`,
+			ask,
+			others.length ? `The other options in the set (keep yours distinct from them):\n${others.map((o) => `- ${o.name} ($${Math.round(o.budget).toLocaleString()}): ${o.summary}`).join("\n")}` : "",
+			`${prices}\nSize the scope so it fits its budget at these prices.`,
+			"Write every scope item as something to build, with its size, material and where it goes relative to the house.",
+			`Customer input:\n"""${customerInput.trim() || "(none given)"}"""`,
+			siteLayout,
+			`Current design (the "before"):\n${designText}`
+		].filter(Boolean).join("\n\n");
+	}
 	// src/ai/designPrompts.ts
 	/** Default model. Keep in sync with ai-model.txt (tests/unit/aiModel.test.ts checks it). Override per browser with localStorage['groundwork.aiModel'] (or move it to Remote Config). */
 	const DEFAULT_MODEL = "gemini-3.1-flash-lite";
@@ -35540,6 +36019,7 @@ How to work
 			"Write proposal options for this property. Do not edit anything yet; another step will build each option.",
 			`Options wanted: exactly ${input.tiers.length}, one for each of these tiers, in this order: ${input.tiers.join(", ")}.`,
 			styleText(style, input.tiers),
+			picksText(input.picks ?? [], input.tiers, style),
 			input.budget ? ladder.length > 1 ? `Client budget: ${input.budget}. Keep "${ladder[0]}" below or at the low end of it, ${ladder.length > 2 ? `"${ladder[1]}" near it, ` : ""}and "${ladder[ladder.length - 1]}" at the top of it or up to 25% above.` : `Client budget: ${input.budget}. Stay within it.` : "",
 			input.zone ? `USDA zone: ${input.zone}.` : "",
 			`${prices}\nSize each option's scope so it fits its budget at these prices.`,
@@ -36342,6 +36822,18 @@ How to work
 			return "";
 		}
 	}
+	/** starterIdeas as JSON text (an array of ideas). */
+	function starterIdeasJson(designText, customerInput, max) {
+		return JSON.stringify(starterIdeas(designText, customerInput, max));
+	}
+	/** normalizeIdeas on a model reply, as JSON text (an array of ideas), or '' when the reply isn't JSON. */
+	function normalizeIdeasJson(text, avoid) {
+		try {
+			return JSON.stringify(normalizeIdeas(parseModelJson(text), avoid ?? []));
+		} catch {
+			return "";
+		}
+	}
 	function catalogDigest(zone) {
 		return catalogDigest$1({
 			plants: PLANTS,
@@ -36362,8 +36854,10 @@ How to work
 	exports.DESIGN_RULES = DESIGN_RULES;
 	exports.EDIT_TOOLS = EDIT_TOOLS;
 	exports.FALLBACK_MODELS = FALLBACK_MODELS;
+	exports.IDEAS_SCHEMA = IDEAS_SCHEMA;
 	exports.PLAN_SCHEMA = PLAN_SCHEMA;
 	exports.REVIEW_PASSES = REVIEW_PASSES;
+	exports.VIBES = VIBES;
 	exports.budgetCheck = budgetCheck;
 	exports.budgetNote = budgetNote;
 	exports.buildPromptText = buildPromptText;
@@ -36375,6 +36869,8 @@ How to work
 	exports.estimateLines = estimateLines;
 	exports.explainAiError = explainAiError;
 	exports.fromSharedFile = fromSharedFile;
+	exports.hasVibe = hasVibe;
+	exports.ideasPromptText = ideasPromptText;
 	exports.isBillingError = isBillingError;
 	exports.isDailyQuota = isDailyQuota;
 	exports.isOverBudget = isOverBudget;
@@ -36382,16 +36878,21 @@ How to work
 	exports.isTimeout = isTimeout;
 	exports.isUnavailable = isUnavailable;
 	exports.metaFromProject = metaFromProject;
+	exports.normalizeIdeasJson = normalizeIdeasJson;
 	exports.normalizePlanJson = normalizePlanJson;
 	exports.optionInstructions = optionInstructions;
 	exports.planPromptText = planPromptText;
 	exports.planRetryText = planRetryText;
 	exports.priceList = priceList;
+	exports.remixPromptText = remixPromptText;
 	exports.retrySeconds = retrySeconds;
 	exports.reviewPromptText = reviewPromptText;
 	exports.shareFeedbackText = shareFeedbackText;
 	exports.shareHighlights = shareHighlights;
+	exports.siteLayoutText = siteLayoutText;
+	exports.starterIdeasJson = starterIdeasJson;
 	exports.toSharedFile = toSharedFile;
+	exports.toggleVibe = toggleVibe;
 	exports.trimProjectForShare = trimProjectForShare;
 	return exports;
 })({});
