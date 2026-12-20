@@ -6,7 +6,7 @@
 //   OptionBoard   the drafted options side by side, each editable, with Remix (another idea, cheaper, bigger)
 //   MoreIdeas     ideas not used yet, added to the set as one more option with one tap
 import { useState } from 'react';
-import { Check, ChevronDown, ChevronUp, Loader2, Plus, RefreshCw, Shuffle, Sparkles, TrendingDown, TrendingUp, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Eye, EyeOff, Loader2, Plus, RefreshCw, Shuffle, Sparkles, TrendingDown, TrendingUp, X } from 'lucide-react';
 import { Button, cx } from '../ui/kit';
 import { REMIX_LABEL, VIBES, hasVibe, toggleVibe, type DesignIdea, type RemixKind } from './ideas';
 import type { PlanStyle, ProposalOption, ProposalPlan, Tier } from './designPrompts';
@@ -147,7 +147,17 @@ const STYLE_CARDS: Record<PlanStyle, { emoji: string; title: string; text: strin
   sizes: { emoji: '📐', title: 'One plan, three sizes', text: 'The same design, small to full vision. Each step adds on.' },
 };
 
-export function StyleCards(p: { style: PlanStyle; onStyle: (s: PlanStyle) => void; tiers: Record<Tier, boolean>; onTier: (t: Tier, on: boolean) => void; budget?: string }) {
+export function StyleCards(p: {
+  style: PlanStyle;
+  onStyle: (s: PlanStyle) => void;
+  tiers: Record<Tier, boolean>;
+  onTier: (t: Tier, on: boolean) => void;
+  budget?: string;
+  perTier: number;
+  onPerTier: (n: number) => void;
+}) {
+  const ladder = (['good', 'better', 'best'] as Tier[]).filter((t) => p.tiers[t]).length;
+  const custom = p.tiers.custom ? 1 : 0;
   return (
     <div className="ai-section">
       <div className="ai-section-head">
@@ -169,7 +179,22 @@ export function StyleCards(p: { style: PlanStyle; onStyle: (s: PlanStyle) => voi
         ))}
       </div>
       <div className="ai-tiers">
-        <span className="muted">Options:</span>
+        <span className="muted">How many:</span>
+        {[1, 3].map((n) => (
+          <button
+            key={n}
+            type="button"
+            className={cx('ai-vibe', p.perTier === n && 'on')}
+            aria-pressed={p.perTier === n}
+            title={n === 1 ? 'One option per tier, all shown to the client' : 'Three ideas at each tier for you to choose from; you pick which ones the client sees'}
+            onClick={() => p.onPerTier(n)}
+          >
+            {p.perTier === n ? <Check size={11} /> : <Plus size={11} />} {n === 1 ? `${ladder + custom || 3} options` : `${ladder * 3 + custom || 9} to choose from`}
+          </button>
+        ))}
+      </div>
+      <div className="ai-tiers">
+        <span className="muted">Tiers:</span>
         {(Object.keys(TIER_LABEL) as Tier[]).map((t) => (
           <button
             key={t}
@@ -207,7 +232,15 @@ export function OptionBoard(p: {
   onRemove: (i: number) => void;
   built: (i: number) => BuiltNote | null;
 }) {
+  const many = p.plan.options.some((o) => (o.group ?? 1) > 1);
+  const shown = p.plan.options.filter((o) => o.shown).length;
   return (
+    <>
+    {many && (
+      <div className="ai-hint">
+        <Eye size={12} style={{ verticalAlign: -2 }} /> The client sees only the options marked <b>Client sees this</b> ({shown} of {p.plan.options.length}). Pick the best ones; Build makes designs of the ticked ones.
+      </div>
+    )}
     <div className="ai-option-grid">
       {p.plan.options.map((o, i) => (
         <OptionCard
@@ -221,9 +254,12 @@ export function OptionBoard(p: {
           busy={!!p.remixing}
           onRemove={p.canRemove(i) ? () => p.onRemove(i) : undefined}
           built={p.built(i)}
+          anyShown={shown > 0}
+          label={o.group ? (p.plan.style === 'sizes' ? `Plan ${String.fromCharCode(64 + o.group)}` : `Idea ${o.group}`) : ''}
         />
       ))}
     </div>
+    </>
   );
 }
 
@@ -237,6 +273,8 @@ function OptionCard(p: {
   busy: boolean;
   onRemove?: () => void;
   built: BuiltNote | null;
+  label?: string;
+  anyShown: boolean;
 }) {
   const o = p.option;
   const [editing, setEditing] = useState(false);
@@ -246,7 +284,23 @@ function OptionCard(p: {
       <div className="ai-option-band" />
       <div className="ai-option-head">
         <span className="ai-option-tier">{TIER_LABEL[o.tier]}</span>
+        {p.label && <span className="ai-option-group">{p.label}</span>}
         <span className="grow" />
+        <button
+          type="button"
+          className={cx('ai-show', o.shown && 'on')}
+          aria-pressed={!!o.shown}
+          title={
+            o.shown
+              ? 'The client sees this option. Click to hide it from the client view.'
+              : p.anyShown
+                ? 'Hidden from the client view. Click to show it.'
+                : 'The client sees every option until you pick some. Click to show only the ones you pick.'
+          }
+          onClick={() => p.onEdit({ shown: !o.shown })}
+        >
+          {o.shown ? <Eye size={12} /> : <EyeOff size={12} />} {o.shown ? 'Client sees this' : p.anyShown ? 'Hidden from client' : 'Pick for client'}
+        </button>
         <label className="ai-option-build" title="Build this option">
           <input type="checkbox" checked={p.on} onChange={(e) => p.onInclude(e.target.checked)} /> Build
         </label>

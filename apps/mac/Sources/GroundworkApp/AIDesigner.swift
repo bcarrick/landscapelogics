@@ -57,11 +57,11 @@ enum AIDesigner {
 
     /// The answer is normalized as on the web (exactly the requested tiers, in order, budgets rising good to best), and
     /// a short answer is asked for once more.
-    static func planProposals(on editor: EditorHandle, customerInput: String, tiers: [AITier], budget: String?, style: AIPlanStyle = .ideas, picks: [DesignIdea] = []) async throws -> ProposalPlan {
+    static func planProposals(on editor: EditorHandle, customerInput: String, tiers: [AITier], budget: String?, style: AIPlanStyle = .ideas, picks: [DesignIdea] = [], perTier: Int = 1) async throws -> ProposalPlan {
         let project = editor.project()
         let design = try await tool("get_design", on: editor)
         var parts: [GeminiPart] = [.text(AIRules.planPromptText(customerInput: customerInput, tiers: tiers, budget: budget, zone: project.site.zone,
-                                                                prices: prices(editor), designText: design.text, style: style, picks: picks))]
+                                                                prices: prices(editor), designText: design.text, style: style, picks: picks, perTier: perTier))]
         let image = await planImage(editor)
         if !image.isEmpty { parts += [.text("Site plan with the aerial photo:")] + image }
         let first = [GeminiContent(role: "user", parts: parts)]
@@ -70,13 +70,13 @@ enum AIDesigner {
                 try await Gemini.generate(GeminiRequest(model: model, system: AIRules.designRules, schema: AIRules.planSchema, contents: contents), idToken: try await idToken(), appCheckToken: await AppCheck.limitedUseToken(http: http), http: http)
             }
             lastModel = model
-            let normalized = AIRules.normalizePlan(text, tiers: tiers, style: style)
+            let normalized = AIRules.normalizePlan(text, tiers: tiers, style: style, perTier: perTier)
             return (text, normalized?.plan, normalized?.missing ?? tiers.count)
         }
         var got = try await ask(first)
         if got.missing > 0 {
             let have = got.plan?.options.count ?? 0
-            let retry = first + [GeminiContent(role: "model", parts: [.text(got.text)]), GeminiContent(role: "user", parts: [.text(AIRules.planRetryText(got: have, tiers: tiers))])]
+            let retry = first + [GeminiContent(role: "model", parts: [.text(got.text)]), GeminiContent(role: "user", parts: [.text(AIRules.planRetryText(got: have, tiers: tiers, perTier: perTier))])]
             if let again = try? await ask(retry), (again.plan?.options.count ?? 0) > have { got = again }
         }
         guard let plan = got.plan, !plan.options.isEmpty else {

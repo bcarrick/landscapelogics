@@ -234,3 +234,69 @@ describe('quick wishes', () => {
     assert.equal(toggleVibe('Keep it low maintenance, please', 'Low maintenance'), 'Keep it please');
   });
 });
+
+describe('nine options, the designer picks which the client sees', async () => {
+  const { normalizePlan, planRetryText, wantedCount, optionInstructions } = await import('../../src/ai/designPrompts');
+  const { addOptionSet, readOptionSets, updateOptionSet, optionsByBudget, defaultClientPicks, hasClientPicks, setPlan, MAX_OPTIONS } = await import('../../src/crm/aiHistory');
+  const o = (tier: string, name: string, budget: number, group?: number) => ({ tier, name, summary: `${name}.`, scope: ['Patio'], budget, ...(group ? { group } : {}) });
+  const tiers = ['good', 'better', 'best'] as ('good' | 'better' | 'best')[];
+
+  test('asks for three per tier and fills them with groups, budgets rising within each group', () => {
+    assert.equal(wantedCount(tiers, 3), 9);
+    assert.equal(wantedCount([...tiers, 'custom'], 3), 10);
+    const text = planPromptText({ customerInput: 'x', tiers, perTier: 3 }, 'P', design([]));
+    assert.match(text, /exactly 9: 3 for each of these tiers \(good, better, best\)/);
+    assert.match(text, /3 distinct concepts at each tier/);
+    assert.match(planPromptText({ customerInput: 'x', tiers, perTier: 3, style: 'sizes' }, 'P', design([])), /Make 3 DIFFERENT plans/);
+    const raw = {
+      brief: 'b',
+      options: [
+        o('good', 'G1', 20000, 1), o('good', 'G2', 21000, 2), o('good', 'G3', 19000), // no group: gets the free one
+        o('better', 'B1', 30000, 1), o('better', 'B2', 31000, 2), o('better', 'B3', 29000, 3),
+        o('best', 'X1', 45000, 1), o('best', 'X2', 15000, 2), // X2 is cheaper than its group's good option: swapped
+      ],
+    };
+    const { plan, missing } = normalizePlan(raw, tiers, 'ideas', 3);
+    assert.deepEqual(missing, ['best']);
+    assert.deepEqual(plan.options.map((x) => [x.tier, x.group, x.name]), [
+      ['good', 1, 'G1'], ['good', 2, 'X2'], ['good', 3, 'G3'],
+      ['better', 1, 'B1'], ['better', 2, 'G2'], ['better', 3, 'B3'],
+      ['best', 1, 'X1'], ['best', 2, 'B2'],
+    ]);
+    assert.match(planRetryText(8, tiers, 3), /exactly 9: 3 for each of good, better, best/);
+    // One per tier is as before: no groups.
+    assert.equal(normalizePlan({ options: [o('good', 'A', 1)] }, ['good']).plan.options[0].group, undefined);
+  });
+
+  test('one plan at three sizes: a bigger size builds on the smaller of its own plan only', () => {
+    const plan = { brief: 'b', style: 'sizes' as const, options: [o('good', 'A small', 1, 1), o('good', 'B small', 1, 2), o('better', 'A mid', 2, 1), o('better', 'B mid', 2, 2)] as any };
+    const t = optionInstructions(plan, plan.options[3], 'x');
+    assert.match(t, /"B small"/);
+    assert.doesNotMatch(t, /"A small"/);
+  });
+
+  test('the first idea at each tier starts as the client pick, and the client view shows only picks', () => {
+    const options = [o('good', 'G1', 20000, 1), o('good', 'G2', 21000, 2), o('better', 'B1', 30000, 1), o('better', 'B2', 32000, 2)] as any[];
+    const picks = defaultClientPicks(options);
+    assert.deepEqual(picks, [true, false, true, false]);
+    assert.deepEqual(defaultClientPicks([o('good', 'A', 1), o('better', 'B', 2)] as any), [false, false]);
+    const crm = defaultProjectCrm('p');
+    const plan = { brief: 'b', style: 'ideas' as const, options: options.map((x, i) => (picks[i] ? { ...x, shown: true } : x)) };
+    addOptionSet(crm, { id: 's1', plan, customerInput: 'x', now: 1 });
+    let set = readOptionSets(crm)[0];
+    assert.equal(hasClientPicks(set), true);
+    assert.deepEqual(optionsByBudget(set).map((x) => x.option.name), ['G1', 'B1']);
+    assert.deepEqual(set.options.map((x) => x.group), [1, 2, 1, 2]);
+    // The designer swaps the Better pick; it's kept with the set.
+    const next = setPlan(set);
+    next.options[2].shown = false;
+    next.options[3].shown = true;
+    updateOptionSet(crm, 's1', next, 'x', 2);
+    set = readOptionSets(crm)[0];
+    assert.deepEqual(optionsByBudget(set).map((x) => x.option.name), ['G1', 'B2']);
+    // A set with no picks shows every option, as before.
+    addOptionSet(crm, { id: 's2', plan: { brief: 'b', options: [o('good', 'A', 1), o('better', 'B', 2)] as any }, customerInput: '', now: 3 });
+    assert.equal(optionsByBudget(readOptionSets(crm)[0]).length, 2);
+    assert.ok(MAX_OPTIONS >= 10);
+  });
+});

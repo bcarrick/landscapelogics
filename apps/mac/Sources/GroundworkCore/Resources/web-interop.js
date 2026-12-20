@@ -35725,8 +35725,9 @@ var GroundworkInterop = (function(exports) {
 	* one pick (cheapest pick on the lowest tier); with one plan at three sizes, the picks are combined into one plan.
 	* Empty with no picks.
 	*/
-	function picksText(picks, tiers, style) {
+	function picksText(picks, tierList, style, perTier = 1) {
 		if (!picks.length) return "";
+		const tiers = tierList.flatMap((t) => t === "custom" ? [t] : Array.from({ length: Math.max(1, Math.min(3, Math.round(perTier) || 1)) }, () => t));
 		return `The designer picked these ideas to show the client:\n${picks.map((p, i) => `${i + 1}. ${p.name}: ${p.pitch}${p.scope.length ? ` (${p.scope.join("; ")})` : ""}`).join("\n")}\n${style === "sizes" ? "Combine these into the one plan: the smallest size has the core of each, the larger sizes grow them." : picks.length >= tiers.length ? `Base each option on one of these ideas, in budget order (the least costly idea on the lowest tier).${picks.length > tiers.length ? " Fold any extra ideas into the option they fit best." : ""}` : `Base ${picks.length === 1 ? "one option" : `${picks.length} of the options`} on ${picks.length === 1 ? "this idea" : "these ideas, one each"}, and make the other${tiers.length - picks.length === 1 ? "" : "s"} your own ideas for the client.`} Adapt sizes and places to this yard.`;
 	}
 	/** The budget a remix aims at: about 30% less, 40% more, or the same. */
@@ -35901,6 +35902,10 @@ How to work
 						budget: {
 							type: "number",
 							description: "target installed cost in USD"
+						},
+						group: {
+							type: "integer",
+							description: "when several options share a tier: which idea or plan this one belongs to, from 1"
 						}
 					},
 					required: [
@@ -36005,8 +36010,13 @@ How to work
 		"best"
 	];
 	/** What the options should be, for the planning prompt. */
-	function styleText(style, tiers) {
+	function styleText(style, tiers, perTier = 1) {
 		const ladder = tiers.filter((t) => t !== "custom");
+		if (perTier > 1 && ladder.length) {
+			const custom = tiers.includes("custom") ? " The one custom option follows the client's request exactly, at whatever budget it needs." : "";
+			const rising = ladder.length > 1 ? `Within each group, budgets rise ${ladder.join(" < ")}, each at least 20% above the one before.` : "";
+			return style === "sizes" ? `Make ${perTier} DIFFERENT plans (group 1 to ${perTier}), each with its own main feature, layout and character, and give each plan ${ladder.length > 1 ? `${ladder.length} sizes (${ladder.join(", ")})` : `a ${ladder[0]} size`}: within a group, each larger option keeps everything in the smaller one (same layout, same materials) and adds to it. List every item in each option's scope, repeating the smaller option's items, because each option is built on its own. Name each option after its plan and size. ${rising}${custom}` : `Make every option a DIFFERENT design idea: ${perTier} distinct concepts at each tier (number them group 1 to ${perTier} within the tier), each with its own main feature, layout and character, so the designer has a wide choice and can pick the best ones to show the client. No two options should share a concept. Every option still meets the client's must-haves. Give each a distinct, client-friendly name. ${rising} The cheaper ideas are simpler, not worse: each should look finished on its own.${custom}`;
+		}
 		const custom = tiers.includes("custom") ? " Custom follows the client's request exactly, at whatever budget it needs." : "";
 		if (ladder.length < 2) return `Make the ${ladder[0] ?? "custom"} option the best fit for the client.${custom}`;
 		const rising = `Budgets must rise in that order (${ladder.join(" < ")}), each at least 20% above the one before.`;
@@ -36015,11 +36025,12 @@ How to work
 	function planPromptText(input, prices, designText) {
 		const style = input.style ?? "ideas";
 		const ladder = input.tiers.filter((t) => t !== "custom");
+		const k = perTierOf(input.perTier);
 		return [
 			"Write proposal options for this property. Do not edit anything yet; another step will build each option.",
-			`Options wanted: exactly ${input.tiers.length}, one for each of these tiers, in this order: ${input.tiers.join(", ")}.`,
-			styleText(style, input.tiers),
-			picksText(input.picks ?? [], input.tiers, style),
+			k > 1 && ladder.length ? `Options wanted: exactly ${wantedCount(input.tiers, k)}: ${k} for each of these tiers (${ladder.join(", ")})${input.tiers.includes("custom") ? " and 1 custom" : ""}, with group set from 1 to ${k} within each tier. Keep each option's scope to 4-7 items.` : `Options wanted: exactly ${input.tiers.length}, one for each of these tiers, in this order: ${input.tiers.join(", ")}.`,
+			styleText(style, input.tiers, k),
+			picksText(input.picks ?? [], input.tiers, style, k),
 			input.budget ? ladder.length > 1 ? `Client budget: ${input.budget}. Keep "${ladder[0]}" below or at the low end of it, ${ladder.length > 2 ? `"${ladder[1]}" near it, ` : ""}and "${ladder[ladder.length - 1]}" at the top of it or up to 25% above.` : `Client budget: ${input.budget}. Stay within it.` : "",
 			input.zone ? `USDA zone: ${input.zone}.` : "",
 			`${prices}\nSize each option's scope so it fits its budget at these prices.`,
@@ -36029,8 +36040,19 @@ How to work
 			`Current design (the "before"):\n${designText}`
 		].filter(Boolean).join("\n\n");
 	}
+	/** Options per tier, kept to 1..MAX_PER_TIER. */
+	function perTierOf(n) {
+		return Math.max(1, Math.min(3, typeof n === "number" && Number.isFinite(n) ? Math.round(n) : 1));
+	}
+	/** How many options a plan asks for: `perTier` for each ladder tier, one custom. */
+	function wantedCount(tiers, perTier = 1) {
+		const k = perTierOf(perTier);
+		return tiers.reduce((n, t) => n + (t === "custom" ? 1 : k), 0);
+	}
 	/** The asking-again note when a plan came back short of options. */
-	function planRetryText(got, tiers) {
+	function planRetryText(got, tiers, perTier = 1) {
+		const k = perTierOf(perTier);
+		if (k > 1) return `Your answer had ${got} usable option${got === 1 ? "" : "s"}. Answer again with exactly ${wantedCount(tiers, k)}: ${k} for each of ${tiers.filter((t) => t !== "custom").join(", ")}${tiers.includes("custom") ? " and 1 custom" : ""}, group 1 to ${k} within each tier.`;
 		return `Your answer had ${got} usable option${got === 1 ? "" : "s"}. Answer again with exactly ${tiers.length}, one for each of these tiers in this order: ${tiers.join(", ")}.`;
 	}
 	/** JSON from a model reply, allowing a ```json fence around it. Throws a readable error. */
@@ -36047,40 +36069,68 @@ How to work
 		return Number.isFinite(n) && n > 0 ? n : 0;
 	}
 	/**
-	* A drafted plan, made dependable: exactly the requested tiers (one each, in the requested order; options with a
-	* missing or repeated tier fill the gaps), budgets that rise from good to best (if the model mixed them up, the
-	* cheapest option becomes good and so on), and blank scope lines dropped. `missing` lists tiers it could not fill.
+	* A drafted plan, made dependable: exactly the requested tiers (`perTier` of each ladder tier, one custom, in tier
+	* order; options with a missing or repeated tier fill the gaps), budgets that rise from good to best (within each
+	* group when there are several per tier: if the model mixed them up, the cheapest becomes good and so on), and blank
+	* scope lines dropped. With several per tier each option gets a group (1..perTier). `missing` lists one tier for
+	* every slot it could not fill.
 	*/
-	function normalizePlan(raw, tiers, style = DEFAULT_PLAN_STYLE) {
+	function normalizePlan(raw, tiers, style = DEFAULT_PLAN_STYLE, perTier = 1) {
+		const k = perTierOf(perTier);
 		const r = raw && typeof raw === "object" ? raw : {};
 		const wanted = TIER_ORDER.filter((t) => tiers.includes(t));
+		const slotsFor = (t) => t === "custom" ? 1 : k;
 		const all = (Array.isArray(r.options) ? r.options : []).map((o) => {
 			if (!o || typeof o !== "object") return null;
 			const x = o;
 			const scope = (Array.isArray(x.scope) ? x.scope : typeof x.scope === "string" ? x.scope.split("\n") : []).map((s) => String(s ?? "").replace(/^\s*[-•*]\s*/, "").trim()).filter(Boolean);
 			const name = typeof x.name === "string" ? x.name.trim() : "";
 			if (!name && !scope.length) return null;
+			const tier = String(x.tier ?? "").toLowerCase().trim();
+			const g = typeof x.group === "number" && Number.isInteger(x.group) && x.group >= 1 && x.group <= k ? x.group : 0;
 			return {
-				tier: String(x.tier ?? "").toLowerCase().trim(),
+				tier,
 				name: name || "Option",
 				summary: typeof x.summary === "string" ? x.summary.trim() : "",
 				scope,
-				budget: money(x.budget)
+				budget: money(x.budget),
+				g
 			};
 		}).filter((o) => !!o);
 		const used = /* @__PURE__ */ new Set();
-		const byTier = /* @__PURE__ */ new Map();
-		for (const t of wanted) {
-			const o = all.find((x) => !used.has(x) && x.tier === t);
-			if (o) used.add(o), byTier.set(t, o);
+		const byTier = new Map(wanted.map((t) => [t, []]));
+		for (const t of wanted) for (const o of all) {
+			if (byTier.get(t).length >= slotsFor(t)) break;
+			if (!used.has(o) && o.tier === t) used.add(o), byTier.get(t).push(o);
 		}
 		const spare = all.filter((o) => !used.has(o));
-		for (const t of wanted) if (!byTier.has(t) && spare.length) byTier.set(t, spare.shift());
-		const ladderTiers = wanted.filter((t) => LADDER.includes(t) && byTier.has(t));
-		const ladderOpts = ladderTiers.map((t) => byTier.get(t)).sort((a, b) => a.budget - b.budget);
-		ladderTiers.forEach((t, i) => byTier.set(t, ladderOpts[i]));
-		const options = wanted.filter((t) => byTier.has(t)).map((t) => ({
-			...byTier.get(t),
+		for (const t of wanted) while (byTier.get(t).length < slotsFor(t) && spare.length) byTier.get(t).push(spare.shift());
+		for (const t of wanted) {
+			const list = byTier.get(t);
+			const taken = /* @__PURE__ */ new Set();
+			for (const o of list) if (o.g && !taken.has(o.g)) taken.add(o.g);
+			else o.g = 0;
+			for (const o of list) {
+				if (o.g) continue;
+				let g = 1;
+				while (taken.has(g)) g++;
+				o.g = g;
+				taken.add(g);
+			}
+			list.sort((a, b) => a.g - b.g);
+		}
+		for (let g = 1; g <= k; g++) {
+			const ladderTiers = wanted.filter((t) => LADDER.includes(t) && byTier.get(t).some((o) => o.g === g));
+			const opts = ladderTiers.map((t) => byTier.get(t).find((o) => o.g === g)).sort((a, b) => a.budget - b.budget);
+			const lists = ladderTiers.map((t) => byTier.get(t).filter((o) => o.g !== g));
+			ladderTiers.forEach((t, i) => byTier.set(t, [...lists[i], opts[i]].sort((a, b) => a.g - b.g)));
+		}
+		const options = wanted.flatMap((t) => byTier.get(t).map(({ g, ...o }) => k > 1 && t !== "custom" ? {
+			...o,
+			tier: t,
+			group: g
+		} : {
+			...o,
 			tier: t
 		}));
 		return {
@@ -36089,7 +36139,7 @@ How to work
 				options,
 				style
 			},
-			missing: wanted.filter((t) => !byTier.has(t))
+			missing: wanted.flatMap((t) => Array.from({ length: Math.max(0, slotsFor(t) - byTier.get(t).length) }, () => t))
 		};
 	}
 	const SIDES = [
@@ -36208,7 +36258,7 @@ How to work
 	const REVIEW_PASSES = 2;
 	/** Instructions for building one proposal option on a copy of the "before". */
 	function optionInstructions(plan, opt, customerInput) {
-		const smaller = LADDER.includes(opt.tier) ? plan.options.filter((o) => o !== opt && LADDER.includes(o.tier) && LADDER.indexOf(o.tier) < LADDER.indexOf(opt.tier)) : [];
+		const smaller = LADDER.includes(opt.tier) ? plan.options.filter((o) => o !== opt && (o.group ?? 1) === (opt.group ?? 1) && LADDER.includes(o.tier) && LADDER.indexOf(o.tier) < LADDER.indexOf(opt.tier)) : [];
 		return [
 			`Build this proposal option on the open design (a copy of the client's "before").`,
 			`Design brief: ${plan.brief}`,
@@ -36815,9 +36865,9 @@ How to work
 		return computeEstimate(project, new SiteModel(project));
 	}
 	/** normalizePlan on a model reply, as JSON text ({ plan, missing }), or '' when the reply isn't JSON. */
-	function normalizePlanJson(text, tiers, style) {
+	function normalizePlanJson(text, tiers, style, perTier) {
 		try {
-			return JSON.stringify(normalizePlan(parseModelJson(text), tiers, style));
+			return JSON.stringify(normalizePlan(parseModelJson(text), tiers, style, perTier ?? 1));
 		} catch {
 			return "";
 		}

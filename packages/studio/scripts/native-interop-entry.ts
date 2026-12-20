@@ -57,9 +57,9 @@ export {
 import { normalizePlan, parseModelJson, type PlanStyle, type Tier } from '../src/ai/designPrompts';
 
 /** normalizePlan on a model reply, as JSON text ({ plan, missing }), or '' when the reply isn't JSON. */
-export function normalizePlanJson(text: string, tiers: Tier[], style: PlanStyle): string {
+export function normalizePlanJson(text: string, tiers: Tier[], style: PlanStyle, perTier?: number): string {
   try {
-    return JSON.stringify(normalizePlan(parseModelJson(text), tiers, style));
+    return JSON.stringify(normalizePlan(parseModelJson(text), tiers, style, perTier ?? 1));
   } catch {
     return '';
   }

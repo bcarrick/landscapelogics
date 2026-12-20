@@ -19,6 +19,10 @@ public struct AISetOption: Codable, Equatable, Sendable {
     public var designName: String?
     /// epoch ms
     public var builtAt: Double?
+    /// which idea or plan it belongs to when there are several per tier
+    public var group: Int?
+    /// picked to show the client
+    public var shown: Bool?
 
     public init(_ o: ProposalOption) {
         tier = o.tier
@@ -26,12 +30,14 @@ public struct AISetOption: Codable, Equatable, Sendable {
         summary = o.summary
         scope = o.scope
         budget = o.budget
+        group = o.group
+        shown = o.shown == true ? true : nil
     }
 
-    public var option: ProposalOption { ProposalOption(tier: tier, name: name, summary: summary, scope: scope, budget: budget) }
+    public var option: ProposalOption { ProposalOption(tier: tier, name: name, summary: summary, scope: scope, budget: budget, group: group, shown: shown) }
     public var isBuilt: Bool { !(designId ?? "").isEmpty }
 
-    private enum CodingKeys: String, CodingKey { case tier, name, summary, scope, budget, designId, designName, builtAt }
+    private enum CodingKeys: String, CodingKey { case tier, name, summary, scope, budget, designId, designName, builtAt, group, shown }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -48,6 +54,9 @@ public struct AISetOption: Codable, Equatable, Sendable {
         designId = d?.isEmpty == false ? d : nil
         designName = try? c.decodeIfPresent(String.self, forKey: .designName)
         builtAt = try? c.decodeIfPresent(Double.self, forKey: .builtAt)
+        let g: Int? = try? c.decodeIfPresent(Int.self, forKey: .group)
+        group = (g ?? 0) >= 1 && (g ?? 0) <= 9 ? g : nil
+        shown = (try? c.decodeIfPresent(Bool.self, forKey: .shown)) == true ? true : nil
     }
 }
 
@@ -94,7 +103,16 @@ public struct AIOptionSet: Codable, Equatable, Sendable, Identifiable {
         return lo == hi ? AIHistory.money(lo) : "\(AIHistory.money(lo)) to \(AIHistory.money(hi))"
     }
 
-    /// Options lowest budget first (no budget last), with their place in the set, for showing a client.
+    /// Whether the designer picked any options to show the client.
+    public var hasClientPicks: Bool { options.contains { $0.shown == true } }
+
+    /// The options the client sees, lowest budget first: only the picked ones when any are picked.
+    public var forClient: [(index: Int, option: AISetOption)] {
+        let picks = hasClientPicks
+        return byBudget.filter { !picks || $0.option.shown == true }
+    }
+
+    /// Options lowest budget first (no budget last), with their place in the set.
     public var byBudget: [(index: Int, option: AISetOption)] {
         let order: [AITier: Int] = [.good: 0, .better: 1, .best: 2, .custom: 3]
         return options.enumerated().map { (index: $0.offset, option: $0.element) }.sorted {
@@ -167,7 +185,9 @@ private struct Lenient<T: Decodable>: Decodable {
 public enum AIHistory {
     public static let maxSets = 30
     public static let maxEdits = 60
-    static let maxOptions = 8
+    static let maxOptions = 16
+    /// Options kept in one set (nine drafted, three per tier, plus ideas added to it).
+    public static var maxSetOptions: Int { maxOptions }
 
     public static func money(_ n: Double) -> String { "$" + Int(n.rounded()).formatted(.number.locale(Locale(identifier: "en_US"))) }
 

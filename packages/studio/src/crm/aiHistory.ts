@@ -15,8 +15,8 @@ import { REQUIREMENTS_MAX } from './requirements';
 export const MAX_OPTION_SETS = 30;
 /** Edit records kept on a design. */
 export const MAX_AI_EDITS = 60;
-/** Options kept in one set. */
-export const MAX_OPTIONS = 8;
+/** Options kept in one set (nine drafted, three per tier, plus ideas added to it). */
+export const MAX_OPTIONS = 16;
 
 export interface SetOption extends ProposalOption {
   /** the design option this was built into */
@@ -87,6 +87,8 @@ function cleanSetOption(raw: unknown): SetOption | null {
     scope: Array.isArray(o.scope) ? o.scope.filter((s): s is string => typeof s === 'string').slice(0, 60).map((s) => s.slice(0, 1000)) : [],
     budget: num(o.budget),
   };
+  if (typeof o.group === 'number' && Number.isInteger(o.group) && o.group >= 1 && o.group <= 9) out.group = o.group;
+  if (o.shown === true) out.shown = true;
   const designId = str(o.designId, 200);
   if (designId) {
     out.designId = designId;
@@ -133,6 +135,19 @@ function cleanEdit(raw: unknown): AiEditRecord | null {
   return out;
 }
 
+/** An option as drafted and edited (no build link): tier, name, summary, scope, budget, and its group and client pick. */
+function plainOption(o: ProposalOption): ProposalOption {
+  return {
+    tier: o.tier,
+    name: o.name,
+    summary: o.summary,
+    scope: [...o.scope],
+    budget: o.budget,
+    ...(o.group ? { group: o.group } : {}),
+    ...(o.shown ? { shown: true } : {}),
+  };
+}
+
 /** A set made from a plan (the brief and options Gemini drafted, as edited). */
 function setFromPlan(id: string, plan: ProposalPlan, input: string, now: number, model?: string, style?: OptionStyle): AiOptionSet {
   const set: AiOptionSet = {
@@ -142,7 +157,7 @@ function setFromPlan(id: string, plan: ProposalPlan, input: string, now: number,
     title: '',
     input: input.slice(0, REQUIREMENTS_MAX),
     brief: plan.brief,
-    options: plan.options.slice(0, MAX_OPTIONS).map((o) => ({ tier: o.tier, name: o.name, summary: o.summary, scope: [...o.scope], budget: o.budget })),
+    options: plan.options.slice(0, MAX_OPTIONS).map(plainOption),
   };
   if (model) set.model = model;
   if (style && STYLES.includes(style)) set.style = style;
@@ -189,7 +204,7 @@ function writeSets(crm: ProjectCrm, sets: AiOptionSet[]): void {
   if (newest) {
     crm.aiPlan = {
       brief: newest.brief,
-      options: newest.options.map((o) => ({ tier: o.tier, name: o.name, summary: o.summary, scope: [...o.scope], budget: o.budget })),
+      options: newest.options.map(plainOption),
       input: newest.input,
       created: newest.created,
       setId: newest.id,
@@ -226,7 +241,7 @@ export function updateOptionSet(crm: ProjectCrm, id: string, plan: ProposalPlan,
     input: customerInput === undefined ? old.input : customerInput.slice(0, REQUIREMENTS_MAX),
     options: plan.options.slice(0, MAX_OPTIONS).map((o, j) => {
       const prev = old.options[j];
-      const opt: SetOption = { tier: o.tier, name: o.name, summary: o.summary, scope: [...o.scope], budget: o.budget };
+      const opt: SetOption = plainOption(o);
       if (prev?.designId && prev.tier === o.tier) Object.assign(opt, { designId: prev.designId, designName: prev.designName, builtAt: prev.builtAt });
       return opt;
     }),
@@ -279,7 +294,7 @@ export function removeAiEdit(crm: ProjectCrm, id: string): void {
 export function setPlan(set: AiOptionSet): ProposalPlan {
   return {
     brief: set.brief,
-    options: set.options.map((o) => ({ tier: o.tier, name: o.name, summary: o.summary, scope: [...o.scope], budget: o.budget })),
+    options: set.options.map(plainOption),
     ...(set.style ? { style: set.style } : {}),
   };
 }
@@ -305,11 +320,32 @@ export function setTitle(set: Pick<AiOptionSet, 'title' | 'created'>, locale?: s
   return new Date(set.created).toLocaleString(locale, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
-/** Options in budget order (lowest first), with their place in the set, for showing a client. */
+/** Whether the designer picked any options of a set to show the client. */
+export function hasClientPicks(set: Pick<AiOptionSet, 'options'>): boolean {
+  return set.options.some((o) => o.shown);
+}
+
+/**
+ * Which options to show first when a set is drafted with several per tier: the first idea (group 1) at each tier,
+ * so the client sees one option per price point until the designer picks others.
+ */
+export function defaultClientPicks(options: Pick<ProposalOption, 'tier' | 'group'>[]): boolean[] {
+  const several = options.some((o) => (o.group ?? 1) > 1);
+  if (!several) return options.map(() => false);
+  const seen = new Set<Tier>();
+  return options.map((o) => (seen.has(o.tier) ? false : (seen.add(o.tier), true)));
+}
+
+/**
+ * Options in budget order (lowest first), with their place in the set, for showing a client: only those the designer
+ * picked to show, when any are picked.
+ */
 export function optionsByBudget(set: Pick<AiOptionSet, 'options'>): { option: SetOption; index: number }[] {
   const order: Record<Tier, number> = { good: 0, better: 1, best: 2, custom: 3 };
+  const picks = hasClientPicks(set);
   return set.options
     .map((option, index) => ({ option, index }))
+    .filter(({ option }) => !picks || option.shown)
     .sort((a, b) => (a.option.budget || Infinity) - (b.option.budget || Infinity) || order[a.option.tier] - order[b.option.tier]);
 }
 

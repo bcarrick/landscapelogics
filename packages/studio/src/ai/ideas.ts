@@ -406,8 +406,10 @@ export function normalizeIdeas(raw: unknown, avoid: string[] = [], max = 8): Des
  * one pick (cheapest pick on the lowest tier); with one plan at three sizes, the picks are combined into one plan.
  * Empty with no picks.
  */
-export function picksText(picks: Pick<DesignIdea, 'name' | 'pitch' | 'scope'>[], tiers: Tier[], style: 'ideas' | 'sizes'): string {
+export function picksText(picks: Pick<DesignIdea, 'name' | 'pitch' | 'scope'>[], tierList: Tier[], style: 'ideas' | 'sizes', perTier = 1): string {
   if (!picks.length) return '';
+  // One slot per option asked for, so "make the others your own" counts all nine when there are three per tier.
+  const tiers: unknown[] = tierList.flatMap((t) => (t === 'custom' ? [t] : Array.from({ length: Math.max(1, Math.min(3, Math.round(perTier) || 1)) }, () => t)));
   const list = picks.map((p, i) => `${i + 1}. ${p.name}: ${p.pitch}${p.scope.length ? ` (${p.scope.join('; ')})` : ''}`).join('\n');
   const how =
     style === 'sizes'

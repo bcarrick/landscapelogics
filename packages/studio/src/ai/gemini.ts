@@ -270,13 +270,13 @@ export async function planProposals(input: PlanInput, signal?: AbortSignal): Pro
   const ask = async (contents: Content[]) => {
     const text = await abortable(withFallback((model) => generate(model, PLAN_SCHEMA, contents)), signal);
     stopped();
-    return { text, ...normalizePlan(parseModelJson(text), input.tiers, style) };
+    return { text, ...normalizePlan(parseModelJson(text), input.tiers, style, input.perTier) };
   };
   const first: Content[] = [{ role: 'user', parts }];
   let got = await ask(first);
   if (got.missing.length) {
     try {
-      const again = await ask([...first, { role: 'model', parts: [{ text: got.text }] }, { role: 'user', parts: [{ text: planRetryText(got.plan.options.length, input.tiers) }] }]);
+      const again = await ask([...first, { role: 'model', parts: [{ text: got.text }] }, { role: 'user', parts: [{ text: planRetryText(got.plan.options.length, input.tiers, input.perTier) }] }]);
       if (again.plan.options.length > got.plan.options.length) got = again;
     } catch (e) {
       if ((e as Error)?.name === 'AbortError' || !got.plan.options.length) throw e;
@@ -311,7 +311,7 @@ export async function remixOption(plan: ProposalPlan, index: number, how: RemixK
   const text = await abortable(withFallback((model) => generate(model, PLAN_SCHEMA, contents)), signal);
   const got = normalizePlan(parseModelJson(text), [opt.tier], plan.style ?? DEFAULT_PLAN_STYLE).plan.options[0];
   if (!got) throw new Error('Gemini sent no option back. Try again.');
-  return { ...got, tier: opt.tier, budget: got.budget || remixBudget(opt.budget, how) || opt.budget };
+  return { ...got, tier: opt.tier, budget: got.budget || remixBudget(opt.budget, how) || opt.budget, ...(opt.group ? { group: opt.group } : {}), ...(opt.shown ? { shown: true } : {}) };
 }
 
 /** A promise that rejects with an AbortError as soon as `signal` aborts (the request itself keeps running on the server). */
