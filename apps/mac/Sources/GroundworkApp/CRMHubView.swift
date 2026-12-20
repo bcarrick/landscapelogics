@@ -75,6 +75,7 @@ struct CRMHubView: View {
         VStack(spacing: 0) {
             topBar
             Divider()
+            if !fieldVisits.arrivals.isEmpty { arrivalsBanner }
             if shownTab != .clients && shownTab != .fieldVisits && shownTab != .leads {
                 kpiStrip
                 if !store.urgentFollowUps.isEmpty {
@@ -133,6 +134,9 @@ struct CRMHubView: View {
         }
     }
 
+    /// Projects holding a Field revision nobody has opened yet.
+    private var unreadProjects: Set<String> { fieldVisits.unreadProjectIDs(in: store.projects) }
+
     // MARK: - Header & KPIs
 
     private var topBar: some View {
@@ -150,14 +154,14 @@ struct CRMHubView: View {
 
             Picker("View", selection: Binding(get: { shownTab }, set: { tab = $0 })) {
                 ForEach(tabs) { t in
-                    let count = t == .fieldVisits ? fieldVisits.newCount(in: store.projects) : t == .leads ? leads.newCount : 0
-                    Text(count > 0 ? "\(t.rawValue) (\(count))" : t.rawValue).tag(t)
+                    let count = t == .fieldVisits ? fieldVisits.newCount(in: store.projects) : t == .leads ? leads.unreadCount : 0
+                    Text(count > 0 ? "\(t.rawValue) (\(count) new)" : t.rawValue).tag(t)
                 }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
             .frame(minWidth: 360, maxWidth: 460)
-            .help(fieldVisits.newCount(in: store.projects) > 0 ? "New Field visits are waiting to be imported" : "")
+            .help(fieldVisits.newCount(in: store.projects) > 0 || leads.unreadCount > 0 ? "Blue dots mark what’s new: projects from Field and website leads you haven’t opened yet" : "")
 
             Spacer()
 
@@ -485,6 +489,39 @@ struct CRMHubView: View {
         .buttonStyle(.plain)
     }
 
+    // MARK: - New from Field
+
+    /// What just arrived from Field on this Mac, with Open. The blue dot on the project stays until it's opened.
+    private var arrivalsBanner: some View {
+        VStack(spacing: 0) {
+            ForEach(fieldVisits.arrivals) { arrival in
+                HStack(spacing: 8) {
+                    Circle().fill(Self.unreadBlue).frame(width: 8, height: 8)
+                    Text(arrival.text).font(.callout).lineLimit(2)
+                    Spacer(minLength: 8)
+                    if let summary = store.projects.first(where: { $0.projectID == arrival.projectID }) {
+                        Button("Open") { store.openProject(summary) }.controlSize(.small)
+                    }
+                    Button {
+                        fieldVisits.dismissArrival(arrival)
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
+                    .help("Dismiss")
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
+            }
+        }
+        .background(Self.unreadBlue.opacity(0.12))
+        .overlay(alignment: .bottom) { Divider() }
+    }
+
+    /// The blue the web app uses for unread dots.
+    static let unreadBlue = Color(red: 0.184, green: 0.486, blue: 0.965)
+
     // MARK: - Shared Project Card
 
     private func projectCard(_ s: ProjectSummary, compact: Bool, stack: [ProjectSummary]? = nil, inStack: Bool = false) -> some View {
@@ -500,9 +537,18 @@ struct CRMHubView: View {
             }
             HStack(alignment: .top, spacing: 6) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(s.name)
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
+                    HStack(spacing: 5) {
+                        if unreadProjects.contains(s.projectID) {
+                            Circle()
+                                .fill(Self.unreadBlue)
+                                .frame(width: 8, height: 8)
+                                .help("New from Field. Opening it clears the dot.")
+                                .accessibilityLabel("New from Field")
+                        }
+                        Text(s.name)
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                    }
                     Text(s.displayClient)
                         .font(.caption)
                         .foregroundStyle(.secondary)

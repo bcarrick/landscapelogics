@@ -376,12 +376,16 @@ service cloud.firestore {
 
       // Website leads (apps/web/functions/src/leads.ts): created by the leadIntake function and read by Gemini in
       // leadRead, never created by an app. The person decides on each: status 'accepted' (with the client it went to)
-      // or 'rejected' (not a lead), and may put a decided lead back to 'new'. Nothing else about a lead can change.
+      // or 'rejected' (not a lead), and may put a decided lead back to 'new'; seenAt marks when they first looked at it
+      // (its blue "unread" dot). Nothing else about a lead can change.
       match /leads/{leadId} {
         allow read: if isMe(userId);
         allow create: if false;
         allow update: if isMe(userId)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedAt', 'clientId'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedAt', 'clientId', 'seenAt'])
+          && (!request.resource.data.keys().hasAny(['seenAt'])
+            || (request.resource.data.seenAt is number && request.resource.data.seenAt >= 0
+              && request.resource.data.seenAt <= 8640000000000000))
           && request.resource.data.status in ['new', 'accepted', 'rejected']
           && (!request.resource.data.keys().hasAny(['decidedAt'])
             || (request.resource.data.decidedAt is number && request.resource.data.decidedAt >= 0
@@ -398,6 +402,13 @@ service cloud.firestore {
         // A visit's revision never goes backwards, so an older save arriving late can't replace a newer one.
         allow update: if isMe(userId) && validFieldVisit(request.resource.data)
           && request.resource.data.revision >= resource.data.revision;
+        // Studio marks the revision the designer opened (clears its blue "new" dot on every device). Nothing else
+        // changes; the phone's next save replaces the document without it, so a newer revision is unread again.
+        allow update: if isMe(userId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seenRevision'])
+          && request.resource.data.seenRevision is int
+          && request.resource.data.seenRevision >= 1
+          && request.resource.data.seenRevision <= resource.data.revision;
         allow delete: if isMe(userId);
       }
 

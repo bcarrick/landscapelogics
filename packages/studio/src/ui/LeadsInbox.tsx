@@ -1,12 +1,12 @@
 // Container for the Leads inbox (LeadsView.tsx): loads photo and quick-look URLs, and runs Accept (save the client
 // with the request as its requirements, then mark the lead accepted), Not a lead, Move to New, Delete, Draft again,
 // Draft a reply, and Capture property (phase 3: the captured design becomes the lead's, app/captureHandoff.ts).
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { store } from '../app/store';
 import { useFeature } from '../app/featureState';
 import type { ClientRecord } from '../crm/types';
 import { saveClient } from '../crm/clients';
-import { decideLead, leadFileUrl, leadPhotoUrl, removeLead, type LeadsState } from '../cloud/leads';
+import { decideLead, leadFileUrl, leadPhotoUrl, markLeadRead, removeLead, type LeadsState } from '../cloud/leads';
 import { draftLeadReply, redraftLead } from '../cloud/functions';
 import { clientFromLead, leadAddress, type Lead, type LeadStatus } from '../cloud/leadModel';
 import { leadHandoff } from '../app/captureHandoff';
@@ -118,6 +118,13 @@ export function LeadsInbox({ uid, state, clients, query, onRefresh, onOpenClient
   const onDraftReply = (lead: Lead) => void work(lead, 'reply', async () => {
     await draftLeadReply(lead.id);
   });
+  const seen = useRef(new Set<string>());
+  const onSeen = useCallback((lead: Lead) => {
+    if (!uid || seen.current.has(lead.id)) return;
+    seen.current.add(lead.id);
+    void markLeadRead(uid, lead.id).catch(() => seen.current.delete(lead.id));
+  }, [uid]);
+
   const onCopy = (text: string) => {
     void navigator.clipboard?.writeText(text).then(() => store.toast('Reply copied', 'success'), () => store.toast('Couldn’t copy. Select the text and copy it instead.', 'error'));
   };
@@ -141,6 +148,7 @@ export function LeadsInbox({ uid, state, clients, query, onRefresh, onOpenClient
       onDraftReply={onDraftReply}
       onCapture={onCapture}
       onCopy={onCopy}
+      onSeen={state.status === 'ready' && !state.offline ? onSeen : undefined}
     />
   );
 }

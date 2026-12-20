@@ -89,6 +89,20 @@ test('phone-style save and revision bump are accepted; going back a revision is 
   await assertSucceeds(deleteDoc(vDoc(alice, 'alice', 'visit-2')));
 });
 
+test('Studio can mark the revision it opened as seen, and only that', async () => {
+  const alice = fs(ALICE);
+  await assertSucceeds(updateDoc(vDoc(alice, 'alice'), { seenRevision: 1 }));
+  await assertFails(updateDoc(vDoc(alice, 'alice'), { seenRevision: 2 }), 'not past the saved revision');
+  await assertFails(updateDoc(vDoc(alice, 'alice'), { seenRevision: 0 }));
+  await assertFails(updateDoc(vDoc(alice, 'alice'), { seenRevision: '1' }));
+  await assertFails(updateDoc(vDoc(alice, 'alice'), { seenRevision: 1, title: 'Renamed' }));
+  await assertFails(updateDoc(vDoc(fs(BOB), 'alice'), { seenRevision: 1 }));
+  // The phone's next save replaces the document without it.
+  await assertSucceeds(setDoc(vDoc(alice, 'alice'), visit({ revision: 2, packageId: 'pkg-2.zip' })));
+  const snap = await getDoc(vDoc(alice, 'alice'));
+  assert.equal(snap.data().seenRevision, undefined);
+});
+
 test('version 1 field validation', async () => {
   const alice = fs(ALICE);
   const bad = [

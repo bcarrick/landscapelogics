@@ -320,6 +320,12 @@ public sealed class MainWindow : Window
         _home.ApplyState(state, showHome);
     }
 
+    /// <summary>A Field visit arrived or was opened: reload Home's cards (their blue "New" dots) if Home is showing.</summary>
+    internal void OnHomeRefresh()
+    {
+        if (_homeShown) _ = _home.RefreshProjectsAsync();
+    }
+
     private void SetHomeVisible(bool show)
     {
         if (show == _homeShown) return;

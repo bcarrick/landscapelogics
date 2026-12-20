@@ -291,6 +291,9 @@ final class AccountSync {
                 guard self?.isCurrent(lease) == true else { return }
                 await FieldVisitsStore.shared.refreshAndAutoImport()
                 guard self?.isCurrent(lease) == true else { return }
+                // Keeps the blue unread count on Leads current while the app is open.
+                await LeadsStore.shared.refresh()
+                guard self?.isCurrent(lease) == true else { return }
                 try? await Task.sleep(for: .seconds(30))
             }
         }

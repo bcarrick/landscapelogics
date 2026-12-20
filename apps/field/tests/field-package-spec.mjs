@@ -222,6 +222,48 @@ test('a phone-shaped visit (media as files, with 3D views) writes a conforming p
   assert.deepEqual(jobPack.terrain, pack.terrain);
 });
 
+test('walk and talk notes (phone-shaped) go with their photos and are checked', async () => {
+  // The phones store each stretch of a walk as a memo note with walkId, and photoId for the photo taken after it.
+  const { visit, pack } = practiceVisit();
+  const [lawn] = visit.zones;
+  const walkId = crypto.randomUUID(), photoId = crypto.randomUUID(), said = crypto.randomUUID(), tail = crypto.randomUUID();
+  const phone = {
+    ...visit,
+    photos: [{ id: photoId, file: `photos/${photoId}.jpg`, created: 2000, fix: { point: visit.target, accuracy: 4, altitude: null, time: 2000 },
+      zoneId: lawn.id, parcelId: 'training', checkpointId: null, parcelMatch: 'gps', heading: 20, lookDown: 6, reference: 'true', fovDeg: 63 }],
+    notes: [
+      { id: tail, zoneId: null, created: 3000, text: 'They want somewhere for the kids.', file: `memos/${tail}.m4a`, transcription: 'transcribed', walkId, photoId: null },
+      { id: said, zoneId: lawn.id, created: 1500, text: 'Big oak here, water pools by the fence.', file: `memos/${said}.m4a`, transcription: 'transcribed', walkId, photoId },
+    ],
+    tasks: [],
+  };
+  const write = (v) => {
+    const out = JSON.parse(JSON.stringify(visitPackageText(JSON.parse(JSON.stringify(v)), JSON.parse(JSON.stringify({ ...pack, tiles: [] })))));
+    const files = {};
+    for (const [name, body] of Object.entries(out.files)) files[name] = strToU8(body);
+    for (const name of out.media) files[name] = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+    return { out, files: { [out.folder]: files } };
+  };
+  const { out, files } = write(phone);
+  assert.deepEqual(checkVisitPackage(zipSync(files)), []);
+  const context = out.files['context.md'];
+  assert.match(context, /### Walk and talk/);
+  assert.match(context, /- Photo 1 \(Back lawn\) · Big oak here, water pools by the fence\./);
+  assert.ok(context.indexOf('Big oak here') < context.indexOf('somewhere for the kids'), 'walk notes in the order they were said');
+  assert.ok(!/### Notes and voice memos\n\n- .*Big oak/.test(context), 'walk notes are not repeated under Notes and voice memos');
+  const meta = JSON.parse(out.files['metadata.json']);
+  assert.match(meta.images[0].description, /Said here: "Big oak here, water pools by the fence\."/);
+  assert.equal(meta.fieldVisit.notes.find((n) => n.id === said).photoId, photoId);
+  // The design Studio opens carries the walk in its notes, where the AI proposal options start from.
+  const design = JSON.parse(out.files[`${out.folder.replace(/\.groundwork$/, '')}.gwnative`] ?? Object.entries(out.files).find(([n]) => n.endsWith('.gwnative'))[1]);
+  assert.match(design.info.notes, /Walk and talk/);
+
+  const bad = (notes) => checkVisitPackage(zipSync(write({ ...phone, notes }).files));
+  assert.ok(bad([{ ...phone.notes[1], photoId: crypto.randomUUID() }]).some((p) => p.includes('photoId must be the id of a photo')));
+  assert.ok(bad([{ ...phone.notes[1], walkId: 'not-a-uuid' }]).some((p) => p.includes('walkId must be a lowercase UUID')));
+  assert.ok(bad([{ ...phone.notes[1], walkId: null }]).some((p) => p.includes('only allowed on a walk note')));
+});
+
 test('job-pack maps must be present, referenced, safely named and correctly bounded', async () => {
   const { visit, pack } = practiceVisit();
   pack.tiles.push({ id: 'nys-0', bounds: pack.bounds, blob: new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' }) });

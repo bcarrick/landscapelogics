@@ -37,16 +37,18 @@ export interface CloudSync {
 
 /** The visits Landscape Logics Field synced to the account, listed live on Home. */
 export interface FieldVisitsInbox {
-  /** A hook: how many visits aren't imported yet, and the inbox to show when Field visits is picked on Home. */
+  /** A hook: how many visit revisions are unread, the projects holding them (blue dots on Home), and the list to show
+   *  when Field visits is picked on Home. */
   useInbox(projects: ProjectMeta[]): {
     newCount: number;
+    unreadProjects: ReadonlySet<string>;
     render(p: { projects: ProjectMeta[]; query: string; onOpenProject: (id: string) => void; onRefresh: () => void }): ReactNode;
   };
 }
 
 /** Estimate requests from the designer's own website form (users/{uid}/leads), listed live on Home. */
 export interface LeadsInbox {
-  /** A hook: how many leads are new, and the inbox to show when Leads is picked on Home. */
+  /** A hook: how many leads nobody has looked at yet (the blue count), and the inbox to show when Leads is picked on Home. */
   useInbox(): {
     newCount: number;
     render(p: { clients: ClientRecord[]; query: string; onRefresh: () => void; onOpenClients: () => void }): ReactNode;

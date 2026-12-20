@@ -71,6 +71,8 @@ export interface Lead {
   ai: LeadReading;
   decidedAt: number | null;
   clientId: string;
+  /** When the designer first looked at it in Studio (ms), or null: unread, shown with a blue dot on every device. */
+  seenAt: number | null;
   /** null until the server starts drafting */
   draft: LeadDraft | null;
   /** a reply to the homeowner, drafted on request; never sent by the app */
@@ -187,6 +189,7 @@ export function parseLeadDoc(id: string, d: Record<string, unknown> | undefined)
     ai: parseReading(d.ai),
     decidedAt: millis(d.decidedAt),
     clientId: str(d.clientId, 200),
+    seenAt: millis(d.seenAt),
     draft: parseDraft(d.draft),
     replyDraft: str((d.replyDraft as { text?: unknown } | undefined)?.text, 4000),
   };
@@ -199,6 +202,16 @@ export function sortLeads(leads: Lead[]): Lead[] {
 
 export function newLeadCount(leads: Lead[]): number {
   return leads.filter((l) => l.status === 'new').length;
+}
+
+/** A lead nobody has looked at yet: new, never shown in Studio. Accepting or setting it aside also reads it. */
+export function leadIsUnread(lead: Pick<Lead, 'status' | 'seenAt'>): boolean {
+  return lead.status === 'new' && lead.seenAt === null;
+}
+
+/** The blue count on the Leads tab. */
+export function unreadLeadCount(leads: Lead[]): number {
+  return leads.filter(leadIsUnread).length;
 }
 
 /** Not-a-lead entries set aside longer than REJECTED_LEAD_DAYS ago, to remove. */

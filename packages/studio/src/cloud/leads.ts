@@ -82,6 +82,12 @@ export async function decideLead(uid: string, leadId: string, status: LeadStatus
   });
 }
 
+/** Mark a lead as looked at (clears its blue dot on every device). Only `seenAt` changes. */
+export async function markLeadRead(uid: string, leadId: string): Promise<void> {
+  const { db } = await import('./firebase');
+  await updateDoc(doc(db, 'users', uid, 'leads', leadId), { seenAt: Date.now() });
+}
+
 /** Delete a lead and its photos from the account (the original email stays in the inbox it went to). */
 export async function removeLead(uid: string, lead: Lead): Promise<void> {
   const { db, storage } = await import('./firebase');

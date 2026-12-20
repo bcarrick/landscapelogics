@@ -1,10 +1,10 @@
-// The Field visits inbox list and its loading / signed-out / denied / error / empty / offline states. Purely
+// The Field visits list and its loading / signed-out / denied / error / empty / offline states. Purely
 // presentational (no Firebase or storage imports), so tests/unit renders it directly. Container: FieldVisits.tsx.
 import { AlertTriangle, CheckCircle2, CloudOff, Download, ExternalLink, Link2, Link2Off, Loader2, Lock, Smartphone } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { ProjectMeta } from '../app/persistence';
 import type { FieldVisitsState } from '../cloud/fieldVisits';
-import { importedProjectId, resolveLink, type FieldVisit } from '../cloud/fieldVisitModel';
+import { importedProjectId, projectIdForVisit, resolveLink, visitIsUnread, type FieldVisit } from '../cloud/fieldVisitModel';
 import { stageMeta } from '../crm/types';
 
 const dateFmt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -15,11 +15,10 @@ function fmtBytes(n: number) {
   return `${(n / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-/** How many visits have a revision that isn't in this account's projects yet (the nav badge). */
-export function newVisitCount(state: FieldVisitsState, projects: Pick<ProjectMeta, 'id'>[]): number {
+/** How many visit revisions haven't been opened in Studio yet (the blue count on the Field visits tab). */
+export function newVisitCount(state: FieldVisitsState, _projects?: Pick<ProjectMeta, 'id'>[]): number {
   if (state.status !== 'ready') return 0;
-  const ids = new Set(projects.map((p) => p.id));
-  return state.items.filter((v) => !ids.has(importedProjectId(v.id, v.revision))).length;
+  return state.items.filter(visitIsUnread).length;
 }
 
 export interface FieldVisitsViewProps {
@@ -49,14 +48,14 @@ export function FieldVisitsView({ state: s, projects, query, busy, errors, onImp
   const ids = new Set(projects.map((p) => p.id));
   const q = query.trim().toLowerCase();
   const rows = s.items
-    .map((v) => ({ v, link: resolveLink(v, projects), importedId: importedProjectId(v.id, v.revision) }))
+    .map((v) => ({ v, link: resolveLink(v, projects), importedId: importedProjectId(v.id, v.revision), projectId: projectIdForVisit(v, ids) }))
     .filter(({ v, link }) => !q || v.title.toLowerCase().includes(q) || (link.kind === 'linked' && `${link.project.name} ${link.project.client ?? ''}`.toLowerCase().includes(q)));
 
   return (
     <div className="fv" aria-label="Field visits">
       {s.offline && (
         <div className="fv-banner" role="status">
-          <CloudOff size={13} /> {s.items.length ? 'Offline: showing visits saved on this device. Imports need a connection.' : 'Offline: field visits will load when you reconnect.'}
+          <CloudOff size={13} /> {s.items.length ? 'Offline: showing visits saved on this device. New ones are added when you reconnect.' : 'Offline: field visits will load when you reconnect.'}
         </div>
       )}
       {s.skipped > 0 && (
@@ -65,20 +64,23 @@ export function FieldVisitsView({ state: s, projects, query, busy, errors, onImp
         </div>
       )}
       {s.items.length === 0 && !s.offline
-        ? note(<Smartphone size={20} />, 'No field visits yet', 'Visits saved in Landscape Logics Field on a phone show up here, ready to import as designs.')
+        ? note(<Smartphone size={20} />, 'No field visits yet', 'Visits saved in Landscape Logics Field on a phone show up here and in your projects by themselves.')
         : rows.length === 0 && q
           ? <div className="empty" style={{ padding: 24 }}>No visits match “{query}”.</div>
           : (
             <ul className="fv-list">
-              {rows.map(({ v, link, importedId }) => {
-                const imported = ids.has(importedId);
+              {rows.map(({ v, link, importedId, projectId }) => {
                 const isBusy = !!busy[importedId];
                 const err = errors[importedId];
+                const unread = visitIsUnread(v);
                 return (
                   <li key={v.id} className="fv-item" data-visit={v.id}>
                     <div className="fv-ic"><Smartphone size={16} /></div>
                     <div className="fv-body">
-                      <div className="fv-title">{v.title || 'Untitled visit'}</div>
+                      <div className="fv-title">
+                        {unread && <span className="unread-dot" role="img" aria-label="New" title="New from Field" />}
+                        {v.title || 'Untitled visit'}
+                      </div>
                       <div className="fv-meta">
                         Revision {v.revision} · {v.updatedAt === null ? 'Saving…' : `Updated ${dateFmt.format(new Date(v.updatedAt))}`} · {fmtBytes(v.bytes)}
                       </div>
@@ -105,16 +107,16 @@ export function FieldVisitsView({ state: s, projects, query, busy, errors, onImp
                       {err && <div className="fv-error" role="alert"><AlertTriangle size={12} /> {err}</div>}
                     </div>
                     <div className="fv-actions">
-                      {imported ? (
+                      {projectId ? (
                         <>
-                          <span className="fv-badge"><CheckCircle2 size={12} /> Imported</span>
-                          <button className="btn btn-sm" onClick={() => onOpenProject(importedId)}>
+                          <span className="fv-badge"><CheckCircle2 size={12} /> In your projects</span>
+                          <button className="btn btn-sm" onClick={() => onOpenProject(projectId)}>
                             <ExternalLink size={13} /> Open design
                           </button>
                         </>
                       ) : (
-                        <button className="btn btn-sm btn-primary" disabled={isBusy || s.offline} onClick={() => onImport(v)}>
-                          {isBusy ? <Loader2 size={13} className="spin" /> : <Download size={13} />} {isBusy ? 'Importing…' : 'Import design'}
+                        <button className="btn btn-sm btn-primary" disabled={isBusy || s.offline} onClick={() => onImport(v)} title="Visits are added to your projects by themselves; this adds this one now.">
+                          {isBusy ? <Loader2 size={13} className="spin" /> : <Download size={13} />} {isBusy ? 'Adding…' : err ? 'Try again' : 'Add now'}
                         </button>
                       )}
                     </div>

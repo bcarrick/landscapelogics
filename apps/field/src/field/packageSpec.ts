@@ -231,6 +231,7 @@ function checkVisit(v: unknown, zoneIds: Set<string>, files: Map<string, Uint8Ar
     if (!optional(p.fix, (x) => isObj(x) && isPosition(x.point) && isNum(x.accuracy) && isNum(x.time))) problem(`${at}.fix needs point, accuracy and time.`);
   });
 
+  const photoIds = new Set<string>(Array.isArray(v.photos) ? v.photos.flatMap((p: Json) => isObj(p) && typeof p.id === 'string' ? [p.id] : []) : []);
   if (!Array.isArray(v.notes)) problem('fieldVisit.notes must be a list.');
   else v.notes.forEach((n: Json, i: number) => {
     const at = `fieldVisit.notes[${i}]`;
@@ -241,6 +242,9 @@ function checkVisit(v: unknown, zoneIds: Set<string>, files: Map<string, Uint8Ar
     if (n.file !== undefined && n.file !== null) media(n.file, MEMO, n.id, at);
     if (!zoneRef(n.zoneId)) problem(`${at}.zoneId must be the id of a zone in zones.geojson.`);
     if (!optional(n.transcription, (x) => x === 'recorded' || x === 'transcribed')) problem(`${at}.transcription must be "recorded" or "transcribed".`);
+    if (!optional(n.walkId, (x) => typeof x === 'string' && UUID.test(x))) problem(`${at}.walkId must be a lowercase UUID.`);
+    if (!optional(n.photoId, (x) => typeof x === 'string' && photoIds.has(x))) problem(`${at}.photoId must be the id of a photo in fieldVisit.photos.`);
+    if (n.photoId !== undefined && n.photoId !== null && (n.walkId === undefined || n.walkId === null)) problem(`${at}.photoId is only allowed on a walk note (with walkId).`);
   });
 
   if (!optional(v.views3d, Array.isArray)) problem('fieldVisit.views3d must be a list.');

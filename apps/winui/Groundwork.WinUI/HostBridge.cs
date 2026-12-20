@@ -54,6 +54,10 @@ internal sealed class HostBridge
             case "page-result":
                 if (msg["payload"] is JsonObject result) CompletePageCall(result);
                 break;
+            case "home-refresh":
+                // A Field visit arrived or was opened (apps/winui/windowsEdition.tsx): reload the cards' blue dots.
+                _window.OnHomeRefresh();
+                break;
         }
     }
 

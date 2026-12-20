@@ -28,6 +28,24 @@ final class LeadsStore {
         return leads.filter { $0.status == .new }.count
     }
 
+    /// Leads nobody has looked at yet (the blue count on the Leads tab).
+    var unreadCount: Int {
+        guard state == .ready, ownerUID == AccountStore.shared.uid else { return 0 }
+        return leads.filter(\.isUnread).count
+    }
+
+    /// An unread lead was on screen: mark it read here and, through the account, everywhere else.
+    func markSeen(_ lead: WebsiteLead) {
+        let account = AccountStore.shared
+        guard lead.isUnread, let uid = account.uid, ownerUID == uid,
+              let index = leads.firstIndex(where: { $0.id == lead.id }) else { return }
+        leads[index].seenAt = Date()
+        Task {
+            guard let session = try? await account.validSession(), account.uid == uid else { return }
+            try? await WebsiteLeads.markSeen(uid: uid, leadID: lead.id, idToken: session.idToken, http: account.http)
+        }
+    }
+
     private func accountDidChange(to uid: String?) {
         guard ownerUID != uid else { return }
         ownerUID = uid

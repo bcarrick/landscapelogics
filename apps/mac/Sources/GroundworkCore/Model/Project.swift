@@ -211,25 +211,34 @@ extension Project {
     }
 }
 
-/// Where an imported Field visit design came from. One project per visit revision (FieldVisits.importedProjectID).
+/// Where an imported Field visit design came from. One project per visit (FieldVisits.fieldProjectID); later revisions
+/// update it (FieldVisits.projectWithRevision), as in the web app.
 public struct FieldVisitOrigin: Codable, Equatable, Sendable {
     public var visitId: String
+    /// The newest revision that has reached this project.
     public var revision: Int
     public var packageId: String
     /// Stable photo ids retained by the deterministic Field package import.
     public var photoIds: [String]?
+    /// Every photo, memo, 3D view and map in the package (written by the web app; kept as it is here).
+    public var assetIds: [String]?
     /// The CRM project the visit was linked to on the phone ("" if none).
     public var linkedProjectId: String
     /// Milliseconds since 1970.
     public var importedAt: Double
+    /// The project's `modified` when the phone's design was last put in it. Later than this means the designer changed
+    /// the project, so a newer revision only adds its photos and keeps the design. nil on older imports.
+    public var appliedModified: Double?
 
-    public init(visitId: String, revision: Int, packageId: String, photoIds: [String]? = nil,
-                linkedProjectId: String, importedAt: Double) {
+    public init(visitId: String, revision: Int, packageId: String, photoIds: [String]? = nil, assetIds: [String]? = nil,
+                linkedProjectId: String, importedAt: Double, appliedModified: Double? = nil) {
         self.visitId = visitId
         self.revision = revision
         self.packageId = packageId
         self.photoIds = photoIds
+        self.assetIds = assetIds
         self.linkedProjectId = linkedProjectId
         self.importedAt = importedAt
+        self.appliedModified = appliedModified
     }
 }
