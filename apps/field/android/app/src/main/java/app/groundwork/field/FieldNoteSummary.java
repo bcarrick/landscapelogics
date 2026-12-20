@@ -40,6 +40,45 @@ final class FieldNoteSummary {
         return !FirebaseApp.getApps(context).isEmpty();
     }
 
+    /**
+     * The notes sent for a summary: every walk and talk stretch of the visit first, in the order it was said and each
+     * with its photo number (as in the visit's context.md), then the other notes in this scope.
+     */
+    static String scopedText(JSONArray notes, JSONArray photos, String zoneId) {
+        java.util.List<JSONObject> walk = new java.util.ArrayList<>();
+        for (int i = 0; i < notes.length(); i++) {
+            JSONObject note = notes.optJSONObject(i);
+            if (note == null || note.isNull("walkId") || note.optString("walkId", "").isEmpty()) continue;
+            if (note.optString("text", "").trim().isEmpty()) continue;
+            walk.add(note);
+        }
+        walk.sort((a, b) -> Long.compare(a.optLong("created"), b.optLong("created")));
+        StringBuilder text = new StringBuilder();
+        if (!walk.isEmpty()) {
+            text.append("Walk and talk (said while walking the yard, in order):");
+            for (JSONObject note : walk) {
+                String photoId = note.isNull("photoId") ? "" : note.optString("photoId", "");
+                int index = -1;
+                for (int p = 0; photos != null && p < photos.length(); p++) {
+                    JSONObject photo = photos.optJSONObject(p);
+                    if (photo != null && photoId.equals(photo.optString("id"))) { index = p; break; }
+                }
+                text.append("\n- ").append(index >= 0 ? "Photo " + (index + 1) + ": " : "").append(note.optString("text").trim());
+            }
+        }
+        JSONArray others = new JSONArray();
+        for (int i = 0; i < notes.length(); i++) {
+            JSONObject note = notes.optJSONObject(i);
+            if (note != null && (note.isNull("walkId") || note.optString("walkId", "").isEmpty())) others.put(note);
+        }
+        String rest = scopedText(others, zoneId);
+        if (!rest.isEmpty()) {
+            if (text.length() > 0) text.append("\n\n");
+            text.append(rest);
+        }
+        return text.toString();
+    }
+
     static String scopedText(JSONArray notes, String zoneId) {
         StringBuilder text = new StringBuilder();
         for (int i = notes.length() - 1; i >= 0; i--) {

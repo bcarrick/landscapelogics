@@ -1432,7 +1432,7 @@ public class MainActivity extends AppCompatActivity {
 
         JSONArray notes = items(visit, "notes");
         if (FieldNoteSummary.isAvailable(this)) {
-            String summaryInput = FieldNoteSummary.scopedText(notes, selectedZoneId);
+            String summaryInput = FieldNoteSummary.scopedText(notes, items(visit, "photos"), selectedZoneId);
             if (!summaryInput.isEmpty() || FieldCrm.isAvailable(this)) {
                 Button summarize = styledButton("Summarize notes with AI",
                         color(R.color.gw_secondary_bg), color(R.color.gw_secondary_ink));
