@@ -136,6 +136,13 @@ final class FieldStore: ObservableObject {
     private var lastGpsTraceTime: Double = 0
     private var activeMemoId: String?
     private var activeMemoZoneId: String?
+    /// Walk and talk in progress: its id, the stretch being recorded now, and one waiting for its photo.
+    @Published private(set) var walkId: String?
+    @Published private(set) var walkPhotos = 0
+    private var walkStretch: (id: String, zoneId: String?, started: Date)?
+    private var walkPending: (id: String, zoneId: String?)?
+    private var walkTranscriptions: Task<Void, Never>?
+    var isWalking: Bool { walkId != nil }
     private var cloudSyncRunning = false
     private var cloudSyncRequested = false
     private var observingCloudAccount = false
@@ -521,6 +528,7 @@ final class FieldStore: ObservableObject {
     }
 
     private func clearActiveVisit() {
+        if walkId != nil { endWalk() }
         activeId = nil
         activePack = nil
         selectedZoneId = nil
@@ -813,8 +821,9 @@ final class FieldStore: ObservableObject {
         return stops.first { !done.contains($0.id) }
     }
 
-    func savePhoto(jpegData: Data, fix: Fix?, pose: OrientationPose, checkpointId: String?) {
-        guard let visit = activeVisit else { return }
+    @discardableResult
+    func savePhoto(jpegData: Data, fix: Fix?, pose: OrientationPose, checkpointId: String?) -> FieldPhoto? {
+        guard let visit = activeVisit else { return nil }
         let photoId = UUID().uuidString.lowercased()
         let rel = "photos/\(photoId).jpg"
         do {
@@ -839,9 +848,122 @@ final class FieldStore: ObservableObject {
             )
             updateActiveVisit { $0.photos.append(photo) }
             setBanner("Photo saved to visit.")
+            return photo
         } catch {
             setBanner("Could not save photo: \(error.localizedDescription)", warning: true)
+            return nil
         }
+    }
+
+    // MARK: - Walk and talk (same rules as the web app's walk.ts)
+    // The crew talks while walking the yard. The talk is recorded in stretches that end at each photo, so what was
+    // said goes with the photo taken right after it. Each stretch is a voice memo note with walkId and photoId,
+    // transcribed offline in the background.
+
+    /// A stretch shorter than this is dropped (walk.ts WALK_MIN_SEGMENT_MS).
+    static let walkMinStretch: TimeInterval = 1.5
+
+    func startWalk() {
+        guard activeVisit != nil, walkId == nil, !audio.isRecording else { return }
+        walkId = UUID().uuidString.lowercased()
+        walkPhotos = 0
+        walkPending = nil
+        startWalkStretch()
+        if walkStretch != nil {
+            setBanner(FieldSpeechTranscriber.supportsOnDevice
+                ? "Walk and talk started. Talk about what you see, then take the photo."
+                : "Walk and talk started. Turn on Dictation in iOS Settings to get transcripts.")
+        }
+    }
+
+    private func startWalkStretch() {
+        guard let visit = activeVisit, walkId != nil, walkStretch == nil else { return }
+        let id = UUID().uuidString.lowercased()
+        do {
+            try audio.startRecording(to: mediaURL(visitId: visit.id, relative: "memos/\(id).m4a"))
+            walkStretch = (id: id, zoneId: selectedZoneId, started: Date())
+        } catch {
+            setBanner("Microphone error: \(error.localizedDescription)", warning: true)
+            walkId = nil
+        }
+    }
+
+    /// Stops the stretch being recorded; nil when it was too short to keep (its file is removed).
+    private func stopWalkStretch() -> (id: String, zoneId: String?)? {
+        guard let stretch = walkStretch else { return nil }
+        walkStretch = nil
+        audio.stopRecording()
+        guard let visit = activeVisit else { return nil }
+        if Date().timeIntervalSince(stretch.started) < Self.walkMinStretch {
+            if let url = try? mediaURL(visitId: visit.id, relative: "memos/\(stretch.id).m4a") { try? FileManager.default.removeItem(at: url) }
+            return nil
+        }
+        return (stretch.id, stretch.zoneId)
+    }
+
+    private func saveWalkNote(id: String, zoneId: String?, photoId: String?) {
+        guard let walk = walkId ?? lastWalkId else { return }
+        let rel = "memos/\(id).m4a"
+        updateActiveVisit { $0.notes.append(FieldNote(
+            id: id, zoneId: zoneId, created: Date().timeIntervalSince1970 * 1000.0, text: "", file: rel,
+            transcription: "recorded", walkId: walk, photoId: photoId)) }
+        queueWalkTranscription(noteId: id, rel: rel)
+    }
+    private var lastWalkId: String?
+
+    /// Transcribes walk notes one after another, quietly, while the walk goes on.
+    private func queueWalkTranscription(noteId: String, rel: String) {
+        guard let visitId = activeVisit?.id, let url = try? mediaURL(visitId: visitId, relative: rel) else { return }
+        let previous = walkTranscriptions
+        walkTranscriptions = Task { [weak self] in
+            await previous?.value
+            guard let text = try? await FieldSpeechTranscriber.transcribeOffline(audioURL: url), !text.isEmpty else { return }
+            await MainActor.run {
+                guard let self, self.activeVisit?.id == visitId else { return }
+                self.updateActiveVisit { v in
+                    if let idx = v.notes.firstIndex(where: { $0.id == noteId }), v.notes[idx].text.isEmpty {
+                        v.notes[idx].text = text
+                        v.notes[idx].transcription = "transcribed"
+                    }
+                }
+            }
+        }
+    }
+
+    /// Take photo during a walk: ends the stretch; the camera then saves the photo and the stretch goes with it.
+    func walkWillTakePhoto() {
+        guard walkId != nil else { return }
+        walkPending = stopWalkStretch()
+    }
+
+    /// The camera saved a photo during a walk.
+    func walkSavedPhoto(_ photo: FieldPhoto) {
+        guard walkId != nil else { return }
+        walkPhotos += 1
+        if let pending = walkPending {
+            walkPending = nil
+            saveWalkNote(id: pending.id, zoneId: photo.zoneId ?? pending.zoneId, photoId: photo.id)
+        }
+    }
+
+    /// The camera closed during a walk (with or without a photo): keep what was said, then keep listening.
+    func walkCameraClosed() {
+        guard walkId != nil else { return }
+        if let pending = walkPending {
+            walkPending = nil
+            saveWalkNote(id: pending.id, zoneId: pending.zoneId, photoId: nil)
+        }
+        startWalkStretch()
+    }
+
+    func endWalk() {
+        guard walkId != nil else { return }
+        lastWalkId = walkId
+        if let pending = walkPending { walkPending = nil; saveWalkNote(id: pending.id, zoneId: pending.zoneId, photoId: nil) }
+        if let last = stopWalkStretch() { saveWalkNote(id: last.id, zoneId: last.zoneId, photoId: nil) }
+        walkId = nil
+        lastWalkId = nil
+        setBanner("Walk saved to Notes. Transcripts finish on the phone.")
     }
 
     // MARK: - Notes & Offline Voice Transcription
@@ -867,7 +989,7 @@ final class FieldStore: ObservableObject {
     }
 
     func toggleRecording() {
-        guard let visit = activeVisit else { return }
+        guard let visit = activeVisit, walkId == nil else { return }
         if audio.isRecording {
             audio.stopRecording()
             guard let memoId = activeMemoId else { return }

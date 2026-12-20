@@ -34,6 +34,9 @@ export interface FieldPhoto extends Orientation {
 export interface FieldNote {
   id: string; zoneId: string | null; created: number; text: string;
   audio?: Blob; transcription?: 'recorded' | 'transcribed';
+  /** Walk and talk: the walk this stretch of talk was recorded in, and the photo taken at its end (what was said
+   *  goes with that photo). Both missing on ordinary notes and memos. */
+  walkId?: string | null; photoId?: string | null;
 }
 export interface Task { zoneId: string | null; tag: Tag; done: boolean }
 export interface TerrainPatch {

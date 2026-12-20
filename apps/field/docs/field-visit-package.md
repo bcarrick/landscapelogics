@@ -21,7 +21,7 @@ Everything is inside one folder named `<title>.groundwork/`, where `<title>` is 
 |---|---|---|
 | `metadata.json` | yes | The property report, with the visit itself under `fieldVisit` (below) |
 | `zones.geojson` | yes | The zones the crew drew or walked (below) |
-| `context.md` | yes | A readable summary for people and AI tools (notes, checklist, photos, 3D views, and how to build the property in Landscape Logics through its MCP tools). Free text; readers don't parse it |
+| `context.md` | yes | A readable summary for people and AI tools (notes, walk and talk, checklist, photos, 3D views, and how to build the property in Landscape Logics through its MCP tools). Free text; readers don't parse it |
 | `<title>.gwnative` | yes, exactly one | The visit as a Landscape Logics design (below) |
 | `job-pack.json` | with a downloaded job pack | The full offline pack metadata: `bounds`, `imagery`, `buildings`, `terrain`, optional `savedAt`, and a `tiles` list. Each tile contains `id`, `file`, and `bounds` |
 | `maps/<name>.jpg` | for each downloaded map tile | The referenced raster map; `.png` and `.webp` are also allowed. Names must be safe lowercase `maps/<name>.<extension>` paths |
@@ -60,7 +60,7 @@ The other report fields (`address`, `parcel`, `sources`, `notes`, `features`, `n
 | `parcel` | object, optional | `{ id, record, rings }`: the parcel the crew opened, with its outline rings in `[lon, lat]` |
 | `projectId`, `projectName` | string, optional | The Studio CRM project the visit is linked to |
 | `photos` | list | `{ id, file, created, fix?, zoneId?, parcelId?, checkpointId?, parcelMatch?, heading?, lookDown?, reference?, fovDeg? }` |
-| `notes` | list | `{ id, created, text, zoneId?, file?, transcription? }` |
+| `notes` | list | `{ id, created, text, zoneId?, file?, transcription?, walkId?, photoId? }`. A note with `walkId` is one stretch of a walk and talk (below) |
 | `tasks` | list | The proposal checklist: `{ tag, done, zoneId? }` |
 | `views3d` | list, optional | 3D views taken on the phone, one set per source: `{ source, captured, views, sources, notes }`. Each view is `{ file, ring, description, headingDeg, lookDownDeg, fovDeg?, distanceM, camera, key, attribution? }`: `ring` is `landscape`, `yard`, `yard-low` or `house`, and `camera` is [x, y, z] meters from the origin (z above the ground at the aim point). The set's `sources` and `notes` are also in the report's `sources` and `notes` |
 
@@ -71,6 +71,7 @@ Optional fields may be left out or `null`. Allowed values:
 - `fix`: `{ point: [lon, lat], accuracy (m), altitude (m or null), time (ms) }`.
 - `heading`, `lookDown`, `fovDeg`: degrees. `reference`: `"true"` or `"magnetic"` (north for `heading`).
 - `parcelMatch`: `"gps"` or `"visit"`. `transcription`: `"recorded"` or `"transcribed"`.
+- `notes[].walkId`: a lowercase UUID shared by every stretch of one walk and talk. `notes[].photoId`: only on a walk note, the id of a photo in `photos`, the one taken right after that stretch, so the words describe what that photo shows. A walk note with no `photoId` was said after the last photo (or the photo was cancelled). Readers that don't know walks read these as ordinary memo notes.
 - `tasks[].tag`: one of `Drainage issue`, `Remove tree`, `Client wants patio`, `Sun/shade` (`tags` in `src/field/model.ts`, `proposalTags` in iOS, `TAGS` in Android).
 
 ## zones.geojson

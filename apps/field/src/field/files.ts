@@ -12,6 +12,7 @@ import { encodeF32 } from '@landscapelogics/studio/terrain/terrain';
 import { buildingsOnSite } from './gis';
 import { boundsContain, closedRing, dimensions, distance, kinds, openRing, projectPoint, terrainAt, validBounds, validPosition, withTileBounds, type Bounds, type FieldNote, type FieldPhoto, type JobPack, type Position, type TerrainPatch, type Visit, type Zone } from './model';
 import { MAX_EXPANDED_BYTES, MAX_PACKAGE_BYTES } from './packageSpec';
+import { isWalkNote, photoWords } from './walk';
 
 export const archiveLimit = MAX_PACKAGE_BYTES;
 const mediaType = (name: string) => name.endsWith('.jpg') ? 'image/jpeg' : name.endsWith('.png') ? 'image/png' :
@@ -115,7 +116,8 @@ export function visitReport(visit: PackageVisit, pack?: PackagePack) {
       file: photoFile(photo), source: 'Landscape Logics Field', kind: 'street',
       date: new Date(photo.created).toISOString(), key: true,
       description: [visit.zones.find((z) => z.id === photo.zoneId)?.name ?? 'Site photo',
-        photo.checkpointId ? `Perimeter ${photo.checkpointId}` : null].filter(Boolean).join(' · '),
+        photo.checkpointId ? `Perimeter ${photo.checkpointId}` : null,
+        photoWords(visit.notes, photo.id) ? `Said here: "${photoWords(visit.notes, photo.id)}"` : null].filter(Boolean).join(' · '),
       headingDeg: photo.heading ?? undefined, lookDownDeg: photo.lookDown ?? undefined, fovDeg: photo.fovDeg,
       camera: photo.fix ? [...local(photo.fix.point), height !== null && ground !== null ? height - ground + 1.6 : 1.6] : undefined,
     } satisfies CapturedImage;
@@ -167,6 +169,20 @@ function featureFor(zone: Zone, origin: Position) {
   };
 }
 
+/** "Walk and talk": what the crew said while walking the yard, in order, each stretch with the photo taken after it. */
+function walkSection(visit: PackageVisit, nameFor: (id: string | null) => string, oneLine: (s: string) => string): string[] {
+  const walk = visit.notes.filter(isWalkNote).sort((a, b) => a.created - b.created);
+  if (!walk.length) return [];
+  return ['', '### Walk and talk', '',
+    'Recorded while walking the yard. Each line is what was said before the photo named on it (photos are numbered as under Field photos), so it describes what that photo shows.', '',
+    ...walk.map((note) => {
+      const index = note.photoId ? visit.photos.findIndex((p) => p.id === note.photoId) : -1;
+      const photo = index >= 0 ? visit.photos[index] : undefined;
+      const where = photo ? `Photo ${index + 1} (${oneLine(nameFor(photo.zoneId))})` : oneLine(nameFor(note.zoneId));
+      return `- ${where} · ${oneLine(note.text) || 'Not transcribed yet'}${noteFile(note) ? ` · [Recording](${noteFile(note)})` : ''}`;
+    })];
+}
+
 function fieldSummary(visit: PackageVisit, report: PropertyReport) {
   const nameFor = (id: string | null) => visit.zones.find((z) => z.id === id)?.name ?? 'Whole property';
   const oneLine = (s: string) => s.replace(/[\r\n]+/g, ' ').trim();
@@ -185,13 +201,14 @@ function fieldSummary(visit: PackageVisit, report: PropertyReport) {
       return `- ${oneLine(zone.name)} · ${kinds[zone.kind].name}${map}${tape.length ? ' · ' + tape.join(' · ') : ''}`;
     }),
     '', '### Notes and voice memos', '',
-    ...visit.notes.map((note) => `- ${oneLine(nameFor(note.zoneId))} · ${oneLine(note.text) || 'Audio memo'}${noteFile(note) ? ` · [Recording](${noteFile(note)})` : ''}`),
+    ...visit.notes.filter((note) => !isWalkNote(note)).map((note) => `- ${oneLine(nameFor(note.zoneId))} · ${oneLine(note.text) || 'Audio memo'}${noteFile(note) ? ` · [Recording](${noteFile(note)})` : ''}`),
+    ...walkSection(visit, nameFor, oneLine),
     '', '### Field photos', '',
     ...visit.photos.map((photo, i) => {
       const geo = photo.fix ? `${photo.fix.point[1].toFixed(6)}, ${photo.fix.point[0].toFixed(6)} (±${photo.fix.accuracy.toFixed(1)} m)` : 'GPS unavailable';
       const heading = photo.heading === null ? 'heading unavailable' : `${photo.heading.toFixed(1)}° ${photo.reference ?? ''}`;
       const tilt = photo.lookDown === null ? 'tilt unavailable' : `${photo.lookDown.toFixed(1)}° look-down`;
-      return `- [${oneLine(report.images[i].description)}](${report.images[i].file}) · ${geo} · ${heading} · ${tilt}`;
+      return `- Photo ${i + 1}: [${oneLine(report.images[i].description)}](${report.images[i].file}) · ${geo} · ${heading} · ${tilt}`;
     }),
     ...(visit.views3d?.length ? ['', '### 3D views (landscape, yard, then house)', '',
       ...visit.views3d.flatMap((set) => set.notes.map((n) => `- ${oneLine(n)}`)),

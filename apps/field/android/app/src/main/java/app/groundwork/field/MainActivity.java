@@ -86,6 +86,18 @@ public class MainActivity extends AppCompatActivity {
     private MediaPlayer audioPlayer;
     private AlertDialog noteSummaryDialog;
     private CameraCaptureDialog cameraCaptureDialog;
+    // Walk and talk (same rules as the web app's walk.ts): the talk is recorded in stretches that end at each photo,
+    // so what was said goes with the photo taken right after it. Each stretch is a memo note with walkId and photoId.
+    private static final long WALK_MIN_STRETCH_MS = 1_500;
+    private String walkId;
+    private int walkPhotos;
+    private MediaRecorder walkRecorder;
+    private String walkStretchId;
+    private String walkStretchZoneId;
+    private long walkStretchStarted;
+    private String walkPendingId;
+    private String walkPendingZoneId;
+    private final ExecutorService walkSpeech = Executors.newSingleThreadExecutor();
 
     // Sync / status
     private boolean online = true;
@@ -240,6 +252,8 @@ public class MainActivity extends AppCompatActivity {
             try { recorder.stop(); } catch (Exception ignored) {}
             try { recorder.release(); } catch (Exception ignored) {}
         }
+        releaseWalkRecorder();
+        walkSpeech.shutdownNow();
         stopAudioPlayer();
     }
 
@@ -295,6 +309,9 @@ public class MainActivity extends AppCompatActivity {
         draftPoints = arr();
         walkPerimeter = false;
         busyText = "";
+        releaseWalkRecorder();
+        walkId = null;
+        walkPendingId = null;
         if (cameraCaptureDialog != null) {
             cameraCaptureDialog.dismiss();
             cameraCaptureDialog = null;
@@ -923,7 +940,7 @@ public class MainActivity extends AppCompatActivity {
         // Top nav + title + sync/gps pills
         LinearLayout topRow = row();
         Button back = styledButton("← My visits", Color.TRANSPARENT, color(R.color.gw_ink));
-        back.setEnabled(!recording);
+        back.setEnabled(!recording && walkId == null);
         back.setOnClickListener(v -> go(Page.VISITS));
         topRow.addView(back);
         View spacer = new View(this);
@@ -966,6 +983,7 @@ public class MainActivity extends AppCompatActivity {
             tabBar.addView(tb);
         }
         root.addView(tabBar);
+        if (walkId != null) renderWalkBar(root, visit);
 
         switch (tab) {
             case MAP: renderMapTab(root, visit); break;
@@ -1328,6 +1346,12 @@ public class MainActivity extends AppCompatActivity {
                 String cp = ph.optString("checkpointId", "");
                 if (!cp.isEmpty()) match += " · Perimeter " + cp;
                 item.addView(label(match, 12, color(R.color.gw_muted), false));
+                String said = walkWords(visit, ph.optString("id"));
+                if (said != null) {
+                    TextView words = label(said.isEmpty() ? "Walk and talk recording · transcript pending" : "“" + said + "”", 13, color(R.color.gw_ink), false);
+                    words.setTypeface(words.getTypeface(), android.graphics.Typeface.ITALIC);
+                    item.addView(words);
+                }
                 card.addView(item);
             }
         }
@@ -1335,6 +1359,19 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void renderNotesTab(LinearLayout root, JSONObject visit) {
+        if (walkId == null) {
+            LinearLayout walkCard = cardView();
+            addTopMargin(walkCard, 10);
+            walkCard.addView(label("Walk and talk", 17, color(R.color.gw_ink), true));
+            walkCard.addView(label("Walk the yard and talk about what you see: trees, drainage, what the client wants. Take a photo whenever you point something out, and what you said goes with that photo.",
+                    13, color(R.color.gw_muted), false));
+            Button start = styledButton("Start walk and talk", color(R.color.gw_primary_bg), color(R.color.gw_primary_ink));
+            addTopMargin(start, 8);
+            start.setEnabled(!recording);
+            start.setOnClickListener(v -> startWalk(visit));
+            walkCard.addView(start);
+            root.addView(walkCard);
+        }
         LinearLayout card = cardView();
         addTopMargin(card, 10);
         card.addView(label("Visit notes & offline voice memos", 17, color(R.color.gw_ink), true));
@@ -1379,6 +1416,7 @@ public class MainActivity extends AppCompatActivity {
                 recording ? color(R.color.gw_danger_bg) : color(R.color.gw_secondary_bg),
                 recording ? color(R.color.gw_danger_ink) : color(R.color.gw_secondary_ink));
         recBtn.setOnClickListener(v -> toggleMemoRecording(visit));
+        recBtn.setEnabled(walkId == null);
         acts.addView(recBtn);
 
         Button saveBtn = styledButton(editingNoteId != null ? "Update note" : "Save note",
@@ -1410,8 +1448,27 @@ public class MainActivity extends AppCompatActivity {
             if (!Objects.equals(nZone, selectedZoneId)) continue;
             LinearLayout box = innerBox();
             String file = n.optString("file", "");
-            box.addView(label((file.isEmpty() ? "Observation" : "Voice memo") + " · " + df.format(new Date(n.optLong("created"))),
-                    12, color(R.color.gw_muted), true));
+            boolean walkNote = !n.isNull("walkId") && !n.optString("walkId", "").isEmpty();
+            String notePhoto = n.isNull("photoId") ? "" : n.optString("photoId", "");
+            String kind = walkNote ? (notePhoto.isEmpty() ? "Walk and talk" : "Walk and talk · with photo") : file.isEmpty() ? "Observation" : "Voice memo";
+            box.addView(label(kind + " · " + df.format(new Date(n.optLong("created"))), 12, color(R.color.gw_muted), true));
+            JSONObject linked = notePhoto.isEmpty() ? null : find(items(visit, "photos"), notePhoto);
+            if (linked != null) {
+                try {
+                    File imgFile = data.media(visit.optString("id"), linked.optString("file", ""));
+                    BitmapFactory.Options opts = new BitmapFactory.Options();
+                    opts.inSampleSize = 4;
+                    Bitmap bmp = imgFile.isFile() ? BitmapFactory.decodeFile(imgFile.getAbsolutePath(), opts) : null;
+                    if (bmp != null) {
+                        ImageView iv = new ImageView(this);
+                        iv.setImageBitmap(bmp);
+                        iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                        iv.setContentDescription("Photo taken after this");
+                        iv.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(120)));
+                        box.addView(iv);
+                    }
+                } catch (Exception ignored) {}
+            }
             if (!n.optString("text", "").isEmpty()) {
                 box.addView(label(n.optString("text"), 14, color(R.color.gw_ink), false));
             }
@@ -1544,6 +1601,7 @@ public class MainActivity extends AppCompatActivity {
         Button finishBtn = styledButton(finishToCloud ? "Finish & sync" : "Finish visit",
                 color(R.color.gw_primary_bg), color(R.color.gw_primary_ink));
         addLeftMargin(finishBtn, 8);
+        finishBtn.setEnabled(walkId == null);
         finishBtn.setOnClickListener(v -> {
             go(Page.VISITS);
             if (finishToCloud) queueCloudVisit(visit);
@@ -2511,6 +2569,7 @@ public class MainActivity extends AppCompatActivity {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             permissionLauncher.launch(new String[]{Manifest.permission.CAMERA});
             setBanner("Grant camera permission to capture field photos.", true);
+            if (walkId != null) walkCameraClosed(visit);
             return;
         }
         try {
@@ -2524,6 +2583,7 @@ public class MainActivity extends AppCompatActivity {
                         public void onCaptured(File photoFile, JSONObject pose) {
                             recordSavedPhoto(visit, photoId, rel, currentFixJson(), pose,
                                     checkpointStop == null ? null : checkpointStop.optString("id"));
+                            if (walkId != null) walkSavedPhoto(visit, photoId);
                         }
                         @Override
                         public void onAttachRequested() {
@@ -2533,11 +2593,192 @@ public class MainActivity extends AppCompatActivity {
             cameraCaptureDialog = dialog;
             dialog.setOnDismissListener(ignored -> {
                 if (cameraCaptureDialog == dialog) cameraCaptureDialog = null;
+                if (walkId != null) walkCameraClosed(visit);
             });
             dialog.show();
         } catch (Exception e) {
             setBanner(e.getMessage(), true);
+            if (walkId != null) walkCameraClosed(visit);
         }
+    }
+
+    // ---- Walk and talk
+
+    private void renderWalkBar(LinearLayout root, JSONObject visit) {
+        LinearLayout bar = cardView();
+        addTopMargin(bar, 10);
+        bar.addView(label("● Walk and talk", 17, color(R.color.gw_danger_ink), true));
+        bar.addView(label("Listening. Talk about what you see, then take the photo: what you said goes with it."
+                + (walkPhotos > 0 ? " " + walkPhotos + " photo" + (walkPhotos == 1 ? "" : "s") + " so far." : ""), 13, color(R.color.gw_muted), false));
+        LinearLayout acts = row();
+        addTopMargin(acts, 8);
+        Button photo = styledButton("Take photo", color(R.color.gw_primary_bg), color(R.color.gw_primary_ink));
+        photo.setEnabled(cameraCaptureDialog == null);
+        photo.setOnClickListener(v -> {
+            walkPendingId = null;
+            String[] stopped = stopWalkStretch(visit);
+            if (stopped != null) { walkPendingId = stopped[0]; walkPendingZoneId = stopped[1]; }
+            openCameraForCurrentVisit(null);
+        });
+        acts.addView(photo);
+        Button end = styledButton("End walk", color(R.color.gw_secondary_bg), color(R.color.gw_secondary_ink));
+        addLeftMargin(end, 8);
+        end.setOnClickListener(v -> endWalk(visit));
+        acts.addView(end);
+        bar.addView(acts);
+        root.addView(bar);
+    }
+
+    private void startWalk(JSONObject visit) {
+        if (!canUseVisit(visit) || walkId != null || recording) return;
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            permissionLauncher.launch(new String[]{Manifest.permission.RECORD_AUDIO});
+            setBanner("Grant microphone permission to walk and talk.", true);
+            return;
+        }
+        walkId = uuid();
+        walkPhotos = 0;
+        walkPendingId = null;
+        if (startWalkStretch(visit)) setBanner("Walk and talk started. Talk about what you see, then take the photo.", false);
+        render();
+    }
+
+    private boolean startWalkStretch(JSONObject visit) {
+        if (walkId == null || walkRecorder != null) return walkRecorder != null;
+        String id = uuid();
+        try {
+            File out = data.media(visit.optString("id"), "memos/" + id + ".m4a");
+            MediaRecorder r = Build.VERSION.SDK_INT >= 31 ? new MediaRecorder(this) : new MediaRecorder();
+            r.setAudioSource(MediaRecorder.AudioSource.MIC);
+            r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
+            r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
+            r.setAudioSamplingRate(16000);
+            r.setAudioChannels(1);
+            r.setOutputFile(out.getAbsolutePath());
+            r.prepare();
+            r.start();
+            walkRecorder = r;
+            walkStretchId = id;
+            walkStretchZoneId = selectedZoneId;
+            walkStretchStarted = System.currentTimeMillis();
+            return true;
+        } catch (Exception e) {
+            releaseWalkRecorder();
+            walkId = null;
+            setBanner("Microphone error: " + e.getMessage(), true);
+            return false;
+        }
+    }
+
+    /** Stops the stretch being recorded; returns {noteId, zoneId}, or null when it was too short to keep. */
+    private String[] stopWalkStretch(JSONObject visit) {
+        if (walkRecorder == null) return null;
+        boolean longEnough = System.currentTimeMillis() - walkStretchStarted >= WALK_MIN_STRETCH_MS;
+        boolean stopped = true;
+        try { walkRecorder.stop(); } catch (Exception e) { stopped = false; }
+        try { walkRecorder.release(); } catch (Exception ignored) {}
+        walkRecorder = null;
+        String id = walkStretchId;
+        walkStretchId = null;
+        if (!longEnough || !stopped) {
+            try { data.media(visit.optString("id"), "memos/" + id + ".m4a").delete(); } catch (Exception ignored) {}
+            return null;
+        }
+        return new String[]{id, walkStretchZoneId};
+    }
+
+    private void releaseWalkRecorder() {
+        if (walkRecorder == null) return;
+        try { walkRecorder.stop(); } catch (Exception ignored) {}
+        try { walkRecorder.release(); } catch (Exception ignored) {}
+        walkRecorder = null;
+        walkStretchId = null;
+    }
+
+    private void saveWalkNote(JSONObject visit, String walk, String noteId, String zoneId, String photoId) {
+        if (!canUseVisit(visit)) return;
+        String rel = "memos/" + noteId + ".m4a";
+        items(visit, "notes").put(obj(
+                "id", noteId,
+                "zoneId", zoneId,
+                "created", System.currentTimeMillis(),
+                "text", "",
+                "file", rel,
+                "transcription", "recorded",
+                "walkId", walk,
+                "photoId", photoId
+        ));
+        try { editVisit(visit); } catch (Exception e) { setBanner("Could not save walk note: " + e.getMessage(), true); return; }
+        String visitId = visit.optString("id");
+        walkSpeech.execute(() -> {
+            String text;
+            try { text = FieldSpeech.transcribeFile(this, data.media(visitId, rel)); } catch (Exception e) { return; }
+            if (text == null || text.isEmpty()) return;
+            ui.post(() -> {
+                if (!canUseVisit(visit)) return;
+                JSONObject n = find(items(visit, "notes"), noteId);
+                if (n != null && n.optString("text", "").isEmpty()) {
+                    set(n, "text", text);
+                    set(n, "transcription", "transcribed");
+                    try { editVisit(visit); } catch (Exception ignored) {}
+                    render();
+                }
+            });
+        });
+    }
+
+    private void walkSavedPhoto(JSONObject visit, String photoId) {
+        walkPhotos++;
+        if (walkPendingId == null) return;
+        JSONObject photo = find(items(visit, "photos"), photoId);
+        String zone = photo != null && !photo.isNull("zoneId") ? photo.optString("zoneId", walkPendingZoneId) : walkPendingZoneId;
+        String id = walkPendingId;
+        walkPendingId = null;
+        saveWalkNote(visit, walkId, id, zone, photoId);
+    }
+
+    private void walkCameraClosed(JSONObject visit) {
+        if (walkId == null) return;
+        if (walkPendingId != null) {
+            String id = walkPendingId;
+            walkPendingId = null;
+            saveWalkNote(visit, walkId, id, walkPendingZoneId, null);
+        }
+        startWalkStretch(visit);
+        render();
+    }
+
+    private void endWalk(JSONObject visit) {
+        if (walkId == null) return;
+        String walk = walkId;
+        if (walkPendingId != null) { saveWalkNote(visit, walk, walkPendingId, walkPendingZoneId, null); walkPendingId = null; }
+        String[] last = stopWalkStretch(visit);
+        if (last != null) saveWalkNote(visit, walk, last[0], last[1], null);
+        walkId = null;
+        setBanner("Walk saved to Notes. Transcripts finish on the phone.", false);
+        render();
+    }
+
+    /** What was said for a photo during walks (null when nothing; "" when not transcribed yet). */
+    private String walkWords(JSONObject visit, String photoId) {
+        JSONArray notes = items(visit, "notes");
+        List<JSONObject> said = new ArrayList<>();
+        for (int i = 0; i < notes.length(); i++) {
+            JSONObject n = notes.optJSONObject(i);
+            if (n == null || n.isNull("walkId") || n.optString("walkId", "").isEmpty()) continue;
+            if (!photoId.equals(n.optString("photoId", ""))) continue;
+            said.add(n);
+        }
+        if (said.isEmpty()) return null;
+        said.sort((a, b) -> Long.compare(a.optLong("created"), b.optLong("created")));
+        StringBuilder text = new StringBuilder();
+        for (JSONObject n : said) {
+            String t = n.optString("text", "").trim();
+            if (t.isEmpty()) continue;
+            if (text.length() > 0) text.append(' ');
+            text.append(t);
+        }
+        return text.toString();
     }
 
     private void attachPickedImage(Uri uri) {
@@ -2608,7 +2849,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void toggleMemoRecording(JSONObject visit) {
-        if (!canUseVisit(visit)) return;
+        if (!canUseVisit(visit) || walkId != null) return;
         if (recording) {
             stopMemoRecording(visit);
             return;

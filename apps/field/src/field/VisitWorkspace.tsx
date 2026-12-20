@@ -5,11 +5,15 @@ import { FieldMap } from './FieldMap';
 import { currentLocation, recentFix, recordMemo } from './device';
 import { contains, dimensions, distance, inParcel, kinds, openRing, perimeterStops, selfIntersects, tags, zoneAt, type Fix, type JobPack, type Orientation, type Position, type Tag, type Visit, type Zone, type ZoneKind } from './model';
 import { speechReady, transcribe } from './speech';
+import { isWalkNote, photoWords, WALK_MIN_SEGMENT_MS, wordsForPhoto } from './walk';
 import { distToPolyline } from '@landscapelogics/studio/geom/path';
 import { projectPoint } from './model';
 
 type Edit = (change: (visit: Visit) => Visit) => Promise<Visit>;
 type Tab = 'map' | 'photos' | 'notes' | 'pack';
+type Memo = Awaited<ReturnType<typeof recordMemo>>;
+/** A walk and talk in progress: the stretch being recorded now, and one waiting for the photo it goes with. */
+interface TalkWalk { id: string; mic?: Memo; started: number; zoneId: string | null; pending?: { audio: Blob; zoneId: string | null } }
 interface Props {
   visit: Visit; pack?: JobPack; fix: Fix | null; gpsStatus: string; online: boolean;
   syncLabel: string; busy: string; speech: boolean;
@@ -43,7 +47,11 @@ export function VisitWorkspace({ visit, pack, fix, gpsStatus, online, syncLabel,
   const [transcribing, setTranscribing] = useState<string>();
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [locationPending, setLocationPending] = useState(false);
-  const mic = useRef<Awaited<ReturnType<typeof recordMemo>> | undefined>(undefined);
+  const mic = useRef<Memo | undefined>(undefined);
+  const talk = useRef<TalkWalk | undefined>(undefined);
+  const [talking, setTalking] = useState(false);
+  const [talkPhotos, setTalkPhotos] = useState(0);
+  const transcriptions = useRef<Promise<void>>(Promise.resolve());
   const alive = useRef(true);
   const gpsDraftTime = useRef(0);
   const zone = visit.zones.find((z) => z.id === selected);
@@ -52,7 +60,7 @@ export function VisitWorkspace({ visit, pack, fix, gpsStatus, online, syncLabel,
   const checkpoint = walk ? stops.find((stop) => !completed.has(stop.id)) : undefined;
   const noteScope = selected ?? null;
 
-  useEffect(() => () => { alive.current = false; mic.current?.stop(); }, []);
+  useEffect(() => () => { alive.current = false; mic.current?.stop(); const t = talk.current; talk.current = undefined; t?.mic?.stop(); }, []);
   useEffect(() => {
     if (!fix || !draft?.gps || fix.time <= gpsDraftTime.current) return;
     gpsDraftTime.current = fix.time;
@@ -158,6 +166,104 @@ export function VisitWorkspace({ visit, pack, fix, gpsStatus, online, syncLabel,
     });
     const photo = result.photos.at(-1);
     status(photo?.zoneId ? `Photo saved in ${result.zones.find((z) => z.id === photo.zoneId)?.name ?? 'the selected zone'}.` : 'Photo saved to the visit.');
+    return photo;
+  }
+
+  // ---- Walk and talk (walk.ts): talk while walking the yard; what was said goes with the next photo.
+
+  /** Transcribe walk notes one after another, in the background, while the walk goes on. */
+  function queueTranscription(id: string, audio: Blob) {
+    transcriptions.current = transcriptions.current.then(async () => {
+      if (!(await speechReady())) return;
+      try {
+        const text = await transcribe(audio);
+        if (text.trim()) await edit((v) => ({ ...v, notes: v.notes.map((n) => n.id === id && !n.text.trim() ? { ...n, text, transcription: 'transcribed' } : n) }));
+      } catch { /* the recording is saved; Transcribe on device stays on the note */ }
+    });
+  }
+
+  async function saveWalkNote(walk: TalkWalk, audio: Blob, zoneId: string | null, photoId: string | null) {
+    const id = crypto.randomUUID();
+    await edit((v) => ({ ...v, notes: [...v.notes, { id, zoneId, created: Date.now(), text: '', audio, transcription: 'recorded', walkId: walk.id, photoId }] }));
+    queueTranscription(id, audio);
+  }
+
+  /** Start the next stretch of talk. A stretch that hits the recorder's 5-minute cap is saved and a new one starts. */
+  async function startStretch(walk: TalkWalk) {
+    try {
+      const active = await recordMemo();
+      if (!alive.current || talk.current !== walk) { active.stop(); void active.result.catch(() => {}); return; }
+      walk.mic = active;
+      walk.started = Date.now();
+      walk.zoneId = selected ?? null;
+      void active.result.then(async (audio) => {
+        if (walk.mic !== active || talk.current !== walk) return;
+        walk.mic = undefined;
+        await saveWalkNote(walk, audio, walk.zoneId, null);
+        void startStretch(walk);
+      }, () => {});
+    } catch (e) {
+      status(errorText(e));
+      if (talk.current === walk) { talk.current = undefined; if (alive.current) setTalking(false); }
+    }
+  }
+
+  /** Stop the stretch being recorded; null when there's nothing worth keeping. */
+  async function stopStretch(walk: TalkWalk): Promise<{ audio: Blob; zoneId: string | null } | null> {
+    const active = walk.mic;
+    if (!active) return null;
+    walk.mic = undefined;
+    const long = Date.now() - walk.started >= WALK_MIN_SEGMENT_MS;
+    active.stop();
+    const audio = await active.result.catch(() => null);
+    return audio && long ? { audio, zoneId: walk.zoneId } : null;
+  }
+
+  async function startTalk() {
+    if (talk.current || recording || micPending) return;
+    const walk: TalkWalk = { id: crypto.randomUUID(), started: Date.now(), zoneId: selected ?? null };
+    talk.current = walk;
+    setTalking(true);
+    setTalkPhotos(0);
+    status(await speechReady() ? 'Walk and talk started. Talk about what you see, then take the photo.' : 'Walk and talk started. Download offline English in Job pack to get transcripts.');
+    await startStretch(walk);
+  }
+
+  async function talkPhoto() {
+    const walk = talk.current;
+    if (!walk) return;
+    walk.pending = await stopStretch(walk) ?? undefined;
+    setCamera(true);
+  }
+
+  async function saveTalkPhoto(blob: Blob, reading: Fix | null, orientation: Orientation) {
+    const photo = await savePhoto(blob, reading, orientation);
+    const walk = talk.current;
+    if (!walk || !photo) return;
+    setTalkPhotos((n) => n + 1);
+    const pending = walk.pending;
+    walk.pending = undefined;
+    if (pending) await saveWalkNote(walk, pending.audio, photo.zoneId ?? pending.zoneId, photo.id);
+  }
+
+  async function closeTalkCamera() {
+    setCamera(false);
+    const walk = talk.current;
+    if (!walk) return;
+    const pending = walk.pending;
+    walk.pending = undefined;
+    if (pending) await saveWalkNote(walk, pending.audio, pending.zoneId, null);
+    if (talk.current === walk) await startStretch(walk);
+  }
+
+  async function endTalk() {
+    const walk = talk.current;
+    if (!walk) return;
+    talk.current = undefined;
+    setTalking(false);
+    const last = await stopStretch(walk);
+    if (last) await saveWalkNote(walk, last.audio, last.zoneId, null);
+    status('Walk saved to Notes. Transcripts finish on the phone.');
   }
 
   async function toggleTag(tag: Tag) {
@@ -237,7 +343,7 @@ export function VisitWorkspace({ visit, pack, fix, gpsStatus, online, syncLabel,
   const activeNotes = visit.notes.filter((n) => n.zoneId === noteScope).slice().reverse();
   return <section className="field-workspace" aria-label="Visit">
     <div className="field-visit-head">
-      <button className="field-back" onClick={leave} disabled={recording || micPending}><ChevronLeft size={18} /> My visits</button>
+      <button className="field-back" onClick={leave} disabled={recording || micPending || talking}><ChevronLeft size={18} /> My visits</button>
       <div className="field-title-line"><div>
         <p className="field-eyebrow">{visit.practice ? 'Practice visit' : visit.parcel ? 'Monroe County field visit' : 'Field visit'}</p>
         <h1>{visit.title}</h1>
@@ -252,6 +358,13 @@ export function VisitWorkspace({ visit, pack, fix, gpsStatus, online, syncLabel,
         {key === 'notes' && visit.notes.length > 0 && <small>{visit.notes.length}</small>}
       </button>)}
     </nav>
+
+    {talking && <div className="field-card field-talk active" role="status">
+      <div className="field-line"><div><h2><span className="field-talk-dot" /> Walk and talk</h2>
+        <p>Listening. Talk about what you see, then take the photo: what you said goes with it.{talkPhotos ? ` ${talkPhotos} photo${talkPhotos === 1 ? '' : 's'} so far.` : ''}</p></div></div>
+      <div className="field-actions"><button className="field-btn primary" disabled={camera} onClick={() => void talkPhoto()}><Camera size={18} /> Take photo</button>
+        <button className="field-btn secondary" disabled={camera} onClick={() => void endTalk()}><Square size={16} /> End walk</button></div>
+    </div>}
 
     {tab === 'map' && <div className="field-map-layout">
       <section className="field-map-panel">
@@ -330,6 +443,8 @@ export function VisitWorkspace({ visit, pack, fix, gpsStatus, online, syncLabel,
           <figcaption><strong>{scope}</strong><small>{photo.fix ? `GPS ±${Math.round(photo.fix.accuracy)} m` : 'GPS unavailable'}
             {photo.heading !== null ? ` · ${Math.round(photo.heading)}° heading` : ''}
             {photo.lookDown !== null ? ` · ${Math.round(photo.lookDown)}° tilt` : ''}</small>
+            {photoWords(visit.notes, photo.id) && <small className="field-said">“{photoWords(visit.notes, photo.id)}”</small>}
+            {!photoWords(visit.notes, photo.id) && wordsForPhoto(visit.notes, photo.id).length > 0 && <small className="field-said">Walk and talk recording · transcript pending</small>}
             <small>{photo.parcelMatch === 'gps' ? 'GPS matched parcel' : photo.parcelMatch === 'visit' ? 'Tagged to visit parcel' : 'Parcel unavailable'}
               {photo.checkpointId ? ` · ${stops.find((p) => p.id === photo.checkpointId)?.title ?? 'Perimeter'}` : ''}</small></figcaption></figure>;
       })}</div>
@@ -337,6 +452,10 @@ export function VisitWorkspace({ visit, pack, fix, gpsStatus, online, syncLabel,
     </div>}
 
     {tab === 'notes' && <div className="field-map-layout">
+      {!talking && <section className="field-card field-detail field-talk">
+        <div className="field-line"><div><h2>Walk and talk</h2><p>Walk the yard and talk about what you see: trees, drainage, what the client wants. Take a photo whenever you point something out, and what you said goes with that photo.</p></div><Mic size={22} /></div>
+        <div className="field-actions"><button className="field-btn primary" disabled={recording || micPending} onClick={() => void startTalk()}><Mic size={17} /> Start walk and talk</button></div>
+      </section>}
       <section className="field-card field-detail">
         <div className="field-line"><div><h2>Visit notes</h2><p>Record an observation for a zone or the whole property.</p></div></div>
         <label>Pin to<select value={selected ?? wholeSite} disabled={recording || micPending} onChange={(e) => setSelected(e.target.value || null)}>
@@ -346,14 +465,15 @@ export function VisitWorkspace({ visit, pack, fix, gpsStatus, online, syncLabel,
           onChange={(e) => setNoteText(e.target.value)} placeholder="What should the proposal account for?" /></label>
         <div className="field-actions note-actions">
           {editingNote && <button className="field-btn tertiary" onClick={() => { setEditingNote(undefined); setNoteText(''); }}>Cancel edit</button>}
-          <button className={`field-btn ${recording ? 'recording' : 'secondary'}`} disabled={micPending || Boolean(transcribing)} onClick={() => void beginMemo()}>
+          <button className={`field-btn ${recording ? 'recording' : 'secondary'}`} disabled={micPending || talking || Boolean(transcribing)} onClick={() => void beginMemo()}>
             {recording ? <Square size={16} /> : <Mic size={17} />}{recording ? 'Stop recording' : micPending ? 'Opening mic…' : 'Record memo'}
           </button>
           <button className="field-btn primary" disabled={!noteText.trim()} onClick={() => void submitText()}><Check size={18} /> Save note</button>
         </div>
         {activeNotes.length ? <div className="field-notes">{activeNotes.map((note) => <article key={note.id}>
-          <div className="field-line"><strong>{note.audio ? 'Voice memo' : 'Observation'}</strong><small>{new Date(note.created).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</small></div>
-          {note.text && <p>{note.text}</p>}
+          <div className="field-line"><strong>{isWalkNote(note) ? note.photoId ? 'Walk and talk · with photo' : 'Walk and talk' : note.audio ? 'Voice memo' : 'Observation'}</strong><small>{new Date(note.created).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</small></div>
+          {note.photoId && (() => { const photo = visit.photos.find((p) => p.id === note.photoId); return photo ? <BlobMedia blob={photo.blob} kind="image" label="Photo taken after this" /> : null; })()}
+          {note.text ? <p>{note.text}</p> : isWalkNote(note) && <small>{transcribing === note.id ? 'Transcribing…' : 'No transcript yet.'}</small>}
           {note.audio && <BlobMedia blob={note.audio} label="Voice memo" kind="audio" />}
           <div className="field-actions">
             <button className="field-btn tertiary" onClick={() => { setEditingNote(note.id); setNoteText(note.text); }}>{note.text ? 'Edit text' : 'Add transcript'}</button>
@@ -392,10 +512,11 @@ export function VisitWorkspace({ visit, pack, fix, gpsStatus, online, syncLabel,
       <section className="field-card field-detail">
         <div><h2>Handoff</h2><p>The full capture includes photos, notes, design, 3D views and every downloaded job-pack map, up to 200 MB. Open it in Landscape Logics Studio or use the included design file in the desktop app.</p></div>
         <div className="field-actions field-handoff"><button className="field-btn secondary" disabled={Boolean(busy)} onClick={exportZip}><FileDown size={17} /> Export visit ZIP</button>
-          <button className="field-btn primary" disabled={recording || micPending} onClick={close}><Check size={18} /> Finish visit</button></div>
+          <button className="field-btn primary" disabled={recording || micPending || talking} onClick={close}><Check size={18} /> Finish visit</button></div>
       </section>
     </div>}
     {camera && <CameraDialog fix={fix} checkpoint={checkpoint?.title} target={visit.title}
-      close={() => setCamera(false)} onSave={savePhoto} />}
+      close={() => void (talking ? closeTalkCamera() : setCamera(false))}
+      onSave={async (blob, reading, orientation) => { await (talking ? saveTalkPhoto(blob, reading, orientation) : savePhoto(blob, reading, orientation)); }} />}
   </section>;
 }
