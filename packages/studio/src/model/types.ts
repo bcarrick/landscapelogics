@@ -907,9 +907,10 @@ export interface Project {
   fieldVisit?: FieldVisitOrigin;
 }
 
-/** Where an imported Field visit design came from. One project per visit revision. */
+/** Where an imported Field visit design came from. One project per visit; later revisions update it (app/fieldVisitImport.ts). */
 export interface FieldVisitOrigin {
   visitId: string;
+  /** The newest revision that has reached this project. */
   revision: number;
   packageId: string;
   /** Stable photo ids retained by the deterministic Field package import. */
@@ -919,4 +920,7 @@ export interface FieldVisitOrigin {
   /** The CRM project the visit was linked to on the phone ('' if none). */
   linkedProjectId: string;
   importedAt: number;
+  /** The project's `modified` when the phone's design was last put in it. Later than this means the designer changed
+   *  the project, so a newer revision only adds its photos and media and keeps the design. Missing on older imports. */
+  appliedModified?: number;
 }

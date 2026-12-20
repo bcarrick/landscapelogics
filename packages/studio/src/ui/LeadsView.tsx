@@ -2,10 +2,10 @@
 // message and photos, and Accept / Not a lead. Purely presentational (no Firebase or storage imports), so tests/unit
 // renders it directly. Container: LeadsInbox.tsx. Data: cloud/leads.ts and cloud/leadModel.ts.
 import { AlertTriangle, Camera, CheckCircle2, CloudOff, Copy, Image as ImageIcon, Inbox, Loader2, Lock, Mail, RefreshCw, RotateCcw, Sparkles, Trash2, UserPlus, XCircle } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ClientRecord } from '../crm/types';
 import type { LeadsState } from '../cloud/leads';
-import { costRangeText, leadAddress, matchClient, replyMailto, type Lead, type LeadStatus } from '../cloud/leadModel';
+import { costRangeText, leadAddress, leadIsUnread, matchClient, replyMailto, type Lead, type LeadStatus } from '../cloud/leadModel';
 import { cx } from './kit';
 
 const dateFmt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -33,7 +33,12 @@ export interface LeadsViewProps {
   captureOn?: boolean;
   onCapture?: (lead: Lead) => void;
   onCopy?: (text: string) => void;
+  /** An unread lead has been on screen for a moment (or was clicked): mark it read. */
+  onSeen?: (lead: Lead) => void;
 }
+
+/** How long an unread lead stays on screen before it counts as read. */
+export const LEAD_SEEN_AFTER_MS = 1500;
 
 type Tab = 'new' | 'accepted' | 'rejected';
 
@@ -62,6 +67,7 @@ export function LeadsView(p: LeadsViewProps) {
   const q = p.query.trim().toLowerCase();
   const counts = { new: 0, accepted: 0, rejected: 0 };
   for (const l of s.items) counts[l.status]++;
+  const unread = s.items.filter(leadIsUnread).length;
   const rows = s.items.filter((l) => l.status === tab && matches(l, q));
   const tabs: { id: Tab; label: string }[] = [
     { id: 'new', label: 'New' },
@@ -84,7 +90,7 @@ export function LeadsView(p: LeadsViewProps) {
       <div className="leads-tabs" role="tablist">
         {tabs.map((t) => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} className={cx('chip', tab === t.id && 'active')} onClick={() => setTab(t.id)}>
-            {t.label}{counts[t.id] > 0 && <span className="leads-tab-count">{counts[t.id]}</span>}
+            {t.label}{counts[t.id] > 0 && <span className={cx('leads-tab-count', t.id === 'new' && unread > 0 && 'unread')} title={t.id === 'new' && unread > 0 ? `${unread} unread` : undefined}>{counts[t.id]}</span>}
           </button>
         ))}
       </div>
@@ -113,12 +119,37 @@ function LeadCard(props: LeadsViewProps & { lead: Lead; offline: boolean }) {
   const isBusy = !!busy[lead.id];
   const err = errors[lead.id];
   const flaggedSpam = ai.status === 'done' && ai.isLead === false;
+  const unread = leadIsUnread(lead);
+  const ref = useRef<HTMLLIElement>(null);
+  const onSeen = props.onSeen;
+
+  // Read once it has been on screen for a moment, like a message in a chat app.
+  useEffect(() => {
+    const el = ref.current;
+    if (!unread || !onSeen || !el || typeof IntersectionObserver === 'undefined') return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const io = new IntersectionObserver(([entry]) => {
+      if (entry?.isIntersecting) timer ??= setTimeout(() => onSeen(lead), LEAD_SEEN_AFTER_MS);
+      else if (timer) {
+        clearTimeout(timer);
+        timer = undefined;
+      }
+    }, { threshold: 0.5 });
+    io.observe(el);
+    return () => {
+      io.disconnect();
+      if (timer) clearTimeout(timer);
+    };
+  }, [unread, onSeen, lead]);
 
   return (
-    <li className="fv-item lead-item" data-lead={lead.id}>
+    <li ref={ref} className={cx('fv-item lead-item', unread && 'is-unread')} data-lead={lead.id} onClick={unread && onSeen ? () => onSeen(lead) : undefined}>
       <div className="fv-ic"><Inbox size={16} /></div>
       <div className="fv-body">
-        <div className="fv-title">{lead.name || lead.email}</div>
+        <div className="fv-title">
+          {unread && <span className="unread-dot" role="img" aria-label="Unread" title="New lead" />}
+          {lead.name || lead.email}
+        </div>
         <div className="fv-meta">
           {lead.receivedAt === null ? 'Just now' : dateFmt.format(new Date(lead.receivedAt))} · {lead.site || lead.source}
           {lead.service && <> · {lead.service}</>}

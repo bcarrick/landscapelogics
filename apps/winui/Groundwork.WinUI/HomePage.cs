@@ -359,6 +359,28 @@ internal sealed class HomePage : Grid
         var thumb = Str(p, "thumb");
         if (thumb != null) _ = Images.SetFromDataUrlAsync(thumbBox, thumb, 496);
         layout.Children.Add(thumbBox);
+        if (p["unread"] is JsonValue unreadValue && unreadValue.TryGetValue<bool>(out var unread) && unread)
+        {
+            // Just arrived from Field and not opened yet on any device (the web app's card-unread-badge).
+            var dot = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 8, Height = 8, Fill = new SolidColorBrush(Color.FromArgb(0xFF, 0x2F, 0x7C, 0xF6)), VerticalAlignment = VerticalAlignment.Center };
+            var badgeContent = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
+            badgeContent.Children.Add(dot);
+            badgeContent.Children.Add(new TextBlock { Text = "New", Style = Res("CaptionTextBlockStyle"), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = new SolidColorBrush(Microsoft.UI.Colors.White) });
+            var badge = new Border
+            {
+                Child = badgeContent,
+                Padding = new Thickness(7, 2, 9, 3),
+                CornerRadius = new CornerRadius(10),
+                Background = new SolidColorBrush(Color.FromArgb(0xE0, 0x12, 0x14, 0x18)),
+                BorderBrush = new SolidColorBrush(Color.FromArgb(0x99, 0x2F, 0x7C, 0xF6)),
+                BorderThickness = new Thickness(1),
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(0, 8, 8, 0),
+            };
+            ToolTipService.SetToolTip(badge, "New from Field. Opening it clears the dot.");
+            layout.Children.Add(badge);
+        }
         if (stack != null)
         {
             // "3 AI options" fans the stack out; "Stack" puts it back. A button, so it doesn't open the design.

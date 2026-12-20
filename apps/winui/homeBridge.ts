@@ -25,6 +25,8 @@ import { stageMeta } from '@landscapelogics/studio/crm/types';
 import { readOpenStacks, writeOpenStack } from '@landscapelogics/studio/crm/projectStacks';
 import { buildDemoProject } from '@landscapelogics/studio/demo/demo';
 import { desktopAppCheckToken } from '@landscapelogics/studio/cloud/appCheckToken';
+import { latestFieldVisits } from '@landscapelogics/studio/cloud/fieldVisits';
+import { unreadFieldProjectIds } from '@landscapelogics/studio/cloud/fieldVisitModel';
 import { notifyHost, onHostEvent } from './host';
 import { captureMethods } from './captureBridge';
 import { inspectorMethods } from './inspectorBridge';
@@ -47,6 +49,8 @@ export interface HomeProject {
   optionTier: string | null;
   /** the design Design with AI built this one from: Home shows them as one stack (studio crm/projectStacks.ts) */
   stackOf: string | null;
+  /** Just arrived from Field and not opened yet on any device: Home shows a blue "New" dot. */
+  unread: boolean;
 }
 
 /** A row of the native Home's Trash. */
@@ -77,6 +81,7 @@ async function openSavedProject(id: string): Promise<void> {
 const methods: Record<string, (args: any) => Promise<unknown>> = {
   async listProjects() {
     const list = await listProjects();
+    const unread = unreadFieldProjectIds(latestFieldVisits(), new Set(list.map((m) => m.id)));
     return list.map<HomeProject>((m) => {
       const stage = m.status ? stageMeta(m.status) : null;
       return {
@@ -93,6 +98,7 @@ const methods: Record<string, (args: any) => Promise<unknown>> = {
         optionLabel: m.optionLabel || null,
         optionTier: m.optionTier || null,
         stackOf: m.stackOf || null,
+        unread: unread.has(m.id),
       };
     });
   },

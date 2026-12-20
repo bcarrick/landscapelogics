@@ -52,7 +52,7 @@ The other report fields (`address`, `parcel`, `sources`, `notes`, `features`, `n
 |---|---|---|
 | `version` | `1` | This spec's version |
 | `id` | UUID | The visit. Stays the same across revisions |
-| `revision` | integer ≥ 1 | Goes up each time the phone saves the visit; Studio keeps one import per revision |
+| `revision` | integer ≥ 1 | Goes up each time the phone saves the visit; Studio puts every revision in the visit's one project |
 | `created`, `updated` | ms | |
 | `title` | string | |
 | `target` | `[lon, lat]` | The property the visit is for |
@@ -135,6 +135,8 @@ Field for iOS and Android upload the package to Firebase Storage, then write its
 | `updatedAt` | server timestamp | |
 | `bytes` | integer | The package size |
 | `packageId` | string | The Storage file name above |
+
+The phones write the record whole (a set, not a merge), on every upload, as soon as an edit is saved and the phone is online; no tap is needed for a visit started while signed in. Studio adds one field of its own, `seenRevision` (integer, at most `revision`), when the designer opens the visit's project; it's what clears the project's blue "new" dot on every device. Because the phone's next save replaces the record, that field drops off and the newer revision shows as new again. Phones ignore it.
 
 `visitId`, `projectId` (when set) and `packageId` match `^[A-Za-z0-9._-]{1,200}$`. The web app's `apps/web/firestore.rules` and `apps/web/storage.rules` enforce this record and path, and its `parseVisitDoc` skips any record that doesn't match.
 

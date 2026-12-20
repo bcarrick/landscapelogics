@@ -41,6 +41,8 @@ struct LeadsListView: View {
 
     private func label(_ title: String, _ status: WebsiteLead.Status) -> String {
         let n = leads.leads.filter { $0.status == status }.count
+        let unread = status == .new ? leads.unreadCount : 0
+        if unread > 0 { return "\(title) (\(n), \(unread) unread)" }
         return n > 0 ? "\(title) (\(n))" : title
     }
 
@@ -78,7 +80,16 @@ struct LeadsListView: View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: "tray.and.arrow.down").foregroundStyle(.secondary).frame(width: 20)
             VStack(alignment: .leading, spacing: 4) {
-                Text(lead.name.isEmpty ? lead.email : lead.name).font(.headline)
+                HStack(spacing: 6) {
+                    if lead.isUnread {
+                        Circle()
+                            .fill(CRMHubView.unreadBlue)
+                            .frame(width: 8, height: 8)
+                            .help("New lead")
+                            .accessibilityLabel("Unread")
+                    }
+                    Text(lead.name.isEmpty ? lead.email : lead.name).font(.headline)
+                }
                 Text("\(lead.receivedAt.map { Self.dateFormat.string(from: $0) } ?? "Just now") · \(lead.site.isEmpty ? "Website form" : lead.site)\(lead.service.isEmpty ? "" : " · \(lead.service)")")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -126,6 +137,12 @@ struct LeadsListView: View {
             actions(lead, match: match)
         }
         .padding(.vertical, 4)
+        // Read once it has been on screen for a moment, like a message in a chat app (the web app waits as long).
+        .task(id: "\(lead.id):\(lead.isUnread)") {
+            guard lead.isUnread else { return }
+            try? await Task.sleep(for: .milliseconds(1500))
+            if !Task.isCancelled { leads.markSeen(lead) }
+        }
     }
 
     @ViewBuilder private func reading(_ lead: WebsiteLead) -> some View {

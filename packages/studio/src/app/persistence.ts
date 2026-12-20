@@ -166,6 +166,11 @@ export class UserStorage implements LocalStore {
   ): Promise<void> {
     return updateFieldVisitMediaReferenceForStorage(this, projectId, reference, signal);
   }
+
+  /** Put a newer Field revision into its project, only if the saved copy is still the one it was built from. */
+  replaceFieldVisitProject(p: Project, expectedModified: number, signal?: AbortSignal): Promise<boolean> {
+    return replaceFieldVisitProjectForStorage(this, p, expectedModified, signal);
+  }
 }
 
 /** Point global UI persistence at one account and return a permanently account-bound handle. */
@@ -1089,6 +1094,37 @@ function attachFieldMediaForStorage(
     blob: photo.blob,
     created: photo.created,
   }, name, signal);
+}
+
+async function replaceFieldVisitProjectForStorage(
+  handle: UserStorage,
+  next: Project,
+  expectedModified: number,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  if (!handle.isCurrent() || signal?.aborted) abortStorageOperation();
+  let written = false;
+  await handle.databases.projects('readwrite', (objectStore) => new Promise<void>((resolve, reject) => {
+    const transaction = objectStore.transaction;
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = transaction.onerror = () => reject(transaction.error ?? new Error('Could not save the Field update'));
+    const request = objectStore.get(next.id);
+    request.onsuccess = () => {
+      const current = request.result as Project | undefined;
+      if (!current || current.modified !== expectedModified || !handle.isCurrent() || signal?.aborted) return;
+      objectStore.put(next, next.id);
+      written = true;
+    };
+    request.onerror = () => reject(request.error ?? new Error('Could not read the project for the Field update'));
+  }));
+  if (!written) return false;
+  if (!handle.isCurrent() || signal?.aborted) abortStorageOperation();
+  const list = ((await get('index', handle.databases.meta)) as ProjectMeta[] | undefined) ?? [];
+  await writeIndexRecord(indexMeta(next, list.find((m) => m.id === next.id)?.thumb), handle.databases.meta);
+  if (!handle.isCurrent()) return true;
+  emitProjectListChange();
+  edition.cloud?.scheduleProjectUpload(next.id, handle.userId);
+  return true;
 }
 
 async function updateFieldVisitMediaReferenceForStorage(

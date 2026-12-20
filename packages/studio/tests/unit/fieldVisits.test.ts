@@ -19,6 +19,13 @@ import {
   resolveLink,
   sortVisits,
   fieldVisitImportsNeeded,
+  fieldProjectId,
+  projectIdForVisit,
+  unreadFieldProjectIds,
+  UNREAD_SINCE_MS,
+  visitForProject,
+  visitIsUnread,
+  visitProjectIds,
   type FieldVisit,
 } from '../../src/cloud/fieldVisitModel';
 import {
@@ -27,8 +34,10 @@ import {
   MAX_DESIGN_BYTES,
   extractDesignText,
   extractVisitPackage,
+  fieldArrivalNotice,
   fieldAssetMediaId,
   fieldPhotoMediaId,
+  FieldVisitUpdateDeferred,
   importFieldVisit,
   inspectVisitPackage,
   streamVisitPackageAssets,
@@ -46,7 +55,7 @@ function visitDoc(over: Record<string, unknown> = {}) {
   return { schemaVersion: 1, title: 'Juniper Lane backyard', revision: 1, projectId: '', updatedAt: ts(T0), bytes: 1234, packageId: 'pkg-1.zip', ...over };
 }
 function visit(over: Partial<FieldVisit> = {}): FieldVisit {
-  return { id: 'visit-juniper', title: 'Juniper Lane backyard', revision: 1, projectId: '', updatedAt: T0, bytes: 1234, packageId: 'pkg-1.zip', ...over };
+  return { id: 'visit-juniper', title: 'Juniper Lane backyard', revision: 1, projectId: '', updatedAt: T0, bytes: 1234, packageId: 'pkg-1.zip', seenRevision: 0, ...over };
 }
 
 /** A fictional design as the phone would embed it: the shared .gwnative format, with two objects. */
@@ -114,6 +123,12 @@ function memoryDeps(zip: Uint8Array, seed: Project[] = []) {
       calls.save++;
       if (projects.has(p.id)) throw new Error('would overwrite ' + p.id);
       projects.set(p.id, structuredClone(p));
+    },
+    replaceProject: async (p, expected) => {
+      const current = projects.get(p.id);
+      if (!current || current.modified !== expected) return false;
+      projects.set(p.id, structuredClone(p));
+      return true;
     },
     addActivityOnce: async (id, entry: ActivityEntry) => {
       calls.activity++;
@@ -277,10 +292,37 @@ describe('import ids', () => {
     assert.notEqual(importedProjectId('visit-juniper', 1), importedProjectId('visit-juniper', 2));
     assert.notEqual(importedProjectId('a.b', 1), importedProjectId('ab', 1), 'ids that sanitize alike still differ');
   });
-  test('names carry the revision after the first', () => {
-    assert.equal(importedProjectName({ title: 'Juniper', revision: 1 }), 'Juniper');
-    assert.equal(importedProjectName({ title: 'Juniper', revision: 3 }), 'Juniper (rev 3)');
-    assert.equal(importedProjectName({ title: '  ', revision: 1 }), 'Field visit');
+  test('names are the visit title (later revisions update the same project)', () => {
+    assert.equal(importedProjectName({ title: 'Juniper' }), 'Juniper');
+    assert.equal(importedProjectName({ title: '  ' }), 'Field visit');
+  });
+  test('every revision lands in the visit’s one project; older per-revision copies are still found', () => {
+    assert.equal(fieldProjectId('visit-a'), importedProjectId('visit-a', 1));
+    assert.deepEqual(visitProjectIds({ id: 'visit-a', revision: 1 }), [importedProjectId('visit-a', 1)]);
+    assert.deepEqual(visitProjectIds({ id: 'visit-a', revision: 3 }), [importedProjectId('visit-a', 1), importedProjectId('visit-a', 3)]);
+    const legacyOnly = new Set([importedProjectId('visit-a', 3)]);
+    assert.equal(projectIdForVisit({ id: 'visit-a', revision: 3 }, legacyOnly), importedProjectId('visit-a', 3));
+    const both = new Set([importedProjectId('visit-a', 1), importedProjectId('visit-a', 3)]);
+    assert.equal(projectIdForVisit({ id: 'visit-a', revision: 3 }, both), importedProjectId('visit-a', 1));
+    assert.equal(projectIdForVisit({ id: 'visit-b', revision: 1 }, both), null);
+    assert.equal(visitForProject(importedProjectId('visit-a', 1), [visit({ id: 'visit-a', revision: 4 })])?.id, 'visit-a');
+  });
+  test('unread: a revision nobody opened since this release; the phone’s next save makes it unread again', () => {
+    const NEW = UNREAD_SINCE_MS + 1000;
+    assert.equal(visitIsUnread(visit({ updatedAt: NEW })), true);
+    assert.equal(visitIsUnread(visit({ updatedAt: NEW, seenRevision: 1 })), false);
+    assert.equal(visitIsUnread(visit({ updatedAt: NEW, revision: 2, seenRevision: 1 })), true);
+    assert.equal(visitIsUnread(visit({ updatedAt: null })), true, 'just saved');
+    assert.equal(visitIsUnread(visit({ updatedAt: UNREAD_SINCE_MS - 1 })), false, 'older visits don’t all light up');
+    const projects = new Set([importedProjectId('visit-a', 1)]);
+    assert.deepEqual([...unreadFieldProjectIds([
+      visit({ id: 'visit-a', revision: 2, updatedAt: NEW }),
+      visit({ id: 'visit-b', updatedAt: NEW }),
+      visit({ id: 'visit-c', updatedAt: NEW, seenRevision: 1 }),
+    ], projects)], [importedProjectId('visit-a', 1)]);
+    assert.equal(parseVisitDoc('v', visitDoc({ revision: 2, seenRevision: 2 }))?.seenRevision, 2);
+    assert.equal(parseVisitDoc('v', visitDoc({ revision: 2, seenRevision: 9 }))?.seenRevision, 2);
+    assert.equal(parseVisitDoc('v', visitDoc({ seenRevision: 'x' }))?.seenRevision, 0);
   });
   test('automatic candidates include saved revisions for hydration and exclude in-flight or deleted revisions', () => {
     const items = [visit({ id: 'visit-a', revision: 1 }), visit({ id: 'visit-a', revision: 2 })];
@@ -291,6 +333,11 @@ describe('import ids', () => {
       new Set(),
       [importedProjectId('visit-deleted', 1)],
     ), []);
+    assert.deepEqual(fieldVisitImportsNeeded(
+      [visit({ id: 'visit-deleted', revision: 3 })],
+      new Set(),
+      [importedProjectId('visit-deleted', 1)],
+    ), [], 'a newer revision doesn’t bring back a deleted project');
   });
 });
 
@@ -499,7 +546,7 @@ describe('Landscape Logics Field design files', () => {
     const { deps, projects } = memoryDeps(zip);
     const res = await importFieldVisit(visit({ id: 'visit-quarry', title: '12 Quarry Rd', revision: 2 }), deps);
     assert.equal(res.status, 'imported');
-    assert.equal(res.project.name, '12 Quarry Rd (rev 2)');
+    assert.equal(res.project.name, '12 Quarry Rd');
     assert.equal(res.project.objects[0].type, 'propertyLine');
     assert.equal(projects.size, 1);
   });
@@ -716,7 +763,7 @@ describe('importing a fictional visit', () => {
     assert.equal(p.format, 'groundwork');
     assert.deepEqual(p.objects.map((o) => o.id), ['obj-patio', 'obj-birch']);
     assert.equal(p.info.client, 'Rowan & Ellis Fairweather');
-    assert.deepEqual(p.fieldVisit, { visitId: 'visit-juniper', revision: 1, packageId: 'pkg-1.zip', photoIds: [], assetIds: [], linkedProjectId: '', importedAt: T0 + 60_000 });
+    assert.deepEqual(p.fieldVisit, { visitId: 'visit-juniper', revision: 1, packageId: 'pkg-1.zip', photoIds: [], assetIds: [], linkedProjectId: '', importedAt: T0 + 60_000, appliedModified: T0 + 60_000 });
     assert.ok(p.layers.length > 0 && p.env, 'migrated to the current project shape');
     assert.equal(p.crm?.activities?.length, 1);
     assert.equal(calls.activity, 0, 'no linked project to log on');
@@ -801,16 +848,72 @@ describe('importing a fictional visit', () => {
     assert.equal(calls.save, 0);
   });
 
-  test('a newer revision is a new project; the earlier import and its edits are kept', async () => {
+  test('a newer revision updates the same project when the designer hasn’t changed it', async () => {
     const { deps, projects } = memoryDeps(fictionalZip());
     const r1 = await importFieldVisit(visit(), deps);
-    projects.get(r1.project.id)!.name = 'Edited rev 1';
+    projects.get(r1.project.id)!.name = 'Juniper (renamed)';
+    projects.get(r1.project.id)!.crm!.status = 'proposal';
+    const r2 = await importFieldVisit(visit({ revision: 2, packageId: 'pkg-2.zip', updatedAt: T0 + 120_000 }), deps);
+    assert.equal(r2.status, 'updated');
+    assert.equal(r2.project.id, r1.project.id);
+    assert.equal(projects.size, 1, 'no "(rev 2)" copy');
+    const saved = projects.get(r1.project.id)!;
+    assert.equal(saved.fieldVisit?.revision, 2);
+    assert.equal(saved.fieldVisit?.packageId, 'pkg-2.zip');
+    assert.equal(saved.fieldVisit?.appliedModified, saved.modified);
+    assert.equal(saved.modified, T0 + 120_000, 'deterministic, so two computers write the same time');
+    assert.equal(saved.name, 'Juniper (renamed)', 'name and CRM stay the designer’s');
+    assert.equal(saved.crm?.status, 'proposal');
+    assert.match(saved.crm!.activities![0].text, /Updated from field visit .*revision 2/);
+    assert.equal(r2.status === 'updated' && r2.designKept, false);
+    const again = await importFieldVisit(visit({ revision: 2, packageId: 'pkg-2.zip' }), deps);
+    assert.equal(again.status, 'already-imported');
+  });
+
+  test('a newer revision keeps the design when the designer changed it, and only adds its media', async () => {
+    const { deps, projects } = memoryDeps(fictionalZip());
+    const r1 = await importFieldVisit(visit(), deps);
+    const edited = projects.get(r1.project.id)!;
+    edited.objects = edited.objects.slice(0, 1);
+    edited.modified += 5000;
     const r2 = await importFieldVisit(visit({ revision: 2, packageId: 'pkg-2.zip' }), deps);
-    assert.equal(r2.status, 'imported');
-    assert.notEqual(r2.project.id, r1.project.id);
-    assert.equal(r2.project.name, 'Juniper Lane backyard (rev 2)');
-    assert.equal(projects.get(r1.project.id)!.name, 'Edited rev 1');
-    assert.equal(projects.size, 2);
+    assert.equal(r2.status, 'updated');
+    assert.equal(r2.status === 'updated' && r2.designKept, true);
+    const saved = projects.get(r1.project.id)!;
+    assert.deepEqual(saved.objects.map((o) => o.id), ['obj-patio'], 'the designer’s design is untouched');
+    assert.equal(saved.fieldVisit?.revision, 2);
+    assert.ok(saved.modified > saved.fieldVisit!.appliedModified!, 'still counts as changed by the designer');
+    assert.match(saved.crm!.activities![0].text, /design changes were kept/);
+    assert.equal(projects.size, 1);
+  });
+
+  test('a newer revision waits while its project is open, then goes in', async () => {
+    const { deps, projects } = memoryDeps(fictionalZip());
+    await importFieldVisit(visit(), deps);
+    let open = true;
+    deps.isOpen = () => open;
+    await assert.rejects(importFieldVisit(visit({ revision: 2, packageId: 'pkg-2.zip' }), deps), FieldVisitUpdateDeferred);
+    assert.equal(projects.get(fieldProjectId('visit-juniper'))!.fieldVisit?.revision, 1);
+    open = false;
+    const res = await importFieldVisit(visit({ revision: 2, packageId: 'pkg-2.zip' }), deps);
+    assert.equal(res.status, 'updated');
+  });
+
+  test('a revision kept as its own project before this change is left alone', async () => {
+    const legacy = { ...fictionalDesign('Juniper (rev 2)'), id: importedProjectId('visit-juniper', 2) };
+    const { deps, projects } = memoryDeps(fictionalZip(), [legacy]);
+    const res = await importFieldVisit(visit({ revision: 2, packageId: 'pkg-2.zip' }), deps);
+    assert.equal(res.status, 'already-imported');
+    assert.equal(res.project.id, legacy.id);
+    assert.equal(projects.size, 1);
+  });
+
+  test('the "New from Field" notice', () => {
+    const project = { ...fictionalDesign(), name: 'Juniper' };
+    assert.equal(fieldArrivalNotice({ status: 'imported', project }), 'New from Field: “Juniper” is in your projects');
+    assert.equal(fieldArrivalNotice({ status: 'updated', project, revision: 3, designKept: false, addedPhotos: 2 }), 'New from Field: “Juniper” was updated with 2 new photos');
+    assert.match(fieldArrivalNotice({ status: 'updated', project, revision: 3, designKept: true, addedPhotos: 1 })!, /revision 3 .*1 new photo\. Your design changes were kept/);
+    assert.equal(fieldArrivalNotice({ status: 'already-imported', project }), null);
   });
 
   test('an import finished elsewhere during the download wins (no overwrite)', async () => {
@@ -918,14 +1021,17 @@ describe('inbox UI states', () => {
     assert.match(html, /Linked to.*Maple Court front yard.*Dana Okafor.*Proposal/s);
     assert.match(html, /Not linked to a CRM project/);
     assert.match(html, /isn’t in your projects/);
-    assert.match(html, /data-visit="visit-done".*?Imported.*?Open design/s);
+    assert.match(html, /data-visit="visit-done".*?In your projects.*?Open design/s);
     assert.match(html, /role="alert"[^>]*>.*can’t download this visit’s package/s);
-    assert.equal(newVisitCount(ready(items), projects), 3);
+    assert.equal(newVisitCount(ready(items), projects), 0, 'visits saved before unread dots count as seen');
+    assert.equal(newVisitCount(ready([visit({ updatedAt: UNREAD_SINCE_MS + 1 }), visit({ id: 'v2', updatedAt: UNREAD_SINCE_MS + 1, seenRevision: 1 })]), projects), 1);
+    assert.doesNotMatch(html, /unread-dot/);
+    assert.match(render(ready([visit({ updatedAt: UNREAD_SINCE_MS + 1 })])), /unread-dot/);
   });
 
   test('importing shows progress and disables the button', () => {
     const html = render(ready([visit()]), { busy: { [importedProjectId('visit-juniper', 1)]: true } });
-    assert.match(html, /disabled="".*Importing…/s);
+    assert.match(html, /disabled="".*Adding…/s);
   });
 
   test('search filters by title and linked project', () => {

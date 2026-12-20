@@ -2,19 +2,22 @@
 // project-file parser, and keep it as a project of its own.
 //
 // Rules:
-//  - Idempotent per visit revision: the new project's id is derived from (visitId, revision), so a second
-//    import of the same revision opens the first one instead of making a copy (and never re-downloads).
-//  - Existing projects are never overwritten. A visit linked to a CRM project becomes a new design for the same
-//    client; the linked project only gains one activity entry (also keyed by visit revision, so added once),
-//    written to its latest saved copy so nothing else in it changes.
-//  - A newer revision of a visit is a new project, so edits made to the earlier import are kept.
+//  - One project per visit, whatever the revision: its id is derived from the visit (fieldProjectId), so a second
+//    import, another tab or another computer finds the same project instead of making a copy.
+//  - A newer revision updates that project in place (applyNewerRevision). If the designer hasn't changed the project
+//    since the phone's design was last put in it, the new design replaces it. If they have, their design is kept and
+//    only the revision's new photos and media are added, with a note in the activity log. Nothing they made is lost.
+//  - Revisions imported before Dec 2026 as projects of their own (importedProjectId(visit, revision)) are left as they are.
+//  - Other projects are never overwritten. A visit linked to a CRM project becomes a design for the same client;
+//    the linked project only gains one activity entry (keyed by visit revision, so added once), written to its
+//    latest saved copy so nothing else in it changes.
 // Storage access is injected (ImportDeps) so this runs in the unit tests as well as the app.
 import { Unzip, UnzipInflate, unzipSync, strFromU8 } from 'fflate';
 import type { Project } from '../model/types';
 import type { ActivityEntry } from '../crm/types';
 import { defaultProjectCrm, generateQuoteNumber } from '../crm/types';
 import { parseProjectText } from './projectFile';
-import { importedProjectId, importedProjectName, type FieldVisit } from '../cloud/fieldVisitModel';
+import { fieldProjectId, importedProjectId, importedProjectName, type FieldVisit } from '../cloud/fieldVisitModel';
 
 /** Largest design file we'll unpack from a package (guards against ZIP bombs). */
 export const MAX_DESIGN_BYTES = 256 * 1024 * 1024;
@@ -793,6 +796,13 @@ export interface ImportDeps {
   archiveChunkBytes?: number;
   /** Save a brand-new project (never called for an id that already exists). */
   saveNewProject(p: Project, signal?: AbortSignal): Promise<void>;
+  /**
+   * Put a newer revision into the visit's existing project, only if the saved copy's `modified` is still
+   * `expectedModified` (otherwise false, and nothing is written). Without it, newer revisions aren't applied.
+   */
+  replaceProject?(p: Project, expectedModified: number, signal?: AbortSignal): Promise<boolean>;
+  /** Whether the project is open in the editor right now; a newer revision waits until it's closed. */
+  isOpen?(projectId: string): boolean;
   /** Add an activity to a saved project unless one with the same id is already there. */
   addActivityOnce(projectId: string, entry: ActivityEntry, signal?: AbortSignal): Promise<void>;
   /** Attach a package asset to the project's account-bound local media library. */
@@ -813,7 +823,18 @@ export interface ImportDeps {
   now?(): number;
 }
 
-export type ImportResult = { status: 'imported' | 'already-imported'; project: Project };
+export type ImportResult =
+  | { status: 'imported' | 'already-imported'; project: Project }
+  /** A newer revision reached the visit's project. `designKept`: the designer had changed it, so only media was added. */
+  | { status: 'updated'; project: Project; revision: number; designKept: boolean; addedPhotos: number };
+
+/** A newer revision couldn't go in yet (its project is open, or changed while downloading); try again later. */
+export class FieldVisitUpdateDeferred extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'FieldVisitUpdateDeferred';
+  }
+}
 
 export class FieldVisitImportCancelled extends Error {
   constructor() {
@@ -895,7 +916,7 @@ export function projectFromVisit(
   assetIds: string[] = photoIds,
 ): Project {
   const p = parseProjectText(designText);
-  const id = importedProjectId(visit.id, visit.revision);
+  const id = fieldProjectId(visit.id);
   const base = defaultProjectCrm(id);
   const own = p.crm ?? base;
   p.id = id;
@@ -910,6 +931,7 @@ export function projectFromVisit(
     assetIds: [...new Set(assetIds)],
     linkedProjectId: visit.projectId,
     importedAt: now,
+    appliedModified: now,
   };
   const lc = linked?.crm;
   p.crm = {
@@ -1052,12 +1074,148 @@ async function openInspectedVisitArchive(visit: FieldVisit, deps: ImportDeps): P
   }
 }
 
+/** The "New from Field" notice for an import this device just did (another device's import shows only its dot). */
+export function fieldArrivalNotice(res: ImportResult): string | null {
+  const name = res.project.name;
+  if (res.status === 'imported') return `New from Field: “${name}” is in your projects`;
+  if (res.status !== 'updated') return null;
+  const photos = res.addedPhotos ? ` with ${res.addedPhotos} new photo${res.addedPhotos === 1 ? '' : 's'}` : '';
+  return res.designKept
+    ? `New from Field: revision ${res.revision} of “${name}” arrived${photos}. Your design changes were kept.`
+    : `New from Field: “${name}” was updated${photos}`;
+}
+
+/** Whether the designer changed the visit's project since the phone's design was last put in it. */
+export function designChangedSinceField(project: Project): boolean {
+  const origin = project.fieldVisit;
+  if (!origin) return true;
+  const applied = origin.appliedModified ?? origin.importedAt;
+  return !(typeof applied === 'number' && Number.isFinite(applied)) || project.modified > applied;
+}
+
+/**
+ * The visit's project with a newer revision in it (pure). `stamp` is the new `modified`: derived from the saved copy
+ * and the visit, so two computers applying the same revision write the same time and sync sees no clash.
+ */
+export function projectWithRevision(
+  existing: Project,
+  visit: FieldVisit,
+  designText: string,
+  linked: Project | null,
+  photoIds: string[],
+  assetIds: string[],
+): { project: Project; designKept: boolean; addedPhotos: number } {
+  const origin = existing.fieldVisit!;
+  const stamp = Math.max(existing.modified + 1, visit.updatedAt ?? 0);
+  const designKept = designChangedSinceField(existing);
+  const hadPhotos = new Set(origin.photoIds ?? []);
+  const addedPhotos = [...new Set(photoIds)].filter((id) => !hadPhotos.has(id)).length;
+  const title = visit.title || 'Untitled';
+  const photosText = addedPhotos ? `${addedPhotos} new photo${addedPhotos === 1 ? '' : 's'}` : '';
+  const entry: ActivityEntry = {
+    id: linkedActivityId(visit),
+    date: stamp,
+    kind: 'visit',
+    text: designKept
+      ? `Field visit “${title}” revision ${visit.revision} arrived${photosText ? ` with ${photosText}` : ''}. Your design changes were kept; the phone’s updated sketch wasn’t applied.`
+      : `Updated from field visit “${title}” (revision ${visit.revision})${photosText ? `: ${photosText}` : ''}`,
+  };
+  const crm = { ...defaultProjectCrm(existing.id), ...(existing.crm ?? {}) };
+  crm.activities = [entry, ...(crm.activities ?? []).filter((a) => a.id !== entry.id)];
+  if (designKept) {
+    return {
+      designKept,
+      addedPhotos,
+      project: {
+        ...existing,
+        modified: stamp,
+        crm,
+        fieldVisit: {
+          ...origin,
+          revision: visit.revision,
+          packageId: visit.packageId,
+          // The revision's package is the only one kept in the cloud, so the reference follows it. Media already on
+          // this device from earlier revisions stays in the project's library.
+          photoIds: [...new Set(photoIds)],
+          assetIds: [...new Set(assetIds)],
+        },
+      },
+    };
+  }
+  const fresh = projectFromVisit(visit, designText, linked, stamp, photoIds, assetIds);
+  const info = { ...fresh.info };
+  for (const [k, v] of Object.entries(existing.info ?? {})) {
+    if (typeof v === 'string' && v) (info as Record<string, string>)[k] = v;
+  }
+  return {
+    designKept,
+    addedPhotos,
+    project: {
+      ...fresh,
+      id: existing.id,
+      name: existing.name,
+      created: existing.created,
+      modified: stamp,
+      info,
+      crm,
+      fieldVisit: { ...fresh.fieldVisit!, importedAt: origin.importedAt, appliedModified: stamp },
+    },
+  };
+}
+
+async function applyNewerRevision(existing: Project, visit: FieldVisit, deps: ImportDeps): Promise<ImportResult> {
+  if (!deps.replaceProject) {
+    await hydrateFieldAssets(existing, visit, deps);
+    return { status: 'already-imported', project: existing };
+  }
+  if (deps.isOpen?.(existing.id)) throw new FieldVisitUpdateDeferred(`“${existing.name}” is open. The Field update goes in once it’s closed.`);
+  const archive = await openInspectedVisitArchive(visit, deps);
+  try {
+    assertImportActive(deps);
+    const linked = visit.projectId ? await awaitImport(deps, deps.getProject(visit.projectId)) : null;
+    const { project, designKept, addedPhotos } = projectWithRevision(
+      existing,
+      visit,
+      archive.inspection.designText,
+      linked,
+      archive.inspection.photoIds,
+      archive.inspection.assets.map((asset) => asset.id),
+    );
+    if (deps.isOpen?.(existing.id)) throw new FieldVisitUpdateDeferred(`“${existing.name}” is open. The Field update goes in once it’s closed.`);
+    assertImportActive(deps);
+    const written = await awaitImport(deps, deps.replaceProject(project, existing.modified, deps.signal));
+    if (!written) {
+      // Changed meanwhile: by this designer (try again with their copy) or by another computer applying the same revision.
+      const now = await awaitImport(deps, deps.getProject(existing.id));
+      if (now?.fieldVisit && now.fieldVisit.revision >= visit.revision) {
+        await hydrateFieldAssets(now, visit, deps, archive);
+        return { status: 'already-imported', project: now };
+      }
+      throw new FieldVisitUpdateDeferred(`“${existing.name}” changed while the Field update downloaded. It will try again.`);
+    }
+    await hydrateFieldAssets(project, visit, deps, archive);
+    return { status: 'updated', project, revision: visit.revision, designKept, addedPhotos };
+  } finally {
+    await archive.dispose();
+  }
+}
+
 export async function importFieldVisit(visit: FieldVisit, deps: ImportDeps): Promise<ImportResult> {
   assertImportActive(deps);
   const now = deps.now?.() ?? Date.now();
-  const id = importedProjectId(visit.id, visit.revision);
+  const id = fieldProjectId(visit.id);
+  // A revision imported as a project of its own before revisions updated one project: keep using that copy.
+  const legacyId = importedProjectId(visit.id, visit.revision);
+  if (legacyId !== id) {
+    const legacy = await awaitImport(deps, deps.getProject(legacyId));
+    if (legacy) {
+      await hydrateFieldAssets(legacy, visit, deps);
+      return { status: 'already-imported', project: legacy };
+    }
+  }
   const existing = await awaitImport(deps, deps.getProject(id));
   if (existing) {
+    if ((existing.fieldVisit?.revision ?? 1) < visit.revision) return applyNewerRevision(existing, visit, deps);
     await hydrateFieldAssets(existing, visit, deps);
     return { status: 'already-imported', project: existing };
   }
@@ -1078,6 +1236,7 @@ export async function importFieldVisit(visit: FieldVisit, deps: ImportDeps): Pro
     // Another tab or a sync may have finished the same import while we downloaded; keep theirs.
     const raced = await awaitImport(deps, deps.getProject(id));
     if (raced) {
+      if ((raced.fieldVisit?.revision ?? 1) < visit.revision) return applyNewerRevision(raced, visit, deps);
       await hydrateFieldAssets(raced, visit, deps, archive);
       return { status: 'already-imported', project: raced };
     }

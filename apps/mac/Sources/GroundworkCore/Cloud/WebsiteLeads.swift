@@ -52,6 +52,11 @@ public struct WebsiteLead: Equatable, Sendable, Identifiable {
     public var draft: Draft? = nil
     /// A reply to the homeowner, drafted on request; the app never sends it.
     public var replyDraft: String = ""
+    /// When the designer first looked at it in Studio, or nil: unread, shown with a blue dot on every device.
+    public var seenAt: Date? = nil
+
+    /// New and never looked at (the web app's leadIsUnread). Accepting or setting it aside also reads it.
+    public var isUnread: Bool { status == .new && seenAt == nil }
 
     public struct Concept: Equatable, Sendable {
         public let tier: String
@@ -157,7 +162,8 @@ public enum WebsiteLeads {
             openQuestions: Array(strings(ai?["openQuestions"]).prefix(3)),
             clientId: f["clientId"]?.stringValue ?? "",
             draft: parseDraft(f["draft"]),
-            replyDraft: f["replyDraft"]?["text"]?.stringValue ?? ""
+            replyDraft: f["replyDraft"]?["text"]?.stringValue ?? "",
+            seenAt: f["seenAt"]?.doubleValue.flatMap { $0 >= 0 ? Date(timeIntervalSince1970: $0 / 1000) : nil }
         )
     }
 
@@ -344,6 +350,15 @@ public enum WebsiteLeads {
             "status": status.rawValue, "decidedAt": (now.timeIntervalSince1970 * 1000).rounded(), "clientId": client,
         ])
         write["updateMask"] = ["fieldPaths": ["status", "decidedAt", "clientId"]]
+        write["currentDocument"] = ["exists": true]
+        try await CloudProjects.commit([write], idToken: idToken, http: http)
+    }
+
+    /// Marks a lead as looked at (clears its blue dot on every device). Only `seenAt` changes.
+    public static func markSeen(uid: String, leadID: String, idToken: String, http: CloudHTTP, now: Date = Date()) async throws {
+        guard FieldVisits.isSafeSegment(uid), FieldVisits.isSafeSegment(leadID) else { return }
+        var write = CloudProjects.update("users/\(uid)/leads/\(leadID)", ["seenAt": (now.timeIntervalSince1970 * 1000).rounded()])
+        write["updateMask"] = ["fieldPaths": ["seenAt"]]
         write["currentDocument"] = ["exists": true]
         try await CloudProjects.commit([write], idToken: idToken, http: http)
     }

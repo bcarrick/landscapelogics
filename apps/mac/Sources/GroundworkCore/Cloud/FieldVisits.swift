@@ -4,7 +4,8 @@
 // Field repo (docs/field-visit-package.md).
 //
 // Firestore: users/{uid}/fieldVisits/{visitId}
-//   { schemaVersion: 1, title, revision, projectId ('' if unlinked), updatedAt (timestamp), bytes, packageId }
+//   { schemaVersion: 1, title, revision, projectId ('' if unlinked), updatedAt (timestamp), bytes, packageId,
+//     seenRevision? (written by Studio when the designer opens the visit's project; the phone's next save drops it) }
 // Storage:   users/{uid}/fieldVisits/{visitId}/{packageId}   a ZIP with the visit's .gwnative design inside.
 
 import Foundation
@@ -20,8 +21,12 @@ public struct FieldVisitRecord: Equatable, Sendable, Identifiable {
     public let updatedAt: Date?
     public let bytes: Int
     public let packageId: String
+    /// The revision the designer last opened in Studio (0 if never). The phone's next save removes it, so a newer
+    /// revision is unread again.
+    public let seenRevision: Int
 
-    public init(id: String, title: String, revision: Int, projectId: String, updatedAt: Date?, bytes: Int, packageId: String) {
+    public init(id: String, title: String, revision: Int, projectId: String, updatedAt: Date?, bytes: Int, packageId: String,
+                seenRevision: Int = 0) {
         self.id = id
         self.title = title
         self.revision = revision
@@ -29,6 +34,7 @@ public struct FieldVisitRecord: Equatable, Sendable, Identifiable {
         self.updatedAt = updatedAt
         self.bytes = bytes
         self.packageId = packageId
+        self.seenRevision = seenRevision
     }
 }
 
@@ -111,7 +117,27 @@ public enum FieldVisits {
             guard let date = FirestoreREST.date(stamp) else { return nil }
             updatedAt = date
         }
-        return FieldVisitRecord(id: id, title: title, revision: revision, projectId: projectId, updatedAt: updatedAt, bytes: bytes, packageId: packageId)
+        let seen = wholeNumber(fields["seenRevision"]).map { min(max($0, 0), revision) } ?? 0
+        return FieldVisitRecord(id: id, title: title, revision: revision, projectId: projectId, updatedAt: updatedAt, bytes: bytes,
+                                packageId: packageId, seenRevision: seen)
+    }
+
+    /// Marks a visit revision as opened in Studio (clears its blue dot on every device, the web app's markVisitSeen).
+    /// Only `seenRevision` changes; the phone's next save replaces the document without it.
+    public static func markSeen(uid: String, visit: FieldVisitRecord, idToken: String, http: CloudHTTP) async throws {
+        guard isSafeSegment(uid), isSafeSegment(visit.id), visit.revision >= 1 else { return }
+        var write = CloudProjects.update("users/\(uid)/fieldVisits/\(visit.id)", ["seenRevision": visit.revision])
+        write["updateMask"] = ["fieldPaths": ["seenRevision"]]
+        write["currentDocument"] = ["exists": true]
+        try await CloudProjects.commit([write], idToken: idToken, http: http)
+    }
+
+    /// Unread dots start with this release (Dec 20, 2026 UTC): visits last saved before it count as seen.
+    public static let unreadSince = Date(timeIntervalSince1970: 1_797_724_800)
+
+    /// A visit revision the designer hasn't opened in Studio yet (shown with a blue dot).
+    public static func isUnread(_ v: FieldVisitRecord) -> Bool {
+        v.seenRevision < v.revision && (v.updatedAt.map { $0 >= unreadSince } ?? true)
     }
 
     private static func wholeNumber(_ v: JSONValue?) -> Int? {
@@ -316,16 +342,18 @@ public enum FieldVisits {
     /// A package cache URL reconstructed from the imported project's persisted origin, not an inbox record.
     public static func packageCacheURL(uid: String, projectID: String, origin: FieldVisitOrigin,
                                        in cacheRoot: URL? = nil) throws -> URL {
+        let revisionID = importedProjectID(visitID: origin.visitId, revision: origin.revision)
         guard isSafeSegment(uid), isSafeSegment(origin.visitId), isSafeSegment(origin.packageId),
               isSafeSegment(projectID), origin.revision >= 1,
-              projectID == importedProjectID(visitID: origin.visitId, revision: origin.revision) else {
+              projectID == revisionID || projectID == fieldProjectID(visitID: origin.visitId) else {
             throw FieldVisitError.message("Invalid Field visit package path.")
         }
         guard let root = cacheRoot ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else {
             throw FieldVisitError.message("The Field visit package cache isn’t available.")
         }
+        // Kept per revision, so the visit's one project finds the package of the revision it holds.
         return root.appendingPathComponent("Landscape Logics for Mac/Field Visits/\(uid)", isDirectory: true)
-            .appendingPathComponent(projectID, isDirectory: true)
+            .appendingPathComponent(revisionID, isDirectory: true)
             .appendingPathComponent(origin.packageId)
     }
 
@@ -413,27 +441,54 @@ public enum FieldVisits {
         return String(h, radix: 36)
     }
 
-    /// The project id an import of this visit revision gets. Deterministic, so importing the same revision twice
-    /// (double click, two computers, the web app and this one) finds the same project instead of making another.
+    /// The project id an import of this visit revision got before Dec 2026, when every revision was a project of its own.
+    /// Revision 1's id is still the visit's project (fieldProjectID); later revisions update that project in place.
+    /// Deterministic, so importing the same visit twice (two computers, the web app and this one) finds the same project.
     public static func importedProjectID(visitID: String, revision: Int) -> String {
         let safe = String(visitID.filter { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-") }.prefix(40))
         return "prj_fv_\(safe)_\(hash36(visitID))_r\(revision)"
     }
 
-    /// Revisions that have no active local or cloud account project. Tombstones remain missing, but are deliberately
-    /// not importable: a later copy of the visit must not resurrect a project the person deleted.
+    /// The one project a visit lands in, whatever its revision (the web app's fieldProjectId).
+    public static func fieldProjectID(visitID: String) -> String {
+        importedProjectID(visitID: visitID, revision: 1)
+    }
+
+    /// Every project id this visit's current revision can be in: its own project, and the older per-revision copy.
+    public static func projectIDs(for visit: FieldVisitRecord) -> [String] {
+        let home = fieldProjectID(visitID: visit.id)
+        let legacy = importedProjectID(visitID: visit.id, revision: visit.revision)
+        return legacy == home ? [home] : [home, legacy]
+    }
+
+    /// The project in this account that shows the visit, or nil when it hasn't landed yet.
+    public static func projectID(for visit: FieldVisitRecord, in ids: Set<String>) -> String? {
+        projectIDs(for: visit).first { ids.contains($0) }
+    }
+
+    /// Projects to show with a blue dot: the ones holding an unread visit revision.
+    public static func unreadProjectIDs(_ visits: [FieldVisitRecord], in ids: Set<String>) -> Set<String> {
+        Set(visits.filter(isUnread).compactMap { projectID(for: $0, in: ids) })
+    }
+
+    /// Visits with something to bring in: no project yet, or a newer revision than their project holds (appliedRevisions:
+    /// project id → its fieldVisit revision). A deleted project (a tombstone on either id) is never brought back.
     public static func pendingImports(_ visits: [FieldVisitRecord], accountProjectIDs: Set<String>,
-                                      deletedProjectIDs: Set<String>) -> [FieldVisitRecord] {
-        visits.filter {
-            let id = importedProjectID(visitID: $0.id, revision: $0.revision)
-            return !accountProjectIDs.contains(id) && !deletedProjectIDs.contains(id)
+                                      deletedProjectIDs: Set<String>,
+                                      appliedRevisions: [String: Int] = [:]) -> [FieldVisitRecord] {
+        visits.filter { visit in
+            let ids = projectIDs(for: visit)
+            if ids.contains(where: deletedProjectIDs.contains) { return false }
+            if ids.count > 1, accountProjectIDs.contains(ids[1]) { return false }
+            guard accountProjectIDs.contains(ids[0]) else { return true }
+            return (appliedRevisions[ids[0]] ?? visit.revision) < visit.revision
         }
     }
 
-    /// The imported design's name: the visit's title, with the revision once there's more than one.
-    public static func importedProjectName(title: String, revision: Int) -> String {
-        let base = title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Field visit" : title.trimmingCharacters(in: .whitespacesAndNewlines)
-        return revision > 1 ? "\(base) (rev \(revision))" : base
+    /// The imported design's name: the visit's title. Later revisions update the same project, so no revision suffix.
+    public static func importedProjectName(title: String, revision: Int = 1) -> String {
+        let base = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return base.isEmpty ? "Field visit" : base
     }
 
     public static func linkedActivityID(visitID: String, revision: Int) -> String {
@@ -456,15 +511,15 @@ public enum FieldVisits {
         } catch {
             throw FieldVisitError.message("The design in this visit couldn’t be opened: \(error.localizedDescription)")
         }
-        let id = importedProjectID(visitID: visit.id, revision: visit.revision)
+        let id = fieldProjectID(visitID: visit.id)
         let ms = (now.timeIntervalSince1970 * 1000).rounded()
         p.id = id
-        p.name = importedProjectName(title: visit.title, revision: visit.revision)
+        p.name = importedProjectName(title: visit.title)
         p.created = ms
         p.modified = ms
         p.fieldVisit = FieldVisitOrigin(visitId: visit.id, revision: visit.revision, packageId: visit.packageId,
                                         photoIds: pathSafePhotoIDs(photoIds), linkedProjectId: visit.projectId,
-                                        importedAt: ms)
+                                        importedAt: ms, appliedModified: ms)
 
         var crm = p.crm ?? ProjectCRM()
         // A new design gets its own quote number and history, even if the phone embedded the linked project's.
@@ -490,6 +545,65 @@ public enum FieldVisits {
             if p.info.address.isEmpty { p.info.address = linked.info.address }
         }
         return p
+    }
+
+    /// Whether the designer changed the visit's project since the phone's design was last put in it.
+    public static func designChangedSinceField(_ project: Project) -> Bool {
+        guard let origin = project.fieldVisit else { return true }
+        let applied = origin.appliedModified ?? origin.importedAt
+        return !applied.isFinite || project.modified > applied
+    }
+
+    /// The visit's project with a newer revision in it (pure; the web app's projectWithRevision). If the designer hasn't
+    /// changed the project since the phone's design was last put in, the new design replaces it (name, CRM and client
+    /// details stay theirs). If they have, their design is kept and only the revision's photos are referenced. `modified`
+    /// comes from the saved copy and the visit, so two computers applying the same revision write the same time.
+    public static func projectWithRevision(_ existing: Project, visit: FieldVisitRecord, design: Data, linked: Project?,
+                                           photoIds: [String]) throws -> (project: Project, designKept: Bool, addedPhotos: Int) {
+        guard let origin = existing.fieldVisit else { throw FieldVisitError.message("This design wasn’t imported from a Field visit.") }
+        let stamp = max(existing.modified + 1, visit.updatedAt.map { ($0.timeIntervalSince1970 * 1000).rounded() } ?? 0)
+        let designKept = designChangedSinceField(existing)
+        let ids = pathSafePhotoIDs(photoIds)
+        let had = Set(origin.photoIds ?? [])
+        let addedPhotos = ids.filter { !had.contains($0) }.count
+        let title = visit.title.isEmpty ? "Untitled" : visit.title
+        let photosText = addedPhotos == 0 ? "" : "\(addedPhotos) new photo\(addedPhotos == 1 ? "" : "s")"
+        let entry = ActivityEntry(
+            id: linkedActivityID(visitID: visit.id, revision: visit.revision), timestamp: stamp, kind: .visit,
+            text: designKept
+                ? "Field visit “\(title)” revision \(visit.revision) arrived\(photosText.isEmpty ? "" : " with \(photosText)"). Your design changes were kept; the phone’s updated sketch wasn’t applied."
+                : "Updated from field visit “\(title)” (revision \(visit.revision))\(photosText.isEmpty ? "" : ": \(photosText)")")
+        var crm = existing.crm ?? ProjectCRM()
+        crm.activities = [entry] + crm.activities.filter { $0.id != entry.id }
+        if designKept {
+            var p = existing
+            p.modified = stamp
+            p.crm = crm
+            var o = origin
+            o.revision = visit.revision
+            o.packageId = visit.packageId
+            o.photoIds = ids
+            // The web app lists every asset; it finds them again in the new package.
+            o.assetIds = nil
+            p.fieldVisit = o
+            return (p, true, addedPhotos)
+        }
+        var p = try project(from: visit, design: design, linked: linked, now: Date(timeIntervalSince1970: stamp / 1000), photoIds: ids)
+        p.id = existing.id
+        p.name = existing.name
+        p.created = existing.created
+        p.modified = stamp
+        if !existing.info.client.isEmpty { p.info.client = existing.info.client }
+        if !existing.info.clientPhone.isEmpty { p.info.clientPhone = existing.info.clientPhone }
+        if !existing.info.clientEmail.isEmpty { p.info.clientEmail = existing.info.clientEmail }
+        if !existing.info.address.isEmpty { p.info.address = existing.info.address }
+        if !existing.info.designer.isEmpty { p.info.designer = existing.info.designer }
+        if !existing.info.company.isEmpty { p.info.company = existing.info.company }
+        if !existing.info.notes.isEmpty { p.info.notes = existing.info.notes }
+        p.crm = crm
+        p.fieldVisit?.importedAt = origin.importedAt
+        p.fieldVisit?.appliedModified = stamp
+        return (p, false, addedPhotos)
     }
 
     /// The activity added once to the linked project when a visit is imported.
