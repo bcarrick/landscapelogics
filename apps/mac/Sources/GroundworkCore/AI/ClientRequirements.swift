@@ -96,17 +96,26 @@ public enum ClientRequirements {
         return (crm?.otherFields["requirements"]?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// The heading the site visit brief goes under (the web app's VISIT_BRIEF_HEADING).
+    public static let visitBriefHeading = "From the site visit (reviewed in Landscape Logics Field):"
+
     /// What Design with AI starts from: the saved requirements, else the design's and the client's notes; with the
-    /// open revisions either way (the web app's aiDialogPrefill).
-    public static func prefill(notes: String, crm: ProjectCRM?, client: ClientRecord?) -> String {
+    /// open revisions either way, and the newest site visit brief reviewed on the phone (walk and talk notes, sorted)
+    /// unless the text already holds it (the web app's aiDialogPrefill).
+    public static func prefill(notes: String, crm: ProjectCRM?, client: ClientRecord?, visitBrief: String = "") -> String {
         let revisions = (crm?.revisions ?? []).filter { !$0.done }.map { "- \($0.title)" }.joined(separator: "\n")
         let req = requirements(crm: crm, client: client)
+        let base: String
         if !req.isEmpty {
-            return [req, !revisions.isEmpty && !req.contains(revisions) ? revisions : ""].filter { !$0.isEmpty }.joined(separator: "\n\n")
+            base = [req, !revisions.isEmpty && !req.contains(revisions) ? revisions : ""].filter { !$0.isEmpty }.joined(separator: "\n\n")
+        } else {
+            let n = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+            let cn = client?.notes.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            base = [n, cn != n ? cn : "", revisions].filter { !$0.isEmpty }.joined(separator: "\n\n")
         }
-        let n = notes.trimmingCharacters(in: .whitespacesAndNewlines)
-        let cn = client?.notes.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return [n, cn != n ? cn : "", revisions].filter { !$0.isEmpty }.joined(separator: "\n\n")
+        let brief = visitBrief.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !brief.isEmpty, !base.contains(brief) else { return base }
+        return [base, "\(visitBriefHeading)\n\(brief)"].filter { !$0.isEmpty }.joined(separator: "\n\n")
     }
 
     public static func savedPlan(in crm: ProjectCRM?) -> SavedAIPlan? {

@@ -39,6 +39,14 @@ import Testing
         #expect(ClientRequirements.prefill(notes: "", crm: crm, client: already) == "Patio for 8\n\n- Add path lights")
         crm.revisions = []
         #expect(ClientRequirements.prefill(notes: " Project notes ", crm: crm, client: ClientRecord(id: "c1", notes: "Client notes")) == "Project notes\n\nClient notes")
+        // The site visit brief reviewed on the phone comes after the rest, once.
+        let brief = "Client wishes\n- Patio off the back door (Photo 2)"
+        let heading = ClientRequirements.visitBriefHeading
+        #expect(ClientRequirements.prefill(notes: "", crm: crm, client: withReq, visitBrief: " \(brief) ") == "Patio for 8\n\n\(heading)\n\(brief)")
+        #expect(ClientRequirements.prefill(notes: "", crm: nil, client: nil, visitBrief: brief) == "\(heading)\n\(brief)")
+        #expect(ClientRequirements.prefill(notes: "Notes", crm: crm, client: nil, visitBrief: "  ") == "Notes")
+        let withBrief = ClientRecord(id: "c1", requirements: "Patio for 8\n\n\(heading)\n\(brief)")
+        #expect(ClientRequirements.prefill(notes: "", crm: crm, client: withBrief, visitBrief: brief) == "Patio for 8\n\n\(heading)\n\(brief)")
         #expect(ClientRequirements.clean("  patio  ") == "patio")
         #expect(ClientRequirements.clean(String(repeating: "x", count: 20050)).count == ClientRequirements.maxLength)
     }

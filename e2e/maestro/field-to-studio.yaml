@@ -56,6 +56,15 @@ env:
     visible: "Site map"
     timeout: 30000
 
+# Android syncs the new visit in the background; its banner shifts the map controls.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - extendedWaitUntil:
+          visible: "Visit synced to Studio\\."
+          timeout: 120000
+
 # Map: draw a zone, measure it, drop a pin.
 - runFlow: subflows/draw-zone.yaml
 - runFlow: subflows/drop-pin.yaml
