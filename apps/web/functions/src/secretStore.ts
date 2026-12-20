@@ -16,7 +16,17 @@ function grpcCode(error: unknown): unknown {
 export class SecretManagerKeyStore implements KeyStore {
   private client: SecretManagerServiceClient | null = null;
 
-  constructor(private project: () => string) {}
+  /**
+   * slotMissing is what a write says when the person has no secret yet (the functions may not create one): the
+   * Maps key's wording by default, or the local AI endpoint's (aiLocalConfig.ts).
+   */
+  constructor(
+    private project: () => string,
+    private slotMissing: { message: string; code: string } = {
+      message: 'Your account has no API key slot yet. Ask the Landscape Logics owner to set one up for you.',
+      code: API_KEY_SLOT_MISSING,
+    },
+  ) {}
 
   private async sm(): Promise<SecretManagerServiceClient> {
     if (!this.client) {
@@ -61,11 +71,7 @@ export class SecretManagerKeyStore implements KeyStore {
     } catch (error) {
       const code = grpcCode(error);
       if (code === NOT_FOUND || code === PERMISSION_DENIED) {
-        throw new HttpsError(
-          'failed-precondition',
-          'Your account has no API key slot yet. Ask the Landscape Logics owner to set one up for you.',
-          { code: API_KEY_SLOT_MISSING },
-        );
+        throw new HttpsError('failed-precondition', this.slotMissing.message, { code: this.slotMissing.code });
       }
       throw error;
     }

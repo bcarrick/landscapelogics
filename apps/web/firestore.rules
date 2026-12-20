@@ -104,8 +104,42 @@ service cloud.firestore {
             && d.modified >= 0
             && d.modified <= 8640000000000000;
         }
+        // Settings → AI Routing (aiRouting*.ts in packages/studio and the functions): per AI feature, Vertex AI Gemini
+        // or the designer's own OpenAI-compatible endpoint. The functions read it on every AI call. The endpoint's
+        // address and key are not here: they live in Secret Manager (apps/web/functions/src/aiLocalConfig.ts).
+        // Keep the Gemini models in step with DESIGN_MODELS in apps/web/functions/src/model.ts (a test checks).
+        function validAiFeatureRoute(r) {
+          return r is map
+            && r.keys().hasOnly(['route', 'geminiModel', 'localModel'])
+            && r.keys().hasAll(['route', 'geminiModel', 'localModel'])
+            && r.route in ['gemini', 'local']
+            && r.geminiModel in ['auto', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.8-flash']
+            && r.localModel is string
+            && r.localModel.matches('^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}$');
+        }
+        function validAiRoutingPreference(d) {
+          return preferenceId == 'aiRouting'
+            && d.keys().hasOnly(['schemaVersion', 'fallbackToGemini', 'localTimeoutMs', 'localReasoningEffort', 'features', 'modified'])
+            && d.keys().hasAll(['schemaVersion', 'fallbackToGemini', 'localTimeoutMs', 'localReasoningEffort', 'features', 'modified'])
+            && d.schemaVersion is int && d.schemaVersion == 1
+            && d.fallbackToGemini is bool
+            && d.localTimeoutMs is int && d.localTimeoutMs >= 5000 && d.localTimeoutMs <= 120000
+            && d.localReasoningEffort in ['low', 'medium', 'high']
+            && d.features is map
+            && d.features.keys().hasOnly(['designGenerate', 'summarizeNotes', 'leadRead', 'leadDraft', 'leadReplyDraft'])
+            && d.features.keys().hasAll(['designGenerate', 'summarizeNotes', 'leadRead', 'leadDraft', 'leadReplyDraft'])
+            && validAiFeatureRoute(d.features.designGenerate)
+            && validAiFeatureRoute(d.features.summarizeNotes)
+            && validAiFeatureRoute(d.features.leadRead)
+            && validAiFeatureRoute(d.features.leadDraft)
+            && validAiFeatureRoute(d.features.leadReplyDraft)
+            && d.modified is number
+            && d.modified >= 0
+            && d.modified <= 8640000000000000;
+        }
         function validPreference(d) {
-          return validStudioPreference(d) || validAccountSettings(d) || validNotificationPreference(d);
+          return validStudioPreference(d) || validAccountSettings(d) || validNotificationPreference(d)
+            || validAiRoutingPreference(d);
         }
         allow read: if isMe(userId);
         allow create: if isMe(userId) && validPreference(request.resource.data);

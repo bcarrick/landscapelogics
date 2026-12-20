@@ -44,6 +44,8 @@ export function hasErrorCode(e: unknown, code: string): boolean {
 
 /** HttpsError details.code when the server couldn't check the App Check token right now (fail-closed replay check). */
 export const APP_CHECK_TRACKING_UNAVAILABLE = 'APP_CHECK_TRACKING_UNAVAILABLE';
+/** HttpsError details.code when the designer's own AI endpoint failed and Gemini fallback is off (Settings → AI Routing). */
+export const AI_LOCAL_FAILED = 'ai-local-failed';
 export const TRY_AGAIN_MESSAGE = 'Landscape Logics couldn’t verify this request right now. Please try again in a moment.';
 
 export interface ApiKeyStatus {
