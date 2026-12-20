@@ -135,6 +135,14 @@ struct CloudAIRoutingPreferencesTests {
         }
     }
 
+    @Test func settingsAreLimitedToOneAccount() {
+        #expect(CloudAIRoutingPreferences.settingsEmail == "brett.carrick@gmail.com")
+        #expect(CloudAIRoutingPreferences.canConfigure(email: "brett.carrick@gmail.com"))
+        #expect(CloudAIRoutingPreferences.canConfigure(email: "Brett.Carrick@Gmail.com"))
+        #expect(!CloudAIRoutingPreferences.canConfigure(email: "armstrongpropertycareco@gmail.com"))
+        #expect(!CloudAIRoutingPreferences.canConfigure(email: nil))
+    }
+
     @Test func geminiModelsMatchTheServerAllowlist() throws {
         // apps/mac/Tests/GroundworkCoreTests → apps/web/functions/src/model.ts
         let here = URL(fileURLWithPath: #filePath)

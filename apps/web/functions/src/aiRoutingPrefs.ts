@@ -68,6 +68,14 @@ export const PRODUCTION_GEMINI_MODEL: Record<AiFeature, string> = {
 
 export const GEMINI_MODEL_CHOICES = [GEMINI_AUTO, ...DESIGN_MODELS];
 
+/** Settings → AI Routing (local endpoint, Local vs Gemini) is limited to this account. */
+export const AI_ROUTING_SETTINGS_EMAIL = 'brett.carrick@gmail.com';
+
+/** Case-insensitive match for the account that may see and change Local vs Gemini routing. */
+export function canConfigureAiRouting(email: string | null | undefined): boolean {
+  return (email ?? '').trim().toLowerCase() === AI_ROUTING_SETTINGS_EMAIL;
+}
+
 export function defaultAiRouting(): AiRoutingPrefs {
   const features = {} as Record<AiFeature, FeatureRoute>;
   for (const f of AI_FEATURES) features[f] = { route: 'gemini', geminiModel: GEMINI_AUTO, localModel: DEFAULT_LOCAL_MODEL[f] };

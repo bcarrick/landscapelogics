@@ -221,10 +221,14 @@ enum PlanZoom {
 }
 
 struct GroundworkSettingsView: View {
+    @State private var account = AccountStore.shared
+
     var body: some View {
         Form {
             AppearanceSettings()
-            AIRoutingSettings()
+            if CloudAIRoutingPreferences.canConfigure(email: account.email) {
+                AIRoutingSettings()
+            }
             FeatureSettings()
             GeneralSettings()
             ToolTipsSettings()

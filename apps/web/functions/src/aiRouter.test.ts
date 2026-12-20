@@ -16,8 +16,10 @@ import {
   type RouterDeps,
 } from './aiRouter.js';
 import {
+  AI_ROUTING_SETTINGS_EMAIL,
   GEMINI_MODEL_CHOICES,
   LOCAL_TIMEOUT_DEFAULT_MS,
+  canConfigureAiRouting,
   defaultAiRouting,
   geminiModelFor,
   localTimeoutFor,
@@ -28,6 +30,7 @@ import type { LocalConfig } from './aiLocalConfig.js';
 
 const LOCAL: LocalConfig = { baseUrl: 'https://llm.example.com/v1', apiKey: 'sk-test-1234' };
 const PUBLIC = async () => ['203.0.114.10'];
+const ROUTING = { email: AI_ROUTING_SETTINGS_EMAIL };
 
 const SCHEMA = {
   type: 'OBJECT',
@@ -235,6 +238,22 @@ test('schemaProblem checks types, required fields and enums', () => {
 
 // ------------------------------------------------------------------ routes
 
+test('AI routing Settings is limited to one account, case-insensitively', () => {
+  assert.equal(canConfigureAiRouting('brett.carrick@gmail.com'), true);
+  assert.equal(canConfigureAiRouting('Brett.Carrick@Gmail.com'), true);
+  assert.equal(canConfigureAiRouting('armstrongpropertycareco@gmail.com'), false);
+  assert.equal(canConfigureAiRouting(undefined), false);
+});
+
+test('another account stays on default Gemini even if local routing is saved', async () => {
+  const f = fakeFetch(chat('should not be reached'));
+  const { r, geminiCalls } = router({ prefs: localPrefs('summarizeNotes'), fetch: f.fetch });
+  const out = await r.generate({ uid: 'u', email: 'armstrongpropertycareco@gmail.com', feature: 'summarizeNotes', contents: 'x' });
+  assert.equal(out.route, 'gemini');
+  assert.equal(geminiCalls.length, 1);
+  assert.equal(f.calls.length, 0);
+});
+
 test('Gemini route: calls Vertex exactly as before, with thinking only for thinking models', async () => {
   const { r, geminiCalls, logs } = router({ prefs: undefined });
   const out = await r.generate({
@@ -267,7 +286,7 @@ test('local route: OpenAI chat/completions with key, model, reasoning effort and
   const f = fakeFetch(chat('```json\n{"brief":"local","options":[{"tier":"good","budget":5000}]}\n```'));
   const { r, geminiCalls } = router({ prefs: localPrefs('leadDraft'), fetch: f.fetch });
   const out = await r.generate({
-    uid: 'u1', feature: 'leadDraft', systemInstruction: 'Draft concepts.',
+    uid: 'u1', ...ROUTING, feature: 'leadDraft', systemInstruction: 'Draft concepts.',
     contents: [{ role: 'user', parts: [{ text: 'Front bed' }, { inlineData: { mimeType: 'image/jpeg', data: 'QUJD' } }] }],
     responseMimeType: 'application/json', responseSchema: SCHEMA, temperature: 0.5, maxOutputTokens: 8_192,
   });
@@ -293,7 +312,7 @@ test('local route: OpenAI chat/completions with key, model, reasoning effort and
 test('local plain-text answers (summaries, replies) come back trimmed, think blocks removed', async () => {
   const f = fakeFetch(chat('<think>planning</think>\n  The front bed needs edging.  '));
   const { r } = router({ prefs: localPrefs('summarizeNotes'), fetch: f.fetch });
-  const out = await r.generate({ uid: 'u', feature: 'summarizeNotes', systemInstruction: 's', contents: 'notes' });
+  const out = await r.generate({ uid: 'u', ...ROUTING, feature: 'summarizeNotes', systemInstruction: 's', contents: 'notes' });
   assert.equal(out.text, 'The front bed needs edging.');
   assert.equal(out.route, 'local');
   assert.equal(f.calls[0].body.response_format, undefined);
@@ -306,7 +325,7 @@ test('a server that rejects reasoning_effort or json_schema is retried without i
     chat('{"brief":"b","options":[]}'),
   );
   const { r } = router({ prefs: localPrefs('designGenerate'), fetch: f.fetch });
-  const out = await r.generate({ uid: 'u', feature: 'designGenerate', contents: 'x', responseMimeType: 'application/json', responseSchema: SCHEMA });
+  const out = await r.generate({ uid: 'u', ...ROUTING, feature: 'designGenerate', contents: 'x', responseMimeType: 'application/json', responseSchema: SCHEMA });
   assert.equal(out.route, 'local');
   assert.equal(f.calls.length, 3);
   assert.equal(f.calls[0].body.reasoning_effort, 'low');
@@ -326,7 +345,7 @@ for (const [name, answer, reason] of [
   test(`local failure (${name}) falls back to Gemini when fallback is on`, async () => {
     const f = fakeFetch(answer as () => Response);
     const { r, geminiCalls, logs } = router({ prefs: localPrefs('designGenerate'), fetch: f.fetch });
-    const out = await r.generate({ uid: 'u', feature: 'designGenerate', contents: 'x', responseMimeType: 'application/json', responseSchema: SCHEMA, requestedGeminiModel: 'gemini-3.5-flash-lite' });
+    const out = await r.generate({ uid: 'u', ...ROUTING, feature: 'designGenerate', contents: 'x', responseMimeType: 'application/json', responseSchema: SCHEMA, requestedGeminiModel: 'gemini-3.5-flash-lite' });
     assert.deepEqual(
       { route: out.route, fallbackUsed: out.fallbackUsed, fallbackReason: out.fallbackReason, model: out.model },
       { route: 'gemini', fallbackUsed: true, fallbackReason: reason, model: 'gemini-3.5-flash-lite' },
@@ -349,7 +368,7 @@ test('a local timeout falls back to Gemini', async () => {
     })) as typeof fetch;
   const { r } = router({ prefs: localPrefs('summarizeNotes', { localTimeoutMs: 5_000 }), fetch: hang });
   const started = Date.now();
-  const out = await r.generate({ uid: 'u', feature: 'summarizeNotes', contents: 'x' });
+  const out = await r.generate({ uid: 'u', ...ROUTING, feature: 'summarizeNotes', contents: 'x' });
   assert.equal(out.fallbackReason, 'timeout');
   assert.equal(out.route, 'gemini');
   assert.ok(Date.now() - started < 9_000);
@@ -358,7 +377,7 @@ test('a local timeout falls back to Gemini', async () => {
 test('with fallback off, a local failure is a clear error and Gemini is not called', async () => {
   const f = fakeFetch(() => new Response('down', { status: 502 }));
   const { r, geminiCalls } = router({ prefs: localPrefs('leadReplyDraft', { fallbackToGemini: false }), fetch: f.fetch });
-  await assert.rejects(r.generate({ uid: 'u', feature: 'leadReplyDraft', contents: 'x' }), (e: unknown) => {
+  await assert.rejects(r.generate({ uid: 'u', ...ROUTING, feature: 'leadReplyDraft', contents: 'x' }), (e: unknown) => {
     assert.ok(e instanceof HttpsError);
     assert.equal(e.code, 'unavailable');
     assert.match(e.message, /local AI endpoint/);
@@ -370,16 +389,16 @@ test('with fallback off, a local failure is a clear error and Gemini is not call
 
 test('local route with no endpoint set up: Gemini fallback, or failed-precondition with fallback off', async () => {
   const on = router({ prefs: localPrefs('leadRead'), local: null });
-  const out = await on.r.generate({ uid: 'u', feature: 'leadRead', contents: 'x' });
+  const out = await on.r.generate({ uid: 'u', ...ROUTING, feature: 'leadRead', contents: 'x' });
   assert.equal(out.fallbackReason, 'not-configured');
   const off = router({ prefs: localPrefs('leadRead', { fallbackToGemini: false }), local: null });
-  await assert.rejects(off.r.generate({ uid: 'u', feature: 'leadRead', contents: 'x' }), (e: unknown) => e instanceof HttpsError && e.code === 'failed-precondition');
+  await assert.rejects(off.r.generate({ uid: 'u', ...ROUTING, feature: 'leadRead', contents: 'x' }), (e: unknown) => e instanceof HttpsError && e.code === 'failed-precondition');
 });
 
 test('a host that resolves to a private address is never called', async () => {
   const f = fakeFetch(chat('should not be reached'));
   const { r } = router({ prefs: localPrefs('summarizeNotes'), fetch: f.fetch, resolve: async () => ['10.0.0.5'] });
-  const out = await r.generate({ uid: 'u', feature: 'summarizeNotes', contents: 'x' });
+  const out = await r.generate({ uid: 'u', ...ROUTING, feature: 'summarizeNotes', contents: 'x' });
   assert.equal(out.fallbackReason, 'blocked-address');
   assert.equal(f.calls.length, 0);
 });
@@ -387,10 +406,10 @@ test('a host that resolves to a private address is never called', async () => {
 test('only the features routed to local go there', async () => {
   const f = fakeFetch(chat('local summary'));
   const { r, geminiCalls } = router({ prefs: localPrefs('summarizeNotes'), fetch: f.fetch });
-  await r.generate({ uid: 'u', feature: 'leadReplyDraft', contents: 'x' });
+  await r.generate({ uid: 'u', ...ROUTING, feature: 'leadReplyDraft', contents: 'x' });
   assert.equal(geminiCalls.length, 1);
   assert.equal(f.calls.length, 0);
-  await r.generate({ uid: 'u', feature: 'summarizeNotes', contents: 'x' });
+  await r.generate({ uid: 'u', ...ROUTING, feature: 'summarizeNotes', contents: 'x' });
   assert.equal(f.calls.length, 1);
 });
 
