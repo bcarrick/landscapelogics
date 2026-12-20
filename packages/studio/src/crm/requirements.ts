@@ -110,21 +110,30 @@ export function requirementsFor(crm: ProjectCrm | undefined, client: ClientRecor
   return fromClient || (crm?.requirements ?? '').trim();
 }
 
+/** The heading the site visit brief goes under in the dialog's customer input (also the Mac's ClientRequirements). */
+export const VISIT_BRIEF_HEADING = 'From the site visit (reviewed in Landscape Logics Field):';
+
 /**
  * What the Design with AI dialog starts from: the saved requirements, else what the CRM already knows (the design's
- * notes and the client's notes), with the open revisions added either way.
+ * notes and the client's notes), with the open revisions added either way. `visitBrief` is the newest field summary
+ * reviewed on the phone for this design (cloud/fieldSummaries.ts: the walk and talk notes, sorted into client wishes,
+ * problems and measurements); it's added unless the text already holds it.
  */
 export function aiDialogPrefill(
   notes: string | undefined,
   crm: ProjectCrm | undefined,
   client: ClientRecord | null | undefined,
+  visitBrief?: string,
 ): string {
   const revisions = (crm?.revisions ?? []).filter((r) => !r.done).map((r) => `- ${r.text}`).join('\n');
   const req = requirementsFor(crm, client);
-  if (req) return [req, revisions && !req.includes(revisions) ? revisions : ''].filter(Boolean).join('\n\n');
   const n = notes?.trim() ?? '';
   const cn = client?.notes?.trim() ?? '';
-  return [n, cn && cn !== n ? cn : '', revisions].filter(Boolean).join('\n\n');
+  const base = req
+    ? [req, revisions && !req.includes(revisions) ? revisions : ''].filter(Boolean).join('\n\n')
+    : [n, cn && cn !== n ? cn : '', revisions].filter(Boolean).join('\n\n');
+  const brief = visitBrief?.trim() ?? '';
+  return brief && !base.includes(brief) ? [base, `${VISIT_BRIEF_HEADING}\n${brief}`].filter(Boolean).join('\n\n') : base;
 }
 
 /** Requirements text as saved: trimmed and capped. */

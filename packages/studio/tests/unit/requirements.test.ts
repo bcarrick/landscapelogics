@@ -2,6 +2,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   REQUIREMENTS_MAX,
+  VISIT_BRIEF_HEADING,
   aiDialogPrefill,
   cleanRequirements,
   makeAiBrief,
@@ -92,6 +93,14 @@ describe('Design with AI prefill', () => {
     assert.equal(aiDialogPrefill(' Project notes ', crm, client({ notes: 'Client notes' })), 'Project notes\n\nClient notes');
     assert.equal(aiDialogPrefill('Same', crm, client({ notes: 'Same' })), 'Same');
     assert.equal(aiDialogPrefill(undefined, undefined, null), '');
+    // The site visit brief reviewed on the phone is added after the rest, once.
+    const brief = 'Client wishes\n- Patio off the back door (Photo 2)';
+    assert.equal(aiDialogPrefill('', crm, client({ requirements: 'Patio for 8' }), brief),
+      `Patio for 8\n\n${VISIT_BRIEF_HEADING}\n${brief}`);
+    assert.equal(aiDialogPrefill('', undefined, null, `  ${brief} `), `${VISIT_BRIEF_HEADING}\n${brief}`);
+    assert.equal(aiDialogPrefill('', crm, client({ requirements: `Patio for 8\n\n${VISIT_BRIEF_HEADING}\n${brief}` }), brief),
+      `Patio for 8\n\n${VISIT_BRIEF_HEADING}\n${brief}`);
+    assert.equal(aiDialogPrefill('Notes', undefined, null, '   '), 'Notes');
   });
 });
 

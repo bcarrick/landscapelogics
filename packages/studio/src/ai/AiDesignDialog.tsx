@@ -15,6 +15,7 @@ import { Sparkles, Square, Check, AlertTriangle, Wrench, FolderOpen, History, Mo
 import { store, useStore } from '../app/store';
 import { flushSave, duplicateProjectAsOption, loadProject, updateSavedProjectCrm } from '../app/persistence';
 import { getClient } from '../crm/clients';
+import { latestFieldSummary } from '../cloud/fieldSummaries';
 import { aiDialogPrefill, makeAiBrief, readAiBrief } from '../crm/requirements';
 import {
   addAiEdit,
@@ -175,14 +176,15 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
     };
   }, [sourceId, project.id]);
 
-  // Start from the client's saved requirements, else what the CRM already knows about the client.
+  // Start from the client's saved requirements, else what the CRM already knows about the client, plus the site
+  // visit brief Dan reviewed on the phone (walk and talk notes, sorted).
   useEffect(() => {
     let live = true;
     void (async () => {
       const crm = project.crm;
-      const cli = crm?.clientId ? await getClient(crm.clientId) : null;
+      const [cli, visitBrief] = await Promise.all([crm?.clientId ? getClient(crm.clientId) : null, latestFieldSummary(project.id)]);
       if (live && cli?.name) setClientName(cli.name);
-      const text = aiDialogPrefill(project.info.notes, crm, cli);
+      const text = aiDialogPrefill(project.info.notes, crm, cli, visitBrief);
       if (live && text) setInput((v) => v || text);
     })().finally(() => live && setPrefilled(true));
     return () => {

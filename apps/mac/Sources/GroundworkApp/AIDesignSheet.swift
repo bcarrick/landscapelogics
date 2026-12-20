@@ -562,7 +562,24 @@ struct AIDesignSheet: View {
     private func prefill() {
         guard input.isEmpty else { return }
         let client = CRMStore.shared.client(id: project.crm?.clientID)
-        input = ClientRequirements.prefill(notes: project.info.notes, crm: project.crm, client: client)
+        let notes = project.info.notes, crm = project.crm, projectID = project.id
+        let base = ClientRequirements.prefill(notes: notes, crm: crm, client: client)
+        input = base
+        // Then the site visit brief reviewed on the phone, once it has loaded, unless the text was already changed.
+        Task { @MainActor in
+            guard let brief = await Self.latestVisitBrief(projectID: projectID), input == base else { return }
+            input = ClientRequirements.prefill(notes: notes, crm: crm, client: client, visitBrief: brief)
+        }
+    }
+
+    /// The newest field summary reviewed on the phone for this design, or nil (signed out, none, or unreadable).
+    @MainActor
+    private static func latestVisitBrief(projectID: String) async -> String? {
+        let account = AccountStore.shared
+        guard account.isSignedIn, let uid = account.uid, let session = try? await account.validSession() else { return nil }
+        let items = try? await FieldSummaries.list(uid: uid, projectID: projectID, idToken: session.idToken, http: account.http)
+        guard let text = items?.first?.text.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+        return text
     }
 
     /// Keeps the customer input as the requirements: on the design, and on its saved client (shared by all of the

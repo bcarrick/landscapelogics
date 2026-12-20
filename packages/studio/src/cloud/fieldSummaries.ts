@@ -5,9 +5,9 @@
 // They live in their own subcollection, apart from the chunked design payload in sync.ts, so saving a design
 // never touches them. firestore.rules makes them create-only and readable only by the owning account while
 // the project is active.
-import { collection, onSnapshot, orderBy, query, type Timestamp } from 'firebase/firestore';
+import { collection, getDocs, limit, onSnapshot, orderBy, query, type Timestamp } from 'firebase/firestore';
 import { useEffect, useState } from 'react';
-import { db } from './firebase';
+import { auth, db } from './firebase';
 import { useAuth } from './auth';
 
 export interface FieldSummary {
@@ -46,6 +46,20 @@ export function useOnline() {
     };
   }, []);
   return online;
+}
+
+/** The newest reviewed field summary's text for a design (for Design with AI's starting text), or '' when there's
+ *  none, nobody is signed in, or it can't be read right now. */
+export async function latestFieldSummary(projectId: string): Promise<string> {
+  const uid = auth.currentUser?.uid;
+  if (!uid || !projectId) return '';
+  try {
+    const snap = await getDocs(query(fieldSummariesCol(uid, projectId), orderBy('reviewedAt', 'desc'), limit(1)));
+    const text = snap.docs[0]?.data().text;
+    return typeof text === 'string' ? text.trim() : '';
+  } catch {
+    return '';
+  }
 }
 
 /** Live list of a project's reviewed field summaries for the signed-in account. */
