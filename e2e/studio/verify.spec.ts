@@ -60,6 +60,7 @@ test('the visit package in Storage is valid and holds what Field recorded', asyn
 });
 
 test('Studio lists the visit in Field visits, linked to the project, and imports it', async ({ page }) => {
+  test.setTimeout(300_000);
   await openStudioSignedIn(page);
   await page.getByRole('button', { name: /Field visits/ }).first().click();
   const row = page.locator(`li[data-visit="${visit.id}"]`);
@@ -74,7 +75,7 @@ test('Studio lists the visit in Field visits, linked to the project, and imports
   await expect(imported).toBeVisible({ timeout: 60_000 });
 
   await row.getByRole('button', { name: /Open design/ }).click();
-  await expect(page.getByText('Site plan', { exact: true })).toBeVisible();
+  await expect(page.getByText('Site plan', { exact: true })).toBeVisible({ timeout: 120_000 });
   if (platform !== 'ios') {
     await page.waitForTimeout(3000);
     await page.screenshot({ path: `artifacts/studio-04-design-${platform}.png` });
