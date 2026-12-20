@@ -101,6 +101,8 @@ export interface ProjectCrm {
   aiOptionSets?: unknown;
   /** every "Edit this design" request Design with AI ran on this design, newest first (crm/aiHistory.ts) */
   aiEdits?: unknown;
+  /** the newest idea cards Gemini suggested for this design in AI proposal options (ai/ideas.ts SavedIdeas) */
+  aiIdeas?: unknown;
 }
 
 export interface ClientRecord {
@@ -215,6 +217,7 @@ export function copiedProjectCrm(src: ProjectCrm | undefined, copyId: string): P
   delete crm.aiPlan;
   delete crm.aiOptionSets;
   delete crm.aiEdits;
+  delete crm.aiIdeas;
   return crm;
 }
 

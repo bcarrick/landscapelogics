@@ -6,6 +6,9 @@
 //   Saved:     every set of options drafted for this design and every edit made with AI, kept in the design (AIHistory,
 //              the web app's crm/aiHistory.ts), so closing the sheet loses nothing: reopen a set, show it to the
 //              client, open the designs built from it, or go back to before an edit.
+// Idea cards (AIIdeas, the web app's src/ai/ideas.ts) show as soon as the sheet opens: instant starters from the design
+// and the client's words, then fresh ideas from Gemini, kept on the design. Picked ideas steer the drafted options, and
+// unused ideas can be added to a set as extra options. (The web app's per-option Remix isn't on the Mac yet.)
 // The customer input is kept as the client's requirements, and each built option keeps its brief
 // (ClientRequirements, the web app's crm/requirements.ts).
 
@@ -57,6 +60,14 @@ struct AIDesignSheet: View {
     @State private var renameText = ""
     /// Bumped after a change to the saved history, so the lists redraw.
     @State private var historyRev = 0
+    /// Idea cards: the design summary the starters read, Gemini's fresh ideas (kept as crm.aiIdeas) and the picks.
+    @State private var designText = ""
+    @State private var aiIdeas: [DesignIdea] = []
+    @State private var picked: [DesignIdea] = []
+    @State private var ideasBusy = false
+    @State private var ideasNote: String?
+    @State private var ideasTask: Task<Void, Never>?
+    @State private var ideasAsked = false
 
     private var project: Project { editor.project() }
     private var sets: [AIOptionSet] { _ = historyRev; return AIHistory.sets(in: project.crm) }
@@ -69,6 +80,21 @@ struct AIDesignSheet: View {
     }
     private var busy: Bool { phase == .planning || phase == .building }
     private var pickedTiers: [AITier] { AITier.allCases.filter(tiers.contains) }
+
+    /// Every idea on screen: starters for the yard and the input, Gemini's ideas, and picks the input no longer suggests.
+    private var allIdeas: [DesignIdea] {
+        var seen = Set<String>()
+        let list = AIIdeas.starters(designText: designText, customerInput: input) + Array(aiIdeas.prefix(12)) + picked
+        return list.filter { seen.insert($0.name.lowercased()).inserted }
+    }
+
+    /// Ideas not in the open set yet, for "Also worth a look".
+    private var unusedIdeas: [DesignIdea] {
+        let used = Set((plan?.options.map(\.name) ?? []).map { $0.lowercased() } + picked.map { $0.name.lowercased() })
+        var seen = Set<String>()
+        let list = aiIdeas + AIIdeas.starters(designText: designText, customerInput: input)
+        return Array(list.filter { !used.contains($0.name.lowercased()) && seen.insert($0.id).inserted }.prefix(8))
+    }
 
     /// The client's budget as the web app reads it (budgetRange, else budgetTarget).
     private var budget: String {
@@ -105,11 +131,15 @@ struct AIDesignSheet: View {
             footer
         }
         .padding(20)
-        .frame(width: 660)
+        .frame(width: 780)
         .frame(minHeight: 460)
         .onAppear(perform: prefill)
+        .task { await loadIdeas() }
         // Edits made in the review are kept with the set, even when the sheet is closed without building.
-        .onDisappear { if phase == .review, let plan { keepPlan(plan) } }
+        .onDisappear {
+            if phase == .review, let plan { keepPlan(plan) }
+            ideasTask?.cancel()
+        }
         .interactiveDismissDisabled(busy)
         .sheet(item: $showcase) { set in
             AIOptionShowcase(set: set, client: clientName, property: project.name, open: openDesign, isGone: designGone)
@@ -129,56 +159,23 @@ struct AIDesignSheet: View {
         switch phase {
         case .input where mode == .saved:
             savedView
+        case .input where mode == .proposals:
+            proposalsInput
         case .input:
-            Text(mode == .proposals
-                 ? "Describe what the client wants. Gemini reads the design and a plan image, drafts a brief and one option per tier, and then builds each option on its own copy of this design."
-                 : "Describe the change. Gemini makes it on this design; every edit is undoable.")
+            Text("Describe the change. Gemini makes it on this design; every edit is undoable.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            if mode == .proposals, let latest = sets.first {
-                banner(icon: "clock.arrow.circlepath",
-                       title: "Saved options: \(latest.displayTitle)",
-                       detail: setMeta(latest) + (sets.count > 1 ? " · \(sets.count) sets saved" : "")) {
-                    Button("Show Client") { showcase = latest }
-                    Button("Open") { openSet(latest) }
-                    if sets.count > 1 { Button("All") { savedTab = 0; mode = .saved } }
-                }
-            }
-            if mode == .proposals, let source = sourceID {
-                banner(icon: "arrow.turn.up.left", title: "Built from a set of AI options",
-                       detail: "The other options and the brief are kept with the \u{201C}before\u{201D} design.") {
-                    Button("Open \u{201C}Before\u{201D}") { openDesign(source) }
-                }
-            }
-            if mode == .edit, let last = edits.first {
+            if let last = edits.first {
                 banner(icon: "clock.arrow.circlepath", title: "Last AI edit: \(last.request)",
                        detail: dateText(last.created) + (last.ok ? "" : " · didn\u{2019}t finish")) {
                     Button("All Edits") { savedTab = 1; mode = .saved }
                 }
             }
-            if mode == .proposals {
-                Text("Customer input (saved as the client's requirements)").font(.caption.bold()).foregroundStyle(.secondary)
-            }
             TextEditor(text: $input)
                 .font(.body)
                 .frame(minHeight: 140)
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.quaternary))
-            if mode == .proposals {
-                Picker("Options:", selection: $style) {
-                    ForEach(AIPlanStyle.allCases, id: \.self) { s in Text(s.label).help(s.help).tag(s) }
-                }
-                .pickerStyle(.segmented)
-                .fixedSize()
-                HStack(spacing: 14) {
-                    Text("Tiers:")
-                    ForEach(AITier.allCases, id: \.self) { t in
-                        Toggle(t.label, isOn: Binding(get: { tiers.contains(t) }, set: { on in if on { tiers.insert(t) } else { tiers.remove(t) } }))
-                    }
-                    Spacer()
-                    if !budget.isEmpty { Text("Budget: \(budget)").foregroundStyle(.secondary) }
-                }
-            }
         case .planning:
             HStack(spacing: 10) { ProgressView().controlSize(.small); Text(status).foregroundStyle(.secondary) }
                 .frame(maxWidth: .infinity, minHeight: 200)
@@ -192,6 +189,189 @@ struct AIDesignSheet: View {
                     .font(.callout).foregroundStyle(.secondary)
             }
         }
+    }
+
+    // MARK: - Proposal options: ideas first, then the client's wishes and how the options differ
+
+    private var proposalsInput: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if let latest = sets.first {
+                    banner(icon: "clock.arrow.circlepath",
+                           title: "Saved options: \(latest.displayTitle)",
+                           detail: setMeta(latest) + (sets.count > 1 ? " · \(sets.count) sets saved" : "")) {
+                        Button("Show Client") { showcase = latest }
+                        Button("Open") { openSet(latest) }
+                        if sets.count > 1 { Button("All") { savedTab = 0; mode = .saved } }
+                    }
+                }
+                if let source = sourceID {
+                    banner(icon: "arrow.turn.up.left", title: "Built from a set of AI options",
+                           detail: "The other options and the brief are kept with the \u{201C}before\u{201D} design.") {
+                        Button("Open \u{201C}Before\u{201D}") { openDesign(source) }
+                    }
+                }
+                ideasBoard
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("What does the client want?").font(.headline)
+                    TextEditor(text: $input)
+                        .font(.body)
+                        .frame(minHeight: 84)
+                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.quaternary))
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 132), spacing: 6)], alignment: .leading, spacing: 6) {
+                        ForEach(AIIdeas.vibes) { v in
+                            let on = AIIdeas.hasVibe(input, v.text)
+                            Button { input = AIIdeas.toggleVibe(input, v.text) } label: {
+                                Label(v.label, systemImage: on ? "checkmark" : "plus").font(.caption).frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(on ? Color.accentColor : nil)
+                            .controlSize(.small)
+                        }
+                    }
+                    Text("Saved as the client\u{2019}s requirements.").font(.caption).foregroundStyle(.secondary)
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("How should the options differ?").font(.headline)
+                        Spacer()
+                        if !budget.isEmpty { Text("Budget \(budget)").font(.caption).foregroundStyle(.secondary) }
+                    }
+                    Picker("Options:", selection: $style) {
+                        ForEach(AIPlanStyle.allCases, id: \.self) { s in Text(s.label).help(s.help).tag(s) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    Text(style.help).font(.caption).foregroundStyle(.secondary)
+                    HStack(spacing: 14) {
+                        Text("Tiers:")
+                        ForEach(AITier.allCases, id: \.self) { t in
+                            Toggle(t.label, isOn: Binding(get: { tiers.contains(t) }, set: { on in if on { tiers.insert(t) } else { tiers.remove(t) } }))
+                        }
+                    }
+                }
+                Text("Each option is built on its own copy of this design, so it stays as the \u{201C}before\u{201D}.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(.trailing, 4)
+        }
+        .frame(minHeight: 380, maxHeight: 600)
+    }
+
+    private var ideasBoard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "sparkles").foregroundStyle(.orange)
+                Text("Ideas for this yard").font(.headline)
+                if ideasBusy {
+                    ProgressView().controlSize(.small)
+                    Text("thinking up more\u{2026}").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if !picked.isEmpty { Button("Clear Picks") { picked = [] }.controlSize(.small) }
+                Button(aiIdeas.isEmpty ? "AI Ideas" : "More Ideas") { askIdeas(more: true) }
+                    .controlSize(.small)
+                    .disabled(ideasBusy)
+                    .help("Ask AI for another batch of ideas")
+            }
+            Text(pickHint).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 8)], alignment: .leading, spacing: 8) {
+                ForEach(allIdeas) { idea in
+                    ideaCard(idea, isPicked: picked.contains { $0.id == idea.id }) { togglePick(idea) }
+                }
+            }
+            if let ideasNote { Text(ideasNote).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
+        }
+    }
+
+    private var pickHint: String {
+        let n = picked.count
+        if n == 0 { return "Tap the ideas you like. Each one you pick becomes an option, or skip this and let AI choose." }
+        if style == .sizes { return "\(n) picked: they\u{2019}re combined into one plan at three sizes." }
+        let left = pickedTiers.count - n
+        return left <= 0 ? "\(n) picked: each becomes an option." : "\(n) picked: AI fills the other \(left == 1 ? "option" : "\(left) options") with its own ideas."
+    }
+
+    private func ideaCard(_ idea: DesignIdea, isPicked: Bool, disabled: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(idea.emoji).font(.title2)
+                    if idea.isFresh { Text("NEW").font(.caption2.bold()).foregroundStyle(.orange) }
+                    Spacer()
+                    if idea.budget > 0 { Text("~" + Self.shortUSD(idea.budget)).font(.caption.bold()).foregroundStyle(.secondary) }
+                    Image(systemName: isPicked ? "checkmark.circle.fill" : "plus.circle")
+                        .foregroundStyle(isPicked ? Color.accentColor : Color.secondary)
+                }
+                Text(idea.name).font(.callout.bold())
+                Text(idea.pitch).font(.caption).foregroundStyle(.secondary).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(9)
+            .frame(maxWidth: .infinity, minHeight: 92, alignment: .topLeading)
+            .background(RoundedRectangle(cornerRadius: 10).fill(isPicked ? Color.accentColor.opacity(0.15) : Color.secondary.opacity(0.07)))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(isPicked ? Color.accentColor : Color.secondary.opacity(0.25)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(disabled)
+        .opacity(disabled ? 0.45 : 1)
+        .help(([idea.pitch] + idea.scope.map { "\u{2022} " + $0 }).joined(separator: "\n"))
+    }
+
+    /// "$16k", "$4.5k" for an idea card's corner.
+    private static func shortUSD(_ n: Double) -> String {
+        if n < 1000 { return "$\(Int(n.rounded()))" }
+        let k = n / 1000
+        if k >= 10 { return "$\(Int(k.rounded()))k" }
+        let tenths = Int((k * 10).rounded())
+        return tenths % 10 == 0 ? "$\(tenths / 10)k" : "$\(tenths / 10).\(tenths % 10)k"
+    }
+
+    private func togglePick(_ idea: DesignIdea) {
+        if picked.contains(where: { $0.id == idea.id }) { picked.removeAll { $0.id == idea.id } } else { picked.append(idea) }
+    }
+
+    /// The design summary for the starters, the ideas kept on the design, and fresh ones when there are none recent.
+    private func loadIdeas() async {
+        designText = await AIDesigner.designSummary(on: editor)
+        let saved = AIIdeas.saved(in: project.crm)
+        aiIdeas = saved?.ideas ?? []
+        guard !ideasAsked else { return }
+        ideasAsked = true
+        if let saved, Date().timeIntervalSince1970 * 1000 - saved.created < AIIdeas.freshForMs { return }
+        askIdeas(more: false)
+    }
+
+    /// Asks Gemini for fresh ideas; `more` adds a batch to the ones shown, otherwise they replace the saved ones.
+    private func askIdeas(more: Bool) {
+        ideasTask?.cancel()
+        ideasBusy = true
+        ideasNote = nil
+        let avoid = (allIdeas + aiIdeas).map(\.name)
+        let text = input
+        let previous = aiIdeas
+        ideasTask = Task { @MainActor in
+            do {
+                let got = try await AIDesigner.suggestIdeas(on: editor, customerInput: text, budget: budget.isEmpty ? nil : budget, avoid: avoid)
+                guard !Task.isCancelled else { return }
+                let next = more ? got + previous : got
+                aiIdeas = next
+                changeHistory("AI: Ideas") { AIIdeas.save(next, in: &$0) }
+            } catch is CancellationError {
+                return
+            } catch {
+                if !Task.isCancelled { ideasNote = explain(error) }
+            }
+            ideasBusy = false
+        }
+    }
+
+    /// An idea added to the open set as one more option (Custom tier), with no AI call.
+    private func addIdea(_ idea: DesignIdea) {
+        guard var p = plan, p.options.count < 8 else { return }
+        p.options.append(AIIdeas.option(from: idea))
+        plan = p
+        include.append(true)
     }
 
     private var reviewList: some View {
@@ -234,6 +414,20 @@ struct AIDesignSheet: View {
                         }
                         .padding(10)
                         .background(RoundedRectangle(cornerRadius: 8).fill(.quaternary.opacity(0.4)))
+                    }
+                    if !unusedIdeas.isEmpty {
+                        HStack(spacing: 8) {
+                            Image(systemName: "sparkles").foregroundStyle(.orange)
+                            Text("Also worth a look").font(.headline)
+                            Text(plan.options.count >= 8 ? "The set is full (8 options)." : "Click one to add it as an extra option.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        .padding(.top, 4)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 8)], alignment: .leading, spacing: 8) {
+                            ForEach(unusedIdeas) { idea in
+                                ideaCard(idea, isPicked: false, disabled: plan.options.count >= 8) { addIdea(idea) }
+                            }
+                        }
                     }
                 }
             }
@@ -300,7 +494,7 @@ struct AIDesignSheet: View {
                 case .input where mode == .saved:
                     EmptyView()
                 case .input:
-                    Button(mode == .proposals ? "Draft Options" : "Make the Change") { start(mode == .proposals ? makePlan : applyEdit) }
+                    Button(mode == .proposals ? (picked.isEmpty ? "Create Options" : "Create Options from \(picked.count) Idea\(picked.count == 1 ? "" : "s")") : "Make the Change") { start(mode == .proposals ? makePlan : applyEdit) }
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
                         .disabled(mode == .edit ? input.trimmingCharacters(in: .whitespacesAndNewlines).count <= 3 : pickedTiers.isEmpty)
@@ -468,7 +662,7 @@ struct AIDesignSheet: View {
         // Saved before the AI call, so the requirements are kept even if it fails.
         saveRequirements()
         do {
-            let p = try await AIDesigner.planProposals(on: editor, customerInput: input, tiers: pickedTiers, budget: budget.isEmpty ? nil : budget, style: style)
+            let p = try await AIDesigner.planProposals(on: editor, customerInput: input, tiers: pickedTiers, budget: budget.isEmpty ? nil : budget, style: style, picks: picked)
             setID = nil // a new set; the earlier ones stay in Saved
             keepPlan(p)
             plan = p

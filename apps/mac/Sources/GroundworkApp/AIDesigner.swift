@@ -57,11 +57,11 @@ enum AIDesigner {
 
     /// The answer is normalized as on the web (exactly the requested tiers, in order, budgets rising good to best), and
     /// a short answer is asked for once more.
-    static func planProposals(on editor: EditorHandle, customerInput: String, tiers: [AITier], budget: String?, style: AIPlanStyle = .ideas) async throws -> ProposalPlan {
+    static func planProposals(on editor: EditorHandle, customerInput: String, tiers: [AITier], budget: String?, style: AIPlanStyle = .ideas, picks: [DesignIdea] = []) async throws -> ProposalPlan {
         let project = editor.project()
         let design = try await tool("get_design", on: editor)
         var parts: [GeminiPart] = [.text(AIRules.planPromptText(customerInput: customerInput, tiers: tiers, budget: budget, zone: project.site.zone,
-                                                                prices: prices(editor), designText: design.text, style: style))]
+                                                                prices: prices(editor), designText: design.text, style: style, picks: picks))]
         let image = await planImage(editor)
         if !image.isEmpty { parts += [.text("Site plan with the aerial photo:")] + image }
         let first = [GeminiContent(role: "user", parts: parts)]
@@ -83,6 +83,27 @@ enum AIDesigner {
             throw Failure(message: "Gemini returned no options. Try adding more detail to the customer input.")
         }
         return plan
+    }
+
+    /// The design summary the starter ideas read (what the yard has and lacks). A local call, no AI.
+    static func designSummary(on editor: EditorHandle) async -> String {
+        (try? await tool("get_design", on: editor).text) ?? ""
+    }
+
+    /// Fresh idea cards for this property (the web app's suggestIdeas), from one quick request on the default
+    /// model. Nothing in the design changes. Ideas named in `avoid` aren't repeated.
+    static func suggestIdeas(on editor: EditorHandle, customerInput: String, budget: String?, avoid: [String]) async throws -> [DesignIdea] {
+        let project = editor.project()
+        let design = try await tool("get_design", on: editor)
+        let prompt = AIIdeas.promptText(customerInput: customerInput, budget: budget, zone: project.site.zone, avoid: avoid, prices: prices(editor), designText: design.text)
+        let contents = [GeminiContent(role: "user", parts: [.text(prompt)])]
+        let (text, model) = try await models.withFallback { model in
+            try await Gemini.generate(GeminiRequest(model: model, system: AIRules.designRules, schema: AIIdeas.schema, contents: contents), idToken: try await idToken(), appCheckToken: await AppCheck.limitedUseToken(http: http), http: http)
+        }
+        lastModel = model
+        let ideas = AIIdeas.normalize(text, avoid: avoid)
+        guard !ideas.isEmpty else { throw Failure(message: "Gemini sent no usable ideas. Try again.") }
+        return ideas
     }
 
     // MARK: - 2. Design agent (batched edits)
