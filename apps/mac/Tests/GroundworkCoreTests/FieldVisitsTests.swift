@@ -24,9 +24,11 @@ import Testing
         #expect(FieldVisits.importedProjectID(visitID: "visit-juniper", revision: 1) == "prj_fv_visit-juniper_1syrcf2_r1")
         #expect(FieldVisits.importedProjectID(visitID: "Visite été №5 🌳", revision: 3) == "prj_fv_Visitet5_h2mobd_r3")
         #expect(FieldVisits.linkedActivityID(visitID: "visit-juniper", revision: 1) == "act_fv_visit-juniper_1syrcf2_r1")
-        #expect(FieldVisits.importedProjectName(title: "  Back yard ", revision: 2) == "Back yard (rev 2)")
+        // Later revisions update the visit's one project, so its name is the title alone (the web app's importedProjectName).
+        #expect(FieldVisits.importedProjectName(title: "  Back yard ", revision: 2) == "Back yard")
         #expect(FieldVisits.importedProjectName(title: "  Back yard ", revision: 1) == "Back yard")
         #expect(FieldVisits.importedProjectName(title: "   ", revision: 1) == "Field visit")
+        #expect(FieldVisits.fieldProjectID(visitID: "visit-juniper") == "prj_fv_visit-juniper_1syrcf2_r1")
         #expect(FieldVisits.quoteNumber(projectID: "prj_fv_visitjuniper_abc_r1", year: 2026) == "LL-2026-97207")
         #expect(FieldVisits.quoteNumber(projectID: "prj_fv_3125e8c7-ae19-419d-a3c7-2ffd08c10291_1xcj801_r2", year: 2026) == "LL-2026-30539")
     }
@@ -62,6 +64,67 @@ import Testing
         let deleted = FieldVisits.importedProjectID(visitID: "b", revision: 2)
         #expect(FieldVisits.pendingImports([a, b, c], accountProjectIDs: [existing],
                                            deletedProjectIDs: [deleted]).map(\.id) == ["c"])
+    }
+
+    @Test func newerRevisionsGoToTheVisitsOneProject() {
+        let v3 = FieldVisitRecord(id: "a", title: "", revision: 3, projectId: "", updatedAt: nil, bytes: 0, packageId: "p")
+        let home = FieldVisits.fieldProjectID(visitID: "a")
+        let legacy = FieldVisits.importedProjectID(visitID: "a", revision: 3)
+        #expect(FieldVisits.projectIDs(for: v3) == [home, legacy])
+        #expect(FieldVisits.projectID(for: v3, in: [legacy]) == legacy)
+        #expect(FieldVisits.projectID(for: v3, in: [home, legacy]) == home)
+        // The project holds revision 2: revision 3 updates it.
+        #expect(FieldVisits.pendingImports([v3], accountProjectIDs: [home], deletedProjectIDs: [], appliedRevisions: [home: 2]).map(\.id) == ["a"])
+        #expect(FieldVisits.pendingImports([v3], accountProjectIDs: [home], deletedProjectIDs: [], appliedRevisions: [home: 3]).isEmpty)
+        // Not on this Mac yet (cloud only): wait for sync rather than guess.
+        #expect(FieldVisits.pendingImports([v3], accountProjectIDs: [home], deletedProjectIDs: []).isEmpty)
+        // Kept as its own project before this change, or deleted: left alone.
+        #expect(FieldVisits.pendingImports([v3], accountProjectIDs: [legacy], deletedProjectIDs: []).isEmpty)
+        #expect(FieldVisits.pendingImports([v3], accountProjectIDs: [], deletedProjectIDs: [home]).isEmpty)
+    }
+
+    @Test func unreadUntilOpenedAndAgainForANewRevision() {
+        let after = FieldVisits.unreadSince.addingTimeInterval(60)
+        let fresh = FieldVisitRecord(id: "a", title: "", revision: 2, projectId: "", updatedAt: after, bytes: 0, packageId: "p")
+        let seen = FieldVisitRecord(id: "b", title: "", revision: 2, projectId: "", updatedAt: after, bytes: 0, packageId: "p", seenRevision: 2)
+        let older = FieldVisitRecord(id: "c", title: "", revision: 1, projectId: "", updatedAt: Date(timeIntervalSince1970: 10), bytes: 0, packageId: "p")
+        #expect(FieldVisits.isUnread(fresh))
+        #expect(!FieldVisits.isUnread(seen))
+        #expect(!FieldVisits.isUnread(older), "visits saved before unread dots count as seen")
+        let ids: Set<String> = [FieldVisits.fieldProjectID(visitID: "a"), FieldVisits.fieldProjectID(visitID: "b")]
+        #expect(FieldVisits.unreadProjectIDs([fresh, seen, older], in: ids) == [FieldVisits.fieldProjectID(visitID: "a")])
+        #expect(FieldVisits.parse(id: "v", fields: record { $0["seenRevision"] = .number(2) })?.seenRevision == 2)
+        #expect(FieldVisits.parse(id: "v", fields: record { $0["seenRevision"] = .number(9) })?.seenRevision == 2)
+        #expect(FieldVisits.parse(id: "v", fields: record())?.seenRevision == 0)
+    }
+
+    @Test func aNewerRevisionReplacesAnUntouchedDesignAndKeepsAnEditedOne() throws {
+        let extracted = try FieldVisits.extractPackage(fromPackage: try fixture("field-visit-ios.zip"))
+        let r1 = FieldVisitRecord(id: "visit-r", title: "Practice property", revision: 1, projectId: "", updatedAt: nil, bytes: 0, packageId: "pkg-1.zip")
+        var first = try FieldVisits.project(from: r1, design: extracted.design, linked: nil, now: Date(timeIntervalSince1970: 1_796_600_000),
+                                            photoIds: [])
+        first.name = "Practice (renamed)"
+        let r2 = FieldVisitRecord(id: "visit-r", title: "Practice property", revision: 2, projectId: "",
+                                  updatedAt: Date(timeIntervalSince1970: 1_796_700_000), bytes: 0, packageId: "pkg-2.zip")
+        let updated = try FieldVisits.projectWithRevision(first, visit: r2, design: extracted.design, linked: nil,
+                                                          photoIds: extracted.photoIds)
+        #expect(!updated.designKept)
+        #expect(updated.project.id == first.id && updated.project.name == "Practice (renamed)")
+        #expect(updated.project.modified == 1_796_700_000_000, "the same time the web app writes")
+        #expect(updated.project.fieldVisit?.revision == 2 && updated.project.fieldVisit?.packageId == "pkg-2.zip")
+        #expect(updated.project.fieldVisit?.appliedModified == updated.project.modified)
+        #expect(updated.project.crm?.activities.first?.text.hasPrefix("Updated from field visit “Practice property” (revision 2)") == true)
+
+        var edited = first
+        edited.objects = Array(edited.objects.prefix(1))
+        edited.modified += 5000
+        let kept = try FieldVisits.projectWithRevision(edited, visit: r2, design: extracted.design, linked: nil,
+                                                       photoIds: extracted.photoIds)
+        #expect(kept.designKept)
+        #expect(kept.project.objects == edited.objects)
+        #expect(kept.project.fieldVisit?.revision == 2)
+        #expect(FieldVisits.designChangedSinceField(kept.project))
+        #expect(kept.project.crm?.activities.first?.text.contains("Your design changes were kept") == true)
     }
 
     @Test func inboxOwnershipClearsOnAccountChangeAndRejectsStaleSnapshots() {
@@ -235,14 +298,16 @@ import Testing
 
         let p = try FieldVisits.project(from: visit, design: extracted.design, linked: linked, now: now,
                                         photoIds: extracted.photoIds + ["../unsafe", "1b6f3a2e-0c4d-4f5e-9a7b-2c3d4e5f6a7b"])
-        #expect(p.id == "prj_fv_3125e8c7-ae19-419d-a3c7-2ffd08c10291_1xcj801_r2")
-        #expect(p.name == "Practice property (rev 2)")
+        // Every revision lands in the visit's one project: revision 1's id.
+        #expect(p.id == "prj_fv_3125e8c7-ae19-419d-a3c7-2ffd08c10291_1xcj801_r1")
+        #expect(p.name == "Practice property")
         #expect(p.created == 1_796_600_000_000 && p.modified == p.created)
         #expect(p.fieldVisit == FieldVisitOrigin(visitId: visit.id, revision: 2, packageId: "pkg.zip",
                                                 photoIds: ["1b6f3a2e-0c4d-4f5e-9a7b-2c3d4e5f6a7b"],
-                                                linkedProjectId: "prj_linked", importedAt: 1_796_600_000_000))
+                                                linkedProjectId: "prj_linked", importedAt: 1_796_600_000_000,
+                                                appliedModified: 1_796_600_000_000))
         let crm = try #require(p.crm)
-        #expect(crm.otherFields["quoteNumber"] == .string("LL-2026-30539"))
+        #expect(crm.otherFields["quoteNumber"] == .string("LL-2026-30538"))
         #expect(crm.stage == .proposalSent && crm.clientID == "client-7" && crm.otherFields["leadSource"] == .string("Referral"))
         #expect(crm.activities.map(\.id) == ["act_fv_3125e8c7-ae19-419d-a3c7-2ffd08c10291_1xcj801_r2"])
         #expect(crm.activities.first?.kind == .visit)
@@ -254,7 +319,7 @@ import Testing
 
         let entry = FieldVisits.linkedProjectActivity(visit: visit, importedName: p.name, now: now)
         #expect(entry.id == crm.activities.first?.id)
-        #expect(entry.text == "Field visit “Practice property” (revision 2) imported as “Practice property (rev 2)”")
+        #expect(entry.text == "Field visit “Practice property” (revision 2) imported as “Practice property”")
     }
 
     @Test func oldFieldVisitOriginDecodesAndReencodesWithoutPhotoIDs() throws {

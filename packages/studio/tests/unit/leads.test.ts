@@ -12,6 +12,8 @@ import {
   leadRequirements,
   matchClient,
   newLeadCount,
+  unreadLeadCount,
+  leadIsUnread,
   parseLeadDoc,
   phoneKey,
   sortLeads,
@@ -64,6 +66,9 @@ test('ordering, counts and 30-day cleanup', () => {
   const c = lead({ receivedAt: null }, 'c');
   assert.deepEqual(sortLeads([a, b, c]).map((l) => l.id), ['c', 'b', 'a']);
   assert.equal(newLeadCount([a, b, c]), 2);
+  assert.equal(unreadLeadCount([a, b, c, lead({ seenAt: 1700000000000 }, 'd')]), 2, 'new and never looked at');
+  assert.equal(leadIsUnread(lead({ seenAt: 1700000000000 })), false);
+  assert.equal(leadIsUnread(b), false, 'a decided lead isn’t unread');
   const now = 100 * 86_400_000;
   const old = lead({ status: 'rejected', decidedAt: now - 31 * 86_400_000 }, 'old');
   const recent = lead({ status: 'rejected', decidedAt: now - 2 * 86_400_000 }, 'recent');
@@ -214,4 +219,11 @@ test('the inbox shows concepts, the quick look and a reply that is never sent', 
     captureOn: true, onCapture: () => {},
   });
   assert.match(accepted, /No new leads/);
+});
+
+test('an unread lead shows a blue dot and a blue count on the New tab', () => {
+  const html = render({ state: { status: 'ready', items: [lead({}, 'u'), lead({ seenAt: 1700000000000 }, 's')], skipped: 0, offline: false } });
+  assert.equal((html.match(/class="unread-dot"/g) ?? []).length, 1);
+  assert.match(html, /data-lead="u"/);
+  assert.match(html, /leads-tab-count unread/);
 });

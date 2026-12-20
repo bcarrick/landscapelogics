@@ -44,7 +44,11 @@ final class EditorRegistry {
         NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { note in
             let window = note.object as? NSWindow
             MainActor.assumeIsolated {
-                if let h = EditorRegistry.shared.handles.compactMap(\.handle).first(where: { $0.window === window }) { EditorRegistry.shared.active = h }
+                if let h = EditorRegistry.shared.handles.compactMap(\.handle).first(where: { $0.window === window }) {
+                    EditorRegistry.shared.active = h
+                    // Opening a project that just came from Field clears its blue dot (on every device).
+                    FieldVisitsStore.shared.projectOpened(h.project().id)
+                }
             }
         }
         // A closed project window leaves Claude's list right away.

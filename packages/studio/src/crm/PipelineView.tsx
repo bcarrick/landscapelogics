@@ -173,7 +173,10 @@ export function PipelineView({
   onOpen,
   onRefresh,
   pipeline = true,
+  unread,
 }: {
+  /** Projects that just arrived from Field and haven't been opened yet: shown with a blue "New" dot. */
+  unread?: ReadonlySet<string>;
   /** False when Settings → Features → Estimates & proposals is off: plain project cards with no stages, dollar
    *  figures, follow-ups, CRM export or Pipeline board. */
   pipeline?: boolean;
@@ -386,6 +389,7 @@ export function PipelineView({
             {st.label}
           </span>}
           {pipeline && opt && <span className="card-opt-badge">{opt}</span>}
+          {unread?.has(m.id) && <span className="card-unread-badge" title="New from Field. Opening it clears the dot."><span className="unread-dot" /> New</span>}
           {stack && (
             <button
               className="card-stack-btn"
@@ -698,7 +702,7 @@ export function PipelineView({
                           <div className="kanban-thumb" style={{ backgroundImage: `url(${m.thumb})` }} />
                         )}
                         <div className="kanban-card-head">
-                          <div className="kanban-card-title">{m.name}</div>
+                          <div className="kanban-card-title">{unread?.has(m.id) && <span className="unread-dot" role="img" aria-label="New" title="New from Field" />}{m.name}</div>
                           {menuFor(m)}
                         </div>
                         <div className="kanban-card-client">

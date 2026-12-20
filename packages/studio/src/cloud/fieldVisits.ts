@@ -1,6 +1,6 @@
 // Field visits inbox data: live list of users/{uid}/fieldVisits for the signed-in account, and the download of
 // a visit's package from Storage. Document shape and pure rules: fieldVisitModel.ts. Import: app/fieldVisitImport.ts.
-import { collection, onSnapshot, orderBy, query } from 'firebase/firestore';
+import { collection, doc, onSnapshot, orderBy, query, updateDoc } from 'firebase/firestore';
 import { getDownloadURL, ref } from 'firebase/storage';
 import { useEffect, useState } from 'react';
 import { useAuth } from './auth';
@@ -15,6 +15,13 @@ export type FieldVisitsState =
   /** `skipped`: documents this version can't read (newer schema or malformed). `offline`: cached copy only. */
   | { status: 'ready'; items: FieldVisit[]; skipped: number; offline: boolean };
 
+// The newest list any live inbox has read, for code outside React (Windows' native Home asks for its blue dots).
+let latest: FieldVisit[] = [];
+/** The visits from the newest live snapshot ([] until one arrives or after sign-out). */
+export function latestFieldVisits(): FieldVisit[] {
+  return latest;
+}
+
 /** Largest package we'll download (the phone keeps packages well under this). */
 export const MAX_PACKAGE_BYTES = 200 * 1024 * 1024;
 
@@ -27,6 +34,7 @@ export function useFieldVisits(): { uid: string | null; state: FieldVisitsState 
 
   useEffect(() => {
     if (!uid) {
+      latest = [];
       setState(authStatus === 'loading' ? { status: 'loading' } : { status: 'signed-out' });
       return;
     }
@@ -47,7 +55,8 @@ export function useFieldVisits(): { uid: string | null; state: FieldVisitsState 
             else skipped++;
           }
           if (snap.metadata.fromCache && navigator.onLine && snap.empty) return;
-          setState({ status: 'ready', items: sortVisits(items), skipped, offline: snap.metadata.fromCache });
+          latest = sortVisits(items);
+          setState({ status: 'ready', items: latest, skipped, offline: snap.metadata.fromCache });
         },
         (err) => {
           if (err.code === 'permission-denied') setState({ status: 'denied' });
@@ -67,6 +76,15 @@ export function useFieldVisits(): { uid: string | null; state: FieldVisitsState 
   if (!online && state.status === 'loading' && uid) out = { status: 'ready', items: [], skipped: 0, offline: true };
   else if (state.status === 'ready' && !online && !state.offline) out = { ...state, offline: true };
   return { uid, state: out };
+}
+
+/**
+ * Mark a visit revision as opened in Studio (clears its blue dot on every device). Only `seenRevision` changes; the
+ * phone's next save replaces the document without it, so the following revision is unread again.
+ */
+export async function markVisitSeen(uid: string, visit: Pick<FieldVisit, 'id' | 'revision'>): Promise<void> {
+  const { db } = await import('./firebase');
+  await updateDoc(doc(db, 'users', uid, 'fieldVisits', visit.id), { seenRevision: visit.revision });
 }
 
 /**

@@ -38,6 +38,6 @@ test('the Firestore record the phones write for it is accepted', () => {
   };
   assert.deepEqual(parseVisitDoc('3125e8c7-ae19-419d-a3c7-2ffd08c10291', record), {
     id: '3125e8c7-ae19-419d-a3c7-2ffd08c10291', title: 'Practice property', revision: 2, projectId: '', updatedAt: 1_700_000_100_000,
-    bytes: zip.byteLength, packageId: '1f0e2d3c-4b5a-4968-8776-655443322110.zip',
+    bytes: zip.byteLength, packageId: '1f0e2d3c-4b5a-4968-8776-655443322110.zip', seenRevision: 0,
   });
 });

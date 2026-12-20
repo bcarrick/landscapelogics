@@ -55,6 +55,14 @@ test('a member reads, decides on and deletes their own leads', async () => {
   await assertSucceeds(deleteDoc(lDoc(db, 'alice')));
 });
 
+test('a member marks their own lead as seen', async () => {
+  const db = fs(ALICE);
+  await assertSucceeds(updateDoc(lDoc(db, 'alice'), { seenAt: 1700000000000 }));
+  await assertFails(updateDoc(lDoc(db, 'alice'), { seenAt: 'now' }));
+  await assertFails(updateDoc(lDoc(db, 'alice'), { seenAt: -1 }));
+  await assertFails(updateDoc(lDoc(fs(BOB), 'alice'), { seenAt: 1700000000000 }));
+});
+
 test('apps cannot create leads or change what the form sent', async () => {
   const db = fs(ALICE);
   await assertFails(setDoc(lDoc(db, 'alice', 'lead-2'), lead()));

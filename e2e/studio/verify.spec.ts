@@ -1,5 +1,5 @@
 // Step 3 of the run, after Field: the visit Field synced is in Firestore and Storage, it's a valid package with
-// what the Field flow recorded, and Studio shows it in Field visits, linked to the project, and imports it.
+// what the Field flow recorded, and Studio shows it in Field visits, linked to the project, and adds it to the projects.
 import { test, expect } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -67,9 +67,9 @@ test('Studio lists the visit in Field visits, linked to the project, and imports
   await expect(row).toContainText(`Linked to ${PROJECT}`);
   await page.screenshot({ path: `artifacts/studio-03-field-visits-${platform}.png` });
 
-  // Studio imports Field visits on its own; press Import if it hasn't yet.
-  const imported = row.getByText('Imported');
-  const importBtn = row.getByRole('button', { name: /Import design/ });
+  // Studio adds Field visits to the projects on its own; press Add now if it hasn't yet.
+  const imported = row.getByText('In your projects');
+  const importBtn = row.getByRole('button', { name: /Add now|Try again/ });
   if (await importBtn.isVisible().catch(() => false)) await importBtn.click();
   await expect(imported).toBeVisible({ timeout: 60_000 });
 

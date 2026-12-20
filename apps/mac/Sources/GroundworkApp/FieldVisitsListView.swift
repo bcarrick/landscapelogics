@@ -1,4 +1,5 @@
-// The Field visits inbox list, matching the web app's (src/ui/FieldVisitsView.tsx there).
+// The Field visits list, matching the web app's (src/ui/FieldVisitsView.tsx there). Visits land in the projects by
+// themselves (FieldVisitsStore.refreshAndAutoImport); Add Now only brings one in sooner or tries again after an error.
 
 import GroundworkCore
 import SwiftUI
@@ -18,7 +19,7 @@ struct FieldVisitsListView: View {
     var body: some View {
         VStack(spacing: 0) {
             if visits.offline {
-                banner("wifi.slash", "Offline: showing the visits from the last check. Imports need a connection.")
+                banner("wifi.slash", "Offline: showing the visits from the last check. New ones are added when you reconnect.")
             }
             content
             if let checked = visits.lastChecked {
@@ -40,7 +41,7 @@ struct FieldVisitsListView: View {
         case .ready:
             let rows = filtered
             if visits.visits.isEmpty {
-                note("iphone", "No field visits yet", "Visits saved in Landscape Logics Field on a phone show up here, ready to import as designs.")
+                note("iphone", "No field visits yet", "Visits saved in Landscape Logics Field on a phone show up here and in your projects by themselves.")
             } else if rows.isEmpty {
                 Text("No visits match “\(query)”.").foregroundStyle(.secondary).frame(maxHeight: .infinity)
             } else {
@@ -70,7 +71,16 @@ struct FieldVisitsListView: View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: "iphone").foregroundStyle(.secondary).frame(width: 20)
             VStack(alignment: .leading, spacing: 3) {
-                Text(v.title.isEmpty ? "Untitled visit" : v.title).font(.headline)
+                HStack(spacing: 6) {
+                    if FieldVisits.isUnread(v) {
+                        Circle()
+                            .fill(CRMHubView.unreadBlue)
+                            .frame(width: 8, height: 8)
+                            .help("New from Field")
+                            .accessibilityLabel("New")
+                    }
+                    Text(v.title.isEmpty ? "Untitled visit" : v.title).font(.headline)
+                }
                 Text("Revision \(v.revision) · \(v.updatedAt.map { "Updated \(Self.dateFormat.string(from: $0))" } ?? "Saving…") · \(ByteCountFormatter.string(fromByteCount: Int64(v.bytes), countStyle: .file))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -81,17 +91,18 @@ struct FieldVisitsListView: View {
             }
             Spacer()
             if let imported {
-                Label("Imported", systemImage: "checkmark.circle").font(.caption).foregroundStyle(.green)
+                Label("In your projects", systemImage: "checkmark.circle").font(.caption).foregroundStyle(.green)
                 Button("Open Design") { crm.openProject(imported) }
             } else if visits.wasDeleted(v) {
                 Label("Deleted from your account", systemImage: "trash").font(.caption).foregroundStyle(.secondary)
             } else if visits.busy.contains(importedID) {
                 ProgressView().controlSize(.small)
-                Text("Importing…").font(.caption).foregroundStyle(.secondary)
+                Text("Adding…").font(.caption).foregroundStyle(.secondary)
             } else {
-                Button("Import Design") { Task { await visits.importVisit(v) } }
+                Button(visits.errors[importedID] == nil ? "Add Now" : "Try Again") { Task { await visits.importVisit(v) } }
                     .buttonStyle(.borderedProminent)
                     .disabled(visits.offline)
+                    .help("Visits are added to your projects by themselves; this adds this one now.")
             }
         }
         .padding(.vertical, 4)

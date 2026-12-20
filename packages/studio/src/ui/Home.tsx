@@ -405,7 +405,7 @@ export function Home() {
           >
             <Inbox size={15} />
             <span className="grow" style={{ textAlign: 'left' }}>Leads</span>
-            {newLeads > 0 && <span className="nav-count" title={`${newLeads} new`}>{newLeads}</span>}
+            {newLeads > 0 && <span className="nav-count unread" title={`${newLeads} unread`}>{newLeads}</span>}
           </button>
         )}
 
@@ -421,7 +421,7 @@ export function Home() {
           >
             <Smartphone size={15} />
             <span className="grow" style={{ textAlign: 'left' }}>Field visits</span>
-            {newVisits > 0 && <span className="nav-count" title={`${newVisits} not imported yet`}>{newVisits}</span>}
+            {newVisits > 0 && <span className="nav-count unread" title={`${newVisits} new from Field`}>{newVisits}</span>}
           </button>
         )}
 
@@ -605,6 +605,7 @@ export function Home() {
                 query={query}
                 onOpen={(id) => void openRecent(id)}
                 onRefresh={refreshAll}
+                unread={fieldInbox?.unreadProjects}
               />
             </>
           ) : activeNav === 'leads' ? (

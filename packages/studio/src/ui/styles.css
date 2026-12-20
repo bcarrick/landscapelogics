@@ -2694,6 +2694,48 @@ table.data input.input {
   border-radius: 999px;
 }
 
+/* Unread: a project that just arrived from Field, or a website lead nobody has looked at yet. Clears once it's opened. */
+.unread-dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: #2f7cf6;
+  box-shadow: 0 0 0 2px rgb(47 124 246 / 0.22);
+  vertical-align: 1px;
+}
+.nav-count.unread {
+  color: #fff;
+  background: #2f7cf6;
+}
+.card-unread-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px 2px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #fff;
+  background: rgb(18 20 24 / 0.88);
+  border: 1px solid rgb(47 124 246 / 0.6);
+}
+.leads-tab-count.unread {
+  color: #fff;
+  background: #2f7cf6;
+}
+.fv-item.is-unread {
+  box-shadow: inset 3px 0 0 #2f7cf6;
+}
+.card-unread-badge .unread-dot {
+  margin-right: 0;
+}
+
 .crm-pipeline {
   display: flex;
   flex-direction: column;

@@ -1,9 +1,11 @@
-// The Field visits inbox on the Mac: the visits Landscape Logics Field synced to the signed-in account, checked again
-// every 30 seconds, and imported with the web app's rules (src/app/fieldVisitImport.ts):
-//  - one project per visit revision, with the same id as the web app's import, so importing a revision again (here,
-//    on another computer or on the web) opens the first import instead of making a copy;
-//  - existing projects are never overwritten; a linked CRM project only gains one activity entry;
-//  - a newer revision is a new project, so edits to the earlier import are kept.
+// The Field visits on the Mac: the visits Landscape Logics Field synced to the signed-in account, checked again every
+// 30 seconds by the sync loop, and brought in by themselves with the web app's rules (src/app/fieldVisitImport.ts):
+//  - one project per visit, with the same id as the web app's (FieldVisits.fieldProjectID), so the web app, another
+//    computer and this one all find the same project;
+//  - a newer revision updates that project: the new design if the designer hasn't changed it, otherwise their design is
+//    kept and only the revision's photos are added (FieldVisits.projectWithRevision); a project open in a window waits;
+//  - other projects are never overwritten; a linked CRM project only gains one activity entry;
+//  - a "New from Field" banner says what arrived, and a blue dot stays on the project until it's opened on any device.
 
 import AppKit
 import GroundworkCore
@@ -27,26 +29,58 @@ final class FieldVisitsStore {
     private(set) var busy: Set<String> = []
     /// The last import error, by imported project id.
     private(set) var errors: [String: String] = [:]
+
+    /// What just arrived from Field on this Mac, newest last (the "New from Field" banner in Projects & CRM).
+    struct Arrival: Identifiable, Equatable {
+        let id = UUID()
+        let projectID: String
+        let text: String
+    }
+    private(set) var arrivals: [Arrival] = []
+
+    func dismissArrival(_ arrival: Arrival) {
+        arrivals.removeAll { $0.id == arrival.id }
+    }
+
+    /// Projects holding a visit revision nobody has opened yet (blue dots in Projects & CRM).
+    func unreadProjectIDs(in projects: [ProjectSummary]) -> Set<String> {
+        guard state == .ready, ownerUID == AccountStore.shared.uid else { return [] }
+        return FieldVisits.unreadProjectIDs(visits, in: Set(projects.map(\.projectID)))
+    }
+
+    /// A project window came forward: clear its visit's blue dot here and, through the account, everywhere else.
+    func projectOpened(_ projectID: String) {
+        guard let uid = AccountStore.shared.uid, ownerUID == uid,
+              let index = visits.firstIndex(where: { FieldVisits.projectIDs(for: $0).contains(projectID) }),
+              FieldVisits.isUnread(visits[index]) else { return }
+        let visit = visits[index]
+        visits[index] = FieldVisitRecord(id: visit.id, title: visit.title, revision: visit.revision, projectId: visit.projectId,
+                                         updatedAt: visit.updatedAt, bytes: visit.bytes, packageId: visit.packageId,
+                                         seenRevision: visit.revision)
+        arrivals.removeAll { $0.projectID == projectID }
+        let account = AccountStore.shared
+        Task {
+            guard let session = try? await account.validSession(), account.uid == uid else { return }
+            try? await FieldVisits.markSeen(uid: uid, visit: visit, idToken: session.idToken, http: account.http)
+        }
+    }
     @ObservationIgnored private var packageLoads: [String: Task<Data, Error>] = [:]
 
-    /// The imported project for a visit revision, if it's in the account's projects.
+    /// The visit's project, if it's in the account's projects.
     func imported(_ visit: FieldVisitRecord, in projects: [ProjectSummary]) -> ProjectSummary? {
         guard ownerUID == AccountStore.shared.uid else { return nil }
-        let id = FieldVisits.importedProjectID(visitID: visit.id, revision: visit.revision)
+        guard let id = FieldVisits.projectID(for: visit, in: Set(projects.map(\.projectID))) else { return nil }
         return projects.first { $0.projectID == id }
     }
 
-    /// Visits with a revision that isn't in the account's projects yet (the count on the Field Visits tab).
+    /// Visit revisions nobody has opened yet (the blue count on the Field Visits tab).
     func newCount(in projects: [ProjectSummary]) -> Int {
         guard state == .ready, ownerUID == AccountStore.shared.uid else { return 0 }
-        return visits.filter {
-            imported($0, in: projects) == nil && !wasDeleted($0)
-        }.count
+        return visits.filter { FieldVisits.isUnread($0) && !wasDeleted($0) }.count
     }
 
     func wasDeleted(_ visit: FieldVisitRecord) -> Bool {
-        let id = FieldVisits.importedProjectID(visitID: visit.id, revision: visit.revision)
-        return AccountSync.shared.deletedCloudProjectIDs.contains(id)
+        FieldVisits.projectIDs(for: visit).contains { AccountSync.shared.deletedCloudProjectIDs.contains($0) }
     }
 
     /// Clears account-owned inbox state synchronously whenever the signed-in identity changes.
@@ -60,6 +94,7 @@ final class FieldVisitsStore {
         lastChecked = nil
         busy = []
         errors = [:]
+        arrivals = []
     }
 
     @discardableResult
@@ -101,12 +136,13 @@ final class FieldVisitsStore {
         }
     }
 
-    /// Refreshes the inbox and, only when the Field visits feature is on, caches every live package before importing
-    /// revisions that have no active account project yet. Existing imports are never edited just to hydrate photos.
+    /// Refreshes the visits, caches every live package, and brings in what's new: visits with no project yet and newer
+    /// revisions of visits that have one. This runs whether or not the Field visits list is switched on (that switch
+    /// only hides the list), so a visit saved on a phone is never left waiting for a click.
     func refreshAndAutoImport() async {
         guard let snapshot = await refresh(),
               snapshot.isCurrent(accountUID: AccountStore.shared.uid, activeOwnerUID: ownerUID),
-              state == .ready, !offline, StudioFeatureFlags.stored().isOn(.fieldVisits) else { return }
+              state == .ready, !offline else { return }
         let uid = snapshot.ownerUID
         var cached: Set<String> = []
         for visit in snapshot.visits where !wasDeleted(visit) {
@@ -125,15 +161,31 @@ final class FieldVisitsStore {
 
         guard snapshot.isCurrent(accountUID: AccountStore.shared.uid, activeOwnerUID: ownerUID),
               AccountSync.shared.status == .synced, let folder = AccountStore.shared.projectsFolder else { return }
-        let local = Set(AccountSync.localProjects(in: folder).keys)
-        let existing = local.union(AccountSync.shared.activeCloudProjectIDs)
+        let localFiles = AccountSync.localProjects(in: folder)
+        let existing = Set(localFiles.keys).union(AccountSync.shared.activeCloudProjectIDs)
+        var applied: [String: Int] = [:]
+        for visit in snapshot.visits {
+            let home = FieldVisits.fieldProjectID(visitID: visit.id)
+            if let url = localFiles[home]?.url, let revision = Self.appliedRevision(at: url) { applied[home] = revision }
+        }
         let pending = FieldVisits.pendingImports(snapshot.visits, accountProjectIDs: existing,
-                                                deletedProjectIDs: AccountSync.shared.deletedCloudProjectIDs)
+                                                deletedProjectIDs: AccountSync.shared.deletedCloudProjectIDs,
+                                                appliedRevisions: applied)
         for visit in pending {
             guard snapshot.isCurrent(accountUID: AccountStore.shared.uid, activeOwnerUID: ownerUID) else { return }
             let id = FieldVisits.importedProjectID(visitID: visit.id, revision: visit.revision)
             if cached.contains(id) { await importVisit(visit, openProject: false, ownerUID: uid) }
         }
+    }
+
+    /// The Field revision a saved project holds, read without decoding the whole design.
+    static func appliedRevision(at url: URL) -> Int? {
+        struct Head: Decodable {
+            struct Origin: Decodable { let revision: Int }
+            let fieldVisit: Origin?
+        }
+        guard let data = try? Data(contentsOf: url), let head = try? JSONDecoder().decode(Head.self, from: data) else { return nil }
+        return head.fieldVisit?.revision
     }
 
     /// Imports a visit revision as a project of its own and optionally opens it; opens an earlier import when one
@@ -148,18 +200,27 @@ final class FieldVisitsStore {
         let crm = CRMStore.shared
         let account = AccountStore.shared
         let id = FieldVisits.importedProjectID(visitID: visit.id, revision: visit.revision)
+        let home = FieldVisits.fieldProjectID(visitID: visit.id)
         guard ownsCurrentAccount(uid) else { return }
+        guard let folder = account.projectsFolder else { return }
+        // A revision kept as a project of its own before revisions updated one project: keep using that copy.
+        if id != home, let legacy = AccountSync.localProjects(in: folder)[id] {
+            if openProject { open(at: legacy.url) }
+            return
+        }
+        if let existing = AccountSync.localProjects(in: folder)[home] {
+            if (Self.appliedRevision(at: existing.url) ?? visit.revision) < visit.revision {
+                await applyNewerRevision(visit, at: existing.url, ownerUID: uid)
+            }
+            if openProject { open(at: existing.url) }
+            return
+        }
         if let existing = imported(visit, in: crm.projects) {
             if openProject { crm.openProject(existing) }
             return
         }
-        guard let folder = account.projectsFolder else { return }
-        if let existing = AccountSync.localProjects(in: folder)[id] {
-            if openProject { open(at: existing.url) }
-            return
-        }
-        if AccountSync.shared.deletedCloudProjectIDs.contains(id) {
-            errors[id] = "This imported design was deleted from your account."
+        if FieldVisits.projectIDs(for: visit).contains { AccountSync.shared.deletedCloudProjectIDs.contains($0) } {
+            errors[id] = "This visit’s design was deleted from your account."
             return
         }
         guard !busy.contains(id) else { return }
@@ -180,11 +241,11 @@ final class FieldVisitsStore {
             let project = try FieldVisits.project(from: visit, design: extracted.design, linked: linked, now: now,
                                                   photoIds: extracted.photoIds)
 
-            // A sync may have found a tombstone or another window may have imported this revision while this one
+            // A sync may have found a tombstone or another window may have imported this visit while this one
             // downloaded. Keep either authoritative result and never overwrite the existing file.
             guard ownsCurrentAccount(uid) else { return }
-            guard !AccountSync.shared.deletedCloudProjectIDs.contains(id) else { return }
-            if let existing = AccountSync.localProjects(in: folder)[id] {
+            guard !AccountSync.shared.deletedCloudProjectIDs.contains(home) else { return }
+            if let existing = AccountSync.localProjects(in: folder)[home] {
                 if openProject { open(at: existing.url) }
                 return
             }
@@ -203,13 +264,60 @@ final class FieldVisitsStore {
                 }
             }
             crm.refreshProjects()
-            AccountSync.shared.scheduleUpload(id)
-            if openProject { open(at: url) }
+            AccountSync.shared.scheduleUpload(home)
+            if openProject {
+                open(at: url)
+            } else {
+                arrive(home, "New from Field: “\(project.name)” is in your projects")
+            }
         } catch {
             if ownsCurrentAccount(uid) {
                 errors[id] = error.localizedDescription
             }
         }
+    }
+
+    /// Puts a newer revision into the visit's project file (FieldVisits.projectWithRevision). Waits while the project is
+    /// open in a window, and writes only if the file is still the copy it was built from; the next check tries again.
+    private func applyNewerRevision(_ visit: FieldVisitRecord, at url: URL, ownerUID uid: String) async {
+        let id = FieldVisits.importedProjectID(visitID: visit.id, revision: visit.revision)
+        let home = FieldVisits.fieldProjectID(visitID: visit.id)
+        guard !AccountSync.isOpen(home), !busy.contains(id) else { return }
+        busy.insert(id)
+        defer {
+            if ownsCurrentAccount(uid) { busy.remove(id) }
+        }
+        do {
+            let zip = try await packageData(for: visit, uid: uid)
+            guard ownsCurrentAccount(uid), !AccountSync.isOpen(home) else { return }
+            let extracted = try FieldVisits.extractPackage(fromPackage: zip)
+            let existing = try Project.decode(Data(contentsOf: url))
+            guard (existing.fieldVisit?.revision ?? visit.revision) < visit.revision else { return }
+            let linkedURL: URL? = visit.projectId.isEmpty ? nil : AccountSync.localProjects(in: url.deletingLastPathComponent())[visit.projectId]?.url
+            let linked = linkedURL.flatMap { try? Project.decode(Data(contentsOf: $0)) }
+            let result = try FieldVisits.projectWithRevision(existing, visit: visit, design: extracted.design, linked: linked,
+                                                             photoIds: extracted.photoIds)
+            // Changed meanwhile (an edit, a sync): leave it for the next check.
+            guard ownsCurrentAccount(uid), !AccountSync.isOpen(home),
+                  let current = try? Project.decode(Data(contentsOf: url)), current.modified == existing.modified else { return }
+            try result.project.encoded(pretty: true).write(to: url, options: .atomic)
+            errors[id] = nil
+            CRMStore.shared.refreshProjects()
+            AccountSync.shared.scheduleUpload(home)
+            let name = result.project.name
+            let photos = result.addedPhotos == 0 ? "" : " with \(result.addedPhotos) new photo\(result.addedPhotos == 1 ? "" : "s")"
+            arrive(home, result.designKept
+                   ? "New from Field: revision \(visit.revision) of “\(name)” arrived\(photos). Your design changes were kept."
+                   : "New from Field: “\(name)” was updated\(photos)")
+        } catch {
+            if ownsCurrentAccount(uid) { errors[id] = error.localizedDescription }
+        }
+    }
+
+    private func arrive(_ projectID: String, _ text: String) {
+        arrivals.removeAll { $0.projectID == projectID }
+        arrivals.append(Arrival(projectID: projectID, text: text))
+        if arrivals.count > 3 { arrivals.removeFirst(arrivals.count - 3) }
     }
 
     /// Returns the preserved local package when present, otherwise downloads and caches it once for concurrent callers.

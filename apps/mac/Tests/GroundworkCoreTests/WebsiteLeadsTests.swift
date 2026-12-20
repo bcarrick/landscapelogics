@@ -38,6 +38,15 @@ import Testing
         #expect(WebsiteLeads.parse(id: "x", fields: fields { $0["name"] = .string(""); $0["email"] = .string("") }) == nil)
     }
 
+    @Test func aLeadIsUnreadUntilSomeoneLooksAtIt() throws {
+        let fresh = try #require(WebsiteLeads.parse(id: "lead-1", fields: fields()))
+        #expect(fresh.seenAt == nil && fresh.isUnread)
+        let seen = try #require(WebsiteLeads.parse(id: "lead-1", fields: fields { $0["seenAt"] = .number(1_700_000_000_000) }))
+        #expect(seen.seenAt == Date(timeIntervalSince1970: 1_700_000_000) && !seen.isUnread)
+        let accepted = try #require(WebsiteLeads.parse(id: "lead-1", fields: fields { $0["status"] = .string("accepted") }))
+        #expect(!accepted.isUnread)
+    }
+
     @Test func matchesByEmailThenPhone() throws {
         let lead = try #require(WebsiteLeads.parse(id: "lead-1", fields: fields()))
         #expect(WebsiteLeads.phoneKey("+1 (585) 555-0101") == "5855550101")
