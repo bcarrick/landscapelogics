@@ -242,4 +242,3 @@ public struct FieldVisitOrigin: Codable, Equatable, Sendable {
         self.appliedModified = appliedModified
     }
 }
-}

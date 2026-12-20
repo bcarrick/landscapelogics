@@ -80,7 +80,7 @@ final class FieldVisitsStore {
     }
 
     func wasDeleted(_ visit: FieldVisitRecord) -> Bool {
-        FieldVisits.projectIDs(for: visit).contains(where: AccountSync.shared.deletedCloudProjectIDs.contains)
+        FieldVisits.projectIDs(for: visit).contains { AccountSync.shared.deletedCloudProjectIDs.contains($0) }
     }
 
     /// Clears account-owned inbox state synchronously whenever the signed-in identity changes.
@@ -219,7 +219,7 @@ final class FieldVisitsStore {
             if openProject { crm.openProject(existing) }
             return
         }
-        if FieldVisits.projectIDs(for: visit).contains(where: AccountSync.shared.deletedCloudProjectIDs.contains) {
+        if FieldVisits.projectIDs(for: visit).contains { AccountSync.shared.deletedCloudProjectIDs.contains($0) } {
             errors[id] = "This visit’s design was deleted from your account."
             return
         }
@@ -293,7 +293,7 @@ final class FieldVisitsStore {
             let extracted = try FieldVisits.extractPackage(fromPackage: zip)
             let existing = try Project.decode(Data(contentsOf: url))
             guard (existing.fieldVisit?.revision ?? visit.revision) < visit.revision else { return }
-            let linkedURL = visit.projectId.isEmpty ? nil : AccountSync.localProjects(in: url.deletingLastPathComponent())[visit.projectId]?.url
+            let linkedURL: URL? = visit.projectId.isEmpty ? nil : AccountSync.localProjects(in: url.deletingLastPathComponent())[visit.projectId]?.url
             let linked = linkedURL.flatMap { try? Project.decode(Data(contentsOf: $0)) }
             let result = try FieldVisits.projectWithRevision(existing, visit: visit, design: extracted.design, linked: linked,
                                                              photoIds: extracted.photoIds)

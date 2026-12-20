@@ -468,7 +468,7 @@ public enum FieldVisits {
 
     /// Projects to show with a blue dot: the ones holding an unread visit revision.
     public static func unreadProjectIDs(_ visits: [FieldVisitRecord], in ids: Set<String>) -> Set<String> {
-        Set(visits.filter(isUnread).compactMap { projectID(for: $0, in: ids) })
+        Set(visits.filter { isUnread($0) }.compactMap { projectID(for: $0, in: ids) })
     }
 
     /// Visits with something to bring in: no project yet, or a newer revision than their project holds (appliedRevisions:
@@ -478,7 +478,7 @@ public enum FieldVisits {
                                       appliedRevisions: [String: Int] = [:]) -> [FieldVisitRecord] {
         visits.filter { visit in
             let ids = projectIDs(for: visit)
-            if ids.contains(where: deletedProjectIDs.contains) { return false }
+            if ids.contains(where: { deletedProjectIDs.contains($0) }) { return false }
             if ids.count > 1, accountProjectIDs.contains(ids[1]) { return false }
             guard accountProjectIDs.contains(ids[0]) else { return true }
             return (appliedRevisions[ids[0]] ?? visit.revision) < visit.revision
