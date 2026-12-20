@@ -30,6 +30,7 @@ import {
   setTitle,
   updateOptionSet,
   MAX_OPTIONS,
+  defaultClientPicks,
   type AiEditRecord,
   type AiOptionSet,
 } from '../crm/aiHistory';
@@ -45,6 +46,7 @@ import { Modal } from '../ui/Dialogs';
 import { Markdown } from './Markdown';
 import { Button, Segmented } from '../ui/kit';
 import { planProposals, runDesignAgent, optionInstructions, explainAiError, isBillingError, lastModelUsed, modelOrder, suggestIdeas, remixOption, BUILD_MODEL, DEFAULT_PLAN_STYLE, type ProposalPlan, type PlanStyle, type Tier, type AgentEvent } from './gemini';
+import { wantedCount } from './designPrompts';
 import { IDEAS_FRESH_MS, ideaToOption, readSavedIdeas, starterIdeas, writeSavedIdeas, type DesignIdea, type RemixKind } from './ideas';
 import { IdeaBoard, MoreIdeas, OptionBoard, StyleCards, VibeChips, TIER_COLOR as TIER_COLOR_OF, type BuiltNote } from './ProposalIdeas';
 import { runAgentTool } from '../agent/agentTools';
@@ -52,6 +54,7 @@ import { runAgentTool } from '../agent/agentTools';
 type Mode = 'proposals' | 'edit' | 'history';
 type Phase = 'input' | 'planning' | 'review' | 'building' | 'done';
 
+const PER_TIER_KEY = 'landscapelogics.aiOptionsPerTier';
 const TIER_LABEL: Record<Tier, string> = { good: 'Good', better: 'Better', best: 'Best', custom: 'Custom' };
 const STYLE_LABEL: Record<PlanStyle, { label: string; title: string; note: string }> = {
   ideas: { label: 'Different ideas', title: 'A different design idea for each option, at rising budgets', note: 'Different design ideas at rising budgets' },
@@ -102,6 +105,22 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
   const [tiers, setTiers] = useState<Record<Tier, boolean>>({ good: true, better: true, best: true, custom: false });
   const [plan, setPlan] = useState<ProposalPlan | null>(null);
   const [style, setStyle] = useState<PlanStyle>(() => readOptionSets(project.crm)[0]?.style ?? DEFAULT_PLAN_STYLE);
+  /** options per tier: 3 drafts nine for the designer, who picks which the client sees (remembered per browser) */
+  const [perTier, setPerTierState] = useState<number>(() => {
+    try {
+      return localStorage.getItem(PER_TIER_KEY) === '1' ? 1 : 3;
+    } catch {
+      return 3;
+    }
+  });
+  const setPerTier = (n: number) => {
+    setPerTierState(n);
+    try {
+      localStorage.setItem(PER_TIER_KEY, String(n));
+    } catch {
+      /* ignore */
+    }
+  };
   const [include, setInclude] = useState<boolean[]>([]);
   const [log, setLog] = useState<LogLine[]>([]);
   const [built, setBuilt] = useState<BuiltOption[]>([]);
@@ -315,7 +334,10 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
       // The customer input is the client's requirements: keep it before the AI call, so it's saved even if that fails.
       await saveOpenProjectRequirements(input).catch(() => null);
       const picks = picked.map((i) => ({ name: i.name, pitch: i.pitch, scope: i.scope }));
-      const p = await planProposals({ customerInput: input, tiers: pickedTiers, budget, zone: project.site.zone ?? undefined, style, picks }, ctl.signal);
+      const drafted = await planProposals({ customerInput: input, tiers: pickedTiers, budget, zone: project.site.zone ?? undefined, style, picks, perTier }, ctl.signal);
+      // With several per tier, the first idea at each tier starts as the client's pick; the designer changes it.
+      const firstPicks = defaultClientPicks(drafted.options);
+      const p: ProposalPlan = { ...drafted, options: drafted.options.map((o, i) => (firstPicks[i] ? { ...o, shown: true } : o)) };
       // Saved in the design's history right away: closing the dialog now loses nothing.
       const id = uid('aiset');
       store.update(
@@ -329,7 +351,7 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
       setSetId(id);
       void flushSave();
       setPlan(p);
-      setInclude(p.options.map(() => true));
+      setInclude(firstPicks.some(Boolean) ? firstPicks : p.options.map(() => true));
       setPhase('review');
     } catch (e) {
       fail(e, 'input');
@@ -655,7 +677,7 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
         </span>
         <Button onClick={onClose}>Cancel</Button>
         <Button variant="primary" icon={<Sparkles size={14} />} disabled={!canStart} onClick={() => void (mode === 'edit' ? applyEdit() : makePlan())}>
-          {mode === 'edit' ? 'Apply changes' : picked.length ? `Create options from ${picked.length} idea${picked.length === 1 ? '' : 's'}` : 'Create options'}
+          {mode === 'edit' ? 'Apply changes' : `Create ${wantedCount(pickedTiers, perTier)} options${picked.length ? ` from ${picked.length} idea${picked.length === 1 ? '' : 's'}` : ''}`}
         </Button>
       </>
     );
@@ -725,7 +747,7 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
                 note={ideasNote}
                 onMore={() => void askIdeas(true)}
                 onClearPicks={() => setPicked([])}
-                tiers={pickedTiers.length}
+                tiers={wantedCount(pickedTiers, perTier)}
                 style={style}
               />
             )}
@@ -805,7 +827,9 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
               </div>
             )}
             {mode === 'proposals' && <VibeChips input={input} onChange={setInput} />}
-            {mode === 'proposals' && <StyleCards style={style} onStyle={setStyle} tiers={tiers} onTier={(t, v) => setTiers((s) => ({ ...s, [t]: v }))} budget={budget} />}
+            {mode === 'proposals' && (
+              <StyleCards style={style} onStyle={setStyle} tiers={tiers} onTier={(t, v) => setTiers((s) => ({ ...s, [t]: v }))} budget={budget} perTier={perTier} onPerTier={setPerTier} />
+            )}
             {mode === 'proposals' && (
               <div className="muted" style={{ fontSize: 11.5, lineHeight: 1.4 }}>
                 Each option is built on its own copy of “{project.name}”, so this design stays as the “before”.
@@ -818,8 +842,8 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
           <div className="ai-section">
             <div className="muted">{status || 'Drafting options…'}</div>
             <div className="ai-option-grid">
-              {pickedTiers.map((t) => (
-                <div key={t} className="ai-option" style={{ ['--tier' as string]: TIER_COLOR_OF[t], minHeight: 150 }}>
+              {pickedTiers.flatMap((t) => Array.from({ length: t === 'custom' ? 1 : perTier }, (_, g) => [t, g] as const)).map(([t, g]) => (
+                <div key={`${t}${g}`} className="ai-option" style={{ ['--tier' as string]: TIER_COLOR_OF[t], minHeight: 150 }}>
                   <div className="ai-option-band" />
                   <span className="ai-option-tier" style={{ paddingTop: 6 }}>{TIER_LABEL[t]}</span>
                   <span className="ai-shimmer-line" style={{ width: '60%', height: 14 }} />

@@ -14,15 +14,23 @@ public struct ProposalOption: Equatable, Sendable, Codable, Identifiable {
     public var summary: String
     public var scope: [String]
     public var budget: Double
-    public var id: String { "\(tier.rawValue)|\(name)" }
+    /// with several options per tier: which idea (or plan, at three sizes) it belongs to, from 1
+    public var group: Int?
+    /// picked by the designer to show the client (the client view shows only these when any are picked)
+    public var shown: Bool?
+    public var id: String { "\(tier.rawValue)|\(group ?? 1)|\(name)" }
 
-    public init(tier: AITier, name: String, summary: String, scope: [String], budget: Double) {
+    public init(tier: AITier, name: String, summary: String, scope: [String], budget: Double, group: Int? = nil, shown: Bool? = nil) {
         self.tier = tier
         self.name = name
         self.summary = summary
         self.scope = scope
         self.budget = budget
+        self.group = group
+        self.shown = shown
     }
+
+    public var isShown: Bool { shown == true }
 }
 
 /// How a plan's options relate (designPrompts.ts PlanStyle): a different idea per option at rising budgets, or one
@@ -92,8 +100,8 @@ public enum AIRules {
     public static func catalogDigest(zone: Double?) -> String { string("catalogDigest", [zone.map { $0 as Any } ?? NSNull()]) }
 
     /// `picks`: idea cards the designer picked (AIIdeas); each steers an option, or all of them the one plan.
-    public static func planPromptText(customerInput: String, tiers: [AITier], budget: String?, zone: Double?, prices: String, designText: String, style: AIPlanStyle = .ideas, picks: [DesignIdea] = []) -> String {
-        var input: [String: Any] = ["customerInput": customerInput, "tiers": tiers.map(\.rawValue), "style": style.rawValue]
+    public static func planPromptText(customerInput: String, tiers: [AITier], budget: String?, zone: Double?, prices: String, designText: String, style: AIPlanStyle = .ideas, picks: [DesignIdea] = [], perTier: Int = 1) -> String {
+        var input: [String: Any] = ["customerInput": customerInput, "tiers": tiers.map(\.rawValue), "style": style.rawValue, "perTier": perTier]
         if !picks.isEmpty { input["picks"] = picks.map { ["name": $0.name, "pitch": $0.pitch, "scope": $0.scope] as [String: Any] } }
         if let budget, !budget.isEmpty { input["budget"] = budget }
         if let zone { input["zone"] = zone }
@@ -102,15 +110,28 @@ public enum AIRules {
 
     /// A drafted plan made dependable, as the web app does it (normalizePlan): exactly the requested tiers in order,
     /// budgets rising good to best. `missing` counts the tiers it could not fill; nil when the reply isn't JSON.
-    public static func normalizePlan(_ text: String, tiers: [AITier], style: AIPlanStyle) -> (plan: ProposalPlan, missing: Int)? {
+    public static func normalizePlan(_ text: String, tiers: [AITier], style: AIPlanStyle, perTier: Int = 1) -> (plan: ProposalPlan, missing: Int)? {
         struct Result: Decodable { let plan: ProposalPlan; let missing: [String] }
-        let json = string("normalizePlanJson", [text, tiers.map(\.rawValue), style.rawValue])
+        let json = string("normalizePlanJson", [text, tiers.map(\.rawValue), style.rawValue, perTier])
         guard !json.isEmpty, let r = try? JSONDecoder().decode(Result.self, from: Data(json.utf8)) else { return nil }
         return (r.plan, r.missing.count)
     }
 
     /// The asking-again note when a plan came back short of options.
-    public static func planRetryText(got: Int, tiers: [AITier]) -> String { string("planRetryText", [got, tiers.map(\.rawValue)]) }
+    public static func planRetryText(got: Int, tiers: [AITier], perTier: Int = 1) -> String { string("planRetryText", [got, tiers.map(\.rawValue), perTier]) }
+
+    /// How many options a plan asks for: `perTier` of each Good, Better and Best, one Custom.
+    public static func wantedCount(_ tiers: [AITier], perTier: Int) -> Int {
+        tiers.reduce(0) { $0 + ($1 == .custom ? 1 : max(1, min(3, perTier))) }
+    }
+
+    /// With several options per tier, the first idea at each tier starts as the client's pick (the web app's
+    /// defaultClientPicks); with one per tier, none (the client sees them all).
+    public static func defaultClientPicks(_ options: [ProposalOption]) -> [Bool] {
+        guard options.contains(where: { ($0.group ?? 1) > 1 }) else { return options.map { _ in false } }
+        var seen = Set<AITier>()
+        return options.map { seen.insert($0.tier).inserted }
+    }
 
     public static func budgetNote(budget: Double, baseline: Double) -> String { string("budgetNote", [budget, baseline]) }
 

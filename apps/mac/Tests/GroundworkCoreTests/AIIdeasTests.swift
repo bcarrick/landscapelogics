@@ -61,4 +61,29 @@ import Testing
         #expect(AIIdeas.hasVibe(added, "low maintenance"))
         #expect(AIIdeas.toggleVibe(added, "Low maintenance") == "Wants a patio.")
     }
+
+    @Test func nineOptionsComeThreePerTierAndTheClientSeesOnlyThePicks() throws {
+        let tiers: [AITier] = [.good, .better, .best]
+        #expect(AIRules.wantedCount(tiers, perTier: 3) == 9)
+        #expect(AIRules.planPromptText(customerInput: "x", tiers: tiers, budget: nil, zone: nil, prices: "P", designText: "{}", perTier: 3).contains("exactly 9"))
+        let opts = (1...3).flatMap { g in tiers.enumerated().map { i, t in #"{"tier":"\#(t.rawValue)","name":"\#(t.rawValue) \#(g)","summary":"s","scope":["a"],"budget":\#((i + 1) * 10000 + g),"group":\#(g)}"# } }
+        let reply = #"{"brief":"b","options":["# + opts.joined(separator: ",") + "]}"
+        let normalized = try #require(AIRules.normalizePlan(reply, tiers: tiers, style: .ideas, perTier: 3))
+        #expect(normalized.missing == 0)
+        #expect(normalized.plan.options.count == 9)
+        #expect(normalized.plan.options.map(\.group) == [1, 2, 3, 1, 2, 3, 1, 2, 3])
+        let picks = AIRules.defaultClientPicks(normalized.plan.options)
+        #expect(picks == [true, false, false, true, false, false, true, false, false])
+        var plan = normalized.plan
+        for i in plan.options.indices where picks[i] { plan.options[i].shown = true }
+        var crm = ProjectCRM()
+        AIHistory.add(AIOptionSet(id: "nine", plan: plan, input: "x", now: 1), to: &crm)
+        let back = try JSONDecoder().decode(ProjectCRM.self, from: JSONEncoder().encode(crm))
+        let set = try #require(AIHistory.sets(in: back).first)
+        #expect(set.options.count == 9)
+        #expect(set.hasClientPicks)
+        #expect(set.forClient.map(\.option.name) == ["good 1", "better 1", "best 1"])
+        #expect(set.byBudget.count == 9)
+        #expect(set.plan.options[0].group == 1 && set.plan.options[0].isShown)
+    }
 }

@@ -68,6 +68,8 @@ struct AIDesignSheet: View {
     @State private var ideasNote: String?
     @State private var ideasTask: Task<Void, Never>?
     @State private var ideasAsked = false
+    /// Options per tier: 3 drafts nine for the designer, who picks which the client sees.
+    @AppStorage("landscapelogics.aiOptionsPerTier") private var perTier = 3
 
     private var project: Project { editor.project() }
     private var sets: [AIOptionSet] { _ = historyRev; return AIHistory.sets(in: project.crm) }
@@ -243,6 +245,13 @@ struct AIDesignSheet: View {
                     .pickerStyle(.segmented)
                     .labelsHidden()
                     Text(style.help).font(.caption).foregroundStyle(.secondary)
+                    Picker("How many:", selection: $perTier) {
+                        Text("\(AIRules.wantedCount(pickedTiers, perTier: 1)) options").tag(1)
+                        Text("\(AIRules.wantedCount(pickedTiers, perTier: 3)) to choose from").tag(3)
+                    }
+                    .pickerStyle(.segmented)
+                    .fixedSize()
+                    .help("Three ideas at each tier for you to choose from; you pick which ones the client sees")
                     HStack(spacing: 14) {
                         Text("Tiers:")
                         ForEach(AITier.allCases, id: \.self) { t in
@@ -284,11 +293,21 @@ struct AIDesignSheet: View {
         }
     }
 
+    /// " · Idea 2", or " · Plan B" for one plan at three sizes; "" with one option per tier.
+    private func groupLabel(_ group: Int?, sizes: Bool) -> String {
+        guard let g = group, g >= 1 else { return "" }
+        let letters = ["A", "B", "C", "D", "E", "F", "G", "H", "I"]
+        return sizes ? " · Plan " + letters[min(g, letters.count) - 1] : " · Idea \(g)"
+    }
+
+    /// Whether any option of the open plan is picked for the client.
+    private var anyShown: Bool { plan?.options.contains(where: \.isShown) ?? false }
+
     private var pickHint: String {
         let n = picked.count
         if n == 0 { return "Tap the ideas you like. Each one you pick becomes an option, or skip this and let AI choose." }
         if style == .sizes { return "\(n) picked: they\u{2019}re combined into one plan at three sizes." }
-        let left = pickedTiers.count - n
+        let left = AIRules.wantedCount(pickedTiers, perTier: perTier) - n
         return left <= 0 ? "\(n) picked: each becomes an option." : "\(n) picked: AI fills the other \(left == 1 ? "option" : "\(left) options") with its own ideas."
     }
 
@@ -368,7 +387,7 @@ struct AIDesignSheet: View {
 
     /// An idea added to the open set as one more option (Custom tier), with no AI call.
     private func addIdea(_ idea: DesignIdea) {
-        guard var p = plan, p.options.count < 8 else { return }
+        guard var p = plan, p.options.count < AIHistory.maxSetOptions else { return }
         p.options.append(AIIdeas.option(from: idea))
         plan = p
         include.append(true)
@@ -386,12 +405,26 @@ struct AIDesignSheet: View {
                         }
                     }
                     Text(plan.brief).font(.callout).fixedSize(horizontal: false, vertical: true)
+                    if plan.options.contains(where: { ($0.group ?? 1) > 1 }) {
+                        Label("The client sees only the options marked Client Sees This (\(plan.options.filter(\.isShown).count) of \(plan.options.count)). The ticked ones get built.", systemImage: "eye")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     ForEach(Array(plan.options.enumerated()), id: \.offset) { i, opt in
                         VStack(alignment: .leading, spacing: 6) {
                             HStack {
                                 Toggle(isOn: Binding(get: { include.indices.contains(i) && include[i] }, set: { if include.indices.contains(i) { include[i] = $0 } })) {
-                                    Text(opt.tier.label).font(.caption.bold()).foregroundStyle(.secondary)
+                                    Text(opt.tier.label + groupLabel(opt.group, sizes: plan.style == .sizes))
+                                        .font(.caption.bold()).foregroundStyle(.secondary)
                                 }
+                                .help("Build this option")
+                                Button { editOption(i) { $0.shown = $0.shown == true ? nil : true } } label: {
+                                    Label(opt.isShown ? "Client Sees This" : (anyShown ? "Hidden" : "Pick for Client"), systemImage: opt.isShown ? "eye" : "eye.slash")
+                                        .font(.caption)
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                                .tint(opt.isShown ? Color.accentColor : nil)
+                                .help(opt.isShown ? "The client sees this option." : "The client view shows only the options you pick; with none picked it shows them all.")
                                 TextField("Name", text: optionBinding(i, \.name)).textFieldStyle(.roundedBorder)
                                 TextField("Budget", value: optionBinding(i, \.budget), format: .currency(code: "USD").precision(.fractionLength(0)))
                                     .textFieldStyle(.roundedBorder)
@@ -419,13 +452,13 @@ struct AIDesignSheet: View {
                         HStack(spacing: 8) {
                             Image(systemName: "sparkles").foregroundStyle(.orange)
                             Text("Also worth a look").font(.headline)
-                            Text(plan.options.count >= 8 ? "The set is full (8 options)." : "Click one to add it as an extra option.")
+                            Text(plan.options.count >= AIHistory.maxSetOptions ? "The set is full (\(AIHistory.maxSetOptions) options)." : "Click one to add it as an extra option.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         .padding(.top, 4)
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 8)], alignment: .leading, spacing: 8) {
                             ForEach(unusedIdeas) { idea in
-                                ideaCard(idea, isPicked: false, disabled: plan.options.count >= 8) { addIdea(idea) }
+                                ideaCard(idea, isPicked: false, disabled: plan.options.count >= AIHistory.maxSetOptions) { addIdea(idea) }
                             }
                         }
                     }
@@ -494,7 +527,7 @@ struct AIDesignSheet: View {
                 case .input where mode == .saved:
                     EmptyView()
                 case .input:
-                    Button(mode == .proposals ? (picked.isEmpty ? "Create Options" : "Create Options from \(picked.count) Idea\(picked.count == 1 ? "" : "s")") : "Make the Change") { start(mode == .proposals ? makePlan : applyEdit) }
+                    Button(mode == .proposals ? "Create \(AIRules.wantedCount(pickedTiers, perTier: perTier)) Options" + (picked.isEmpty ? "" : " from \(picked.count) Idea\(picked.count == 1 ? "" : "s")") : "Make the Change") { start(mode == .proposals ? makePlan : applyEdit) }
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
                         .disabled(mode == .edit ? input.trimmingCharacters(in: .whitespacesAndNewlines).count <= 3 : pickedTiers.isEmpty)
@@ -662,11 +695,15 @@ struct AIDesignSheet: View {
         // Saved before the AI call, so the requirements are kept even if it fails.
         saveRequirements()
         do {
-            let p = try await AIDesigner.planProposals(on: editor, customerInput: input, tiers: pickedTiers, budget: budget.isEmpty ? nil : budget, style: style, picks: picked)
+            let drafted = try await AIDesigner.planProposals(on: editor, customerInput: input, tiers: pickedTiers, budget: budget.isEmpty ? nil : budget, style: style, picks: picked, perTier: perTier)
             setID = nil // a new set; the earlier ones stay in Saved
+            // With several per tier, the first idea at each tier starts as the client's pick; the designer changes it.
+            let firstPicks = AIRules.defaultClientPicks(drafted.options)
+            var p = drafted
+            for i in p.options.indices where firstPicks[i] { p.options[i].shown = true }
             keepPlan(p)
             plan = p
-            include = p.options.map { _ in true }
+            include = firstPicks.contains(true) ? firstPicks : p.options.map { _ in true }
             phase = .review
         } catch {
             self.error = explain(error)
@@ -984,7 +1021,7 @@ struct AIOptionShowcase: View {
             }
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 14, alignment: .top)], spacing: 14) {
-                    ForEach(set.byBudget.map { $0.index }, id: \.self) { i in card(set.options[i]) }
+                    ForEach(set.forClient.map { $0.index }, id: \.self) { i in card(set.options[i]) }
                 }
             }
             HStack {

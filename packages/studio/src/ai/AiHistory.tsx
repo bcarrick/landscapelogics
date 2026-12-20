@@ -13,6 +13,7 @@ import {
   TIER_LABEL,
   money,
   optionsByBudget,
+  hasClientPicks,
   builtStates,
   liveBuiltCount,
   setBudgetRange,
@@ -179,6 +180,7 @@ export function SavedOptionSets(p: {
                   {s.title ? `${when(s.created)} · ` : ''}
                   {s.style ? `${OPTION_STYLE_LABEL[s.style]} · ` : ''}
                   {s.options.length} option{s.options.length === 1 ? '' : 's'}
+                  {hasClientPicks(s) ? ` · ${s.options.filter((o) => o.shown).length} for the client` : ''}
                   {range ? ` · ${range}` : ''}
                   {built ? ` · ${built} built` : ''}
                   {binned ? ` · ${binned} in the Trash` : ''}

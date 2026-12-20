@@ -6317,3 +6317,7 @@ button.cap-chip:hover {
 .ai-progress-step.err { border-color: var(--danger); }
 @media (max-width: 640px) { .ai-style-row { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .ai-idea, .ai-option { animation: none; transition: none; } .ai-shimmer-line { animation: none; } }
+.ai-option-group { font-size: 11px; font-weight: 700; color: var(--text-2); }
+.ai-show { display: inline-flex; align-items: center; gap: 4px; font: inherit; font-size: 11px; font-weight: 600; color: var(--text-3); background: transparent; border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; cursor: pointer; }
+.ai-show:hover { color: var(--text); border-color: var(--tier); }
+.ai-show.on { color: var(--tier); border-color: var(--tier); background: color-mix(in srgb, var(--tier) 12%, transparent); }

@@ -139,7 +139,14 @@ export interface ProposalOption {
   summary: string;
   scope: string[];
   budget: number;
+  /** with several options per tier: which idea (or, one plan at three sizes, which plan) it belongs to, from 1 */
+  group?: number;
+  /** picked by the designer to show the client (the client view shows only these when any are picked) */
+  shown?: boolean;
 }
+
+/** Most options asked for per tier (nine options in all: three at each of Good, Better and Best). */
+export const MAX_PER_TIER = 3;
 
 /**
  * How the options relate. 'ideas': a different design idea per option at rising budgets (the default).
@@ -170,6 +177,7 @@ export const PLAN_SCHEMA = {
           summary: { type: 'string', description: 'one sentence for the client' },
           scope: { type: 'array', items: { type: 'string' }, description: '4-10 concrete build items with sizes, materials and locations relative to the house' },
           budget: { type: 'number', description: 'target installed cost in USD' },
+          group: { type: 'integer', description: 'when several options share a tier: which idea or plan this one belongs to, from 1' },
         },
         required: ['tier', 'name', 'summary', 'scope', 'budget'],
       },
@@ -185,6 +193,8 @@ export interface PlanInput {
   zone?: number;
   /** default 'ideas' */
   style?: PlanStyle;
+  /** options wanted per tier (default 1; 3 drafts nine for the designer to choose from). Custom always gets one. */
+  perTier?: number;
   /** idea cards the designer picked (ideas.ts): each steers an option, or all of them the one plan */
   picks?: { name: string; pitch: string; scope: string[] }[];
 }
@@ -266,8 +276,15 @@ const TIER_ORDER: readonly Tier[] = ['good', 'better', 'best', 'custom'];
 const LADDER: readonly Tier[] = ['good', 'better', 'best'];
 
 /** What the options should be, for the planning prompt. */
-function styleText(style: PlanStyle, tiers: Tier[]): string {
+function styleText(style: PlanStyle, tiers: Tier[], perTier = 1): string {
   const ladder = tiers.filter((t) => t !== 'custom');
+  if (perTier > 1 && ladder.length) {
+    const custom = tiers.includes('custom') ? ' The one custom option follows the client\'s request exactly, at whatever budget it needs.' : '';
+    const rising = ladder.length > 1 ? `Within each group, budgets rise ${ladder.join(' < ')}, each at least 20% above the one before.` : '';
+    return style === 'sizes'
+      ? `Make ${perTier} DIFFERENT plans (group 1 to ${perTier}), each with its own main feature, layout and character, and give each plan ${ladder.length > 1 ? `${ladder.length} sizes (${ladder.join(', ')})` : `a ${ladder[0]} size`}: within a group, each larger option keeps everything in the smaller one (same layout, same materials) and adds to it. List every item in each option's scope, repeating the smaller option's items, because each option is built on its own. Name each option after its plan and size. ${rising}${custom}`
+      : `Make every option a DIFFERENT design idea: ${perTier} distinct concepts at each tier (number them group 1 to ${perTier} within the tier), each with its own main feature, layout and character, so the designer has a wide choice and can pick the best ones to show the client. No two options should share a concept. Every option still meets the client's must-haves. Give each a distinct, client-friendly name. ${rising} The cheaper ideas are simpler, not worse: each should look finished on its own.${custom}`;
+  }
   const custom = tiers.includes('custom') ? ' Custom follows the client\'s request exactly, at whatever budget it needs.' : '';
   if (ladder.length < 2) return `Make the ${ladder[0] ?? 'custom'} option the best fit for the client.${custom}`;
   const rising = `Budgets must rise in that order (${ladder.join(' < ')}), each at least 20% above the one before.`;
@@ -279,11 +296,14 @@ function styleText(style: PlanStyle, tiers: Tier[]): string {
 export function planPromptText(input: PlanInput, prices: string, designText: string): string {
   const style = input.style ?? DEFAULT_PLAN_STYLE;
   const ladder = input.tiers.filter((t) => t !== 'custom');
+  const k = perTierOf(input.perTier);
   return [
     'Write proposal options for this property. Do not edit anything yet; another step will build each option.',
-    `Options wanted: exactly ${input.tiers.length}, one for each of these tiers, in this order: ${input.tiers.join(', ')}.`,
-    styleText(style, input.tiers),
-    picksText(input.picks ?? [], input.tiers, style),
+    k > 1 && ladder.length
+      ? `Options wanted: exactly ${wantedCount(input.tiers, k)}: ${k} for each of these tiers (${ladder.join(', ')})${input.tiers.includes('custom') ? ' and 1 custom' : ''}, with group set from 1 to ${k} within each tier. Keep each option's scope to 4-7 items.`
+      : `Options wanted: exactly ${input.tiers.length}, one for each of these tiers, in this order: ${input.tiers.join(', ')}.`,
+    styleText(style, input.tiers, k),
+    picksText(input.picks ?? [], input.tiers, style, k),
     input.budget
       ? ladder.length > 1
         ? `Client budget: ${input.budget}. Keep "${ladder[0]}" below or at the low end of it, ${ladder.length > 2 ? `"${ladder[1]}" near it, ` : ''}and "${ladder[ladder.length - 1]}" at the top of it or up to 25% above.`
@@ -300,8 +320,22 @@ export function planPromptText(input: PlanInput, prices: string, designText: str
     .join('\n\n');
 }
 
+/** Options per tier, kept to 1..MAX_PER_TIER. */
+export function perTierOf(n: unknown): number {
+  const v = typeof n === 'number' && Number.isFinite(n) ? Math.round(n) : 1;
+  return Math.max(1, Math.min(MAX_PER_TIER, v));
+}
+
+/** How many options a plan asks for: `perTier` for each ladder tier, one custom. */
+export function wantedCount(tiers: Tier[], perTier = 1): number {
+  const k = perTierOf(perTier);
+  return tiers.reduce((n, t) => n + (t === 'custom' ? 1 : k), 0);
+}
+
 /** The asking-again note when a plan came back short of options. */
-export function planRetryText(got: number, tiers: Tier[]): string {
+export function planRetryText(got: number, tiers: Tier[], perTier = 1): string {
+  const k = perTierOf(perTier);
+  if (k > 1) return `Your answer had ${got} usable option${got === 1 ? '' : 's'}. Answer again with exactly ${wantedCount(tiers, k)}: ${k} for each of ${tiers.filter((t) => t !== 'custom').join(', ')}${tiers.includes('custom') ? ' and 1 custom' : ''}, group 1 to ${k} within each tier.`;
   return `Your answer had ${got} usable option${got === 1 ? '' : 's'}. Answer again with exactly ${tiers.length}, one for each of these tiers in this order: ${tiers.join(', ')}.`;
 }
 
@@ -323,15 +357,19 @@ function money(v: unknown): number {
 }
 
 /**
- * A drafted plan, made dependable: exactly the requested tiers (one each, in the requested order; options with a
- * missing or repeated tier fill the gaps), budgets that rise from good to best (if the model mixed them up, the
- * cheapest option becomes good and so on), and blank scope lines dropped. `missing` lists tiers it could not fill.
+ * A drafted plan, made dependable: exactly the requested tiers (`perTier` of each ladder tier, one custom, in tier
+ * order; options with a missing or repeated tier fill the gaps), budgets that rise from good to best (within each
+ * group when there are several per tier: if the model mixed them up, the cheapest becomes good and so on), and blank
+ * scope lines dropped. With several per tier each option gets a group (1..perTier). `missing` lists one tier for
+ * every slot it could not fill.
  */
-export function normalizePlan(raw: unknown, tiers: Tier[], style: PlanStyle = DEFAULT_PLAN_STYLE): { plan: ProposalPlan; missing: Tier[] } {
+export function normalizePlan(raw: unknown, tiers: Tier[], style: PlanStyle = DEFAULT_PLAN_STYLE, perTier = 1): { plan: ProposalPlan; missing: Tier[] } {
+  const k = perTierOf(perTier);
   const r = (raw && typeof raw === 'object' ? raw : {}) as { brief?: unknown; options?: unknown };
   const wanted = TIER_ORDER.filter((t) => tiers.includes(t));
-  const all: ProposalOption[] = (Array.isArray(r.options) ? r.options : [])
-    .map((o): ProposalOption | null => {
+  const slotsFor = (t: Tier) => (t === 'custom' ? 1 : k);
+  const all: (ProposalOption & { g: number })[] = (Array.isArray(r.options) ? r.options : [])
+    .map((o): (ProposalOption & { g: number }) | null => {
       if (!o || typeof o !== 'object') return null;
       const x = o as Record<string, unknown>;
       const scope = (Array.isArray(x.scope) ? x.scope : typeof x.scope === 'string' ? x.scope.split('\n') : [])
@@ -340,25 +378,48 @@ export function normalizePlan(raw: unknown, tiers: Tier[], style: PlanStyle = DE
       const name = typeof x.name === 'string' ? x.name.trim() : '';
       if (!name && !scope.length) return null;
       const tier = String(x.tier ?? '').toLowerCase().trim() as Tier;
-      return { tier, name: name || 'Option', summary: typeof x.summary === 'string' ? x.summary.trim() : '', scope, budget: money(x.budget) };
+      const g = typeof x.group === 'number' && Number.isInteger(x.group) && x.group >= 1 && x.group <= k ? x.group : 0;
+      return { tier, name: name || 'Option', summary: typeof x.summary === 'string' ? x.summary.trim() : '', scope, budget: money(x.budget), g };
     })
-    .filter((o): o is ProposalOption => !!o);
-  const used = new Set<ProposalOption>();
-  const byTier = new Map<Tier, ProposalOption>();
+    .filter((o): o is ProposalOption & { g: number } => !!o);
+  const used = new Set<object>();
+  const byTier = new Map<Tier, (ProposalOption & { g: number })[]>(wanted.map((t) => [t, []]));
   for (const t of wanted) {
-    const o = all.find((x) => !used.has(x) && x.tier === t);
-    if (o) (used.add(o), byTier.set(t, o));
+    for (const o of all) {
+      if (byTier.get(t)!.length >= slotsFor(t)) break;
+      if (!used.has(o) && o.tier === t) (used.add(o), byTier.get(t)!.push(o));
+    }
   }
   const spare = all.filter((o) => !used.has(o));
-  for (const t of wanted) if (!byTier.has(t) && spare.length) byTier.set(t, spare.shift()!);
-  // good < better < best: hand the ladder tiers out by price.
-  const ladderTiers = wanted.filter((t) => LADDER.includes(t) && byTier.has(t));
-  const ladderOpts = ladderTiers.map((t) => byTier.get(t)!).sort((a, b) => a.budget - b.budget);
-  ladderTiers.forEach((t, i) => byTier.set(t, ladderOpts[i]));
-  const options = wanted.filter((t) => byTier.has(t)).map((t) => ({ ...byTier.get(t)!, tier: t }));
+  for (const t of wanted) while (byTier.get(t)!.length < slotsFor(t) && spare.length) byTier.get(t)!.push(spare.shift()!);
+  // Groups within a tier: the model's own when it gave distinct ones, otherwise the next free number.
+  for (const t of wanted) {
+    const list = byTier.get(t)!;
+    const taken = new Set<number>();
+    for (const o of list) if (o.g && !taken.has(o.g)) taken.add(o.g);
+    else o.g = 0;
+    for (const o of list) {
+      if (o.g) continue;
+      let g = 1;
+      while (taken.has(g)) g++;
+      o.g = g;
+      taken.add(g);
+    }
+    list.sort((a, b) => a.g - b.g);
+  }
+  // good < better < best: within each group, hand the ladder tiers out by price.
+  for (let g = 1; g <= k; g++) {
+    const ladderTiers = wanted.filter((t) => LADDER.includes(t) && byTier.get(t)!.some((o) => o.g === g));
+    const opts = ladderTiers.map((t) => byTier.get(t)!.find((o) => o.g === g)!).sort((a, b) => a.budget - b.budget);
+    const lists = ladderTiers.map((t) => byTier.get(t)!.filter((o) => o.g !== g));
+    ladderTiers.forEach((t, i) => byTier.set(t, [...lists[i], opts[i]].sort((a, b) => a.g - b.g)));
+  }
+  const options = wanted.flatMap((t) =>
+    byTier.get(t)!.map(({ g, ...o }) => (k > 1 && t !== 'custom' ? { ...o, tier: t, group: g } : { ...o, tier: t })),
+  );
   return {
     plan: { brief: typeof r.brief === 'string' ? r.brief.trim() : '', options, style },
-    missing: wanted.filter((t) => !byTier.has(t)),
+    missing: wanted.flatMap((t) => Array.from({ length: Math.max(0, slotsFor(t) - byTier.get(t)!.length) }, () => t)),
   };
 }
 
@@ -495,7 +556,9 @@ export const REVIEW_PASSES = 2;
 
 /** Instructions for building one proposal option on a copy of the "before". */
 export function optionInstructions(plan: ProposalPlan, opt: ProposalOption, customerInput: string): string {
-  const smaller = LADDER.includes(opt.tier) ? plan.options.filter((o) => o !== opt && LADDER.includes(o.tier) && LADDER.indexOf(o.tier) < LADDER.indexOf(opt.tier)) : [];
+  const smaller = LADDER.includes(opt.tier)
+    ? plan.options.filter((o) => o !== opt && (o.group ?? 1) === (opt.group ?? 1) && LADDER.includes(o.tier) && LADDER.indexOf(o.tier) < LADDER.indexOf(opt.tier))
+    : [];
   return [
     `Build this proposal option on the open design (a copy of the client's "before").`,
     `Design brief: ${plan.brief}`,
