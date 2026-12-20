@@ -1208,7 +1208,7 @@ private struct NotesTabView: View {
 
                 let scoped = visit.notes.filter { $0.zoneId == store.selectedZoneId }.reversed()
                 if FieldNoteSummary.isAvailable {
-                    let input = FieldNoteSummary.Input(notes: scoped.map(\.text))
+                    let input = FieldNoteSummary.Input(visit: visit, scoped: Array(scoped))
                     if !input.text.isEmpty || FieldCrm.isAvailable {
                         Button {
                             summaryInput = input

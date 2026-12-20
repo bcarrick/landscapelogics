@@ -16,6 +16,25 @@ enum FieldNoteSummary {
                 .filter { !$0.isEmpty }
                 .joined(separator: "\n\n")
         }
+
+        /// Every walk and talk stretch of the visit first, in the order it was said and each with its photo number
+        /// (as in the visit's context.md), then the other notes in this scope.
+        init(visit: Visit, scoped: [FieldNote]) {
+            let walk = visit.notes
+                .filter { $0.walkId != nil && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+                .sorted { $0.created < $1.created }
+            var parts: [String] = []
+            if !walk.isEmpty {
+                let lines = walk.map { note -> String in
+                    let index = note.photoId.flatMap { id in visit.photos.firstIndex { $0.id == id } }
+                    let text = note.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    return "- " + (index.map { "Photo \($0 + 1): " } ?? "") + text
+                }
+                parts.append((["Walk and talk (said while walking the yard, in order):"] + lines).joined(separator: "\n"))
+            }
+            parts.append(contentsOf: scoped.filter { $0.walkId == nil }.map(\.text))
+            self.init(notes: parts)
+        }
     }
 
     // Gemini runs behind Landscape Logics' summarizeNotes Cloud Function (apps/web/functions in the monorepo), which picks
