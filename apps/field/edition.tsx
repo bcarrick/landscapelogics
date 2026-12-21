@@ -10,6 +10,7 @@ export const edition: Edition = {
   fieldVisits: null,
   leads: null,
   FieldSummariesList: null,
+  SiteVisitNotes: null,
   AiDesignDialog: null,
   AccessDialog: null,
   ShareButton: null,

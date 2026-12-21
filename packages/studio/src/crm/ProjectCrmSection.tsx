@@ -43,6 +43,8 @@ import {
   type CrmExportPlatform,
 } from './exports';
 import { Section, Row, Button, Select, TextInput, cx } from '../ui/kit';
+import { edition } from '@landscapelogics/edition';
+import { useFeature } from '../app/featureState';
 import { fmtMoney } from '../lib/units';
 
 function ensureCrm(d: any) {
@@ -90,6 +92,8 @@ function RequirementsSection({ crm, client, onSaved }: { crm: ReturnType<typeof 
   }, [saved]);
   const brief = readAiBrief(crm);
   const plan = readAiPlan(crm);
+  const fieldVisits = useFeature('fieldVisits');
+  const VisitNotes = fieldVisits ? edition.SiteVisitNotes : null;
   const save = async () => {
     editing.current = false;
     if (draft.trim() === saved) return;
@@ -115,6 +119,7 @@ function RequirementsSection({ crm, client, onSaved }: { crm: ReturnType<typeof 
       <div className="crm-empty-mini">
         {client ? `Saved on ${client.name}, so all of their designs share it.` : 'Saved on this design. Link a saved client to share it with their other designs.'} Design with AI starts from it.
       </div>
+      {VisitNotes && <VisitNotes />}
       {(brief || plan) && (
         <div className="client-notes-box" style={{ whiteSpace: 'pre-wrap' }}>
           <b>AI brief.</b> {(brief ?? plan)!.brief}

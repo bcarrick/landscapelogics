@@ -182,7 +182,7 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
     let live = true;
     void (async () => {
       const crm = project.crm;
-      const [cli, visitBrief] = await Promise.all([crm?.clientId ? getClient(crm.clientId) : null, latestFieldSummary(project.id)]);
+      const [cli, visitBrief] = await Promise.all([crm?.clientId ? getClient(crm.clientId) : null, latestFieldSummary(project)]);
       if (live && cli?.name) setClientName(cli.name);
       const text = aiDialogPrefill(project.info.notes, crm, cli, visitBrief);
       if (live && text) setInput((v) => v || text);
