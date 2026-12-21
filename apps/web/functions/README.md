@@ -26,7 +26,7 @@ Counters live in Firestore under `rateLimits/`, which the rules close to every c
 ## Homeowner feedback email
 
 `feedbackEmail` (`src/feedbackEmail.ts`) runs when a homeowner adds feedback on a proposal link. It emails the
-link's owner at their verified Google sign-in address: who wrote, which option, the comment, a button to the
+link's owner at their verified Google sign-in address (read with the Admin SDK, so the functions' service account needs `roles/firebaseauth.viewer`, which `setup.sh` grants): who wrote, which option, the comment, a button to the
 proposal (`{APP_URL}/p/{shareId}`) and a link to the app. Addresses and feedback text never go to the logs.
 
 - **On/off.** Each designer's switch is `users/{uid}/preferences/notifications` `{ schemaVersion: 1, feedbackEmail,
