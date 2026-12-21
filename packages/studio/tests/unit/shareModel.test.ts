@@ -9,9 +9,12 @@ import {
   chunkId,
   compareHighlights,
   cleanFeedback,
+  currentApproval,
   currentFavorite,
   feedbackActivityText,
   newShareId,
+  safePdfName,
+  sharePdfPath,
   shareHighlights,
   splitChunks,
   trimProjectForShare,
@@ -112,4 +115,41 @@ test('option cards only promise a 3D view when the device can show one', async (
   assert.equal(optionCardViewLabel(false, false), 'View in 3D');
   assert.doesNotMatch(optionCardViewLabel(true, true), /3D/);
   assert.doesNotMatch(optionCardViewLabel(false, true), /3D/);
+});
+
+test('an approval needs an option and a typed name, and the newest one counts', () => {
+  const share = { optionIds: ['a', 'b'] };
+  assert.deepEqual(cleanFeedback({ kind: 'approve', optionId: 'b', name: '  Pat Doe ', text: ' Start in April ' }, share), {
+    kind: 'approve',
+    optionId: 'b',
+    name: 'Pat Doe',
+    text: 'Start in April',
+  });
+  assert.equal(cleanFeedback({ kind: 'approve', optionId: 'b', name: '   ', text: '' }, share), null, 'no name, no approval');
+  assert.equal(cleanFeedback({ kind: 'approve', optionId: '', name: 'Pat', text: '' }, share), null, 'must name an option');
+  assert.equal(cleanFeedback({ kind: 'approve', optionId: 'zzz', name: 'Pat', text: '' }, share), null, 'only a shared option');
+
+  const entry = (id: string, kind: 'approve' | 'favorite', optionId: string, createdAt: number, text = ''): FeedbackEntry => ({
+    id,
+    schemaVersion: 1,
+    kind,
+    optionId,
+    name: 'Pat Doe',
+    text,
+    createdAt,
+  });
+  const list = [entry('1', 'approve', 'a', 10), entry('2', 'favorite', 'b', 40), entry('3', 'approve', 'b', 30, 'Start in April')];
+  assert.equal(currentApproval(list)?.id, '3');
+  assert.equal(currentApproval([list[1]]), null);
+  const label = (id: string) => (id === 'a' ? 'Option A' : 'Option B');
+  assert.equal(feedbackActivityText(list[2], label), 'Pat Doe approved Option B on the proposal link: “Start in April”');
+  assert.equal(feedbackActivityText(list[0], label), 'Pat Doe approved Option A on the proposal link');
+});
+
+test('the downloadable proposal PDF has a safe name and a fixed place', () => {
+  assert.equal(sharePdfPath('AbCdEfGhIjKlMnOpQrStUvWx'), 'shares/AbCdEfGhIjKlMnOpQrStUvWx/proposal.pdf');
+  assert.equal(safePdfName('Proposal Q-1042 (Ruiz).pdf'), 'Proposal Q-1042 (Ruiz).pdf');
+  assert.equal(safePdfName('a"b\r\nc/../d.PDF'), 'a b c .. d.pdf');
+  assert.equal(safePdfName(''), 'Proposal.pdf');
+  assert.ok(safePdfName('x'.repeat(400)).length <= 124);
 });

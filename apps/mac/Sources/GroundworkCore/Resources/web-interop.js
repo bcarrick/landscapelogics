@@ -36851,6 +36851,7 @@ How to work
 	/** The text a feedback entry adds to the option's CRM activity log. */
 	function feedbackActivityText(f, optionLabel) {
 		const who = f.name || "Homeowner";
+		if (f.kind === "approve") return `${who} approved ${optionLabel(f.optionId)} on the proposal link${f.text ? `: “${f.text}”` : ""}`;
 		if (f.kind === "favorite") return `${who} picked ${optionLabel(f.optionId)} as their favorite on the proposal link${f.text ? `: “${f.text}”` : ""}`;
 		return `${who} commented on the proposal link${f.optionId ? ` (${optionLabel(f.optionId)})` : ""}: “${f.text}”`;
 	}

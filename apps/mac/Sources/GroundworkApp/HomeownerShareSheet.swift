@@ -36,7 +36,7 @@ struct HomeownerShareSheet: View {
                 Spacer()
                 if loading { ProgressView().controlSize(.small) }
             }
-            Text("One link for \(client.name.isEmpty ? "this client" : client.name) shows the designs you pick in 3D. They can spin each one around, pick a favorite and send comments, with no account needed.")
+            Text("One link for \(client.name.isEmpty ? "this client" : client.name) shows the designs you pick in 3D. They can spin each one around, pick a favorite, send comments and approve an option, with no account needed.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -118,6 +118,16 @@ struct HomeownerShareSheet: View {
                     .buttonStyle(.borderless)
                     .help("Check for new feedback")
                     .disabled(loading)
+            }
+            if let ok = HomeownerShares.currentApproval(feedback) {
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(ok.name.isEmpty ? "The homeowner" : ok.name) approved **\(label(of: ok.optionId))** · \(Date(timeIntervalSince1970: ok.createdAt / 1000).formatted(date: .abbreviated, time: .shortened))")
+                        if !ok.text.isEmpty { Text("“\(ok.text)”").foregroundStyle(.secondary).textSelection(.enabled) }
+                    }
+                } icon: {
+                    Image(systemName: "checkmark.seal.fill").foregroundStyle(.green)
+                }
             }
             if let fav = HomeownerShares.currentFavorite(feedback) {
                 Label {

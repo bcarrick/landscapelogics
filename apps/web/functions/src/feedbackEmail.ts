@@ -1,4 +1,4 @@
-// Homeowner feedback email: when a homeowner comments on, or picks a favorite in, a proposal link
+// Homeowner feedback email: when a homeowner comments on, picks a favorite in, or approves an option in a proposal link
 // (shares/{shareId}/feedback/{id}, packages/studio src/share/), the designer who owns the link gets an email.
 // Pure (no Firebase), so it can be unit tested; the trigger is feedbackEmail in index.ts.
 //
@@ -17,7 +17,7 @@ export function feedbackEmailOn(doc: unknown): boolean {
 }
 
 export interface FeedbackInput {
-  kind: 'comment' | 'favorite';
+  kind: 'comment' | 'favorite' | 'approve';
   optionId: string;
   name: string;
   text: string;
@@ -40,10 +40,11 @@ export interface EmailMessage {
 /** Validates a feedback document as the trigger receives it; null when it isn't one we email about. */
 export function parseFeedback(d: unknown): FeedbackInput | null {
   const f = d as Record<string, unknown> | null;
-  if (!f || (f.kind !== 'comment' && f.kind !== 'favorite')) return null;
+  if (!f || (f.kind !== 'comment' && f.kind !== 'favorite' && f.kind !== 'approve')) return null;
   const s = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
   const out = { kind: f.kind, optionId: s(f.optionId, 200), name: s(f.name, 80), text: s(f.text, 2000) } as FeedbackInput;
   if (out.kind === 'comment' && !out.text.trim()) return null;
+  if (out.kind === 'approve' && (!out.optionId || !out.name.trim())) return null;
   return out;
 }
 
@@ -71,13 +72,17 @@ export function buildFeedbackEmail(
   const comment = f.text.trim();
 
   const subject =
-    f.kind === 'favorite'
-      ? `${who} picked ${option} on ${client}’s proposal`
-      : `${who} left a comment on ${client}’s proposal`;
+    f.kind === 'approve'
+      ? `${who} approved ${option} on ${client}’s proposal`
+      : f.kind === 'favorite'
+        ? `${who} picked ${option} on ${client}’s proposal`
+        : `${who} left a comment on ${client}’s proposal`;
   const lead =
-    f.kind === 'favorite'
-      ? `${who} picked ${option} as their favorite on the proposal for ${client}.`
-      : `${who} left a comment on the proposal for ${client}${option ? `, about ${option}` : ''}.`;
+    f.kind === 'approve'
+      ? `${who} approved ${option} on the proposal for ${client} and would like to go ahead.`
+      : f.kind === 'favorite'
+        ? `${who} picked ${option} as their favorite on the proposal for ${client}.`
+        : `${who} left a comment on the proposal for ${client}${option ? `, about ${option}` : ''}.`;
 
   const text = [
     lead,

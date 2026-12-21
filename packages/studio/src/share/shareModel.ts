@@ -5,6 +5,9 @@
 //   shares/{shareId}                       ShareDoc. Anyone with the link may get it (not list) unless revoked.
 //   shares/{shareId}/designs/{optId}_{v}_{i}  { d }  a trimmed design's JSON, split into chunks (like cloud/sync.ts)
 //   shares/{shareId}/feedback/{autoId}     FeedbackDoc. Anyone with the link may add one; only the owner reads them.
+// Storage (see apps/web/storage.rules):
+//   shares/{shareId}/proposal.pdf          the proposal PDF the homeowner can download (ShareDoc.pdf). Anyone with the
+//                                          link may read it while the share isn't revoked; only the owner writes it.
 import type { Project } from '../model/types';
 import type { OptionTier } from '../crm/types';
 import type { EstimateLine } from '../data/types';
@@ -14,6 +17,27 @@ export const SHARE_SCHEMA = 1;
 export const SHARE_CHUNK = 700_000;
 export const FEEDBACK_NAME_MAX = 80;
 export const FEEDBACK_TEXT_MAX = 2000;
+/** Where a link's downloadable proposal PDF is kept in Storage. */
+export const sharePdfPath = (shareId: string) => `shares/${shareId}/proposal.pdf`;
+/** Same cap as storage.rules. */
+export const SHARE_PDF_MAX_BYTES = 100 * 1024 * 1024;
+
+/** A file name that is safe in a Content-Disposition header and on any disk. */
+export function safePdfName(name: string): string {
+  const base = name.replace(/\.pdf$/i, '').replace(/[^A-Za-z0-9 ._()-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+  return `${base || 'Proposal'}.pdf`;
+}
+
+/** The proposal PDF attached to a link for the homeowner to download. */
+export interface SharePdf {
+  /** The name it downloads as. */
+  fileName: string;
+  bytes: number;
+  /** The saved document it was copied from (users/{uid}/documents/{docId}), so the dialog can tell it's current. */
+  sourceId: string;
+  /** When the PDF was made (epoch ms). */
+  madeAt: number;
+}
 
 export interface ShareHighlight {
   label: string;
@@ -52,9 +76,16 @@ export interface ShareDoc {
   options: ShareOption[];
   /** The option ids again, as a flat list the security rules can check feedback against. */
   optionIds: string[];
+  /** The proposal PDF the homeowner can download, if the designer attached one (older links have no field). */
+  pdf?: SharePdf | null;
 }
 
-export type FeedbackKind = 'comment' | 'favorite';
+/**
+ * comment: a question or change request. favorite: the option they like best (they can change it).
+ * approve: they approve an option and want to go ahead, with their typed full name. A clear record of who approved
+ * what and when, not a signature or a contract.
+ */
+export type FeedbackKind = 'comment' | 'favorite' | 'approve';
 
 export interface FeedbackDoc {
   schemaVersion: 1;
@@ -146,6 +177,7 @@ export function cleanFeedback(
   const name = input.name.trim().slice(0, FEEDBACK_NAME_MAX);
   const text = input.text.trim().slice(0, FEEDBACK_TEXT_MAX);
   if (input.kind === 'favorite') return optionId ? { kind: 'favorite', optionId, name, text } : null;
+  if (input.kind === 'approve') return optionId && name ? { kind: 'approve', optionId, name, text } : null;
   if (!text) return null;
   return { kind: 'comment', optionId, name, text };
 }
@@ -157,9 +189,17 @@ export function currentFavorite(feedback: FeedbackEntry[]): FeedbackEntry | null
   return best;
 }
 
+/** The homeowner's approval: the newest "approve" entry (they can approve a different option later). */
+export function currentApproval(feedback: FeedbackEntry[]): FeedbackEntry | null {
+  let best: FeedbackEntry | null = null;
+  for (const f of feedback) if (f.kind === 'approve' && (!best || f.createdAt > best.createdAt)) best = f;
+  return best;
+}
+
 /** The text a feedback entry adds to the option's CRM activity log. */
 export function feedbackActivityText(f: FeedbackEntry, optionLabel: (id: string) => string): string {
   const who = f.name || 'Homeowner';
+  if (f.kind === 'approve') return `${who} approved ${optionLabel(f.optionId)} on the proposal link${f.text ? `: “${f.text}”` : ''}`;
   if (f.kind === 'favorite') return `${who} picked ${optionLabel(f.optionId)} as their favorite on the proposal link${f.text ? `: “${f.text}”` : ''}`;
   return `${who} commented on the proposal link${f.optionId ? ` (${optionLabel(f.optionId)})` : ''}: “${f.text}”`;
 }

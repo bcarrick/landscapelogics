@@ -1,4 +1,4 @@
-// Firestore rules tests for homeowner proposal links (run: npm run test:rules — starts the Firestore emulator).
+// Firestore + Storage rules tests for homeowner proposal links (run: npm run test:rules — starts both emulators).
 // A member (alice) publishes; a stranger with no account (anon) views and sends feedback; another member (bob) can't
 // touch alice's link.
 import { readFileSync } from 'node:fs';
@@ -6,6 +6,7 @@ import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { doc, setDoc, getDoc, getDocs, updateDoc, deleteDoc, addDoc, collection, query, where, serverTimestamp } from 'firebase/firestore';
+import { ref, uploadBytes, getBytes, deleteObject } from 'firebase/storage';
 
 const PROJECT = 'demo-groundwork-rules';
 let env;
@@ -13,6 +14,10 @@ const ALICE = { uid: 'alice', email: 'alice@example.com' };
 const BOB = { uid: 'bob', email: 'bob@example.com' };
 const as = (u) => env.authenticatedContext(u.uid, { email: u.email, email_verified: true }).firestore();
 const anon = () => env.unauthenticatedContext().firestore();
+const asSt = (u) => env.authenticatedContext(u.uid, { email: u.email, email_verified: true }).storage();
+const anonSt = () => env.unauthenticatedContext().storage();
+const pdfRef = (storage, id = SID) => ref(storage, `shares/${id}/proposal.pdf`);
+const PDF_BYTES = new Uint8Array([37, 80, 68, 70]);
 const SID = 'AbCdEfGhIjKlMnOpQrStUvWx';
 const share = (over = {}) => ({
   schemaVersion: 1,
@@ -35,11 +40,16 @@ const share = (over = {}) => ({
 const fb = (over = {}) => ({ schemaVersion: 1, kind: 'comment', optionId: 'p1', name: 'Pat', text: 'Bigger patio?', createdAt: serverTimestamp(), ...over });
 
 before(async () => {
-  env = await initializeTestEnvironment({ projectId: PROJECT, firestore: { rules: readFileSync('firestore.rules', 'utf8') } });
+  env = await initializeTestEnvironment({
+    projectId: PROJECT,
+    firestore: { rules: readFileSync('firestore.rules', 'utf8') },
+    storage: { rules: readFileSync('storage.rules', 'utf8') },
+  });
 });
 after(async () => env?.cleanup());
 beforeEach(async () => {
   await env.clearFirestore();
+  await env.clearStorage();
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
     for (const u of [ALICE, BOB]) await setDoc(doc(db, 'access', u.email), { role: 'member', email: u.email });
@@ -98,6 +108,37 @@ test('homeowners can leave valid feedback; only the owner reads it', async () =>
   const one = all.docs[0];
   await assertFails(updateDoc(doc(anon(), 'shares', SID, 'feedback', one.id), { text: 'changed' }));
   await assertFails(updateDoc(doc(as(ALICE), 'shares', SID, 'feedback', one.id), { text: 'changed' }));
+});
+
+test('a homeowner approves an option with their name; approvals need an option and a name', async () => {
+  await publish();
+  const col = collection(anon(), 'shares', SID, 'feedback');
+  await assertSucceeds(addDoc(col, fb({ kind: 'approve', name: 'Pat Doe', text: '' })));
+  await assertSucceeds(addDoc(col, fb({ kind: 'approve', name: 'Pat Doe', text: 'Start in April' })));
+  await assertFails(addDoc(col, fb({ kind: 'approve', name: '' })), 'no name');
+  await assertFails(addDoc(col, fb({ kind: 'approve', optionId: '' })), 'no option');
+  await assertFails(addDoc(col, fb({ kind: 'approve', optionId: 'not-an-option' })));
+  await assertFails(addDoc(col, fb({ kind: 'signed' })), 'unknown kinds are refused');
+  await assertSucceeds(updateDoc(doc(as(ALICE), 'shares', SID), { revoked: true, updatedAt: 2 }));
+  await assertFails(addDoc(col, fb({ kind: 'approve', name: 'Pat Doe' })), 'not on a turned-off link');
+});
+
+test('the owner attaches a proposal PDF; anyone with the link downloads it while the link is on', async () => {
+  await assertFails(uploadBytes(pdfRef(asSt(ALICE)), PDF_BYTES, { contentType: 'application/pdf' }), 'no share yet');
+  await publish();
+  await assertSucceeds(uploadBytes(pdfRef(asSt(ALICE)), PDF_BYTES, { contentType: 'application/pdf' }));
+  await assertFails(uploadBytes(pdfRef(asSt(ALICE)), PDF_BYTES, { contentType: 'text/html' }), 'PDFs only');
+  await assertFails(uploadBytes(ref(asSt(ALICE), `shares/${SID}/other.pdf`), PDF_BYTES, { contentType: 'application/pdf' }));
+  await assertFails(uploadBytes(pdfRef(asSt(BOB)), PDF_BYTES, { contentType: 'application/pdf' }), 'only the owner');
+  await assertFails(uploadBytes(pdfRef(anonSt()), PDF_BYTES, { contentType: 'application/pdf' }));
+  await assertSucceeds(getBytes(pdfRef(anonSt())));
+  await assertFails(getBytes(pdfRef(anonSt(), 'NoSuchShareXXXXXXXXXXXXX')));
+  await assertFails(deleteObject(pdfRef(asSt(BOB))));
+  // Turned off: homeowners can't download it, the owner still can.
+  await assertSucceeds(updateDoc(doc(as(ALICE), 'shares', SID), { revoked: true, updatedAt: 2 }));
+  await assertFails(getBytes(pdfRef(anonSt())));
+  await assertSucceeds(getBytes(pdfRef(asSt(ALICE))));
+  await assertSucceeds(deleteObject(pdfRef(asSt(ALICE))));
 });
 
 test('a turned-off link hides everything from homeowners but not from the owner', async () => {

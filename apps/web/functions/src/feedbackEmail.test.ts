@@ -30,6 +30,19 @@ test('a comment email names the client and option and quotes the comment, escape
   assert.ok(!m.html.includes('<b>but</b>'));
 });
 
+test('parseFeedback keeps approvals only with an option and a name', () => {
+  assert.deepEqual(parseFeedback({ kind: 'approve', optionId: 'p1', name: 'Dana Ruiz', text: '' }), { kind: 'approve', optionId: 'p1', name: 'Dana Ruiz', text: '' });
+  assert.equal(parseFeedback({ kind: 'approve', optionId: '', name: 'Dana', text: '' }), null);
+  assert.equal(parseFeedback({ kind: 'approve', optionId: 'p1', name: '  ', text: '' }), null);
+});
+
+test('an approval email says who approved which option, with their note', () => {
+  const m = buildFeedbackEmail('d@example.com', share, { kind: 'approve', optionId: 'p1', name: 'Dana Ruiz', text: 'Start in April' }, links);
+  assert.equal(m.subject, 'Dana Ruiz approved Better (Option B) on Dana Ruiz’s proposal');
+  assert.match(m.text, /Dana Ruiz approved Better \(Option B\) on the proposal for Dana Ruiz and would like to go ahead\./);
+  assert.match(m.text, /> Start in April/);
+});
+
 test('a favorite email says which option they picked', () => {
   const m = buildFeedbackEmail('d@example.com', share, { kind: 'favorite', optionId: 'p1', name: '', text: '' }, links);
   assert.equal(m.subject, 'Your client picked Better (Option B) on Dana Ruiz’s proposal');
