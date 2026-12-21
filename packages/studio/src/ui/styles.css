@@ -5325,6 +5325,28 @@ table.data input.input {
 .share-fav b {
   color: var(--text);
 }
+.share-approved {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--accent-soft, rgba(80, 160, 110, 0.14));
+  color: var(--accent-bright, #6fcf97);
+  font-weight: 600;
+}
+.share-approved b {
+  color: var(--text);
+}
+.share-approved .share-muted {
+  font-weight: 400;
+}
+.share-approved-note {
+  flex-basis: 100%;
+  font-weight: 400;
+  color: var(--text);
+}
 .share-comments {
   display: flex;
   flex-direction: column;

@@ -1,7 +1,7 @@
-// "Share with homeowner": publish a client's design options as a no-account link (/p/{id}), and see what the
-// homeowner sent back (their favorite and comments). Feedback is also copied into each option's CRM activity log.
+// "Share with homeowner": publish a client's design options as a no-account link (/p/{id}), with the client's newest
+// saved proposal PDF to download, and see what the homeowner sent back (their approval, favorite and comments). Feedback is also copied into each option's CRM activity log.
 import { useEffect, useMemo, useState } from 'react';
-import { X, Link2, Copy, ExternalLink, Mail, Heart, MessageSquare, Loader2, RefreshCw, EyeOff, Eye } from 'lucide-react';
+import { X, Link2, Copy, ExternalLink, Mail, Heart, MessageSquare, Loader2, RefreshCw, EyeOff, Eye, BadgeCheck } from 'lucide-react';
 import { store } from '../app/store';
 import { addProjectActivityOnce, loadProject, type ProjectMeta } from '../app/persistence';
 import { computeEstimate } from '../data/smartData';
@@ -11,6 +11,7 @@ import { currentUser } from '../cloud/auth';
 import { edition } from '@landscapelogics/edition';
 import { Toggle, cx } from '../ui/kit';
 import { keepVersion } from '../cloud/versions';
+import { loadSavedDocument, useSavedDocuments } from '../cloud/savedDocuments';
 import {
   findShareForClient,
   getFeedbackEmail,
@@ -21,7 +22,7 @@ import {
   shareUrl,
   type PublishOption,
 } from './shareCloud';
-import { currentFavorite, feedbackActivityText, type FeedbackEntry, type ShareDoc } from './shareModel';
+import { currentApproval, currentFavorite, feedbackActivityText, type FeedbackEntry, type ShareDoc } from './shareModel';
 
 const MAX_OPTIONS = 12;
 
@@ -41,6 +42,14 @@ export function ShareDialog({ client, options, onClose, onRefresh }: { client: C
     `Hi ${firstName}, here are the designs for your yard. Spin each one around, pick your favorite, and send me any questions or changes.`,
   );
   const [showPrices, setShowPrices] = useState(true);
+  /** Attach the client's newest saved proposal PDF so the homeowner can download it. */
+  const [attachPdf, setAttachPdf] = useState(true);
+  const saved = useSavedDocuments(
+    options.map((o) => o.id),
+    client.id,
+  );
+  // The newest client proposal made from this client's designs (records come newest first).
+  const newestProposal = saved.documents.find((d) => d.kind === 'proposal') ?? null;
   /** null until read from the account. */
   const [emailMe, setEmailMe] = useState<boolean | null>(null);
 
@@ -71,6 +80,7 @@ export function ShareDialog({ client, options, onClose, onRefresh }: { client: C
       if (s) {
         setMessage(s.message);
         setShowPrices(s.showPrices);
+        setAttachPdf(!!s.pdf);
         const shared = new Set(s.optionIds);
         setPicked(Object.fromEntries(options.map((o) => [o.id, shared.has(o.id)])));
         setLabels((prev) => ({ ...prev, ...Object.fromEntries(s.options.map((o) => [o.id, o.label])) }));
@@ -123,6 +133,17 @@ export function ShareDialog({ client, options, onClose, onRefresh }: { client: C
           lines,
         });
       }
+      let pdf: { blob: Blob; fileName: string; sourceId: string; madeAt: number } | null | undefined;
+      if (!attachPdf) pdf = null;
+      else if (newestProposal && share?.pdf?.sourceId !== newestProposal.id) {
+        setBusy('Getting the proposal PDF…');
+        pdf = {
+          blob: await loadSavedDocument(newestProposal),
+          fileName: newestProposal.fileName,
+          sourceId: newestProposal.id,
+          madeAt: newestProposal.createdAt,
+        };
+      }
       const cfg = store.get().config;
       const first = opts[0].project;
       const id = await publishShare(
@@ -137,6 +158,7 @@ export function ShareDialog({ client, options, onClose, onRefresh }: { client: C
           message: message.trim(),
           showPrices,
           options: opts,
+          pdf,
         },
         share?.id ?? null,
         setBusy,
@@ -168,6 +190,7 @@ export function ShareDialog({ client, options, onClose, onRefresh }: { client: C
 
   const url = share ? shareUrl(share.id) : '';
   const fav = useMemo(() => currentFavorite(feedback), [feedback]);
+  const approval = useMemo(() => currentApproval(feedback), [feedback]);
   const labelOf = (id: string) => share?.options.find((o) => o.id === id)?.label ?? labels[id] ?? 'Removed option';
   const comments = feedback.filter((f) => f.kind === 'comment');
   const mailto = share
@@ -212,7 +235,7 @@ export function ShareDialog({ client, options, onClose, onRefresh }: { client: C
                   <div className="share-muted" style={{ fontSize: 11.5 }}>
                     {share.revoked
                       ? 'This link is turned off. The homeowner sees “no longer available”.'
-                      : `Anyone with this link can view ${share.options.length} option${share.options.length === 1 ? '' : 's'} and send feedback. No account needed. Last updated ${new Date(share.updatedAt).toLocaleString()}.`}
+                      : `Anyone with this link can view ${share.options.length} option${share.options.length === 1 ? '' : 's'}, send feedback and approve an option${share.pdf ? ', and download the proposal PDF' : ''}. No account needed. Last updated ${new Date(share.updatedAt).toLocaleString()}.`}
                   </div>
                 </div>
               )}
@@ -225,6 +248,13 @@ export function ShareDialog({ client, options, onClose, onRefresh }: { client: C
                       <RefreshCw size={13} className={cx(loading && 'spin')} />
                     </button>
                   </div>
+                  {approval && (
+                    <div className="share-approved">
+                      <BadgeCheck size={14} /> {approval.name} approved <b>{labelOf(approval.optionId)}</b>{' '}
+                      <span className="share-muted">{new Date(approval.createdAt).toLocaleString()}</span>
+                      {approval.text && <div className="share-approved-note">“{approval.text}”</div>}
+                    </div>
+                  )}
                   {fav ? (
                     <div className="share-fav">
                       <Heart size={13} fill="currentColor" /> {fav.name || 'The homeowner'} picked <b>{labelOf(fav.optionId)}</b>{' '}
@@ -282,6 +312,18 @@ export function ShareDialog({ client, options, onClose, onRefresh }: { client: C
                 <textarea rows={3} value={message} onChange={(e) => setMessage(e.target.value)} />
               </label>
               <Toggle value={showPrices} onChange={setShowPrices} label="Show each option’s estimated price" />
+              <Toggle value={attachPdf} onChange={setAttachPdf} label="Let the homeowner download the proposal PDF" />
+              {attachPdf && (
+                <div className="share-muted" style={{ fontSize: 11.5 }}>
+                  {saved.loading && !newestProposal
+                    ? 'Looking for a saved proposal…'
+                    : newestProposal
+                      ? `${share?.pdf?.sourceId === newestProposal.id ? 'Attached' : 'Attaches'}: ${newestProposal.fileName}, made ${new Date(newestProposal.createdAt).toLocaleDateString()} (the newest client proposal for ${client.name}).${showPrices ? '' : ' It shows the prices it was made with.'}`
+                      : share?.pdf
+                        ? `Attached: ${share.pdf.fileName}.`
+                        : 'No saved proposal yet. Make one with Client proposal, then press Update.'}
+                </div>
+              )}
               <div className="share-muted" style={{ fontSize: 11.5 }}>
                 The link gets a copy of each design for the 3D view. Your notes, activity log, unit prices and construction pages stay
                 private. Edits you make later show up after you press Update.

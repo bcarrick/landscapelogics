@@ -16,7 +16,8 @@ import {
   writeBatch,
   type Timestamp,
 } from 'firebase/firestore';
-import { db } from '../cloud/firebase';
+import { deleteObject, getDownloadURL, ref, uploadBytes } from 'firebase/storage';
+import { db, storage } from '../cloud/firebase';
 import type { Project } from '../model/types';
 import type { OptionTier } from '../crm/types';
 import type { EstimateLine } from '../data/types';
@@ -25,6 +26,9 @@ import {
   chunkId,
   cleanFeedback,
   newShareId,
+  SHARE_PDF_MAX_BYTES,
+  sharePdfPath,
+  safePdfName,
   compareHighlights,
   splitChunks,
   trimProjectForShare,
@@ -32,6 +36,7 @@ import {
   type FeedbackKind,
   type ShareDoc,
   type ShareOption,
+  type SharePdf,
 } from './shareModel';
 
 const sharesCol = () => collection(db, 'shares');
@@ -61,6 +66,11 @@ export interface PublishInput {
   message: string;
   showPrices: boolean;
   options: PublishOption[];
+  /**
+   * The proposal PDF the homeowner can download: a new one to attach, null to take it off, or undefined to keep
+   * whatever the link already has.
+   */
+  pdf?: { blob: Blob; fileName: string; sourceId: string; madeAt: number } | null;
 }
 
 /** The contractor's existing link for a client, if there is one. */
@@ -97,7 +107,26 @@ export async function publishShare(input: PublishInput, existingId: string | nul
   if (!existingId) await setDoc(shareDoc(id), base);
   else {
     const prev = await getDoc(shareDoc(id));
-    if (prev.exists()) base.createdAt = (prev.data() as ShareDoc).createdAt ?? now;
+    if (prev.exists()) {
+      base.createdAt = (prev.data() as ShareDoc).createdAt ?? now;
+      base.pdf = (prev.data() as ShareDoc).pdf ?? null;
+    }
+  }
+
+  // The proposal PDF goes up once the share record exists (the Storage rules check its owner through it).
+  if (input.pdf) {
+    if (input.pdf.blob.size > SHARE_PDF_MAX_BYTES) throw new Error('The proposal PDF is over 100 MB, so it can’t be attached.');
+    onProgress?.('Uploading the proposal PDF…');
+    await uploadBytes(ref(storage, sharePdfPath(id)), input.pdf.blob, {
+      contentType: 'application/pdf',
+      contentDisposition: `attachment; filename="${safePdfName(input.pdf.fileName)}"`,
+    });
+    base.pdf = { fileName: safePdfName(input.pdf.fileName), bytes: input.pdf.blob.size, sourceId: input.pdf.sourceId, madeAt: input.pdf.madeAt };
+  } else if (input.pdf === null && base.pdf) {
+    await deleteObject(ref(storage, sharePdfPath(id))).catch((e) => {
+      if ((e as { code?: string })?.code !== 'storage/object-not-found') throw e;
+    });
+    base.pdf = null;
   }
 
   const options: ShareOption[] = [];
@@ -183,6 +212,29 @@ export function loadShareDesign(id: string, o: ShareOption): Promise<Project> {
     designCache.set(key, p);
   }
   return p;
+}
+
+/**
+ * Downloads the link's proposal PDF to the homeowner's device. Falls back to opening it in a new tab when the
+ * browser can't save a file from the page (some in-app browsers).
+ */
+export async function downloadSharePdf(id: string, pdf: SharePdf): Promise<void> {
+  const url = await getDownloadURL(ref(storage, sharePdfPath(id)));
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`Download failed (${res.status})`);
+    const blob = new Blob([await res.arrayBuffer()], { type: 'application/pdf' });
+    const href = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = href;
+    a.download = pdf.fileName || 'Proposal.pdf';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(href), 60_000);
+  } catch {
+    window.open(url, '_blank', 'noopener');
+  }
 }
 
 export async function submitFeedback(

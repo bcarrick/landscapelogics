@@ -535,7 +535,7 @@ service cloud.firestore {
         allow create, update: if ownsShare() && request.resource.data.keys().hasOnly(['d']) && request.resource.data.d is string;
       }
 
-      // Homeowner feedback: a comment, or the option they like best. No account, so it's validated closely,
+      // Homeowner feedback: a comment, the option they like best, or the option they approve (with their typed name). No account, so it's validated closely,
       // create-only, and only on a live share and for one of its options.
       match /feedback/{feedbackId} {
         allow create: if exists(/databases/$(database)/documents/shares/$(shareId))
@@ -543,13 +543,14 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['schemaVersion', 'kind', 'optionId', 'name', 'text', 'createdAt'])
           && request.resource.data.keys().hasAll(['schemaVersion', 'kind', 'optionId', 'name', 'text', 'createdAt'])
           && request.resource.data.schemaVersion == 1
-          && request.resource.data.kind in ['comment', 'favorite']
+          && request.resource.data.kind in ['comment', 'favorite', 'approve']
           && request.resource.data.optionId is string
           && (request.resource.data.optionId == '' || request.resource.data.optionId in shareAt().data.optionIds)
           && (request.resource.data.kind == 'comment' || request.resource.data.optionId != '')
+          && (request.resource.data.kind != 'approve' || request.resource.data.name.size() > 0)
           && request.resource.data.name is string && request.resource.data.name.size() <= 80
           && request.resource.data.text is string && request.resource.data.text.size() <= 2000
-          && (request.resource.data.kind == 'favorite' || request.resource.data.text.size() > 0)
+          && (request.resource.data.kind != 'comment' || request.resource.data.text.size() > 0)
           && request.resource.data.createdAt == request.time;
         allow read, delete: if ownsShare();
         allow update: if false;
