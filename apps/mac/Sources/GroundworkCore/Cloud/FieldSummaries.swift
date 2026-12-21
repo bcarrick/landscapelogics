@@ -41,6 +41,23 @@ public enum FieldSummaries {
         }
     }
 
+    /// A design's reviewed briefs, newest first: its own, and for a design imported from a Field visit, the ones the
+    /// phone saved for that visit on its linked project (VisitNotes.sources). The linked project being unreadable
+    /// (deleted, say) leaves the design's own briefs; the design's own being unreadable throws as `list` does.
+    public static func list(uid: String, projectID: String, fieldVisit: FieldVisitOrigin?, idToken: String,
+                            http: CloudHTTP) async throws -> [FieldSummary] {
+        var lists: [(source: VisitNotes.Source, items: [FieldSummary])] = []
+        for (i, source) in VisitNotes.sources(projectID: projectID, fieldVisit: fieldVisit).enumerated() {
+            do {
+                let items = try await list(uid: uid, projectID: source.projectID, idToken: idToken, http: http)
+                lists.append((source, items))
+            } catch where i > 0 {
+                lists.append((source, []))
+            }
+        }
+        return VisitNotes.merge(lists)
+    }
+
     static func sorted(_ items: [FieldSummary]) -> [FieldSummary] {
         items.sorted { a, b in
             switch (a.reviewedAt, b.reviewedAt) {

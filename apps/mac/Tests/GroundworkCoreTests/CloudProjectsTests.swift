@@ -324,4 +324,19 @@ final class FakeFirestore: CloudHTTP, @unchecked Sendable {
         #expect(items[2].reviewedAt == nil)
         #expect(try await FieldSummaries.list(uid: "u1", projectID: "other", idToken: "t", http: fs).isEmpty)
     }
+
+    @Test func importedDesignAlsoReadsTheLinkedProjectForItsVisit() async throws {
+        let fs = FakeFirestore()
+        func put(_ path: String, _ text: String, visit: String, _ stamp: String) async throws {
+            try await fs.put(path, ["schemaVersion": ["integerValue": "1"], "text": ["stringValue": text],
+                                    "visitId": ["stringValue": visit], "reviewedAt": ["timestampValue": stamp]])
+        }
+        try await put("users/u1/projects/fv-1/fieldSummaries/own", "Own", visit: "v1", "2026-12-01T10:00:00Z")
+        try await put("users/u1/projects/crm-9/fieldSummaries/linked", "Linked", visit: "v1", "2026-12-03T10:00:00Z")
+        try await put("users/u1/projects/crm-9/fieldSummaries/other", "Other visit", visit: "v2", "2026-12-04T10:00:00Z")
+        let origin = FieldVisitOrigin(visitId: "v1", revision: 1, packageId: "pkg", linkedProjectId: "crm-9", importedAt: 0)
+        let items = try await FieldSummaries.list(uid: "u1", projectID: "fv-1", fieldVisit: origin, idToken: "t", http: fs)
+        #expect(items.map(\.text) == ["Linked", "Own"])
+        #expect(try await FieldSummaries.list(uid: "u1", projectID: "fv-1", fieldVisit: nil, idToken: "t", http: fs).map(\.text) == ["Own"])
+    }
 }

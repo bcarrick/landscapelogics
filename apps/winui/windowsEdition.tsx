@@ -22,7 +22,7 @@ import { unreadFieldProjectIds } from '@landscapelogics/studio/cloud/fieldVisitM
 import { SignIn, SignInBusy } from '@landscapelogics/studio/ui/SignIn';
 import { AccountChip } from '@landscapelogics/studio/ui/AccountChip';
 import { AccessDialog } from '@landscapelogics/studio/ui/AccessDialog';
-import { FieldSummariesList } from '@landscapelogics/studio/ui/FieldSummaries';
+import { FieldSummariesList, SiteVisitNotes } from '@landscapelogics/studio/ui/FieldSummaries';
 import { FieldVisitsInbox, newVisitCount, useAutomaticFieldVisitImports, useFieldVisitSeen } from '@landscapelogics/studio/ui/FieldVisits';
 import { AiDesignDialog } from '@landscapelogics/studio/ai/AiDesignDialog';
 import { ShareButton } from '@landscapelogics/studio/share/ShareButton';
@@ -133,6 +133,7 @@ export const edition: Edition = {
     },
   },
   FieldSummariesList,
+  SiteVisitNotes,
   AiDesignDialog,
   AccessDialog,
   ShareButton,

@@ -7,6 +7,8 @@ import SwiftUI
 
 struct FieldSummariesSection: View {
     let projectID: String
+    /// Set on a design imported from a Field visit: its briefs may be on the phone's linked project.
+    var fieldVisit: FieldVisitOrigin? = nil
 
     private enum LoadState: Equatable {
         case loading, signedOut, denied, failed(String), ready([FieldSummary])
@@ -30,7 +32,7 @@ struct FieldSummariesSection: View {
                     .disabled(state == .loading || !account.isSignedIn)
             }
         }
-        .task(id: "\(projectID)|\(account.uid ?? "")") { await load() }
+        .task(id: "\(projectID)|\(fieldVisit?.linkedProjectId ?? "")|\(account.uid ?? "")") { await load() }
     }
 
     @ViewBuilder private var content: some View {
@@ -76,7 +78,8 @@ struct FieldSummariesSection: View {
         state = .loading
         do {
             let session = try await account.validSession()
-            state = .ready(try await FieldSummaries.list(uid: uid, projectID: projectID, idToken: session.idToken, http: account.http))
+            state = .ready(try await FieldSummaries.list(uid: uid, projectID: projectID, fieldVisit: fieldVisit,
+                                                         idToken: session.idToken, http: account.http))
         } catch FieldSummaries.LoadError.denied {
             state = .denied
         } catch {

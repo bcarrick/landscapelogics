@@ -215,7 +215,10 @@ private struct ProjectInspector: View {
             AnalysisSections(project: project, model: model, edit: edit)
         case .details:
             ProjectCRMDetailsSection(project: project, edit: edit)
-            if features.isOn(.fieldVisits) { FieldSummariesSection(projectID: project.id) }
+            if features.isOn(.fieldVisits) {
+                SiteVisitNotesSection(project: project)
+                FieldSummariesSection(projectID: project.id, fieldVisit: project.fieldVisit)
+            }
         }
     }
 

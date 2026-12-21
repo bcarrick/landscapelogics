@@ -1,7 +1,13 @@
 // "Reviewed field summaries": read-only list of AI summaries reviewed and saved in Landscape Logics Field on a phone.
 // Used in the desktop Details tab (Panel.tsx) and the mobile viewer's Details tab (MobileEditor.tsx).
+// SiteVisitNotes: the newest one, sorted under its headings with the visit's photos beside the lines that name them,
+// in the client's Requirements (crm/ProjectCrmSection.tsx). Design with AI starts from the same brief.
+import { useEffect, useMemo, useState } from 'react';
 import { CloudOff, Loader2, Lock, Smartphone } from 'lucide-react';
 import { useFieldSummaries, type FieldSummariesState } from '../cloud/fieldSummaries';
+import { listMedia, syncMedia, type MediaItem } from '../app/persistence';
+import { fieldPhotoMediaId } from '../app/fieldVisitImport';
+import { parseVisitBrief, photoIdForNumber } from '../crm/visitNotes';
 import { useStore } from '../app/store';
 import { cx } from './kit';
 
@@ -17,8 +23,9 @@ export function summariesCountLabel(s: FieldSummariesState) {
 
 /** The list itself; `variant` picks desktop inspector or mobile sheet styling. */
 export function FieldSummariesList({ variant = 'desktop' }: { variant?: 'desktop' | 'mobile' }) {
-  const projectId = useStore((s) => s.project.id);
-  const s = useFieldSummaries(projectId);
+  const id = useStore((s) => s.project.id);
+  const fieldVisit = useStore((s) => s.project.fieldVisit);
+  const s = useFieldSummaries({ id, fieldVisit });
   return <FieldSummariesView state={s} variant={variant} />;
 }
 
@@ -55,6 +62,119 @@ export function FieldSummariesView({ state: s, variant }: { state: FieldSummarie
   return (
     <div className={cx('fs', variant === 'mobile' && 'fs-mobile')} aria-label="Reviewed field summaries">
       {body}
+    </div>
+  );
+}
+
+/** The open design's Field photos on this device, by imported photo id, as object URLs (revoked when they change). */
+function useFieldPhotoUrls(projectId: string, wanted: string[]): Map<string, string> {
+  const [items, setItems] = useState<MediaItem[]>([]);
+  const key = wanted.join(',');
+  useEffect(() => {
+    if (!key) {
+      setItems([]);
+      return;
+    }
+    let live = true;
+    const ids = new Set(key.split(',').map((photoId) => fieldPhotoMediaId(projectId, photoId)));
+    const load = () => listMedia(projectId).then((all) => live && setItems(all.filter((m) => ids.has(m.id))));
+    // What's on this device first, then what the account has from the computer that imported the visit.
+    void load().then(() => syncMedia(projectId)).then((changed) => {
+      if (changed && live) void load();
+    });
+    return () => {
+      live = false;
+    };
+  }, [projectId, key]);
+  const urls = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const it of items) m.set(it.id, URL.createObjectURL(it.blob));
+    return m;
+  }, [items]);
+  useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls]);
+  return useMemo(() => {
+    const byPhoto = new Map<string, string>();
+    for (const photoId of key ? key.split(',') : []) {
+      const url = urls.get(fieldPhotoMediaId(projectId, photoId));
+      if (url) byPhoto.set(photoId, url);
+    }
+    return byPhoto;
+  }, [urls, key, projectId]);
+}
+
+/**
+ * Dan's sorted walk and talk notes from the newest brief reviewed in Field, in the client's Requirements: each heading
+ * (client wishes, problems, measurements…) with its lines, and the visit's photos beside the lines that name them.
+ */
+export function SiteVisitNotes() {
+  const id = useStore((s) => s.project.id);
+  const fieldVisit = useStore((s) => s.project.fieldVisit);
+  const state = useFieldSummaries({ id, fieldVisit });
+  const latest = state.status === 'ready' ? state.items.find((it) => it.text.trim()) : undefined;
+  const sections = useMemo(() => (latest ? parseVisitBrief(latest.text) : []), [latest]);
+  const photoIds = useMemo(() => {
+    const out: string[] = [];
+    for (const sec of sections) for (const line of sec.lines) for (const n of line.photos) {
+      const pid = photoIdForNumber(fieldVisit, n);
+      if (pid && !out.includes(pid)) out.push(pid);
+    }
+    return out;
+  }, [sections, fieldVisit]);
+  const urls = useFieldPhotoUrls(id, photoIds);
+  const [open, setOpen] = useState<string | null>(null);
+  if (!latest || !sections.length) return null;
+  const earlier = state.status === 'ready' ? state.items.length - 1 : 0;
+  return (
+    <div className="svn" aria-label="Site visit notes">
+      <div className="svn-head">
+        <Smartphone size={12} />
+        <span>From the site visit · {fmtReviewed(latest.reviewedAt)} in Landscape Logics Field</span>
+      </div>
+      {sections.map((sec, si) => (
+        <div key={`${sec.heading}-${si}`} className="svn-section">
+          {sec.heading && <div className="svn-heading">{sec.heading}</div>}
+          <ul className="svn-lines">
+            {sec.lines.map((line, li) => {
+              const pics = line.photos
+                .map((n) => ({ n, pid: photoIdForNumber(fieldVisit, n) }))
+                .map(({ n, pid }) => ({ n, pid, url: pid ? urls.get(pid) : undefined }))
+                .filter((p): p is { n: number; pid: string; url: string } => !!p.url);
+              const shown = pics.find((p) => `${si}.${li}.${p.pid}` === open);
+              return (
+                <li key={li} className="svn-line">
+                  <div className="svn-row">
+                    <span className="svn-text">{line.text}</span>
+                    {pics.length > 0 && (
+                      <span className="svn-thumbs">
+                        {pics.map((p) => (
+                          <button
+                            key={p.pid}
+                            type="button"
+                            className={cx('svn-thumb', shown?.pid === p.pid && 'on')}
+                            title={`Photo ${p.n}`}
+                            aria-label={`Show photo ${p.n}`}
+                            aria-pressed={shown?.pid === p.pid}
+                            onClick={() => setOpen((o) => (o === `${si}.${li}.${p.pid}` ? null : `${si}.${li}.${p.pid}`))}
+                          >
+                            <img src={p.url} alt={`Photo ${p.n} from the site visit`} />
+                          </button>
+                        ))}
+                      </span>
+                    )}
+                  </div>
+                  {shown && <img className="svn-photo" src={shown.url} alt={`Photo ${shown.n} from the site visit`} />}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+      {earlier > 0 && (
+        <div className="crm-empty-mini">
+          {earlier} earlier brief{earlier === 1 ? ' is' : 's are'} under Reviewed field summaries.
+        </div>
+      )}
+      <div className="crm-empty-mini">Design with AI adds these notes to what it starts from.</div>
     </div>
   );
 }

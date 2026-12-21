@@ -75,6 +75,8 @@ export interface Edition {
   AIRoutingSettings?: ComponentType;
   /** Field note summaries reviewed in Landscape Logics Field, for the open project. */
   FieldSummariesList: ComponentType<{ variant?: 'desktop' | 'mobile' }> | null;
+  /** The newest of those, sorted with the visit's photos, in the client's Requirements (editions with the cloud account). */
+  SiteVisitNotes?: ComponentType | null;
   AiDesignDialog: ComponentType<{ onClose: () => void; initialMode?: 'proposals' | 'edit' }> | null;
   /** Who may use this Landscape Logics (admins only). */
   AccessDialog: ComponentType<{ onClose: () => void }> | null;
