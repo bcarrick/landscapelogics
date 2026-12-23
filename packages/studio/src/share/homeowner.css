@@ -87,11 +87,28 @@ textarea {
   min-height: 0;
   display: flex;
 }
+.ho-main.no3d {
+  justify-content: center;
+}
+.ho-main.no3d .ho-stage {
+  display: none;
+}
+.ho-main.no3d .ho-side {
+  width: min(720px, 100%);
+  border-left: 0;
+}
 .ho-stage {
   position: relative;
   flex: 1;
   min-width: 0;
   background: #cfd8d3;
+}
+.ho-stage-loading {
+  align-items: center;
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  color: var(--ho-text-2);
 }
 .ho-vp {
   position: absolute;
@@ -185,6 +202,15 @@ textarea {
   margin: 4px 0 10px;
   font-size: 15px;
   font-weight: 650;
+}
+.ho-no3d {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--ho-line);
+  border-radius: 10px;
+  background: var(--ho-card);
+  color: var(--ho-text-2);
+  line-height: 1.45;
 }
 .ho-message {
   margin: 0 0 16px;
@@ -340,6 +366,9 @@ textarea {
   border-radius: 12px;
   background: var(--ho-card);
 }
+.ho-options > .ho-approve-box {
+  margin-top: 0;
+}
 .ho-approve-box h2 {
   display: flex;
   align-items: center;
@@ -490,6 +519,10 @@ textarea {
   }
   .ho-head h1 {
     font-size: 16px;
+  }
+  .ho-download-btn {
+    width: 100%;
+    justify-content: center;
   }
 }
 @media (max-width: 820px) {

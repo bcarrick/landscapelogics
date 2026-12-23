@@ -111,6 +111,7 @@ export function SiteVisitNotes() {
   const fieldVisit = useStore((s) => s.project.fieldVisit);
   const state = useFieldSummaries({ id, fieldVisit });
   const latest = state.status === 'ready' ? state.items.find((it) => it.text.trim()) : undefined;
+  const usableCount = state.status === 'ready' ? state.items.filter((it) => it.text.trim()).length : 0;
   const sections = useMemo(() => (latest ? parseVisitBrief(latest.text) : []), [latest]);
   const photoIds = useMemo(() => {
     const out: string[] = [];
@@ -123,7 +124,7 @@ export function SiteVisitNotes() {
   const urls = useFieldPhotoUrls(id, photoIds);
   const [open, setOpen] = useState<string | null>(null);
   if (!latest || !sections.length) return null;
-  const earlier = state.status === 'ready' ? state.items.length - 1 : 0;
+  const earlier = Math.max(0, usableCount - 1);
   return (
     <div className="svn" aria-label="Site visit notes">
       <div className="svn-head">

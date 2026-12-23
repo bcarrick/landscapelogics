@@ -151,15 +151,22 @@ public enum VisitNotes {
 
     /// The briefs from each source that count for the design, newest first, each once.
     public static func merge(_ lists: [(source: Source, items: [FieldSummary])]) -> [FieldSummary] {
-        var seen = Set<String>()
-        var all: [FieldSummary] = []
+        var byID: [String: FieldSummary] = [:]
         for (source, items) in lists {
             for it in items {
                 if let visit = source.visitID, it.visitId != visit { continue }
-                guard seen.insert("\(source.projectID)/\(it.id)").inserted else { continue }
-                all.append(it)
+                if let existing = byID[it.id] {
+                    switch (existing.reviewedAt, it.reviewedAt) {
+                    case (_, nil): continue
+                    case (nil, _): byID[it.id] = it
+                    case let (old?, new?) where new > old: byID[it.id] = it
+                    default: continue
+                    }
+                } else {
+                    byID[it.id] = it
+                }
             }
         }
-        return FieldSummaries.sorted(all)
+        return FieldSummaries.sorted(Array(byID.values))
     }
 }

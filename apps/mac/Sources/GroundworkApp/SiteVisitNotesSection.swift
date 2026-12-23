@@ -21,7 +21,9 @@ struct SiteVisitNotesSection: View {
     var body: some View {
         Group {
             if let brief, !sections.isEmpty {
-                InspectorSection("Site Visit Notes", id: "details-site-visit-notes", open: true) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Divider()
+                    Text("Site visit notes").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     Label("\(brief.reviewedAt.map { "Reviewed \($0.formatted(date: .abbreviated, time: .shortened))" } ?? "Review date pending") in Landscape Logics Field",
                           systemImage: "iphone")
                         .font(.caption)
@@ -112,11 +114,12 @@ struct SiteVisitNotesSection: View {
         }
         let items = (try? await FieldSummaries.list(uid: uid, projectID: project.id, fieldVisit: project.fieldVisit,
                                                     idToken: session.idToken, http: account.http)) ?? []
-        let newest = items.first { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        let usable = items.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        let newest = usable.first
         let parsed = newest.map { VisitNotes.parse($0.text) } ?? []
         brief = newest
         sections = parsed
-        earlier = max(0, items.count - 1)
+        earlier = max(0, usable.count - 1)
         // The photos the brief names, unpacked from the visit package cached on this Mac (off the main thread).
         var wanted: [String] = []
         for section in parsed {

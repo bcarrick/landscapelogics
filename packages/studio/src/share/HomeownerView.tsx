@@ -1,17 +1,17 @@
 // The homeowner's proposal page (/p/{shareId}): no account. Spin around each design option in 3D, compare them,
 // pick a favorite, send comments, approve the option they want to go ahead with, and download the proposal PDF. Data: shareCloud.ts. The 3D view is Studio's own viewport
 // in view-only mode, fed from the shared store with the downloaded design.
-import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Box, Eye, Camera, Sun, Sunset, Moon, Heart, Send, Check, Loader2, MessageSquare, RotateCw, Download, BadgeCheck } from 'lucide-react';
-import { store, useStore } from '../app/store';
-import { Viewport3D, setViewport, viewport } from '../three/Viewport3D';
+import { Component, Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Heart, Send, Check, Loader2, MessageSquare, Download, BadgeCheck } from 'lucide-react';
 import { fmtMoney } from '../lib/units';
 import { hasWebGL2 } from '../ui/webgl';
-import { downloadSharePdf, loadShare, loadShareDesign, submitFeedback } from './shareCloud';
+import { downloadSharePdf, loadShare, submitFeedback } from './shareCloud';
 import { FEEDBACK_NAME_MAX, FEEDBACK_TEXT_MAX, optionCardViewLabel, type ShareDoc, type ShareOption } from './shareModel';
 import './homeowner.css';
 
-type Load = { state: 'loading' } | { state: 'missing' } | { state: 'error'; message: string } | { state: 'ready'; share: ShareDoc };
+const Homeowner3D = lazy(() => import('./Homeowner3D').then((m) => ({ default: m.Homeowner3D })));
+
+type Load = { state: 'loading' } | { state: 'missing' } | { state: 'error' } | { state: 'ready'; share: ShareDoc };
 
 const localKey = (id: string, k: string) => `groundwork.share.${id}.${k}`;
 const readLocal = (k: string) => {
@@ -53,13 +53,17 @@ export function HomeownerView({ shareId }: { shareId: string }) {
   useEffect(() => {
     loadShare(shareId)
       .then((share) => setLoad(share && share.options.length ? { state: 'ready', share } : { state: 'missing' }))
-      .catch((e) => setLoad({ state: 'error', message: e instanceof Error ? e.message : String(e) }));
+      .catch((e) => {
+        console.error('Could not load homeowner proposal', e);
+        setLoad({ state: 'error' });
+      });
   }, [shareId]);
 
   if (load.state === 'loading') return <Centered><Loader2 className="ho-spin" size={22} /> Opening your proposal…</Centered>;
   if (load.state === 'missing')
     return <Centered>This proposal link isn’t available any more. Ask your landscape designer for a new one.</Centered>;
-  if (load.state === 'error') return <Centered>Couldn’t open this proposal: {load.message}</Centered>;
+  if (load.state === 'error')
+    return <Centered>Couldn’t open this proposal. Check your connection and try again, or ask your landscape designer for a new link.</Centered>;
   return (
     <ProposalBoundary shareId={shareId}>
       <Proposal shareId={shareId} share={load.share} />
@@ -104,7 +108,6 @@ class ProposalBoundary extends Component<{ shareId: string; children: ReactNode 
           >
             Reload the page
           </button>
-          <p className="ho-problem-detail">{this.state.error.message}</p>
         </div>
       </div>
     );
@@ -117,68 +120,30 @@ function Centered({ children }: { children: React.ReactNode }) {
 
 function Proposal({ shareId, share }: { shareId: string; share: ShareDoc }) {
   const [activeId, setActiveId] = useState(share.options[0].id);
-  const [designState, setDesignState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [favorite, setFavorite] = useState(() => readLocal(localKey(shareId, 'favorite')));
+  const [favoriteError, setFavoriteError] = useState(false);
   const [approval, setApproval] = useState<SavedApproval | null>(() => readApproval(shareId));
   /** The option whose Approve form is open. */
   const [approving, setApproving] = useState<string | null>(null);
   const [pdfState, setPdfState] = useState<'idle' | 'busy' | 'error'>('idle');
   const active = share.options.find((o) => o.id === activeId) ?? share.options[0];
-  const vpHost = useRef<HTMLDivElement>(null);
 
-  const [hasDesign, setHasDesign] = useState(false);
   // Without 3D graphics (turned off, or an old device) the page still shows the options, prices and comment box.
   const [no3d, setNo3d] = useState(() => !hasWebGL2());
   useEffect(() => {
     document.title = `${share.title || 'Your landscape proposal'}${share.company ? ` · ${share.company}` : ''}`;
-    store.set({ viewOnly: true, tool: 'select', presentation: false, walk: null });
   }, []);
-  // Start the 3D view once the first design is here, so a slow phone spends its first seconds downloading.
-  useEffect(() => {
-    if (!hasDesign || no3d) return;
-    let vp: Viewport3D;
-    try {
-      vp = new Viewport3D(vpHost.current!);
-    } catch {
-      setNo3d(true);
-      return;
-    }
-    setViewport(vp);
-    return () => {
-      vp.dispose();
-      setViewport(null);
-    };
-  }, [hasDesign, no3d]);
-
-  useEffect(() => {
-    let live = true;
-    setDesignState('loading');
-    loadShareDesign(shareId, active)
-      .then((p) => {
-        if (!live) return;
-        store.loadProject(p);
-        store.set({ viewOnly: true, selection: [] });
-        setHasDesign(true);
-        setDesignState('ready');
-      })
-      .catch(() => live && setDesignState('error'));
-    return () => {
-      live = false;
-    };
-  }, [shareId, active.id, active.version]);
-
-  // Load the other options in the background so switching is instant.
-  useEffect(() => {
-    if (designState === 'ready') for (const o of share.options) void loadShareDesign(shareId, o).catch(() => undefined);
-  }, [designState]);
 
   const pickFavorite = async (o: ShareOption) => {
+    const before = favorite;
+    setFavoriteError(false);
     setFavorite(o.id);
-    writeLocal(localKey(shareId, 'favorite'), o.id);
     try {
       await submitFeedback(shareId, share, { kind: 'favorite', optionId: o.id, name: readLocal('groundwork.share.name'), text: '' });
+      writeLocal(localKey(shareId, 'favorite'), o.id);
     } catch {
-      /* the comment box reports failures; a lost favorite is retried on the next click */
+      setFavorite(before);
+      setFavoriteError(true);
     }
   };
 
@@ -192,7 +157,6 @@ function Proposal({ shareId, share }: { shareId: string; share: ShareDoc }) {
       setPdfState('error');
     }
   };
-  const approvingOption = approving ? share.options.find((o) => o.id === approving) ?? null : null;
   const approvedOption = approval ? share.options.find((o) => o.id === approval.optionId) ?? null : null;
 
   return (
@@ -205,38 +169,25 @@ function Proposal({ shareId, share }: { shareId: string; share: ShareDoc }) {
         </div>
       </header>
 
-      <div className="ho-main">
-        <section className="ho-stage" aria-label="3D view">
-          <div className="ho-vp" ref={vpHost} />
-          {no3d ? (
-            <div className="ho-vp-cover">
-              This device can’t show the 3D view. Open this link on a computer or a newer phone to spin around the
-              design. You can still compare the options, pick a favorite and send comments here.
-            </div>
-          ) : designState !== 'ready' && (
-            <div className="ho-vp-cover">
-              {designState === 'loading' ? (
-                <>
-                  <Loader2 className="ho-spin" size={20} /> Loading {active.label}…
-                </>
-              ) : (
-                'This design couldn’t be loaded. Reload the page to try again.'
-              )}
-            </div>
-          )}
-          <div className="ho-vp-title">
-            {active.label}
-            {favorite === active.id && <Heart size={14} fill="currentColor" />}
-          </div>
-          {!no3d && <ViewChips />}
-          {!no3d && (
-            <div className="ho-hint">
-              <RotateCw size={13} /> Drag to spin · scroll or pinch to zoom
-            </div>
-          )}
-        </section>
+      <div className={'ho-main' + (no3d ? ' no3d' : '')}>
+        {!no3d && (
+          <Suspense fallback={<section className="ho-stage ho-stage-loading"><Loader2 className="ho-spin" size={20} /> Opening 3D…</section>}>
+            <Homeowner3D
+              shareId={shareId}
+              options={share.options}
+              active={active}
+              favorite={favorite === active.id}
+              onUnavailable={() => setNo3d(true)}
+            />
+          </Suspense>
+        )}
 
         <aside className="ho-side">
+          {no3d && (
+            <div className="ho-no3d">
+              3D isn’t available on this device. You can still compare the options, choose a favorite, approve one and send comments.
+            </div>
+          )}
           {share.message && <p className="ho-message">{share.message}</p>}
           {approvedOption && approval && (
             <div className="ho-approved" role="status">
@@ -261,34 +212,38 @@ function Proposal({ shareId, share }: { shareId: string; share: ShareDoc }) {
           </h2>
           <div className="ho-options">
             {share.options.map((o) => (
-              <OptionCard
-                key={o.id}
-                option={o}
-                active={o.id === active.id}
-                favorite={o.id === favorite}
-                showPrice={share.showPrices}
-                onView={() => setActiveId(o.id)}
-                onFavorite={() => void pickFavorite(o)}
-                approved={approval?.optionId === o.id}
-                onApprove={() => setApproving(o.id)}
-                single={share.options.length === 1}
-                no3d={no3d}
-              />
+              <Fragment key={o.id}>
+                <OptionCard
+                  option={o}
+                  active={o.id === active.id}
+                  favorite={o.id === favorite}
+                  showPrice={share.showPrices}
+                  onView={() => setActiveId(o.id)}
+                  onFavorite={() => void pickFavorite(o)}
+                  approved={approval?.optionId === o.id}
+                  onApprove={() => {
+                    setActiveId(o.id);
+                    setApproving(o.id);
+                  }}
+                  single={share.options.length === 1}
+                  no3d={no3d}
+                />
+                {approving === o.id && (
+                  <ApproveBox
+                    shareId={shareId}
+                    share={share}
+                    option={o}
+                    onCancel={() => setApproving(null)}
+                    onApproved={(a) => {
+                      setApproval(a);
+                      setApproving(null);
+                    }}
+                  />
+                )}
+              </Fragment>
             ))}
           </div>
-          {approvingOption && (
-            <ApproveBox
-              key={approvingOption.id}
-              shareId={shareId}
-              share={share}
-              option={approvingOption}
-              onCancel={() => setApproving(null)}
-              onApproved={(a) => {
-                setApproval(a);
-                setApproving(null);
-              }}
-            />
-          )}
+          {favoriteError && <div className="ho-err" role="alert">Couldn’t save your favorite. Try again.</div>}
           <FeedbackBox shareId={shareId} share={share} activeId={active.id} />
           <footer className="ho-foot">
             {share.designer ? `Designed by ${share.designer}` : ''}
@@ -339,7 +294,7 @@ function OptionCard(p: {
       </button>
       <div className="ho-card-actions">
         {!p.single && (
-          <button className={'ho-fav' + (p.favorite ? ' on' : '')} onClick={p.onFavorite}>
+          <button className={'ho-fav' + (p.favorite ? ' on' : '')} onClick={p.onFavorite} aria-pressed={p.favorite}>
             <Heart size={14} fill={p.favorite ? 'currentColor' : 'none'} /> {p.favorite ? 'Your favorite' : 'Make this my favorite'}
           </button>
         )}
@@ -357,43 +312,6 @@ function fmtQty(n: number) {
   return n >= 100 ? Math.round(n).toLocaleString() : String(n);
 }
 
-function ViewChips() {
-  const cameras = useStore((s) => s.project.cameras);
-  const time = useStore((s) => s.project.env.time);
-  const setTime = (t: number) => store.update((d) => void (d.env.time = t), { history: false });
-  return (
-    <div className="ho-chips">
-      <button onClick={() => viewport?.frameSite()}>
-        <Box size={14} /> Whole yard
-      </button>
-      <button onClick={() => viewport?.frameEyeLevel()}>
-        <Eye size={14} /> Eye level
-      </button>
-      {cameras.slice(0, 6).map((c) => (
-        <button
-          key={c.id}
-          onClick={() => {
-            if (c.time !== undefined) setTime(c.time);
-            viewport?.animateTo({ position: c.position, target: c.target, fov: c.fov }, 0.8);
-          }}
-        >
-          <Camera size={14} /> {c.name}
-        </button>
-      ))}
-      <span className="ho-chip-sep" />
-      <button className={time >= 7 && time < 17.5 ? 'on' : ''} onClick={() => setTime(13)} aria-label="Daytime">
-        <Sun size={14} />
-      </button>
-      <button className={time >= 17.5 && time < 20.5 ? 'on' : ''} onClick={() => setTime(19.6)} aria-label="Dusk">
-        <Sunset size={14} />
-      </button>
-      <button className={time >= 20.5 || time < 7 ? 'on' : ''} onClick={() => setTime(22)} aria-label="Night">
-        <Moon size={14} />
-      </button>
-    </div>
-  );
-}
-
 /**
  * Approving an option: the homeowner types their full name (and an optional note) and confirms. It records who
  * approved what and when, and tells the designer; it isn't a signature or a contract.
@@ -408,7 +326,7 @@ function ApproveBox(p: {
   const [name, setName] = useState(() => readLocal('groundwork.share.name'));
   const [note, setNote] = useState('');
   const [state, setState] = useState<'idle' | 'sending' | 'error'>('idle');
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLFormElement>(null);
   useEffect(() => ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), []);
   const who = p.share.company || 'your designer';
   const ok = name.trim().length > 1;
@@ -429,17 +347,24 @@ function ApproveBox(p: {
   };
 
   return (
-    <div className="ho-approve-box" ref={ref}>
+    <form
+      className="ho-approve-box"
+      ref={ref}
+      onSubmit={(e) => {
+        e.preventDefault();
+        void approve();
+      }}
+    >
       <h2>
         <BadgeCheck size={15} /> Approve {p.option.label}
       </h2>
       <p className="ho-approve-text">
         This lets {who} know you’d like to go ahead with {p.option.label}
         {p.share.showPrices && p.option.total ? ` (estimated ${fmtMoney(p.option.total)})` : ''}. They’ll be in touch about next
-        steps.
+        steps. This records your choice; it isn’t a contract or payment.
       </p>
       <label>
-        Your full name
+        Name for the approval
         <input value={name} maxLength={FEEDBACK_NAME_MAX} autoComplete="name" onChange={(e) => setName(e.target.value)} />
       </label>
       <label>
@@ -447,15 +372,15 @@ function ApproveBox(p: {
         <textarea value={note} maxLength={FEEDBACK_TEXT_MAX} rows={2} onChange={(e) => setNote(e.target.value)} />
       </label>
       <div className="ho-send-row">
-        <button className="ho-cancel" onClick={p.onCancel} disabled={state === 'sending'}>
+        <button type="button" className="ho-cancel" onClick={p.onCancel} disabled={state === 'sending'}>
           Cancel
         </button>
-        <button className="ho-send" disabled={!ok || state === 'sending'} onClick={() => void approve()}>
+        <button type="submit" className="ho-send" disabled={!ok || state === 'sending'}>
           {state === 'sending' ? <Loader2 className="ho-spin" size={14} /> : <BadgeCheck size={14} />} Approve
         </button>
       </div>
-      {state === 'error' && <div className="ho-err">Couldn’t send your approval. Check your connection and try again.</div>}
-    </div>
+      {state === 'error' && <div className="ho-err" role="alert">Couldn’t send your approval. Check your connection and try again.</div>}
+    </form>
   );
 }
 
@@ -495,7 +420,13 @@ function FeedbackBox({ shareId, share, activeId }: { shareId: string; share: Sha
   };
 
   return (
-    <div className="ho-feedback">
+    <form
+      className="ho-feedback"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void send();
+      }}
+    >
       <h2>
         <MessageSquare size={15} /> Questions or changes?
       </h2>
@@ -522,7 +453,7 @@ function FeedbackBox({ shareId, share, activeId }: { shareId: string; share: Sha
       />
       <div className="ho-send-row">
         <input value={name} maxLength={80} placeholder="Your name (optional)" onChange={(e) => setName(e.target.value)} />
-        <button className="ho-send" disabled={!text.trim() || state === 'sending'} onClick={() => void send()}>
+        <button type="submit" className="ho-send" disabled={!text.trim() || state === 'sending'}>
           {state === 'sending' ? <Loader2 className="ho-spin" size={14} /> : <Send size={14} />} Send
         </button>
       </div>
@@ -543,6 +474,6 @@ function FeedbackBox({ shareId, share, activeId }: { shareId: string; share: Sha
           ))}
         </div>
       )}
-    </div>
+    </form>
   );
 }

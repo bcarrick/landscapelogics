@@ -76,9 +76,10 @@ import Testing
             FieldSummary(id: id, text: id, visitId: visit, reviewedAt: t.map(Date.init(timeIntervalSince1970:)))
         }
         let merged = VisitNotes.merge([
-            (VisitNotes.Source(projectID: "fv-1"), [s("own", "v1", 10)]),
-            (VisitNotes.Source(projectID: "crm-9", visitID: "v1"), [s("linked-new", "v1", 30), s("other-visit", "v2", 40), s("pending", "v1", nil)]),
+            (VisitNotes.Source(projectID: "fv-1"), [s("own", "v1", 10), s("copied", "v1", 20)]),
+            (VisitNotes.Source(projectID: "crm-9", visitID: "v1"), [s("linked-new", "v1", 30), s("other-visit", "v2", 40), s("pending", "v1", nil), s("copied", "v1", 25)]),
         ])
-        #expect(merged.map(\.id) == ["linked-new", "own", "pending"])
+        #expect(merged.map(\.id) == ["linked-new", "copied", "own", "pending"])
+        #expect(merged[1].reviewedAt == Date(timeIntervalSince1970: 25))
     }
 }

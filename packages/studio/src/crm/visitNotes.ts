@@ -114,16 +114,15 @@ export function summarySources(project: { id: string; fieldVisit?: Pick<FieldVis
 export function mergeSummaries<T extends { id: string; visitId: string; reviewedAt: number | null }>(
   lists: { source: SummarySource; items: T[] }[],
 ): T[] {
-  const seen = new Set<string>();
-  const all: T[] = [];
+  const byId = new Map<string, T>();
   for (const { source, items } of lists) {
     for (const it of items) {
       if (source.visitId && it.visitId !== source.visitId) continue;
-      const key = `${source.projectId}/${it.id}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      all.push(it);
+      const existing = byId.get(it.id);
+      if (!existing || (it.reviewedAt !== null && (existing.reviewedAt === null || it.reviewedAt > existing.reviewedAt))) {
+        byId.set(it.id, it);
+      }
     }
   }
-  return all.sort((a, b) => (b.reviewedAt ?? -Infinity) - (a.reviewedAt ?? -Infinity));
+  return [...byId.values()].sort((a, b) => (b.reviewedAt ?? -Infinity) - (a.reviewedAt ?? -Infinity));
 }
