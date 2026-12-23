@@ -196,6 +196,11 @@ export function currentApproval(feedback: FeedbackEntry[]): FeedbackEntry | null
   return best;
 }
 
+/** The homeowner's current decision: approval is final, otherwise the newest favorite is provisional. */
+export function currentDecision(feedback: FeedbackEntry[]): FeedbackEntry | null {
+  return currentApproval(feedback) ?? currentFavorite(feedback);
+}
+
 /** The text a feedback entry adds to the option's CRM activity log. */
 export function feedbackActivityText(f: FeedbackEntry, optionLabel: (id: string) => string): string {
   const who = f.name || 'Homeowner';

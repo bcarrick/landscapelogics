@@ -214,6 +214,11 @@ public enum HomeownerShares {
         feedback.filter { $0.kind == .approve }.max { $0.createdAt < $1.createdAt }
     }
 
+    /// The homeowner's current decision: approval is final, otherwise the newest favorite is provisional.
+    public static func currentDecision(_ feedback: [ShareFeedback]) -> ShareFeedback? {
+        currentApproval(feedback) ?? currentFavorite(feedback)
+    }
+
     /// The homeowner's current pick: the newest favorite.
     public static func currentFavorite(_ feedback: [ShareFeedback]) -> ShareFeedback? {
         feedback.filter { $0.kind == .favorite }.max { $0.createdAt < $1.createdAt }

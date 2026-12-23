@@ -10,6 +10,7 @@ import {
   compareHighlights,
   cleanFeedback,
   currentApproval,
+  currentDecision,
   currentFavorite,
   feedbackActivityText,
   newShareId,
@@ -141,6 +142,8 @@ test('an approval needs an option and a typed name, and the newest one counts', 
   const list = [entry('1', 'approve', 'a', 10), entry('2', 'favorite', 'b', 40), entry('3', 'approve', 'b', 30, 'Start in April')];
   assert.equal(currentApproval(list)?.id, '3');
   assert.equal(currentApproval([list[1]]), null);
+  assert.equal(currentDecision(list)?.id, '3', 'approval supersedes a later favorite');
+  assert.equal(currentDecision([list[1]])?.id, '2', 'favorite is the decision before approval');
   const label = (id: string) => (id === 'a' ? 'Option A' : 'Option B');
   assert.equal(feedbackActivityText(list[2], label), 'Pat Doe approved Option B on the proposal link: “Start in April”');
   assert.equal(feedbackActivityText(list[0], label), 'Pat Doe approved Option A on the proposal link');

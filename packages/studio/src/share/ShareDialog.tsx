@@ -22,7 +22,7 @@ import {
   shareUrl,
   type PublishOption,
 } from './shareCloud';
-import { currentApproval, currentFavorite, feedbackActivityText, type FeedbackEntry, type ShareDoc } from './shareModel';
+import { currentDecision, feedbackActivityText, type FeedbackEntry, type ShareDoc } from './shareModel';
 
 const MAX_OPTIONS = 12;
 
@@ -39,7 +39,7 @@ export function ShareDialog({ client, options, onClose, onRefresh }: { client: C
   );
   const firstName = client.name.trim().split(/\s+/)[0] || 'there';
   const [message, setMessage] = useState(
-    `Hi ${firstName}, here are the designs for your yard. Spin each one around, pick your favorite, and send me any questions or changes.`,
+    `Hi ${firstName}, here are the designs for your yard. Look them over, choose your preferred option, and send me any questions or changes.`,
   );
   const [showPrices, setShowPrices] = useState(true);
   /** Attach the client's newest saved proposal PDF so the homeowner can download it. */
@@ -193,8 +193,9 @@ export function ShareDialog({ client, options, onClose, onRefresh }: { client: C
   };
 
   const url = share ? shareUrl(share.id) : '';
-  const fav = useMemo(() => currentFavorite(feedback), [feedback]);
-  const approval = useMemo(() => currentApproval(feedback), [feedback]);
+  const decision = useMemo(() => currentDecision(feedback), [feedback]);
+  const approval = decision?.kind === 'approve' ? decision : null;
+  const fav = decision?.kind === 'favorite' ? decision : null;
   const labelOf = (id: string) => share?.options.find((o) => o.id === id)?.label ?? labels[id] ?? 'Removed option';
   const comments = feedback.filter((f) => f.kind === 'comment');
   const mailto = share
@@ -241,7 +242,7 @@ export function ShareDialog({ client, options, onClose, onRefresh }: { client: C
                   <div className="share-muted" style={{ fontSize: 11.5 }}>
                     {share.revoked
                       ? 'This link is turned off. The homeowner sees “no longer available”.'
-                      : `Anyone with this link can view ${share.options.length} option${share.options.length === 1 ? '' : 's'}, send feedback and approve an option${share.pdf ? ', and download the proposal PDF' : ''}. No account needed. Last updated ${new Date(share.updatedAt).toLocaleString()}.`}
+                      : `Anyone with this link can view ${share.options.length} option${share.options.length === 1 ? '' : 's'} and choose one${share.pdf ? ', and download the proposal PDF' : ''}. No account needed. Last updated ${new Date(share.updatedAt).toLocaleString()}.`}
                   </div>
                 </div>
               )}

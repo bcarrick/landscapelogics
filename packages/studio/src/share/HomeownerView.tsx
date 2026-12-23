@@ -1,5 +1,6 @@
 // The homeowner's proposal page (/p/{shareId}): no account. Spin around each design option in 3D, compare them,
-// pick a favorite, send comments, approve the option they want to go ahead with, and download the proposal PDF. Data: shareCloud.ts. The 3D view is Studio's own viewport
+// choose an option (favorite for now or approved to go ahead), send comments, and download the proposal PDF.
+// Data: shareCloud.ts. The 3D view is Studio's own viewport.
 // in view-only mode, fed from the shared store with the downloaded design.
 import { Component, Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Heart, Send, Check, Loader2, MessageSquare, Download, BadgeCheck } from 'lucide-react';
@@ -121,10 +122,10 @@ function Centered({ children }: { children: React.ReactNode }) {
 function Proposal({ shareId, share }: { shareId: string; share: ShareDoc }) {
   const [activeId, setActiveId] = useState(share.options[0].id);
   const [favorite, setFavorite] = useState(() => readLocal(localKey(shareId, 'favorite')));
-  const [favoriteError, setFavoriteError] = useState(false);
+  const [choiceError, setChoiceError] = useState(false);
   const [approval, setApproval] = useState<SavedApproval | null>(() => readApproval(shareId));
-  /** The option whose Approve form is open. */
-  const [approving, setApproving] = useState<string | null>(null);
+  /** The option whose choice panel is open. */
+  const [choosing, setChoosing] = useState<string | null>(null);
   const [pdfState, setPdfState] = useState<'idle' | 'busy' | 'error'>('idle');
   const active = share.options.find((o) => o.id === activeId) ?? share.options[0];
 
@@ -134,16 +135,18 @@ function Proposal({ shareId, share }: { shareId: string; share: ShareDoc }) {
     document.title = `${share.title || 'Your landscape proposal'}${share.company ? ` · ${share.company}` : ''}`;
   }, []);
 
-  const pickFavorite = async (o: ShareOption) => {
+  const pickFavorite = async (o: ShareOption): Promise<boolean> => {
     const before = favorite;
-    setFavoriteError(false);
+    setChoiceError(false);
     setFavorite(o.id);
     try {
       await submitFeedback(shareId, share, { kind: 'favorite', optionId: o.id, name: readLocal('groundwork.share.name'), text: '' });
       writeLocal(localKey(shareId, 'favorite'), o.id);
+      return true;
     } catch {
       setFavorite(before);
-      setFavoriteError(true);
+      setChoiceError(true);
+      return false;
     }
   };
 
@@ -185,7 +188,7 @@ function Proposal({ shareId, share }: { shareId: string; share: ShareDoc }) {
         <aside className="ho-side">
           {no3d && (
             <div className="ho-no3d">
-              3D isn’t available on this device. You can still compare the options, choose a favorite, approve one and send comments.
+              3D isn’t available on this device. You can still compare the options, choose one and send comments.
             </div>
           )}
           {share.message && <p className="ho-message">{share.message}</p>}
@@ -217,33 +220,39 @@ function Proposal({ shareId, share }: { shareId: string; share: ShareDoc }) {
                   option={o}
                   active={o.id === active.id}
                   favorite={o.id === favorite}
+                  decision={approval ? (approval.optionId === o.id ? 'approved' : null) : o.id === favorite ? 'favorite' : null}
                   showPrice={share.showPrices}
                   onView={() => setActiveId(o.id)}
-                  onFavorite={() => void pickFavorite(o)}
-                  approved={approval?.optionId === o.id}
-                  onApprove={() => {
+                  locked={approval !== null}
+                  onChoose={() => {
                     setActiveId(o.id);
-                    setApproving(o.id);
+                    setChoosing(o.id);
                   }}
-                  single={share.options.length === 1}
                   no3d={no3d}
                 />
-                {approving === o.id && (
-                  <ApproveBox
+                {choosing === o.id && !approval && (
+                  <DecisionBox
                     shareId={shareId}
                     share={share}
                     option={o}
-                    onCancel={() => setApproving(null)}
+                    onCancel={() => setChoosing(null)}
+                    onFavorite={async () => {
+                      const saved = await pickFavorite(o);
+                      if (saved) setChoosing(null);
+                      return saved;
+                    }}
                     onApproved={(a) => {
                       setApproval(a);
-                      setApproving(null);
+                      setFavorite('');
+                      writeLocal(localKey(shareId, 'favorite'), '');
+                      setChoosing(null);
                     }}
                   />
                 )}
               </Fragment>
             ))}
           </div>
-          {favoriteError && <div className="ho-err" role="alert">Couldn’t save your favorite. Try again.</div>}
+          {choiceError && <div className="ho-err" role="alert">Couldn’t save your choice. Try again.</div>}
           <FeedbackBox shareId={shareId} share={share} activeId={active.id} />
           <footer className="ho-foot">
             {share.designer ? `Designed by ${share.designer}` : ''}
@@ -260,19 +269,17 @@ function OptionCard(p: {
   option: ShareOption;
   active: boolean;
   favorite: boolean;
+  decision: 'favorite' | 'approved' | null;
   showPrice: boolean;
-  single: boolean;
   /** This device can't show the 3D view, so the card selects the option instead of showing it in 3D. */
   no3d?: boolean;
-  /** The homeowner approved this option. */
-  approved?: boolean;
+  locked: boolean;
   onView: () => void;
-  onFavorite: () => void;
-  onApprove?: () => void;
+  onChoose: () => void;
 }) {
   const o = p.option;
   return (
-    <div className={'ho-card' + (p.active ? ' active' : '') + (p.favorite ? ' fav' : '') + (p.approved ? ' approved' : '')}>
+    <div className={'ho-card' + (p.active ? ' active' : '') + (p.favorite ? ' fav' : '') + (p.decision === 'approved' ? ' approved' : '')}>
       <button className="ho-card-main" onClick={p.onView} aria-pressed={p.active}>
         <div className="ho-card-top">
           <b>{o.label}</b>
@@ -293,16 +300,15 @@ function OptionCard(p: {
         <span className="ho-card-view">{optionCardViewLabel(p.active, !!p.no3d)}</span>
       </button>
       <div className="ho-card-actions">
-        {!p.single && (
-          <button className={'ho-fav' + (p.favorite ? ' on' : '')} onClick={p.onFavorite} aria-pressed={p.favorite}>
-            <Heart size={14} fill={p.favorite ? 'currentColor' : 'none'} /> {p.favorite ? 'Your favorite' : 'Make this my favorite'}
-          </button>
-        )}
-        {p.onApprove && (
-          <button className={'ho-approve' + (p.approved ? ' on' : '')} onClick={p.onApprove} disabled={p.approved}>
-            <BadgeCheck size={14} /> {p.approved ? 'Approved' : 'Approve this option'}
-          </button>
-        )}
+        <button
+          className={'ho-choose' + (p.decision ? ' on' : '')}
+          onClick={p.onChoose}
+          disabled={p.locked}
+          aria-pressed={p.decision !== null}
+        >
+          {p.decision === 'approved' ? <BadgeCheck size={14} /> : <Heart size={14} fill={p.decision === 'favorite' ? 'currentColor' : 'none'} />}
+          {p.decision === 'approved' ? 'Approved' : p.decision === 'favorite' ? 'Your choice — change it' : p.locked ? 'Decision complete' : 'Choose this option'}
+        </button>
       </div>
     </div>
   );
@@ -313,14 +319,15 @@ function fmtQty(n: number) {
 }
 
 /**
- * Approving an option: the homeowner types their full name (and an optional note) and confirms. It records who
- * approved what and when, and tells the designer; it isn't a signature or a contract.
+ * Choosing an option: keep it provisional as a favorite, or approve it with a typed name and optional note.
+ * Approval tells the designer and closes the decision flow; it isn't a signature or a contract.
  */
-function ApproveBox(p: {
+function DecisionBox(p: {
   shareId: string;
   share: ShareDoc;
   option: ShareOption;
   onCancel: () => void;
+  onFavorite: () => Promise<boolean>;
   onApproved: (a: SavedApproval) => void;
 }) {
   const [name, setName] = useState(() => readLocal('groundwork.share.name'));
@@ -348,7 +355,7 @@ function ApproveBox(p: {
 
   return (
     <form
-      className="ho-approve-box"
+      className="ho-decision-box"
       ref={ref}
       onSubmit={(e) => {
         e.preventDefault();
@@ -356,13 +363,24 @@ function ApproveBox(p: {
       }}
     >
       <h2>
-        <BadgeCheck size={15} /> Approve {p.option.label}
+        <Heart size={15} /> Choose {p.option.label}
       </h2>
       <p className="ho-approve-text">
-        This lets {who} know you’d like to go ahead with {p.option.label}
-        {p.share.showPrices && p.option.total ? ` (estimated ${fmtMoney(p.option.total)})` : ''}. They’ll be in touch about next
-        steps. This records your choice; it isn’t a contract or payment.
+        Mark this as your favorite for now, or approve it to let {who} know you’d like to go ahead
+        {p.share.showPrices && p.option.total ? ` (estimated ${fmtMoney(p.option.total)})` : ''}.
       </p>
+      <button
+        type="button"
+        className="ho-favorite-choice"
+        onClick={async () => {
+          setState('sending');
+          if (!(await p.onFavorite())) setState('idle');
+        }}
+        disabled={state === 'sending'}
+      >
+        {state === 'sending' ? <Loader2 className="ho-spin" size={15} /> : <Heart size={15} />} Keep as my favorite for now
+      </button>
+      <div className="ho-choice-divider"><span>or approve and move forward</span></div>
       <label>
         Name for the approval
         <input value={name} maxLength={FEEDBACK_NAME_MAX} autoComplete="name" onChange={(e) => setName(e.target.value)} />
@@ -376,9 +394,10 @@ function ApproveBox(p: {
           Cancel
         </button>
         <button type="submit" className="ho-send" disabled={!ok || state === 'sending'}>
-          {state === 'sending' ? <Loader2 className="ho-spin" size={14} /> : <BadgeCheck size={14} />} Approve
+          {state === 'sending' ? <Loader2 className="ho-spin" size={14} /> : <BadgeCheck size={14} />} Approve and move forward
         </button>
       </div>
+      <p className="ho-choice-note">Approval records your choice; it isn’t a contract or payment.</p>
       {state === 'error' && <div className="ho-err" role="alert">Couldn’t send your approval. Check your connection and try again.</div>}
     </form>
   );

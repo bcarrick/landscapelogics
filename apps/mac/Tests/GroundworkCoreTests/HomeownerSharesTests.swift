@@ -221,6 +221,7 @@ final class ShareFirestore: CloudHTTP, @unchecked Sendable {
         let feedback = try await HomeownerShares.feedback(shareID: id, idToken: "t", http: fs)
         let ok = try #require(HomeownerShares.currentApproval(feedback))
         #expect(ok.id == "a2" && ok.kind == .approve && ok.text == "Start in April")
+        #expect(HomeownerShares.currentDecision(feedback)?.id == "a2")
         #expect(HomeownerShares.activityText(for: ok, labels: ["prj_b": "Better"]).hasPrefix("Pat Doe approved Better on the proposal link"))
     }
 
