@@ -7,6 +7,7 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
@@ -18,6 +19,7 @@ import {
 } from 'firebase/firestore';
 import { deleteObject, getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { db, storage } from '../cloud/firebase';
+import { callable } from '../cloud/functions';
 import type { Project } from '../model/types';
 import type { OptionTier } from '../crm/types';
 import type { EstimateLine } from '../data/types';
@@ -34,6 +36,7 @@ import {
   trimProjectForShare,
   type FeedbackEntry,
   type FeedbackKind,
+  type ShareDecision,
   type ShareDoc,
   type ShareOption,
   type SharePdf,
@@ -43,6 +46,10 @@ const sharesCol = () => collection(db, 'shares');
 const shareDoc = (id: string) => doc(db, 'shares', id);
 const designsCol = (id: string) => collection(db, 'shares', id, 'designs');
 const feedbackCol = (id: string) => collection(db, 'shares', id, 'feedback');
+const submitDecision = callable<
+  { shareId: string; requestId: string; kind: 'favorite' | 'approve'; optionId: string; name: string; text: string },
+  { decision: ShareDecision; duplicate: boolean }
+>('submitShareDecision', { limitedUseAppCheckTokens: false });
 
 /** Logos are stored as data URLs in Settings; a very large one is left off the public page. */
 const LOGO_MAX = 200_000;
@@ -108,8 +115,10 @@ export async function publishShare(input: PublishInput, existingId: string | nul
   else {
     const prev = await getDoc(shareDoc(id));
     if (prev.exists()) {
-      base.createdAt = (prev.data() as ShareDoc).createdAt ?? now;
-      base.pdf = (prev.data() as ShareDoc).pdf ?? null;
+      const previous = prev.data() as ShareDoc;
+      base.createdAt = previous.createdAt ?? now;
+      base.pdf = previous.pdf ?? null;
+      if (previous.decision) base.decision = previous.decision;
     }
   }
 
@@ -156,7 +165,9 @@ export async function publishShare(input: PublishInput, existingId: string | nul
     });
   }
   onProgress?.('Publishing the link…');
-  await setDoc(shareDoc(id), { ...base, options, optionIds: options.map((o) => o.id), updatedAt: Date.now() });
+  const optionIds = options.map((o) => o.id);
+  if (base.decision && !optionIds.includes(base.decision.optionId)) delete base.decision;
+  await setDoc(shareDoc(id), { ...base, options, optionIds, updatedAt: Date.now() });
 
   // Remove designs from earlier publishes.
   const stale = (await getDocs(designsCol(id))).docs.filter((d) => !keep.has(d.id));
@@ -193,6 +204,18 @@ export async function loadShare(id: string): Promise<ShareDoc | null> {
     if ((e as { code?: string }).code === 'permission-denied') return null;
     throw e;
   }
+}
+
+/** Live public proposal state, so another tab or device sees the saved decision immediately. */
+export function watchShare(id: string, changed: (share: ShareDoc | null) => void, error: (error: unknown) => void): () => void {
+  return onSnapshot(
+    shareDoc(id),
+    (snap) => {
+      const share = snap.exists() ? (snap.data() as ShareDoc) : null;
+      changed(share?.revoked ? null : share);
+    },
+    error,
+  );
 }
 
 const designCache = new Map<string, Promise<Project>>();
@@ -241,10 +264,22 @@ export async function submitFeedback(
   id: string,
   share: ShareDoc,
   input: { kind: FeedbackKind; optionId: string; name: string; text: string },
+  requestId = newShareId(),
 ): Promise<boolean> {
   const clean = cleanFeedback(input, share);
   if (!clean) return false;
-  await addDoc(feedbackCol(id), { schemaVersion: SHARE_SCHEMA, ...clean, createdAt: serverTimestamp() });
+  if (clean.kind === 'favorite' || clean.kind === 'approve') {
+    await submitDecision({
+      shareId: id,
+      requestId,
+      kind: clean.kind,
+      optionId: clean.optionId,
+      name: clean.name,
+      text: clean.text,
+    });
+  } else {
+    await addDoc(feedbackCol(id), { schemaVersion: SHARE_SCHEMA, ...clean, createdAt: serverTimestamp() });
+  }
   return true;
 }
 

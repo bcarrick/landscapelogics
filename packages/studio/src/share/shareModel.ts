@@ -4,7 +4,8 @@
 // Firestore layout (see apps/web/firestore.rules):
 //   shares/{shareId}                       ShareDoc. Anyone with the link may get it (not list) unless revoked.
 //   shares/{shareId}/designs/{optId}_{v}_{i}  { d }  a trimmed design's JSON, split into chunks (like cloud/sync.ts)
-//   shares/{shareId}/feedback/{autoId}     FeedbackDoc. Anyone with the link may add one; only the owner reads them.
+//   shares/{shareId}/feedback/{autoId}     FeedbackDoc. Anyone with the link may comment; favorite/approval writes
+//                                          go through submitShareDecision and update the share's public decision atomically.
 // Storage (see apps/web/storage.rules):
 //   shares/{shareId}/proposal.pdf          the proposal PDF the homeowner can download (ShareDoc.pdf). Anyone with the
 //                                          link may read it while the share isn't revoked; only the owner writes it.
@@ -59,6 +60,14 @@ export interface ShareOption {
   chunks: number;
 }
 
+/** Public, server-owned summary of the homeowner's current decision. */
+export interface ShareDecision {
+  kind: 'favorite' | 'approve';
+  optionId: string;
+  /** Milliseconds since the epoch, written by the server. */
+  updatedAt: number;
+}
+
 export interface ShareDoc {
   schemaVersion: 1;
   ownerUid: string;
@@ -76,6 +85,8 @@ export interface ShareDoc {
   options: ShareOption[];
   /** The option ids again, as a flat list the security rules can check feedback against. */
   optionIds: string[];
+  /** Authoritative across devices; older links may not have one yet. */
+  decision?: ShareDecision | null;
   /** The proposal PDF the homeowner can download, if the designer attached one (older links have no field). */
   pdf?: SharePdf | null;
 }

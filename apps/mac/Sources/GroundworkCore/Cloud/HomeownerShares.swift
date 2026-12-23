@@ -3,7 +3,7 @@
 //
 //   shares/{shareId}                            the proposal: who owns it, the client, the options and their totals
 //   shares/{shareId}/designs/{optId}_{v}_{i}    { d }  a trimmed design's JSON (web app shape) in pieces
-//   shares/{shareId}/feedback/{autoId}          a homeowner's comment, favorite or approval; anyone with the link may add one
+//   shares/{shareId}/feedback/{autoId}          history; comments are public writes, decisions go through the callable
 //
 // A link can also carry a proposal PDF to download (the share's `pdf` field and Storage shares/{shareId}/proposal.pdf).
 // Only the web app attaches one for now; publishing from here keeps whatever PDF the link already has.
@@ -50,6 +50,17 @@ public struct SharePDF: Equatable, Sendable {
     var fields: [String: Any] { ["fileName": fileName, "bytes": bytes, "sourceId": sourceId, "madeAt": madeAt] }
 }
 
+/// The public, server-owned summary of the homeowner's current decision.
+public struct ShareDecision: Equatable, Sendable {
+    public enum Kind: String, Sendable { case favorite, approve }
+    public var kind: Kind
+    public var optionId: String
+    /// Milliseconds since 1970.
+    public var updatedAt: Double
+
+    var fields: [String: Any] { ["kind": kind.rawValue, "optionId": optionId, "updatedAt": updatedAt] }
+}
+
 public struct HomeownerShare: Equatable, Identifiable, Sendable {
     public var id: String
     public var ownerUid: String
@@ -68,6 +79,8 @@ public struct HomeownerShare: Equatable, Identifiable, Sendable {
     public var optionIds: [String]
     /// The proposal PDF the homeowner can download, if one is attached.
     public var pdf: SharePDF? = nil
+    /// The authoritative decision shared across homeowner devices.
+    public var decision: ShareDecision? = nil
 
     /// The public address of the link, the same one the web app gives desktop copies (shareUrl in shareCloud.ts).
     public var url: URL { HomeownerShares.url(for: id) }
@@ -84,6 +97,15 @@ public struct ShareFeedback: Equatable, Identifiable, Sendable {
     public var text: String
     /// Milliseconds since 1970.
     public var createdAt: Double
+
+    public init(id: String, kind: Kind, optionId: String, name: String, text: String, createdAt: Double) {
+        self.id = id
+        self.kind = kind
+        self.optionId = optionId
+        self.name = name
+        self.text = text
+        self.createdAt = createdAt
+    }
 }
 
 /// One design option ready to publish: its trimmed design and what the homeowner's card shows.
@@ -282,13 +304,18 @@ public enum HomeownerShares {
         if let p = f["pdf"] as? [String: Any], let name = p["fileName"] as? String {
             pdf = SharePDF(fileName: name, bytes: p["bytes"] as? Double ?? 0, sourceId: p["sourceId"] as? String ?? "", madeAt: p["madeAt"] as? Double ?? 0)
         }
+        var decision: ShareDecision?
+        if let d = f["decision"] as? [String: Any],
+           let kind = ShareDecision.Kind(rawValue: d["kind"] as? String ?? "") {
+            decision = ShareDecision(kind: kind, optionId: d["optionId"] as? String ?? "", updatedAt: d["updatedAt"] as? Double ?? 0)
+        }
         return HomeownerShare(
             id: id, ownerUid: owner, clientId: client,
             title: f["title"] as? String ?? "", clientName: f["clientName"] as? String ?? "",
             company: f["company"] as? String ?? "", designer: f["designer"] as? String ?? "", logo: f["logo"] as? String ?? "",
             message: f["message"] as? String ?? "", showPrices: f["showPrices"] as? Bool ?? true, revoked: f["revoked"] as? Bool ?? false,
             createdAt: f["createdAt"] as? Double ?? 0, updatedAt: f["updatedAt"] as? Double ?? 0,
-            options: options, optionIds: (f["optionIds"] as? [Any] ?? []).compactMap { $0 as? String }, pdf: pdf)
+            options: options, optionIds: (f["optionIds"] as? [Any] ?? []).compactMap { $0 as? String }, pdf: pdf, decision: decision)
     }
 
     static func parseFeedback(id: String, fields f: [String: Any]) -> ShareFeedback? {
@@ -338,12 +365,14 @@ public enum HomeownerShares {
             "optionIds": [Any](),
         ]
         let path = "shares/\(id)"
+        var preservedDecision: ShareDecision?
         if existingID == nil {
             try await CloudProjects.commit([CloudProjects.update(path, base)], idToken: idToken, http: http)
         } else if let prev = try await get(id, idToken: idToken, http: http) {
             if prev.createdAt > 0 { base["createdAt"] = prev.createdAt }
             // Keep a proposal PDF the web app attached (this app doesn't attach one yet).
             if let pdf = prev.pdf { base["pdf"] = pdf.fields }
+            preservedDecision = prev.decision
         }
 
         var options: [[String: Any]] = []
@@ -372,8 +401,12 @@ public enum HomeownerShares {
         }
         progress("Publishing the link…")
         var final = base
+        let optionIds = options.map { $0["id"] as? String ?? "" }
         final["options"] = options
-        final["optionIds"] = options.map { $0["id"] as? String ?? "" }
+        final["optionIds"] = optionIds
+        if let preservedDecision, optionIds.contains(preservedDecision.optionId) {
+            final["decision"] = preservedDecision.fields
+        }
         final["updatedAt"] = ms()
         try await CloudProjects.commit([CloudProjects.update(path, final)], idToken: idToken, http: http)
 

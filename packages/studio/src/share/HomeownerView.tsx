@@ -6,8 +6,8 @@ import { Component, Fragment, lazy, Suspense, useEffect, useMemo, useRef, useSta
 import { Heart, Send, Check, Loader2, MessageSquare, Download, BadgeCheck } from 'lucide-react';
 import { fmtMoney } from '../lib/units';
 import { hasWebGL2 } from '../ui/webgl';
-import { downloadSharePdf, loadShare, submitFeedback } from './shareCloud';
-import { FEEDBACK_NAME_MAX, FEEDBACK_TEXT_MAX, optionCardViewLabel, type ShareDoc, type ShareOption } from './shareModel';
+import { downloadSharePdf, submitFeedback, watchShare } from './shareCloud';
+import { FEEDBACK_NAME_MAX, FEEDBACK_TEXT_MAX, newShareId, optionCardViewLabel, type ShareDoc, type ShareOption } from './shareModel';
 import './homeowner.css';
 
 const Homeowner3D = lazy(() => import('./Homeowner3D').then((m) => ({ default: m.Homeowner3D })));
@@ -52,12 +52,18 @@ function fmtBytes(n: number) {
 export function HomeownerView({ shareId }: { shareId: string }) {
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   useEffect(() => {
-    loadShare(shareId)
-      .then((share) => setLoad(share && share.options.length ? { state: 'ready', share } : { state: 'missing' }))
-      .catch((e) => {
-        console.error('Could not load homeowner proposal', e);
+    return watchShare(
+      shareId,
+      (share) => setLoad(share && share.options.length ? { state: 'ready', share } : { state: 'missing' }),
+      (error) => {
+        if ((error as { code?: string })?.code === 'permission-denied') {
+          setLoad({ state: 'missing' });
+          return;
+        }
+        console.error('Could not load homeowner proposal', error);
         setLoad({ state: 'error' });
-      });
+      },
+    );
   }, [shareId]);
 
   if (load.state === 'loading') return <Centered><Loader2 className="ho-spin" size={22} /> Opening your proposal…</Centered>;
@@ -121,9 +127,13 @@ function Centered({ children }: { children: React.ReactNode }) {
 
 function Proposal({ shareId, share }: { shareId: string; share: ShareDoc }) {
   const [activeId, setActiveId] = useState(share.options[0].id);
-  const [favorite, setFavorite] = useState(() => readLocal(localKey(shareId, 'favorite')));
+  const [favorite, setFavorite] = useState(() => share.decision?.kind === 'favorite'
+    ? share.decision.optionId
+    : share.decision ? '' : readLocal(localKey(shareId, 'favorite')));
   const [choiceError, setChoiceError] = useState(false);
-  const [approval, setApproval] = useState<SavedApproval | null>(() => readApproval(shareId));
+  const [approval, setApproval] = useState<SavedApproval | null>(() => share.decision?.kind === 'approve'
+    ? { optionId: share.decision.optionId, name: '', at: share.decision.updatedAt }
+    : share.decision ? null : readApproval(shareId));
   /** The option whose choice panel is open. */
   const [choosing, setChoosing] = useState<string | null>(null);
   const [pdfState, setPdfState] = useState<'idle' | 'busy' | 'error'>('idle');
@@ -134,13 +144,30 @@ function Proposal({ shareId, share }: { shareId: string; share: ShareDoc }) {
   useEffect(() => {
     document.title = `${share.title || 'Your landscape proposal'}${share.company ? ` · ${share.company}` : ''}`;
   }, []);
+  useEffect(() => {
+    const decision = share.decision;
+    if (!decision) return;
+    setChoiceError(false);
+    if (decision.kind === 'approve') {
+      setFavorite('');
+      setApproval({ optionId: decision.optionId, name: '', at: decision.updatedAt });
+      writeLocal(localKey(shareId, 'favorite'), '');
+      writeLocal(localKey(shareId, 'approval'), JSON.stringify({ optionId: decision.optionId, name: '', at: decision.updatedAt }));
+    } else {
+      setFavorite(decision.optionId);
+      setApproval(null);
+      writeLocal(localKey(shareId, 'favorite'), decision.optionId);
+      writeLocal(localKey(shareId, 'approval'), '');
+    }
+    setChoosing(null);
+  }, [share.decision?.kind, share.decision?.optionId, share.decision?.updatedAt]);
 
-  const pickFavorite = async (o: ShareOption): Promise<boolean> => {
+  const pickFavorite = async (o: ShareOption, requestId: string): Promise<boolean> => {
     const before = favorite;
     setChoiceError(false);
     setFavorite(o.id);
     try {
-      await submitFeedback(shareId, share, { kind: 'favorite', optionId: o.id, name: readLocal('groundwork.share.name'), text: '' });
+      await submitFeedback(shareId, share, { kind: 'favorite', optionId: o.id, name: readLocal('groundwork.share.name'), text: '' }, requestId);
       writeLocal(localKey(shareId, 'favorite'), o.id);
       return true;
     } catch {
@@ -196,7 +223,7 @@ function Proposal({ shareId, share }: { shareId: string; share: ShareDoc }) {
             <div className="ho-approved" role="status">
               <BadgeCheck size={16} />
               <div>
-                You approved <b>{approvedOption.label}</b> on {new Date(approval.at).toLocaleDateString()}.{' '}
+                <b>{approvedOption.label}</b> was approved on {new Date(approval.at).toLocaleDateString()}.{' '}
                 {share.company || 'Your designer'} will be in touch about next steps.
               </div>
             </div>
@@ -236,8 +263,8 @@ function Proposal({ shareId, share }: { shareId: string; share: ShareDoc }) {
                     share={share}
                     option={o}
                     onCancel={() => setChoosing(null)}
-                    onFavorite={async () => {
-                      const saved = await pickFavorite(o);
+                    onFavorite={async (requestId) => {
+                      const saved = await pickFavorite(o, requestId);
                       if (saved) setChoosing(null);
                       return saved;
                     }}
@@ -327,13 +354,15 @@ function DecisionBox(p: {
   share: ShareDoc;
   option: ShareOption;
   onCancel: () => void;
-  onFavorite: () => Promise<boolean>;
+  onFavorite: (requestId: string) => Promise<boolean>;
   onApproved: (a: SavedApproval) => void;
 }) {
   const [name, setName] = useState(() => readLocal('groundwork.share.name'));
   const [note, setNote] = useState('');
   const [state, setState] = useState<'idle' | 'sending' | 'error'>('idle');
   const ref = useRef<HTMLFormElement>(null);
+  const [favoriteRequest] = useState(newShareId);
+  const [approvalRequest] = useState(newShareId);
   useEffect(() => ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), []);
   const who = p.share.company || 'your designer';
   const ok = name.trim().length > 1;
@@ -343,7 +372,12 @@ function DecisionBox(p: {
     setState('sending');
     writeLocal('groundwork.share.name', name.trim());
     try {
-      const sent = await submitFeedback(p.shareId, p.share, { kind: 'approve', optionId: p.option.id, name, text: note });
+      const sent = await submitFeedback(
+        p.shareId,
+        p.share,
+        { kind: 'approve', optionId: p.option.id, name, text: note },
+        approvalRequest,
+      );
       if (!sent) throw new Error('nothing to send');
       const a = { optionId: p.option.id, name: name.trim(), at: Date.now() };
       writeLocal(localKey(p.shareId, 'approval'), JSON.stringify(a));
@@ -374,7 +408,7 @@ function DecisionBox(p: {
         className="ho-favorite-choice"
         onClick={async () => {
           setState('sending');
-          if (!(await p.onFavorite())) setState('idle');
+          if (!(await p.onFavorite(favoriteRequest))) setState('idle');
         }}
         disabled={state === 'sending'}
       >
@@ -398,7 +432,11 @@ function DecisionBox(p: {
         </button>
       </div>
       <p className="ho-choice-note">Approval records your choice; it isn’t a contract or payment.</p>
-      {state === 'error' && <div className="ho-err" role="alert">Couldn’t send your approval. Check your connection and try again.</div>}
+      {state === 'error' && (
+        <div className="ho-err" role="alert">
+          Couldn’t complete this decision. The proposal may already be approved; reload to see its current status.
+        </div>
+      )}
     </form>
   );
 }

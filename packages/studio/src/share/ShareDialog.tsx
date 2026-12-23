@@ -193,7 +193,20 @@ export function ShareDialog({ client, options, onClose, onRefresh }: { client: C
   };
 
   const url = share ? shareUrl(share.id) : '';
-  const decision = useMemo(() => currentDecision(feedback), [feedback]);
+  const decision = useMemo(() => {
+    const saved = share?.decision;
+    if (!saved) return currentDecision(feedback);
+    const detail = feedback.find((entry) => entry.kind === saved.kind && entry.optionId === saved.optionId);
+    return detail ?? {
+      id: 'share-decision',
+      schemaVersion: 1 as const,
+      kind: saved.kind,
+      optionId: saved.optionId,
+      name: '',
+      text: '',
+      createdAt: saved.updatedAt,
+    };
+  }, [feedback, share?.decision]);
   const approval = decision?.kind === 'approve' ? decision : null;
   const fav = decision?.kind === 'favorite' ? decision : null;
   const labelOf = (id: string) => share?.options.find((o) => o.id === id)?.label ?? labels[id] ?? 'Removed option';

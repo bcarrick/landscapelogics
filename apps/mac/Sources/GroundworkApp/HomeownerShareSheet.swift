@@ -47,7 +47,7 @@ struct HomeownerShareSheet: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         if let share { linkSection(share) }
-                        if share != nil, !feedback.isEmpty { feedbackSection }
+                        if share?.decision != nil || !feedback.isEmpty { feedbackSection }
                         optionsSection
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -110,7 +110,8 @@ struct HomeownerShareSheet: View {
     }
 
     private var feedbackSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let decision = effectiveDecision()
+        return VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("Homeowner feedback").font(.headline)
                 Spacer()
@@ -119,7 +120,7 @@ struct HomeownerShareSheet: View {
                     .help("Check for new feedback")
                     .disabled(loading)
             }
-            if let decision = HomeownerShares.currentDecision(feedback), decision.kind == .approve {
+            if let decision, decision.kind == .approve {
                 let ok = decision
                 Label {
                     VStack(alignment: .leading, spacing: 2) {
@@ -129,7 +130,7 @@ struct HomeownerShareSheet: View {
                 } icon: {
                     Image(systemName: "checkmark.seal.fill").foregroundStyle(.green)
                 }
-            } else if let decision = HomeownerShares.currentDecision(feedback), decision.kind == .favorite {
+            } else if let decision, decision.kind == .favorite {
                 let fav = decision
                 Label {
                     Text("\(fav.name.isEmpty ? "The homeowner" : fav.name) picked **\(label(of: fav.optionId))** as their favorite")
@@ -145,6 +146,23 @@ struct HomeownerShareSheet: View {
                 }
             }
         }
+    }
+
+    private func effectiveDecision() -> ShareFeedback? {
+        if let saved = share?.decision {
+            if let detail = feedback.first(where: { $0.kind.rawValue == saved.kind.rawValue && $0.optionId == saved.optionId }) {
+                return detail
+            }
+            return ShareFeedback(
+                id: "share-decision",
+                kind: ShareFeedback.Kind(rawValue: saved.kind.rawValue) ?? .favorite,
+                optionId: saved.optionId,
+                name: "",
+                text: "",
+                createdAt: saved.updatedAt
+            )
+        }
+        return HomeownerShares.currentDecision(feedback)
     }
 
     private var optionsSection: some View {

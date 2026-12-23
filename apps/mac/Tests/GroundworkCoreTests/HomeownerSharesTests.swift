@@ -240,6 +240,23 @@ final class ShareFirestore: CloudHTTP, @unchecked Sendable {
         #expect(found.optionIds == ["prj_b"])
     }
 
+    @Test func updatingFromTheMacKeepsAValidDecisionButDropsRemovedOptions() async throws {
+        let fs = ShareFirestore()
+        let id = try await HomeownerShares.publish(ownerUID: uid, details: details(), options: [option("prj_a"), option("prj_b")],
+                                                   existingID: nil, idToken: "t", http: fs)
+        var share = try #require(fs.plain("shares/\(id)"))
+        share["decision"] = ["kind": "approve", "optionId": "prj_a", "updatedAt": 42.0]
+        fs.put("shares/\(id)", share)
+        _ = try await HomeownerShares.publish(ownerUID: uid, details: details(), options: [option("prj_a")],
+                                              existingID: id, idToken: "t", http: fs)
+        var found = try #require(try await HomeownerShares.get(id, idToken: "t", http: fs))
+        #expect(found.decision == ShareDecision(kind: .approve, optionId: "prj_a", updatedAt: 42))
+        _ = try await HomeownerShares.publish(ownerUID: uid, details: details(), options: [option("prj_b")],
+                                              existingID: id, idToken: "t", http: fs)
+        found = try #require(try await HomeownerShares.get(id, idToken: "t", http: fs))
+        #expect(found.decision == nil)
+    }
+
     @Test func designsAreTrimmedAndPricedWithTheWebAppsCode() throws {
         let web = try Data(contentsOf: Bundle.module.url(forResource: "Fixtures/web-project.json", withExtension: nil)!)
         let prepared = try HomeownerShares.prepare([(projectID: "prj_a", webJSON: web, label: "Good", tier: "good")])

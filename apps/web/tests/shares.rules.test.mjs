@@ -92,7 +92,7 @@ test('people who are not members, or not the owner, cannot publish or edit', asy
 test('homeowners can leave valid feedback; only the owner reads it', async () => {
   await publish();
   await assertSucceeds(addDoc(collection(anon(), 'shares', SID, 'feedback'), fb()));
-  await assertSucceeds(addDoc(collection(anon(), 'shares', SID, 'feedback'), fb({ kind: 'favorite', text: '' })));
+  await assertFails(addDoc(collection(anon(), 'shares', SID, 'feedback'), fb({ kind: 'favorite', text: '' })), 'decisions use the callable');
   await assertSucceeds(addDoc(collection(anon(), 'shares', SID, 'feedback'), fb({ optionId: '' })));
   await assertFails(addDoc(collection(anon(), 'shares', SID, 'feedback'), fb({ optionId: 'not-an-option' })));
   await assertFails(addDoc(collection(anon(), 'shares', SID, 'feedback'), fb({ kind: 'favorite', optionId: '' })));
@@ -104,23 +104,20 @@ test('homeowners can leave valid feedback; only the owner reads it', async () =>
   await assertFails(getDocs(collection(anon(), 'shares', SID, 'feedback')));
   await assertFails(getDocs(collection(as(BOB), 'shares', SID, 'feedback')));
   const all = await assertSucceeds(getDocs(collection(as(ALICE), 'shares', SID, 'feedback')));
-  assert.equal(all.size, 3);
+  assert.equal(all.size, 2);
   const one = all.docs[0];
   await assertFails(updateDoc(doc(anon(), 'shares', SID, 'feedback', one.id), { text: 'changed' }));
   await assertFails(updateDoc(doc(as(ALICE), 'shares', SID, 'feedback', one.id), { text: 'changed' }));
 });
 
-test('a homeowner approves an option with their name; approvals need an option and a name', async () => {
+test('homeowner decision writes are server-only, including after approval', async () => {
   await publish();
   const col = collection(anon(), 'shares', SID, 'feedback');
-  await assertSucceeds(addDoc(col, fb({ kind: 'approve', name: 'Pat Doe', text: '' })));
-  await assertSucceeds(addDoc(col, fb({ kind: 'approve', name: 'Pat Doe', text: 'Start in April' })));
-  await assertFails(addDoc(col, fb({ kind: 'approve', name: '' })), 'no name');
-  await assertFails(addDoc(col, fb({ kind: 'approve', optionId: '' })), 'no option');
-  await assertFails(addDoc(col, fb({ kind: 'approve', optionId: 'not-an-option' })));
+  await assertFails(addDoc(col, fb({ kind: 'approve', name: 'Pat Doe', text: '' })));
+  await assertFails(addDoc(col, fb({ kind: 'favorite', name: 'Pat Doe', text: '' })));
   await assertFails(addDoc(col, fb({ kind: 'signed' })), 'unknown kinds are refused');
-  await assertSucceeds(updateDoc(doc(as(ALICE), 'shares', SID), { revoked: true, updatedAt: 2 }));
-  await assertFails(addDoc(col, fb({ kind: 'approve', name: 'Pat Doe' })), 'not on a turned-off link');
+  await assertSucceeds(updateDoc(doc(as(ALICE), 'shares', SID), { decision: { kind: 'approve', optionId: 'p1', updatedAt: 2 }, updatedAt: 2 }));
+  await assertFails(updateDoc(doc(as(ALICE), 'shares', SID), { decision: { kind: 'approve', optionId: 'missing', updatedAt: 2 }, updatedAt: 3 }));
 });
 
 test('the owner attaches a proposal PDF; anyone with the link downloads it while the link is on', async () => {
