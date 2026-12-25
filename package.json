@@ -17,7 +17,8 @@
     "test:rules": "npm run test:rules -w @landscapelogics/web",
     "catalogs:native": "node scripts/export-native-catalogs.mjs",
     "interop:native": "node scripts/export-native-interop.mjs",
-    "features:check": "node scripts/check-feature-parity.mjs"
+    "features:check": "node scripts/check-feature-parity.mjs",
+    "scene:tv": "node apps/tv/scripts/sync-scene.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2"

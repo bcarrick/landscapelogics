@@ -1,0 +1,4 @@
+#include "Shared.xcconfig"
+PRODUCT_BUNDLE_IDENTIFIER = com.brettcarrick.landscapelogics.tv.claude.tests
+GENERATE_INFOPLIST_FILE = YES
+TEST_TARGET_NAME = LLTV

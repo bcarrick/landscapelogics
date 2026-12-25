@@ -1,3 +1,4 @@
+#if os(macOS)
 import Foundation
 
 /// Reads the cached values of the first visible worksheet in an XLSX workbook.
@@ -104,3 +105,4 @@ public enum SurveyWorkbook {
         return data
     }
 }
+#endif

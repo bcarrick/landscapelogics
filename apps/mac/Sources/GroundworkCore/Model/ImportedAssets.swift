@@ -46,7 +46,7 @@ extension ItemDef {
 public enum GroundworkResources {
     public static var pathTraceScript: URL? {
         Bundle.main.url(forResource: "path_trace", withExtension: "py")
-            ?? Bundle.module.url(forResource: "Resources/path_trace", withExtension: "py")
+            ?? Bundle.module.url(forResource: "path_trace", withExtension: "py")
     }
 }
 

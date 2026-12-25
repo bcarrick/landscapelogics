@@ -24,6 +24,7 @@ Every app opens and saves the same project files (`.gwnative`, and the older `.g
 - `apps/mac`: Landscape Logics for Mac. It loads catalogs, the interop bundle and the LiDAR script generated from the shared code. See [apps/mac/README.md](apps/mac/README.md).
 - `mcp/`: the Landscape Logics MCP server, which lets Claude, ChatGPT or Gemini design in the live app. See [mcp/README.md](mcp/README.md).
 - `website/`: the public landing page (landscapelogics.com). A standalone Vite site with its own pnpm lockfile, deployed to the Firebase Hosting site `landscapelogics-home` by the Publish downloads workflow (or by hand). See [Landing page](#landing-page).
+- `apps/tv`: Landscape Logics for Apple TV (tvOS 18 or later): the studio hub, client showroom, proposals and ambient showcase. It reuses `GroundworkCore` from `apps/mac` and a generated copy of the Mac's scene builders (`npm run scene:tv`). See [apps/tv/README.md](apps/tv/README.md).
 - `scripts/`: exports from the shared code into `apps/mac` (`npm run catalogs:native`, `npm run interop:native`), and the feature toggle check (`npm run features:check`).
 - `.github/workflows/`: `checks.yml`, `checks-mac.yml`, `release-winui.yml`, `release-field.yml` and `release-mac.yml`.
 

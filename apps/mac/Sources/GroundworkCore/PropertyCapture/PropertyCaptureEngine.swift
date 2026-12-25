@@ -1,3 +1,4 @@
+#if os(macOS)
 // Property capture on the Mac: address search, and the sources only the Mac has. The capture itself is the
 // shared engine every Landscape Logics app runs (packages/studio src/gis/propertyCapture.ts), hosted in a hidden
 // web view by SharedCapture.swift: building and parcel lookup, terrain, lidar, aerials, Street View with
@@ -445,3 +446,4 @@ public final class PropertyCaptureEngine {
 private extension String {
     var nilIfEmpty: String? { isEmpty ? nil : self }
 }
+#endif

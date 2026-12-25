@@ -1,0 +1,6 @@
+Config/Secrets.xcconfig
+.build/
+build/
+DerivedData/
+Package.resolved
+xcuserdata/

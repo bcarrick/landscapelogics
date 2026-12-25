@@ -84,6 +84,7 @@ public struct LidarSummary: Codable, Sendable, Equatable {
     }
 }
 
+#if os(macOS)
 public enum LidarHelper {
     static var support: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Landscape Logics for Mac", isDirectory: true)
@@ -95,7 +96,7 @@ public enum LidarHelper {
     }
     /// In the app's Resources folder, or in the package bundle when testing.
     static var script: URL? {
-        Bundle.main.url(forResource: "lidar_analyze", withExtension: "py") ?? Bundle.module.url(forResource: "Resources/lidar_analyze", withExtension: "py")
+        Bundle.main.url(forResource: "lidar_analyze", withExtension: "py") ?? Bundle.module.url(forResource: "lidar_analyze", withExtension: "py")
     }
 
     /// Collects a process's output and splits it into lines, from the pipe's background thread.
@@ -209,6 +210,7 @@ public enum LidarHelper {
         return try JSONDecoder().decode(LidarSummary.self, from: r)
     }
 }
+#endif
 
 // MARK: - 1 m terrain (USGS 3DEP)
 

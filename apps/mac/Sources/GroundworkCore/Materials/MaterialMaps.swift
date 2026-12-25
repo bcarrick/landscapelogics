@@ -166,7 +166,7 @@ final class MaterialSpecStore: @unchecked Sendable {
     /// Same lookup as Catalog: the app's Resources/Catalog folder, else the package bundle.
     private static func data() -> Data {
         if let url = Bundle.main.url(forResource: "materials", withExtension: "json", subdirectory: "Catalog"), let d = try? Data(contentsOf: url) { return d }
-        if let url = Bundle.module.url(forResource: "Resources/materials", withExtension: "json"), let d = try? Data(contentsOf: url) { return d }
+        if let url = Bundle.module.url(forResource: "materials", withExtension: "json"), let d = try? Data(contentsOf: url) { return d }
         return Data("[]".utf8)
     }
 }

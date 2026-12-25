@@ -1,3 +1,4 @@
+#if os(macOS)
 // Apple Maps snapshots for Property Capture, rendered in a helper process (landscapelogics-snapshot).
 //
 // MapKit's snapshot renderer can hit a Metal assertion and abort the whole process, for example when
@@ -235,3 +236,4 @@ public final class SnapshotHelper {
         p.continuation.resume(returning: result)
     }
 }
+#endif

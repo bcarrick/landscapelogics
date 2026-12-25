@@ -108,7 +108,7 @@ public final class Catalog: @unchecked Sendable {
     /// Catalog files live in the app's Resources/Catalog folder, or in the package bundle when testing.
     private static func data(_ name: String) -> Data {
         if let url = Bundle.main.url(forResource: name, withExtension: "json", subdirectory: "Catalog"), let d = try? Data(contentsOf: url) { return d }
-        if let url = Bundle.module.url(forResource: "Resources/\(name)", withExtension: "json"), let d = try? Data(contentsOf: url) { return d }
+        if let url = Bundle.module.url(forResource: "\(name)", withExtension: "json"), let d = try? Data(contentsOf: url) { return d }
         return Data("[]".utf8)
     }
 

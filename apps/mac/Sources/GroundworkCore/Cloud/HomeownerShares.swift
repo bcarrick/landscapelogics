@@ -228,7 +228,17 @@ public enum HomeownerShares {
             return ["fieldFilter": filter]
         }
         let composite: [String: Any] = ["op": "AND", "filters": [equals("ownerUid", ownerUID), equals("clientId", clientID)]]
-        let structured: [String: Any] = ["from": [["collectionId": "shares"]], "where": ["compositeFilter": composite], "limit": 1]
+        return try await query(["compositeFilter": composite], limit: 1, idToken: idToken, http: http).first
+    }
+
+    /// Every proposal link the account has made (the TV's home screen reads their approvals).
+    public static func list(ownerUID: String, idToken: String, http: CloudHTTP) async throws -> [HomeownerShare] {
+        let owner: [String: Any] = ["field": ["fieldPath": "ownerUid"], "op": "EQUAL", "value": ["stringValue": ownerUID]]
+        return try await query(["fieldFilter": owner], limit: 300, idToken: idToken, http: http)
+    }
+
+    private static func query(_ filter: [String: Any], limit: Int, idToken: String, http: CloudHTTP) async throws -> [HomeownerShare] {
+        let structured: [String: Any] = ["from": [["collectionId": "shares"]], "where": filter, "limit": limit]
         let query: [String: Any] = ["structuredQuery": structured]
         var request = URLRequest(url: URL(string: FirestoreREST.base + ":runQuery")!)
         request.httpMethod = "POST"
@@ -236,12 +246,11 @@ public enum HomeownerShares {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: query)
         let rows = try await jsonArray(request, http: http)
-        for row in rows {
+        return rows.compactMap { row in
             guard let doc = row["document"] as? [String: Any], let name = doc["name"] as? String,
-                  let id = name.split(separator: "/").last.map(String.init) else { continue }
-            if let share = parseShare(id: id, fields: CloudProjects.plainFields(doc["fields"])) { return share }
+                  let id = name.split(separator: "/").last.map(String.init) else { return nil }
+            return parseShare(id: id, fields: CloudProjects.plainFields(doc["fields"]))
         }
-        return nil
     }
 
     public static func get(_ id: String, idToken: String, http: CloudHTTP) async throws -> HomeownerShare? {

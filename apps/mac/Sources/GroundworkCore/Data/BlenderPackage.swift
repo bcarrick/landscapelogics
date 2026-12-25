@@ -203,7 +203,7 @@ public enum BlenderPackage {
 
         func resource(_ file: String) throws -> String {
             let parts = file.split(separator: ".", maxSplits: 1).map(String.init)
-            guard let url = Bundle.module.url(forResource: "Resources/blender/\(parts[0])", withExtension: parts.count > 1 ? parts[1] : nil) else {
+            guard let url = Bundle.module.url(forResource: "blender/\(parts[0])", withExtension: parts.count > 1 ? parts[1] : nil) else {
                 throw CocoaError(.fileNoSuchFile, userInfo: [NSFilePathErrorKey: file])
             }
             return try String(contentsOf: url, encoding: .utf8)

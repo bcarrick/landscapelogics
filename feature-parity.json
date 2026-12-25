@@ -1,5 +1,5 @@
 {
-  "_about": "Which native apps have each Settings → Features toggle. Studio (web, Windows, Field) has them all from packages/studio. For every feature in packages/studio/src/app/features.ts, each app needs true or a sentence saying why it doesn't have the toggle yet. npm run features:check compares this with the Mac's StudioFeatures.swift and WinUI's Menus.cs.",
+  "_about": "Which native apps have each Settings → Features toggle. Studio (web, Windows, Field) has them all from packages/studio. For every feature in packages/studio/src/app/features.ts, each app needs true or a sentence saying why it doesn't have the toggle yet. npm run features:check compares this with the Mac's StudioFeatures.swift and WinUI's Menus.cs. The Apple TV app uses the Mac's StudioFeature list itself, so there is no third copy to compare; what each toggle controls on the TV is in apps/tv/App/Views/SettingsView.swift (TVFeature).",
   "apps": {
     "mac": {
       "propertyCapture": true,
@@ -13,6 +13,17 @@
       "fieldVisits": true
     },
     "winui": {
+      "propertyCapture": true,
+      "presentation": true,
+      "estimates": true,
+      "construction": true,
+      "analysis": true,
+      "camera": true,
+      "assistants": true,
+      "precision": true,
+      "fieldVisits": true
+    },
+    "tv": {
       "propertyCapture": true,
       "presentation": true,
       "estimates": true,

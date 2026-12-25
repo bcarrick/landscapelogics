@@ -1,3 +1,4 @@
+#if os(macOS)
 // Runs Property Capture's shared engine, the same TypeScript every Landscape Logics app uses (packages/studio
 // src/gis/propertyCapture.ts, bundled into Resources/capture by the monorepo's scripts/export-native-interop.mjs;
 // edit it there), in a hidden web view, the way Google 3D views ran before it.
@@ -35,7 +36,7 @@ public final class SharedCapture: NSObject, WKURLSchemeHandler, WKScriptMessageH
     nonisolated static var resourceDir: URL? {
         // The app bundle's copy (scripts/build-app.sh), else SwiftPM's resource bundle (swift run, tests).
         (Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "capture")
-            ?? Bundle.module.url(forResource: "Resources/capture/index", withExtension: "html"))?.deletingLastPathComponent()
+            ?? Bundle.module.url(forResource: "capture/index", withExtension: "html"))?.deletingLastPathComponent()
     }
 
     /// Runs a capture into a new `<address>.groundwork` folder inside `baseFolder`, and returns that folder.
@@ -289,3 +290,4 @@ public final class SharedCapture: NSObject, WKURLSchemeHandler, WKScriptMessageH
         respond(task, url: task.request.url ?? URL(string: "gwcap://app/")!, status: status, type: "text/plain", data: Data())
     }
 }
+#endif

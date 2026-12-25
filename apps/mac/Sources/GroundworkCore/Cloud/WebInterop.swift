@@ -159,7 +159,7 @@ public final class WebInterop: @unchecked Sendable {
     private func loadedContext() throws -> JSContext {
         if let context { return context }
         guard let url = Bundle.main.url(forResource: "web-interop", withExtension: "js")
-            ?? Bundle.module.url(forResource: "Resources/web-interop", withExtension: "js"),
+            ?? Bundle.module.url(forResource: "web-interop", withExtension: "js"),
             let script = try? String(contentsOf: url, encoding: .utf8) else { throw InteropError.missingScript }
         guard let context = JSContext() else { throw InteropError.script("JavaScriptCore isn’t available") }
         context.evaluateScript(Self.browserGlobals)
