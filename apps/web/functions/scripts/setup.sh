@@ -26,7 +26,8 @@ gcloud services enable --project "$PROJECT" \
 echo "2/7 Service account $SA_EMAIL"
 gcloud iam service-accounts describe "$SA_EMAIL" --project "$PROJECT" >/dev/null 2>&1 ||
   gcloud iam service-accounts create "$SA" --project "$PROJECT" --display-name "Landscape Logics Cloud Functions"
-for role in roles/aiplatform.user roles/datastore.user roles/firebaseappcheck.tokenVerifier roles/secretmanager.secretAccessor; do
+# roles/firebaseauth.viewer lets feedbackEmail read the link owner's verified email (getAuth().getUser); without it the email is skipped.
+for role in roles/aiplatform.user roles/datastore.user roles/firebaseappcheck.tokenVerifier roles/secretmanager.secretAccessor roles/firebaseauth.viewer; do
   gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:$SA_EMAIL" --role "$role" \
     --condition None --quiet >/dev/null
 done
