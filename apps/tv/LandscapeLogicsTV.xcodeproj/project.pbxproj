@@ -1,0 +1,294 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 77;
+	objects = {
+		LL0000010000000000000001 = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastSwiftUpdateCheck = 2700;
+				LastUpgradeCheck = 2700;
+				TargetAttributes = {
+					LL00000A000000000000000A = { CreatedOnToolsVersion = 27.3; TestTargetID = LL0000070000000000000007; };
+					LL0000070000000000000007 = { CreatedOnToolsVersion = 27.3; };
+					LL0000080000000000000008 = { CreatedOnToolsVersion = 27.3; };
+				};
+			};
+			buildConfigurationList = LL0000020000000000000002;
+			compatibilityVersion = "Xcode 16.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base);
+			mainGroup = LL0000030000000000000003;
+			productRefGroup = LL0000040000000000000004;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				LL0000070000000000000007,
+				LL0000080000000000000008,
+				LL00000A000000000000000A,
+			);
+		};
+		LL0000020000000000000002 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				LL0000050000000000000005,
+				LL0000060000000000000006,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		LL0000030000000000000003 = {
+			isa = PBXGroup;
+			children = (
+				LL00000D000000000000000D,
+				LL00000E000000000000000E,
+				LL00000F000000000000000F,
+				LL0000100000000000000010,
+			);
+			sourceTree = "<group>";
+		};
+		LL0000040000000000000004 = {
+			isa = PBXGroup;
+			children = (
+				LL0000110000000000000011,
+				LL0000120000000000000012,
+				LL0000130000000000000013,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		LL0000050000000000000005 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				DEVELOPMENT_TEAM = G7Z6VGL633;
+				ENABLE_HARDENED_RUNTIME = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				TVOS_DEPLOYMENT_TARGET = 18.0;
+			};
+			name = Debug;
+		};
+		LL0000060000000000000006 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				DEVELOPMENT_TEAM = G7Z6VGL633;
+				ENABLE_HARDENED_RUNTIME = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				TVOS_DEPLOYMENT_TARGET = 18.0;
+			};
+			name = Release;
+		};
+		LL0000070000000000000007 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = LL0000150000000000000015;
+			buildPhases = (
+				LL00001A000000000000001A,
+				LL00001B000000000000001B,
+				LL00001C000000000000001C,
+				LL0000200000000000000020,
+			);
+			buildRules = ();
+			dependencies = (LL00002A000000000000002A);
+			fileSystemSynchronizedGroups = (LL00000D000000000000000D,);
+			name = LandscapeLogicsTV;
+			productName = LandscapeLogicsTV;
+			productReference = LL0000110000000000000011;
+			productType = "com.apple.product-type.application";
+		};
+		LL0000080000000000000008 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = LL0000160000000000000016;
+			buildPhases = (
+				LL00001D000000000000001D,
+				LL00001E000000000000001E,
+				LL00001F000000000000001F,
+			);
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (LL00000E000000000000000E,);
+			name = TopShelf;
+			productName = TopShelf;
+			productReference = LL0000120000000000000012;
+			productType = "com.apple.product-type.tv-app-extension";
+		};
+		LL00000A000000000000000A = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = LL0000170000000000000017;
+			buildPhases = (
+				LL0000210000000000000021,
+				LL0000220000000000000022,
+				LL0000230000000000000023,
+			);
+			buildRules = ();
+			dependencies = (LL00002B000000000000002B);
+			fileSystemSynchronizedGroups = (LL00000F000000000000000F,);
+			name = LandscapeLogicsTVTests;
+			productName = LandscapeLogicsTVTests;
+			productReference = LL0000130000000000000013;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		LL00000D000000000000000D = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (LL0000400000000000000040);
+			explicitFileTypes = {};
+			explicitFolders = ();
+			path = App;
+			sourceTree = "<group>";
+		};
+		LL00000E000000000000000E = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (LL0000410000000000000041);
+			path = TopShelf;
+			sourceTree = "<group>";
+		};
+		LL00000F000000000000000F = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		LL0000100000000000000010 = { isa = PBXGroup; name = Resources; children = (); sourceTree = "<group>"; path = Resources; };
+		LL0000110000000000000011 = { isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LandscapeLogicsTV.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		LL0000120000000000000012 = { isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = TopShelf.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		LL0000130000000000000013 = { isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LandscapeLogicsTVTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		LL0000150000000000000015 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (LL0000300000000000000030, LL0000310000000000000031);
+			defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;
+		};
+		LL0000160000000000000016 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (LL0000320000000000000032, LL0000330000000000000033);
+			defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;
+		};
+		LL0000170000000000000017 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (LL0000340000000000000034, LL0000350000000000000035);
+			defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;
+		};
+		LL00001A000000000000001A = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		LL00001B000000000000001B = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		LL00001C000000000000001C = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		LL00001D000000000000001D = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		LL00001E000000000000001E = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		LL00001F000000000000001F = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		LL0000200000000000000020 = { isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (LL0000250000000000000025); name = "Embed Foundation Extensions"; runOnlyForDeploymentPostprocessing = 0; };
+		LL0000210000000000000021 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		LL0000220000000000000022 = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		LL0000230000000000000023 = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		LL0000250000000000000025 = { isa = PBXBuildFile; fileRef = LL0000120000000000000012; settings = {ATTRIBUTES = (RemoveHeadersOnCopy,);}; };
+		LL00002A000000000000002A = { isa = PBXTargetDependency; target = LL0000080000000000000008; targetProxy = LL00002C000000000000002C; };
+		LL00002B000000000000002B = { isa = PBXTargetDependency; target = LL0000070000000000000007; targetProxy = LL00002D000000000000002D; };
+		LL00002C000000000000002C = { isa = PBXContainerItemProxy; containerPortal = LL0000010000000000000001; proxyType = 1; remoteGlobalIDString = LL0000080000000000000008; remoteInfo = TopShelf; };
+		LL00002D000000000000002D = { isa = PBXContainerItemProxy; containerPortal = LL0000010000000000000001; proxyType = 1; remoteGlobalIDString = LL0000070000000000000007; remoteInfo = LandscapeLogicsTV; };
+		LL0000300000000000000030 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "App Icon & Top Shelf Image";
+				CODE_SIGN_ENTITLEMENTS = App/LandscapeLogicsTV.entitlements;
+				ENABLE_TESTABILITY = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = App/Info.plist;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.brettcarrick.landscapelogics.tv.mai;
+				PRODUCT_MODULE_NAME = LandscapeLogicsTV;
+				PRODUCT_NAME = LandscapeLogicsTV;
+				SDKROOT = appletvos;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				TARGETED_DEVICE_FAMILY = 3;
+			};
+			name = Debug;
+		};
+		LL0000310000000000000031 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "App Icon & Top Shelf Image";
+				CODE_SIGN_ENTITLEMENTS = App/LandscapeLogicsTV.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = App/Info.plist;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.brettcarrick.landscapelogics.tv.mai;
+				PRODUCT_MODULE_NAME = LandscapeLogicsTV;
+				PRODUCT_NAME = LandscapeLogicsTV;
+				SDKROOT = appletvos;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 3;
+			};
+			name = Release;
+		};
+		LL0000320000000000000032 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = TopShelf/TopShelf.entitlements;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = TopShelf/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = com.brettcarrick.landscapelogics.tv.mai.TopShelf;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = appletvos;
+				TARGETED_DEVICE_FAMILY = 3;
+			};
+			name = Debug;
+		};
+		LL0000330000000000000033 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = TopShelf/TopShelf.entitlements;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = TopShelf/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = com.brettcarrick.landscapelogics.tv.mai.TopShelf;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = appletvos;
+				TARGETED_DEVICE_FAMILY = 3;
+			};
+			name = Release;
+		};
+		LL0000340000000000000034 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_ENTITLEMENTS = App/LandscapeLogicsTV.entitlements;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.brettcarrick.landscapelogics.tv.mai.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = appletvos;
+				TARGETED_DEVICE_FAMILY = 3;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/LandscapeLogicsTV.app/LandscapeLogicsTV";
+			};
+			name = Debug;
+		};
+		LL0000350000000000000035 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.brettcarrick.landscapelogics.tv.mai.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = appletvos;
+				TARGETED_DEVICE_FAMILY = 3;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/LandscapeLogicsTV.app/LandscapeLogicsTV";
+			};
+			name = Release;
+		};
+		LL0000400000000000000040 = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (Info.plist, LandscapeLogicsTV.entitlements);
+			target = LL0000070000000000000007;
+		};
+		LL0000410000000000000041 = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (Info.plist, TopShelf.entitlements);
+			target = LL0000080000000000000008;
+		};
+	};
+	rootObject = LL0000010000000000000001;
+}

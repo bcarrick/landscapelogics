@@ -22,6 +22,17 @@
       "assistants": true,
       "precision": true,
       "fieldVisits": true
+    },
+    "tv": {
+      "propertyCapture": "tvOS presents captured photos, aerials and site plans; property-capture authoring remains in desktop Studio and Field.",
+      "presentation": true,
+      "estimates": true,
+      "construction": "tvOS presents plans and the takeoff legend; construction-sheet authoring remains in desktop Studio.",
+      "analysis": "tvOS presents synced analysis imagery; authoring analysis overlays remains in desktop Studio.",
+      "camera": "tvOS provides presentation zoom and showroom playback; 3D camera authoring remains in desktop Studio.",
+      "assistants": true,
+      "precision": "tvOS is a presentation client and has no 2D drawing surface.",
+      "fieldVisits": true
     }
   }
 }
