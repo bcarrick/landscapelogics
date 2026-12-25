@@ -1,0 +1,134 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 60;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A10000000000000000000001 /* LandscapeLogicsTVApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000001 /* LandscapeLogicsTVApp.swift */; };
+		A10000000000000000000002 /* AppStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000002 /* AppStore.swift */; };
+		A10000000000000000000003 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000003 /* RootView.swift */; };
+		A10000000000000000000004 /* ShowroomCore in Frameworks */ = {isa = PBXBuildFile; productRef = D10000000000000000000001 /* ShowroomCore */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		B10000000000000000000001 /* LandscapeLogicsTVApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LandscapeLogicsTVApp.swift; sourceTree = "<group>"; };
+		B10000000000000000000002 /* AppStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStore.swift; sourceTree = "<group>"; };
+		B10000000000000000000003 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		B10000000000000000000004 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B10000000000000000000005 /* LandscapeLogicsTV.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LandscapeLogicsTV.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		C10000000000000000000001 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000004 /* ShowroomCore in Frameworks */,); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		E10000000000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				E10000000000000000000002 /* ShowroomApp */,
+				B10000000000000000000004 /* Info.plist */,
+				E10000000000000000000003 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		E10000000000000000000002 /* ShowroomApp */ = {
+			isa = PBXGroup;
+			children = (
+				B10000000000000000000001 /* LandscapeLogicsTVApp.swift */,
+				B10000000000000000000002 /* AppStore.swift */,
+				B10000000000000000000003 /* RootView.swift */,
+			);
+			path = Sources/ShowroomApp;
+			sourceTree = "<group>";
+		};
+		E10000000000000000000003 /* Products */ = {isa = PBXGroup; children = (B10000000000000000000005 /* LandscapeLogicsTV.app */,); name = Products; sourceTree = "<group>"; };
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		F10000000000000000000001 /* LandscapeLogicsTV */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = G10000000000000000000001 /* Build configuration list for PBXNativeTarget "LandscapeLogicsTV" */;
+			buildPhases = (C10000000000000000000002 /* Sources */, C10000000000000000000001 /* Frameworks */, C10000000000000000000004 /* Resources */, C10000000000000000000003 /* Bundle native catalogs and brand assets */,);
+			buildRules = ();
+			dependencies = ();
+			name = LandscapeLogicsTV;
+			packageProductDependencies = (D10000000000000000000001 /* ShowroomCore */,);
+			productName = LandscapeLogicsTV;
+			productReference = B10000000000000000000005 /* LandscapeLogicsTV.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXSourcesBuildPhase section */
+		C10000000000000000000002 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000001 /* LandscapeLogicsTVApp.swift in Sources */, A10000000000000000000002 /* AppStore.swift in Sources */, A10000000000000000000003 /* RootView.swift in Sources */,); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXResourcesBuildPhase section */
+		C10000000000000000000004 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		C10000000000000000000003 /* Bundle native catalogs and brand assets */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = (
+				"$(SRCROOT)/../mac/Sources/GroundworkCore/Resources/plants.json",
+				"$(SRCROOT)/../mac/Sources/GroundworkCore/Resources/items.json",
+				"$(SRCROOT)/../mac/Sources/GroundworkCore/Resources/materials.json",
+				"$(SRCROOT)/../../brand/landscape-logics-mark.png",
+			);
+			name = "Bundle native catalogs and brand assets";
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Catalogs/plants.json",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Catalogs/items.json",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Catalogs/materials.json",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Brand/landscape-logics-mark.png",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -eu\nRESOURCES=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\"\nCATALOGS=\"$SRCROOT/../mac/Sources/GroundworkCore/Resources\"\nBRAND=\"$SRCROOT/../../brand\"\nmkdir -p \"$RESOURCES/Catalogs\" \"$RESOURCES/Brand\"\nfor name in plants items materials; do\n  test -f \"$CATALOGS/$name.json\" || { echo \"Missing native catalog export: $name.json\" >&2; exit 1; }\n  cp \"$CATALOGS/$name.json\" \"$RESOURCES/Catalogs/$name.json\"\ndone\ncp \"$BRAND/landscape-logics-mark.png\" \"$RESOURCES/Brand/landscape-logics-mark.png\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		G10000000000000000000001 /* Build configuration list for PBXNativeTarget "LandscapeLogicsTV" */ = {isa = XCConfigurationList; buildConfigurations = (H10000000000000000000001 /* Debug */, H10000000000000000000002 /* Release */,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		G10000000000000000000002 /* Build configuration list for PBXProject "LandscapeLogicsTV" */ = {isa = XCConfigurationList; buildConfigurations = (H10000000000000000000003 /* Debug */, H10000000000000000000004 /* Release */,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		H10000000000000000000001 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_STYLE = Automatic; DEVELOPMENT_TEAM = G7Z6VGL633; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_FILE = Info.plist; LLTVAppCheckDebugToken = ""; LLTVFirebaseAppID = ""; LLTVOAuthClientID = ""; PRODUCT_BUNDLE_IDENTIFIER = com.brettcarrick.landscapelogics.tv.manus; PRODUCT_NAME = LandscapeLogicsTV; SDKROOT = appletvos; SUPPORTED_PLATFORMS = "appletvos appletvsimulator"; SWIFT_VERSION = 6.0; SWIFT_STRICT_CONCURRENCY = complete; TARGETED_DEVICE_FAMILY = 3; TVOS_DEPLOYMENT_TARGET = 18.0;}; name = Debug; };
+		H10000000000000000000002 /* Release */ = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_STYLE = Automatic; DEVELOPMENT_TEAM = G7Z6VGL633; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_FILE = Info.plist; LLTVAppCheckDebugToken = ""; LLTVFirebaseAppID = ""; LLTVOAuthClientID = ""; PRODUCT_BUNDLE_IDENTIFIER = com.brettcarrick.landscapelogics.tv.manus; PRODUCT_NAME = LandscapeLogicsTV; SDKROOT = appletvos; SUPPORTED_PLATFORMS = "appletvos appletvsimulator"; SWIFT_VERSION = 6.0; SWIFT_STRICT_CONCURRENCY = complete; TARGETED_DEVICE_FAMILY = 3; TVOS_DEPLOYMENT_TARGET = 18.0;}; name = Release; };
+		H10000000000000000000003 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {CLANG_ENABLE_MODULES = YES; SWIFT_VERSION = 6.0;}; name = Debug; };
+		H10000000000000000000004 /* Release */ = {isa = XCBuildConfiguration; buildSettings = {CLANG_ENABLE_MODULES = YES; SWIFT_VERSION = 6.0;}; name = Release; };
+/* End XCBuildConfiguration section */
+
+/* Begin PBXProject section */
+		I10000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {BuildIndependentTargetsInParallel = YES; LastSwiftUpdateCheck = 2730; LastUpgradeCheck = 2730; TargetAttributes = {F10000000000000000000001 = {CreatedOnToolsVersion = 27.3; ProvisioningStyle = Automatic;};}; };
+			buildConfigurationList = G10000000000000000000002 /* Build configuration list for PBXProject "LandscapeLogicsTV" */;
+			compatibilityVersion = "Xcode 15.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base,);
+			mainGroup = E10000000000000000000001;
+			packageReferences = (D10000000000000000000002 /* XCLocalSwiftPackageReference "." */,);
+			productRefGroup = E10000000000000000000003 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (F10000000000000000000001 /* LandscapeLogicsTV */,);
+		};
+/* End PBXProject section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		D10000000000000000000002 /* XCLocalSwiftPackageReference "." */ = {isa = XCLocalSwiftPackageReference; relativePath = .; };
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		D10000000000000000000001 /* ShowroomCore */ = {isa = XCSwiftPackageProductDependency; package = D10000000000000000000002 /* XCLocalSwiftPackageReference "." */; productName = ShowroomCore; };
+/* End XCSwiftPackageProductDependency section */
+
+	};
+	rootObject = I10000000000000000000001 /* Project object */;
+}
