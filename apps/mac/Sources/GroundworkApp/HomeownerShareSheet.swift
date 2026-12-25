@@ -1,5 +1,5 @@
 // Client Directory → Share with Homeowner…: one link per client where the homeowner spins each design around in 3D,
-// picks a favorite and leaves comments. The same link, record and page as the web app's Share dialog
+// chooses an option and leaves comments. The same link, record and page as the web app's Share dialog
 // (packages/studio src/share/ShareDialog.tsx), so a link made here can be updated on the web or in Windows and the
 // reverse. Feedback the homeowner leaves is copied into each option's activity log, once per entry.
 
@@ -36,7 +36,7 @@ struct HomeownerShareSheet: View {
                 Spacer()
                 if loading { ProgressView().controlSize(.small) }
             }
-            Text("One link for \(client.name.isEmpty ? "this client" : client.name) shows the designs you pick in 3D. They can spin each one around, pick a favorite, send comments and approve an option, with no account needed.")
+            Text("One link for \(client.name.isEmpty ? "this client" : client.name) shows the designs you pick in 3D. They can compare them, choose a favorite or approve one, and send comments, with no account needed.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -47,7 +47,7 @@ struct HomeownerShareSheet: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         if let share { linkSection(share) }
-                        if share != nil, !feedback.isEmpty { feedbackSection }
+                        if share?.decision != nil || !feedback.isEmpty { feedbackSection }
                         optionsSection
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -110,7 +110,8 @@ struct HomeownerShareSheet: View {
     }
 
     private var feedbackSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let decision = effectiveDecision()
+        return VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("Homeowner feedback").font(.headline)
                 Spacer()
@@ -119,7 +120,8 @@ struct HomeownerShareSheet: View {
                     .help("Check for new feedback")
                     .disabled(loading)
             }
-            if let ok = HomeownerShares.currentApproval(feedback) {
+            if let decision, decision.kind == .approve {
+                let ok = decision
                 Label {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(ok.name.isEmpty ? "The homeowner" : ok.name) approved **\(label(of: ok.optionId))** · \(Date(timeIntervalSince1970: ok.createdAt / 1000).formatted(date: .abbreviated, time: .shortened))")
@@ -128,8 +130,8 @@ struct HomeownerShareSheet: View {
                 } icon: {
                     Image(systemName: "checkmark.seal.fill").foregroundStyle(.green)
                 }
-            }
-            if let fav = HomeownerShares.currentFavorite(feedback) {
+            } else if let decision, decision.kind == .favorite {
+                let fav = decision
                 Label {
                     Text("\(fav.name.isEmpty ? "The homeowner" : fav.name) picked **\(label(of: fav.optionId))** as their favorite")
                 } icon: {
@@ -144,6 +146,23 @@ struct HomeownerShareSheet: View {
                 }
             }
         }
+    }
+
+    private func effectiveDecision() -> ShareFeedback? {
+        if let saved = share?.decision {
+            if let detail = feedback.first(where: { $0.kind.rawValue == saved.kind.rawValue && $0.optionId == saved.optionId }) {
+                return detail
+            }
+            return ShareFeedback(
+                id: "share-decision",
+                kind: ShareFeedback.Kind(rawValue: saved.kind.rawValue) ?? .favorite,
+                optionId: saved.optionId,
+                name: "",
+                text: "",
+                createdAt: saved.updatedAt
+            )
+        }
+        return HomeownerShares.currentDecision(feedback)
     }
 
     private var optionsSection: some View {
@@ -185,7 +204,7 @@ struct HomeownerShareSheet: View {
 
     private func setUp() async {
         let first = client.name.split(whereSeparator: \.isWhitespace).first.map(String.init) ?? "there"
-        message = "Hi \(first), here are the designs for your yard. Spin each one around, pick your favorite, and send me any questions or changes."
+        message = "Hi \(first), here are the designs for your yard. Look them over, choose your preferred option, and send me any questions or changes."
         for (n, o) in options.enumerated() {
             picked[o.projectID] = n < HomeownerShares.maxOptions
             let tier: String

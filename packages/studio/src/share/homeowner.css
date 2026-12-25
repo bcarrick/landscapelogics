@@ -87,11 +87,28 @@ textarea {
   min-height: 0;
   display: flex;
 }
+.ho-main.no3d {
+  justify-content: center;
+}
+.ho-main.no3d .ho-stage {
+  display: none;
+}
+.ho-main.no3d .ho-side {
+  width: min(720px, 100%);
+  border-left: 0;
+}
 .ho-stage {
   position: relative;
   flex: 1;
   min-width: 0;
   background: #cfd8d3;
+}
+.ho-stage-loading {
+  align-items: center;
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  color: var(--ho-text-2);
 }
 .ho-vp {
   position: absolute;
@@ -186,6 +203,15 @@ textarea {
   font-size: 15px;
   font-weight: 650;
 }
+.ho-no3d {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--ho-line);
+  border-radius: 10px;
+  background: var(--ho-card);
+  color: var(--ho-text-2);
+  line-height: 1.45;
+}
 .ho-message {
   margin: 0 0 16px;
   padding: 12px 14px;
@@ -254,31 +280,7 @@ textarea {
   font-weight: 600;
   color: var(--ho-accent);
 }
-.ho-fav {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  width: 100%;
-  padding: 9px;
-  border: 0;
-  border-top: 1px solid var(--ho-line);
-  background: #fbfaf7;
-  cursor: pointer;
-  color: var(--ho-text-2);
-}
-.ho-fav.on {
-  color: var(--ho-fav);
-  font-weight: 600;
-  background: #fff4ed;
-}
-.ho-card-actions {
-  display: flex;
-}
-.ho-card-actions > button + button {
-  border-left: 1px solid var(--ho-line);
-}
-.ho-approve {
+.ho-choose {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -292,9 +294,20 @@ textarea {
   color: var(--ho-accent);
   font-weight: 600;
 }
-.ho-approve.on {
-  background: var(--ho-accent-soft);
+.ho-choose.on {
+  color: var(--ho-fav);
+  font-weight: 600;
+  background: #fff4ed;
+}
+.ho-choose:disabled {
+  color: var(--ho-text-2);
   cursor: default;
+}
+.ho-card-actions {
+  display: flex;
+}
+.ho-card-actions > button + button {
+  border-left: 1px solid var(--ho-line);
 }
 .ho-card.approved {
   border-color: var(--ho-accent);
@@ -333,14 +346,17 @@ textarea {
   opacity: 0.6;
   cursor: default;
 }
-.ho-approve-box {
+.ho-decision-box {
   margin-top: 14px;
   padding: 14px;
   border: 1px solid var(--ho-accent);
   border-radius: 12px;
   background: var(--ho-card);
 }
-.ho-approve-box h2 {
+.ho-options > .ho-decision-box {
+  margin-top: 0;
+}
+.ho-decision-box h2 {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -352,26 +368,66 @@ textarea {
   color: var(--ho-text-2);
   line-height: 1.45;
 }
-.ho-approve-box label {
+.ho-decision-box label {
   display: flex;
   flex-direction: column;
   gap: 4px;
   margin-bottom: 8px;
   color: var(--ho-text-2);
 }
-.ho-approve-box input,
-.ho-approve-box textarea {
+.ho-decision-box input,
+.ho-decision-box textarea {
   border: 1px solid var(--ho-line);
   border-radius: 8px;
   background: var(--ho-card);
   padding: 8px 10px;
   color: var(--ho-text);
 }
-.ho-approve-box textarea {
+.ho-decision-box textarea {
   resize: vertical;
 }
-.ho-approve-box .ho-send-row {
+.ho-decision-box .ho-send-row {
   justify-content: flex-end;
+}
+.ho-favorite-choice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--ho-line);
+  border-radius: 8px;
+  background: #fff4ed;
+  color: var(--ho-fav);
+  font-weight: 600;
+  cursor: pointer;
+}
+.ho-favorite-choice:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.ho-choice-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+  color: var(--ho-text-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.ho-choice-divider::before,
+.ho-choice-divider::after {
+  content: '';
+  height: 1px;
+  flex: 1;
+  background: var(--ho-line);
+}
+.ho-choice-note {
+  margin: 8px 0 0;
+  color: var(--ho-text-2);
+  font-size: 12px;
+  text-align: right;
 }
 .ho-cancel {
   padding: 8px 14px;
@@ -490,6 +546,10 @@ textarea {
   }
   .ho-head h1 {
     font-size: 16px;
+  }
+  .ho-download-btn {
+    width: 100%;
+    justify-content: center;
   }
 }
 @media (max-width: 820px) {

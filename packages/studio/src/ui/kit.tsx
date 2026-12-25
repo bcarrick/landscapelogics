@@ -210,9 +210,22 @@ export function Slider(p: { value: number; onChange: (v: number) => void; min: n
   );
 }
 
-export function Toggle(p: { value: boolean; onChange: (v: boolean) => void; label?: string }) {
+export function Toggle(p: { value: boolean; onChange: (v: boolean) => void; label?: string; disabled?: boolean }) {
+  const change = () => {
+    if (!p.disabled) p.onChange(!p.value);
+  };
   return (
-    <span className={cx('toggle', p.value && 'on')} onClick={(e) => (e.preventDefault(), p.onChange(!p.value))} role="switch" aria-checked={p.value}>
+    <span
+      className={cx('toggle', p.value && 'on', p.disabled && 'disabled')}
+      onClick={(e) => (e.preventDefault(), change())}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') (e.preventDefault(), change());
+      }}
+      role="switch"
+      tabIndex={p.disabled ? -1 : 0}
+      aria-checked={p.value}
+      aria-disabled={p.disabled || undefined}
+    >
       <span className="knob" />
       {p.label && <span className="toggle-label">{p.label}</span>}
     </span>

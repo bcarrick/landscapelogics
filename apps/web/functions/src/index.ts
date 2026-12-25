@@ -1,6 +1,8 @@
 // Landscape Logics' Google API access, tied to the user's Google sign-in. Runs in landscape-logics, which
-// must be on Blaze. Every function checks: a valid Firebase App Check token (logged in monitoring mode, required
-// once ENFORCE_APP_CHECK is true), a Firebase sign-in with a verified email on the access list, and per-user limits.
+// must be on Blaze. Member-only functions check a valid Firebase App Check token (logged in monitoring mode,
+// required once ENFORCE_APP_CHECK is true), a verified-email access-list member, and per-user limits. The public
+// submitShareDecision function is the exception: it is authorized by the proposal's unguessable link id and only
+// writes one validated decision.
 //
 //   summarizeNotes  Landscape Logics Field's AI note summary (Android and iOS). The prompt lives here.
 //   designGenerate  The web Studio's design assistant (plan and build requests, structured JSON).
@@ -9,6 +11,8 @@
 //   apiKeyStatus, setApiKey, clearApiKey
 //                   Settings → Google Maps key: whether the person's key is set (last 4 characters only), replace it,
 //                   or clear it. Keys live in Secret Manager and are never logged or returned by these.
+//   submitShareDecision
+//                   Atomically saves a homeowner's favorite or approval on the proposal and in feedback history.
 //   feedbackEmail   Firestore trigger: emails the designer when a homeowner leaves feedback on a proposal link
 //                   (feedbackEmail.ts). Sends nothing until EMAIL_API_KEY is set up; see the README.
 //   leadIntake      HTTPS endpoint for a contractor's own website form (an estimate request as JSON, with the
@@ -49,6 +53,7 @@ import { AI_LOCAL_SLOT_MISSING, AI_LOCAL_SLOT_MISSING_MESSAGE, AiLocalConfigs, a
 import { canConfigureAiRouting, parseAiRouting } from './aiRoutingPrefs.js';
 import { validateDesignRequest } from './validate.js';
 import { parseMapsKeyPurpose } from './mapsKey.js';
+import { canApplyDecision, parseShareDecision, type ShareDecision } from './shareDecision.js';
 import {
   OWNER_EMAIL_LIMITS,
   SHARE_EMAIL_LIMITS,
@@ -461,6 +466,51 @@ export const testAiRouting = onCall({ ...guarded, timeoutSeconds: 120, maxInstan
 });
 
 // ------------------------------------------------------------------ homeowner feedback email
+
+/** Public, anonymous only through the link id. This makes the share decision authoritative and atomic. */
+export const submitShareDecision = onCall(
+  { enforceAppCheck: false, consumeAppCheckToken: false, timeoutSeconds: 15, maxInstances: 5, concurrency: 20 },
+  async (req) => {
+    const request = parseShareDecision(req.data);
+    if (!request) throw new HttpsError('invalid-argument', 'Send a valid proposal decision.');
+    await takeQuota(request.shareId, 'shareDecision', [{ name: 'per hour', windowSeconds: 3_600, max: 60 }]);
+    const db = getFirestore();
+    const shareRef = db.doc(`shares/${request.shareId}`);
+    const feedbackRef = shareRef.collection('feedback').doc(request.requestId);
+    const result = await db.runTransaction(async (tx) => {
+      const [shareSnap, feedbackSnap] = await Promise.all([tx.get(shareRef), tx.get(feedbackRef)]);
+      if (feedbackSnap.exists) {
+        const existing = shareSnap.get('decision') as ShareDecision | undefined;
+        return existing?.kind === request.kind && existing.optionId === request.optionId ? { decision: existing, duplicate: true } : null;
+      }
+      if (!shareSnap.exists || shareSnap.get('revoked') === true) {
+        throw new HttpsError('not-found', 'This proposal link is no longer available.');
+      }
+      const optionIds = shareSnap.get('optionIds');
+      if (!Array.isArray(optionIds) || !optionIds.includes(request.optionId)) {
+        throw new HttpsError('invalid-argument', 'Choose an option on this proposal.');
+      }
+      const current = shareSnap.get('decision') as ShareDecision | undefined;
+      if (!canApplyDecision(current, request.kind)) {
+        throw new HttpsError('failed-precondition', 'This proposal has already been approved.');
+      }
+      const updatedAt = Date.now();
+      const decision: ShareDecision = { kind: request.kind, optionId: request.optionId, updatedAt };
+      tx.set(feedbackRef, {
+        schemaVersion: 1,
+        kind: request.kind,
+        optionId: request.optionId,
+        name: request.name,
+        text: request.text,
+        createdAt: FieldValue.serverTimestamp(),
+      });
+      tx.update(shareRef, { decision });
+      return { decision, duplicate: false };
+    });
+    if (!result) throw new HttpsError('failed-precondition', 'That request id has already been used.');
+    return result;
+  },
+);
 
 /** Which email service sends feedback emails: resend, postmark or sendgrid (feedbackEmail.ts). */
 const EMAIL_PROVIDER = defineString('EMAIL_PROVIDER', { default: 'resend' });

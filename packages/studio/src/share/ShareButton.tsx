@@ -43,7 +43,7 @@ export function ShareButton({ client, options, onRefresh }: { client: ClientReco
     <>
       <button
         className="btn btn-sm"
-        title="Send the homeowner a link to spin around these designs in 3D, pick a favorite and leave comments"
+        title="Send the homeowner a link to compare the designs, choose an option and leave comments"
         onClick={() => {
           localStorage.setItem(seenKey(client.id), String(Date.now()));
           setOpen(true);

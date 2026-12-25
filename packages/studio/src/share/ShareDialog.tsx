@@ -22,7 +22,7 @@ import {
   shareUrl,
   type PublishOption,
 } from './shareCloud';
-import { currentApproval, currentFavorite, feedbackActivityText, type FeedbackEntry, type ShareDoc } from './shareModel';
+import { currentDecision, feedbackActivityText, type FeedbackEntry, type ShareDoc } from './shareModel';
 
 const MAX_OPTIONS = 12;
 
@@ -39,7 +39,7 @@ export function ShareDialog({ client, options, onClose, onRefresh }: { client: C
   );
   const firstName = client.name.trim().split(/\s+/)[0] || 'there';
   const [message, setMessage] = useState(
-    `Hi ${firstName}, here are the designs for your yard. Spin each one around, pick your favorite, and send me any questions or changes.`,
+    `Hi ${firstName}, here are the designs for your yard. Look them over, choose your preferred option, and send me any questions or changes.`,
   );
   const [showPrices, setShowPrices] = useState(true);
   /** Attach the client's newest saved proposal PDF so the homeowner can download it. */
@@ -117,6 +117,10 @@ export function ShareDialog({ client, options, onClose, onRefresh }: { client: C
 
   const publish = async () => {
     if (!uid || busy || !chosen.length) return;
+    if (chosen.length > MAX_OPTIONS) {
+      setError(`Choose no more than ${MAX_OPTIONS} options for one link.`);
+      return;
+    }
     setError('');
     try {
       setBusy('Preparing designs…');
@@ -127,7 +131,7 @@ export function ShareDialog({ client, options, onClose, onRefresh }: { client: C
         const lines = computeEstimate(p, new SiteModel(p));
         opts.push({
           project: p,
-          label: (labels[m.id] || m.name).trim(),
+          label: labels[m.id]?.trim() || m.name,
           tier: m.optionTier ?? '',
           total: lines.reduce((s, l) => s + l.total, 0),
           lines,
@@ -189,8 +193,22 @@ export function ShareDialog({ client, options, onClose, onRefresh }: { client: C
   };
 
   const url = share ? shareUrl(share.id) : '';
-  const fav = useMemo(() => currentFavorite(feedback), [feedback]);
-  const approval = useMemo(() => currentApproval(feedback), [feedback]);
+  const decision = useMemo(() => {
+    const saved = share?.decision;
+    if (!saved) return currentDecision(feedback);
+    const detail = feedback.find((entry) => entry.kind === saved.kind && entry.optionId === saved.optionId);
+    return detail ?? {
+      id: 'share-decision',
+      schemaVersion: 1 as const,
+      kind: saved.kind,
+      optionId: saved.optionId,
+      name: '',
+      text: '',
+      createdAt: saved.updatedAt,
+    };
+  }, [feedback, share?.decision]);
+  const approval = decision?.kind === 'approve' ? decision : null;
+  const fav = decision?.kind === 'favorite' ? decision : null;
   const labelOf = (id: string) => share?.options.find((o) => o.id === id)?.label ?? labels[id] ?? 'Removed option';
   const comments = feedback.filter((f) => f.kind === 'comment');
   const mailto = share
@@ -223,10 +241,12 @@ export function ShareDialog({ client, options, onClose, onRefresh }: { client: C
                     <button className="btn btn-sm" onClick={() => void navigator.clipboard?.writeText(url).then(() => store.toast('Link copied', 'success'))}>
                       <Copy size={12} /> Copy
                     </button>
-                    <a className="btn btn-sm" href={url} target="_blank" rel="noreferrer">
-                      <ExternalLink size={12} /> Open
-                    </a>
-                    {client.email && (
+                    {!share.revoked && (
+                      <a className="btn btn-sm" href={url} target="_blank" rel="noreferrer">
+                        <ExternalLink size={12} /> Open
+                      </a>
+                    )}
+                    {!share.revoked && client.email && (
                       <a className="btn btn-sm" href={mailto}>
                         <Mail size={12} /> Email
                       </a>
@@ -235,7 +255,7 @@ export function ShareDialog({ client, options, onClose, onRefresh }: { client: C
                   <div className="share-muted" style={{ fontSize: 11.5 }}>
                     {share.revoked
                       ? 'This link is turned off. The homeowner sees “no longer available”.'
-                      : `Anyone with this link can view ${share.options.length} option${share.options.length === 1 ? '' : 's'}, send feedback and approve an option${share.pdf ? ', and download the proposal PDF' : ''}. No account needed. Last updated ${new Date(share.updatedAt).toLocaleString()}.`}
+                      : `Anyone with this link can view ${share.options.length} option${share.options.length === 1 ? '' : 's'} and choose one${share.pdf ? ', and download the proposal PDF' : ''}. No account needed. Last updated ${new Date(share.updatedAt).toLocaleString()}.`}
                   </div>
                 </div>
               )}
@@ -244,7 +264,7 @@ export function ShareDialog({ client, options, onClose, onRefresh }: { client: C
                 <div className="share-feedback">
                   <div className="home-section-label">
                     <Heart size={12} /> Homeowner feedback
-                    <button className="icon-btn" style={{ marginLeft: 'auto' }} title="Check for new feedback" disabled={loading} onClick={() => void refresh()}>
+                    <button className="icon-btn" style={{ marginLeft: 'auto' }} title="Check for new feedback" disabled={loading || !!busy} onClick={() => void refresh()}>
                       <RefreshCw size={13} className={cx(loading && 'spin')} />
                     </button>
                   </div>
@@ -260,9 +280,9 @@ export function ShareDialog({ client, options, onClose, onRefresh }: { client: C
                       <Heart size={13} fill="currentColor" /> {fav.name || 'The homeowner'} picked <b>{labelOf(fav.optionId)}</b>{' '}
                       <span className="share-muted">{new Date(fav.createdAt).toLocaleDateString()}</span>
                     </div>
-                  ) : (
+                  ) : !approval ? (
                     <div className="share-muted">No favorite picked yet.</div>
-                  )}
+                  ) : null}
                   {comments.length === 0 ? (
                     <div className="share-muted">No comments yet.</div>
                   ) : (
@@ -284,7 +304,10 @@ export function ShareDialog({ client, options, onClose, onRefresh }: { client: C
                 </div>
               )}
 
-              <div className="home-section-label">{share ? 'Update what the link shows' : 'What the link shows'}</div>
+              <div className="home-section-label">
+                {share ? 'Update what the link shows' : 'What the link shows'}
+                <span className="share-muted" style={{ marginLeft: 'auto' }}>{chosen.length} of {MAX_OPTIONS} selected</span>
+              </div>
               {options.length === 0 ? (
                 <div className="share-muted">This client has no designs yet.</div>
               ) : (
@@ -294,11 +317,13 @@ export function ShareDialog({ client, options, onClose, onRefresh }: { client: C
                       <input
                         type="checkbox"
                         checked={!!picked[o.id]}
+                        disabled={!!busy || (!picked[o.id] && chosen.length >= MAX_OPTIONS)}
                         onChange={(e) => setPicked((p) => ({ ...p, [o.id]: e.target.checked }))}
                       />
                       <input
                         className="share-option-label"
                         value={labels[o.id] ?? ''}
+                        disabled={!!busy || !picked[o.id]}
                         onChange={(e) => setLabels((l) => ({ ...l, [o.id]: e.target.value }))}
                         aria-label={`Name shown for ${o.name}`}
                       />
@@ -309,10 +334,10 @@ export function ShareDialog({ client, options, onClose, onRefresh }: { client: C
               )}
               <label className="share-field">
                 Message to the homeowner
-                <textarea rows={3} value={message} onChange={(e) => setMessage(e.target.value)} />
+                <textarea rows={3} value={message} disabled={!!busy} onChange={(e) => setMessage(e.target.value)} />
               </label>
-              <Toggle value={showPrices} onChange={setShowPrices} label="Show each option’s estimated price" />
-              <Toggle value={attachPdf} onChange={setAttachPdf} label="Let the homeowner download the proposal PDF" />
+              <Toggle value={showPrices} onChange={setShowPrices} label="Show each option’s estimated price" disabled={!!busy} />
+              <Toggle value={attachPdf} onChange={setAttachPdf} label="Let the homeowner download the proposal PDF" disabled={!!busy} />
               {attachPdf && (
                 <div className="share-muted" style={{ fontSize: 11.5 }}>
                   {saved.loading && !newestProposal
@@ -332,6 +357,7 @@ export function ShareDialog({ client, options, onClose, onRefresh }: { client: C
                 value={emailMe ?? true}
                 onChange={(on) => void changeEmailMe(on)}
                 label="Email me when a homeowner sends feedback"
+                disabled={!!busy}
               />
               <div className="share-muted" style={{ fontSize: 11.5 }}>
                 Goes to {currentUser()?.email || 'your sign-in email'}, for every link you share.

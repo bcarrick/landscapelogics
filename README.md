@@ -125,7 +125,7 @@ Cost: each capture makes one billed 3D Tiles request, plus one per Street View p
 
 ## Homeowner proposal links
 
-**Share with homeowner** (under Estimates & proposals) publishes a client's design options as a link, `https://<site>/p/<id>`, that a homeowner opens with no account: a small 3D viewer to compare the options, pick a favorite and send comments. The contractor sees the feedback in the share dialog, and it is copied into each option's activity log. Links can be turned off and on again, and prices can be hidden.
+**Share with homeowner** (under Estimates & proposals) publishes a client's design options as a link, `https://<site>/p/<id>`, that a homeowner opens with no account: a small 3D viewer to compare the options, keep one as a favorite or approve it, and send comments. The server owns a single decision for the link, so status stays consistent across devices; approval is final and favorites stay provisional. The contractor sees the decision in the share dialog, and feedback is copied into the option's activity log. Links can be turned off and on again, and prices can be hidden.
 
 The page is part of the web app (`apps/web/main.ts` routes `/p/…` to `packages/studio/src/share/`). Data lives in Firestore `shares/{id}`, with `designs` and `feedback` subcollections; the rules are in `apps/web/firestore.rules` and tested by `tests/shares.rules.test.mjs`. Hosting and the rules are deployed by hand from `apps/web` (`firebase deploy --only hosting,firestore:rules`).
 

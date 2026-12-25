@@ -9,6 +9,7 @@ import SwiftUI
 struct ProjectCRMDetailsSection: View {
     let project: Project
     let edit: (String, (inout Project) -> Void) -> Void
+    let showSiteVisitNotes: Bool
 
     @Environment(\.openWindow) private var openWindow
     @State private var store = CRMStore.shared
@@ -39,6 +40,7 @@ struct ProjectCRMDetailsSection: View {
 
     var body: some View {
         clientAndProjectSection
+        ClientRequirementsSection(project: project, edit: edit, showSiteVisitNotes: showSiteVisitNotes)
         pipelineSection
         clientLinkSection
         followUpSection
@@ -52,6 +54,56 @@ struct ProjectCRMDetailsSection: View {
     private var savedDocumentsSection: some View {
         InspectorSection("Saved Documents", id: "crm-saved-documents", open: false) {
             SavedDocumentsList(projectIds: [project.id], clientId: nil)
+        }
+    }
+
+    private struct ClientRequirementsSection: View {
+        let project: Project
+        let edit: (String, (inout Project) -> Void) -> Void
+        let showSiteVisitNotes: Bool
+
+        @State private var store = CRMStore.shared
+        @State private var draft = ""
+        @FocusState private var editing: Bool
+
+        private var client: ClientRecord? { store.client(id: project.crm?.clientID) }
+        private var saved: String { ClientRequirements.requirements(crm: project.crm, client: client) }
+
+        var body: some View {
+            InspectorSection("Client Requirements", id: "crm-requirements", open: false,
+                             summary: saved.isEmpty ? nil : "Saved") {
+                TextEditor(text: $draft)
+                    .font(.callout)
+                    .frame(minHeight: 90, maxHeight: 180)
+                    .focused($editing)
+                    .onAppear { draft = saved }
+                    .onChange(of: saved) { if !editing { draft = saved } }
+                    .onChange(of: editing) { if !editing { save() } }
+                Text(client.map { "Saved on \($0.name), so all of their designs share it. " } ?? "Saved on this design. ")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                + Text("Design with AI starts from it.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                if showSiteVisitNotes {
+                    SiteVisitNotesSection(project: project)
+                }
+            }
+        }
+
+        private func save() {
+            let text = ClientRequirements.clean(draft)
+            draft = text
+            guard text != saved else { return }
+            edit("Change Client Requirements") { p in
+                if p.crm == nil { p.crm = ProjectCRM() }
+                p.crm?.otherFields["requirements"] = text.isEmpty ? nil : .string(text)
+            }
+            if var client = client, client.requirements != text {
+                client.requirements = text.isEmpty ? nil : text
+                store.upsertClient(client)
+            }
         }
     }
 

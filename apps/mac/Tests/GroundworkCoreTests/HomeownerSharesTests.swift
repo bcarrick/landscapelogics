@@ -221,6 +221,7 @@ final class ShareFirestore: CloudHTTP, @unchecked Sendable {
         let feedback = try await HomeownerShares.feedback(shareID: id, idToken: "t", http: fs)
         let ok = try #require(HomeownerShares.currentApproval(feedback))
         #expect(ok.id == "a2" && ok.kind == .approve && ok.text == "Start in April")
+        #expect(HomeownerShares.currentDecision(feedback)?.id == "a2")
         #expect(HomeownerShares.activityText(for: ok, labels: ["prj_b": "Better"]).hasPrefix("Pat Doe approved Better on the proposal link"))
     }
 
@@ -237,6 +238,23 @@ final class ShareFirestore: CloudHTTP, @unchecked Sendable {
         let found = try #require(try await HomeownerShares.get(id, idToken: "t", http: fs))
         #expect(found.pdf == SharePDF(fileName: "Proposal Q-12.pdf", bytes: 2048, sourceId: "doc_1", madeAt: 5))
         #expect(found.optionIds == ["prj_b"])
+    }
+
+    @Test func updatingFromTheMacKeepsAValidDecisionButDropsRemovedOptions() async throws {
+        let fs = ShareFirestore()
+        let id = try await HomeownerShares.publish(ownerUID: uid, details: details(), options: [option("prj_a"), option("prj_b")],
+                                                   existingID: nil, idToken: "t", http: fs)
+        var share = try #require(fs.plain("shares/\(id)"))
+        share["decision"] = ["kind": "approve", "optionId": "prj_a", "updatedAt": 42.0]
+        fs.put("shares/\(id)", share)
+        _ = try await HomeownerShares.publish(ownerUID: uid, details: details(), options: [option("prj_a")],
+                                              existingID: id, idToken: "t", http: fs)
+        var found = try #require(try await HomeownerShares.get(id, idToken: "t", http: fs))
+        #expect(found.decision == ShareDecision(kind: .approve, optionId: "prj_a", updatedAt: 42))
+        _ = try await HomeownerShares.publish(ownerUID: uid, details: details(), options: [option("prj_b")],
+                                              existingID: id, idToken: "t", http: fs)
+        found = try #require(try await HomeownerShares.get(id, idToken: "t", http: fs))
+        #expect(found.decision == nil)
     }
 
     @Test func designsAreTrimmedAndPricedWithTheWebAppsCode() throws {

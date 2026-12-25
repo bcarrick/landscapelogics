@@ -72,9 +72,10 @@ describe('site visit notes in Requirements', () => {
 
     const s = (id: string, visitId: string, reviewedAt: number | null) => ({ id, visitId, reviewedAt, text: id });
     const merged = mergeSummaries([
-      { source: { projectId: 'fv-1' }, items: [s('own', 'v1', 10)] },
-      { source: { projectId: 'crm-9', visitId: 'v1' }, items: [s('linked-new', 'v1', 30), s('other-visit', 'v2', 40), s('pending', 'v1', null)] },
+      { source: { projectId: 'fv-1' }, items: [s('own', 'v1', 10), s('copied', 'v1', 20)] },
+      { source: { projectId: 'crm-9', visitId: 'v1' }, items: [s('linked-new', 'v1', 30), s('other-visit', 'v2', 40), s('pending', 'v1', null), s('copied', 'v1', 25)] },
     ]);
-    assert.deepEqual(merged.map((x) => x.id), ['linked-new', 'own', 'pending']);
+    assert.deepEqual(merged.map((x) => x.id), ['linked-new', 'copied', 'own', 'pending']);
+    assert.equal(merged[1].reviewedAt, 25, 'the same Field record is shown once, using its newest copy');
   });
 });
