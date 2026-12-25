@@ -22,6 +22,17 @@
       "assistants": true,
       "precision": true,
       "fieldVisits": true
+    },
+    "tv": {
+      "propertyCapture": true,
+      "presentation": true,
+      "estimates": true,
+      "construction": "Apple TV is a 10-foot showroom and review surface; CAD sheet layout and DXF export stay on desktop Studio.",
+      "analysis": true,
+      "camera": true,
+      "assistants": true,
+      "precision": "Apple TV is a 10-foot showroom and review surface; 2D CAD snap toggles and overlapping-object cycling stay on desktop Studio.",
+      "fieldVisits": true
     }
   }
 }

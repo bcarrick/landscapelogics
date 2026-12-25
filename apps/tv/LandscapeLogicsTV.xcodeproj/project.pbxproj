@@ -1,0 +1,528 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		BF806F941A9003AB1DDC09D1 /* LandscapeLogicsTVApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55579842EB5022D71ED0EDF1 /* LandscapeLogicsTVApp.swift */; };
+		7C52C01FC15DBDE421CE8C6C /* CompanionAuthServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5EA6387EB180997513F617B /* CompanionAuthServer.swift */; };
+		99A9B6B14B20D2137D50A9B7 /* ImageCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2B036664B32666F08E65204 /* ImageCache.swift */; };
+		37B6AF1339878A58206D9540 /* TVAppStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25229501AC22477807C6B0EB /* TVAppStore.swift */; };
+		C23009E2DA10C6A9A3B9ECB0 /* BotanicalTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = E48060D76A4A90907015A8C4 /* BotanicalTheme.swift */; };
+		A04C7DA1A6CD9E94D74E669C /* AmbientShowroomView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F37A7D14A91F249CAD4C6479 /* AmbientShowroomView.swift */; };
+		6012C0C9C25586B52C7C9CBC /* CatalogBrowserView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E065A72F603B4DF4E252DBE /* CatalogBrowserView.swift */; };
+		BBBE9A4E12A0D67E40EAA5F6 /* HomeHubView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F9AFA5607174025E9206B76 /* HomeHubView.swift */; };
+		EEB382920D25EF94629D6B1E /* ProjectsPipelineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15B2668EA73077B13243A8BB /* ProjectsPipelineView.swift */; };
+		91BEFF890A96D9B2095A657E /* SettingsDiagnosticsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72F31505EF45342A40E96034 /* SettingsDiagnosticsView.swift */; };
+		BF058922E2E051F0330FBBCD /* SignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 855294F47FC0DAB2734A5D95 /* SignInView.swift */; };
+		014BB236B559274124890FF5 /* DesignShowcaseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E8CC54D9653EB14BDF740B0 /* DesignShowcaseView.swift */; };
+		AEAD61908D8257E0A4A0E3BF /* FieldBriefSplitView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEC251DF47C65EDB6F36187B /* FieldBriefSplitView.swift */; };
+		2ACF2F6D2C4F2404474A788E /* ProjectStudioView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73AEA27B94E55FC0977CFFD9 /* ProjectStudioView.swift */; };
+		8EEEA306B54D1C03AE9C021E /* ProposalShowroomView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA80CFB4AB63FCC49462735B /* ProposalShowroomView.swift */; };
+		427E2390F940928406798476 /* SitePlanViewerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3FF099A81E3213272A6A7C1 /* SitePlanViewerView.swift */; };
+		E536130E520D7CF29E5ECF34 /* ContentProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 717DAC81E6E66C24F77ECCDC /* ContentProvider.swift */; };
+		1228440DDBCFF603473E79E6 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B2B4367B873474FE1C68712A /* Assets.xcassets */; };
+		851835B09B5F4AD85A030119 /* LLTVCore in Frameworks */ = {isa = PBXBuildFile; productRef = 3E724C19B3BA17E09EA7B80B /* LLTVCore */; };
+		1180E574AA52AF46B55DFD40 /* LLTVCore in Frameworks */ = {isa = PBXBuildFile; productRef = 3DD8D4BAE17A97B7ED8B7695 /* LLTVCore */; };
+		30D21065E550A3A0A5529D27 /* TVServices.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2E1B39955B039F1D45420EEF /* TVServices.framework */; };
+		1AEF62D16C4C73D3B8ED67FF /* LandscapeLogicsTVTopShelf.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 2727A154D3E2D9BE644DD9E5 /* LandscapeLogicsTVTopShelf.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		D6118327367800AFCE83F61F /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 670116CB81F4B431C81685BF;
+			remoteInfo = LandscapeLogicsTVTopShelf;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		E71D9FA6A671D4C4200DC0DF /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				1AEF62D16C4C73D3B8ED67FF /* LandscapeLogicsTVTopShelf.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		55579842EB5022D71ED0EDF1 /* LandscapeLogicsTVApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LandscapeLogicsTVApp.swift"; path = "LandscapeLogicsTV/Sources/LandscapeLogicsTVApp.swift"; sourceTree = "<group>"; };
+		C5EA6387EB180997513F617B /* CompanionAuthServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CompanionAuthServer.swift"; path = "LandscapeLogicsTV/Sources/Services/CompanionAuthServer.swift"; sourceTree = "<group>"; };
+		C2B036664B32666F08E65204 /* ImageCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ImageCache.swift"; path = "LandscapeLogicsTV/Sources/Services/ImageCache.swift"; sourceTree = "<group>"; };
+		25229501AC22477807C6B0EB /* TVAppStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TVAppStore.swift"; path = "LandscapeLogicsTV/Sources/State/TVAppStore.swift"; sourceTree = "<group>"; };
+		E48060D76A4A90907015A8C4 /* BotanicalTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BotanicalTheme.swift"; path = "LandscapeLogicsTV/Sources/Theme/BotanicalTheme.swift"; sourceTree = "<group>"; };
+		F37A7D14A91F249CAD4C6479 /* AmbientShowroomView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AmbientShowroomView.swift"; path = "LandscapeLogicsTV/Sources/Views/Ambient/AmbientShowroomView.swift"; sourceTree = "<group>"; };
+		6E065A72F603B4DF4E252DBE /* CatalogBrowserView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CatalogBrowserView.swift"; path = "LandscapeLogicsTV/Sources/Views/Catalog/CatalogBrowserView.swift"; sourceTree = "<group>"; };
+		1F9AFA5607174025E9206B76 /* HomeHubView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "HomeHubView.swift"; path = "LandscapeLogicsTV/Sources/Views/Home/HomeHubView.swift"; sourceTree = "<group>"; };
+		15B2668EA73077B13243A8BB /* ProjectsPipelineView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ProjectsPipelineView.swift"; path = "LandscapeLogicsTV/Sources/Views/Home/ProjectsPipelineView.swift"; sourceTree = "<group>"; };
+		72F31505EF45342A40E96034 /* SettingsDiagnosticsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SettingsDiagnosticsView.swift"; path = "LandscapeLogicsTV/Sources/Views/Settings/SettingsDiagnosticsView.swift"; sourceTree = "<group>"; };
+		855294F47FC0DAB2734A5D95 /* SignInView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SignInView.swift"; path = "LandscapeLogicsTV/Sources/Views/SignIn/SignInView.swift"; sourceTree = "<group>"; };
+		3E8CC54D9653EB14BDF740B0 /* DesignShowcaseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DesignShowcaseView.swift"; path = "LandscapeLogicsTV/Sources/Views/Studio/DesignShowcaseView.swift"; sourceTree = "<group>"; };
+		AEC251DF47C65EDB6F36187B /* FieldBriefSplitView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "FieldBriefSplitView.swift"; path = "LandscapeLogicsTV/Sources/Views/Studio/FieldBriefSplitView.swift"; sourceTree = "<group>"; };
+		73AEA27B94E55FC0977CFFD9 /* ProjectStudioView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ProjectStudioView.swift"; path = "LandscapeLogicsTV/Sources/Views/Studio/ProjectStudioView.swift"; sourceTree = "<group>"; };
+		AA80CFB4AB63FCC49462735B /* ProposalShowroomView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ProposalShowroomView.swift"; path = "LandscapeLogicsTV/Sources/Views/Studio/ProposalShowroomView.swift"; sourceTree = "<group>"; };
+		C3FF099A81E3213272A6A7C1 /* SitePlanViewerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SitePlanViewerView.swift"; path = "LandscapeLogicsTV/Sources/Views/Studio/SitePlanViewerView.swift"; sourceTree = "<group>"; };
+		717DAC81E6E66C24F77ECCDC /* ContentProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ContentProvider.swift"; path = "LandscapeLogicsTVTopShelf/ContentProvider.swift"; sourceTree = "<group>"; };
+		B6CDB6E5D160E013280D3C68 /* LandscapeLogicsTV.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LandscapeLogicsTV.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		2727A154D3E2D9BE644DD9E5 /* LandscapeLogicsTVTopShelf.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LandscapeLogicsTVTopShelf.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		B2B4367B873474FE1C68712A /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Assets.xcassets; path = LandscapeLogicsTV/Assets.xcassets; sourceTree = "<group>"; };
+		606477D801D0712C3C4AEBEC /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = Info.plist; path = LandscapeLogicsTV/Info.plist; sourceTree = "<group>"; };
+		E9E8A38571366CB2195E3A28 /* LandscapeLogicsTV.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; name = LandscapeLogicsTV.entitlements; path = LandscapeLogicsTV/LandscapeLogicsTV.entitlements; sourceTree = "<group>"; };
+		0E5D52DAEFAFFF21DDCE4C62 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = Info.plist; path = LandscapeLogicsTVTopShelf/Info.plist; sourceTree = "<group>"; };
+		F3421F48F9D3F505DD355E09 /* LandscapeLogicsTVTopShelf.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; name = LandscapeLogicsTVTopShelf.entitlements; path = LandscapeLogicsTVTopShelf/LandscapeLogicsTVTopShelf.entitlements; sourceTree = "<group>"; };
+		2E1B39955B039F1D45420EEF /* TVServices.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = TVServices.framework; path = System/Library/Frameworks/TVServices.framework; sourceTree = SDKROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		F001BC2AF9EB5498B3360756 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				851835B09B5F4AD85A030119 /* LLTVCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		716160007D6568A7140561CC /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1180E574AA52AF46B55DFD40 /* LLTVCore in Frameworks */,
+				30D21065E550A3A0A5529D27 /* TVServices.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		ADCF10F76EBF2A74473E9DC4 = {
+			isa = PBXGroup;
+			children = (
+				CF8D0BD4B75E8C2C174692A5 /* LandscapeLogicsTV */,
+				C2B5517E716361EBEA9940DA /* LandscapeLogicsTVTopShelf */,
+				ED2F3B048716C9DC7573911C /* Frameworks */,
+				00C45FD35CB0F9C5F764F070 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		CF8D0BD4B75E8C2C174692A5 /* LandscapeLogicsTV */ = {
+			isa = PBXGroup;
+			children = (
+				55579842EB5022D71ED0EDF1 /* LandscapeLogicsTVApp.swift */,
+				C5EA6387EB180997513F617B /* CompanionAuthServer.swift */,
+				C2B036664B32666F08E65204 /* ImageCache.swift */,
+				25229501AC22477807C6B0EB /* TVAppStore.swift */,
+				E48060D76A4A90907015A8C4 /* BotanicalTheme.swift */,
+				F37A7D14A91F249CAD4C6479 /* AmbientShowroomView.swift */,
+				6E065A72F603B4DF4E252DBE /* CatalogBrowserView.swift */,
+				1F9AFA5607174025E9206B76 /* HomeHubView.swift */,
+				15B2668EA73077B13243A8BB /* ProjectsPipelineView.swift */,
+				72F31505EF45342A40E96034 /* SettingsDiagnosticsView.swift */,
+				855294F47FC0DAB2734A5D95 /* SignInView.swift */,
+				3E8CC54D9653EB14BDF740B0 /* DesignShowcaseView.swift */,
+				AEC251DF47C65EDB6F36187B /* FieldBriefSplitView.swift */,
+				73AEA27B94E55FC0977CFFD9 /* ProjectStudioView.swift */,
+				AA80CFB4AB63FCC49462735B /* ProposalShowroomView.swift */,
+				C3FF099A81E3213272A6A7C1 /* SitePlanViewerView.swift */,
+				B2B4367B873474FE1C68712A /* Assets.xcassets */,
+				606477D801D0712C3C4AEBEC /* Info.plist */,
+				E9E8A38571366CB2195E3A28 /* LandscapeLogicsTV.entitlements */,
+			);
+			name = LandscapeLogicsTV;
+			sourceTree = "<group>";
+		};
+		C2B5517E716361EBEA9940DA /* LandscapeLogicsTVTopShelf */ = {
+			isa = PBXGroup;
+			children = (
+				717DAC81E6E66C24F77ECCDC /* ContentProvider.swift */,
+				0E5D52DAEFAFFF21DDCE4C62 /* Info.plist */,
+				F3421F48F9D3F505DD355E09 /* LandscapeLogicsTVTopShelf.entitlements */,
+			);
+			name = LandscapeLogicsTVTopShelf;
+			sourceTree = "<group>";
+		};
+		ED2F3B048716C9DC7573911C /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				2E1B39955B039F1D45420EEF /* TVServices.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		00C45FD35CB0F9C5F764F070 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				B6CDB6E5D160E013280D3C68 /* LandscapeLogicsTV.app */,
+				2727A154D3E2D9BE644DD9E5 /* LandscapeLogicsTVTopShelf.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		29C7B681C8D62CBAC94D51C0 /* LandscapeLogicsTV */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 23746EFE221170E24101FE05 /* Build configuration list for PBXNativeTarget "LandscapeLogicsTV" */;
+			buildPhases = (
+				8682261519D15BD64A9E5D31 /* Sources */,
+				F001BC2AF9EB5498B3360756 /* Frameworks */,
+				E28FAD8F60ECDED9B4AD087A /* Resources */,
+				A85B956960B714FA0603DE1C /* Copy Shared Native Catalogs */,
+				E71D9FA6A671D4C4200DC0DF /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				0D7E1419E34DD8D9E90A2158 /* PBXTargetDependency */,
+			);
+			name = LandscapeLogicsTV;
+			packageProductDependencies = (
+				3E724C19B3BA17E09EA7B80B /* LLTVCore */,
+			);
+			productName = LandscapeLogicsTV;
+			productReference = B6CDB6E5D160E013280D3C68 /* LandscapeLogicsTV.app */;
+			productType = "com.apple.product-type.application";
+		};
+		670116CB81F4B431C81685BF /* LandscapeLogicsTVTopShelf */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0D19AA20A82C5CBC02ADFB13 /* Build configuration list for PBXNativeTarget "LandscapeLogicsTVTopShelf" */;
+			buildPhases = (
+				765B2F41AF49D269E3CBE12F /* Sources */,
+				716160007D6568A7140561CC /* Frameworks */,
+				64385F6FDD84BA79D6767E6B /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = LandscapeLogicsTVTopShelf;
+			packageProductDependencies = (
+				3DD8D4BAE17A97B7ED8B7695 /* LLTVCore */,
+			);
+			productName = LandscapeLogicsTVTopShelf;
+			productReference = 2727A154D3E2D9BE644DD9E5 /* LandscapeLogicsTVTopShelf.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		98F54143AB4E86B28C3AFEE0 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					29C7B681C8D62CBAC94D51C0 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					670116CB81F4B431C81685BF = {
+						CreatedOnToolsVersion = 16.0;
+					};
+				};
+			};
+			buildConfigurationList = 3D29D9F3A882C4202964FB56 /* Build configuration list for PBXProject "LandscapeLogicsTV" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = ADCF10F76EBF2A74473E9DC4;
+			packageReferences = (
+				DE243774198E0A3164BF4886 /* XCLocalSwiftPackageReference "Packages/LLTVCore" */,
+			);
+			productRefGroup = 00C45FD35CB0F9C5F764F070 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				29C7B681C8D62CBAC94D51C0 /* LandscapeLogicsTV */,
+				670116CB81F4B431C81685BF /* LandscapeLogicsTVTopShelf */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		E28FAD8F60ECDED9B4AD087A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1228440DDBCFF603473E79E6 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		64385F6FDD84BA79D6767E6B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		A85B956960B714FA0603DE1C /* Copy Shared Native Catalogs */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Copy Shared Native Catalogs";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -euo pipefail\nSRC=\"${SRCROOT}/../mac/Sources/GroundworkCore/Resources\"\nDST=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/Catalog\"\nmkdir -p \"$DST\"\nfor f in plants.json items.json materials.json wall-presets.json; do\n  if [ -f \"$SRC/$f\" ]; then\n    cp -f \"$SRC/$f\" \"$DST/$f\"\n  fi\ndone\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		8682261519D15BD64A9E5D31 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				BF806F941A9003AB1DDC09D1 /* LandscapeLogicsTVApp.swift in Sources */,
+				7C52C01FC15DBDE421CE8C6C /* CompanionAuthServer.swift in Sources */,
+				99A9B6B14B20D2137D50A9B7 /* ImageCache.swift in Sources */,
+				37B6AF1339878A58206D9540 /* TVAppStore.swift in Sources */,
+				C23009E2DA10C6A9A3B9ECB0 /* BotanicalTheme.swift in Sources */,
+				A04C7DA1A6CD9E94D74E669C /* AmbientShowroomView.swift in Sources */,
+				6012C0C9C25586B52C7C9CBC /* CatalogBrowserView.swift in Sources */,
+				BBBE9A4E12A0D67E40EAA5F6 /* HomeHubView.swift in Sources */,
+				EEB382920D25EF94629D6B1E /* ProjectsPipelineView.swift in Sources */,
+				91BEFF890A96D9B2095A657E /* SettingsDiagnosticsView.swift in Sources */,
+				BF058922E2E051F0330FBBCD /* SignInView.swift in Sources */,
+				014BB236B559274124890FF5 /* DesignShowcaseView.swift in Sources */,
+				AEAD61908D8257E0A4A0E3BF /* FieldBriefSplitView.swift in Sources */,
+				2ACF2F6D2C4F2404474A788E /* ProjectStudioView.swift in Sources */,
+				8EEEA306B54D1C03AE9C021E /* ProposalShowroomView.swift in Sources */,
+				427E2390F940928406798476 /* SitePlanViewerView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		765B2F41AF49D269E3CBE12F /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E536130E520D7CF29E5ECF34 /* ContentProvider.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		0D7E1419E34DD8D9E90A2158 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 670116CB81F4B431C81685BF /* LandscapeLogicsTVTopShelf */;
+			targetProxy = D6118327367800AFCE83F61F /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		E3EBCBBFB33611052F1F254E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = G7Z6VGL633;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = appletvos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 3;
+				TVOS_DEPLOYMENT_TARGET = 18.0;
+			};
+			name = Debug;
+		};
+		45A51FDE45C8C9313F9CC216 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = G7Z6VGL633;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				MARKETING_VERSION = 1.0.0;
+				SDKROOT = appletvos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 3;
+				TVOS_DEPLOYMENT_TARGET = 18.0;
+			};
+			name = Release;
+		};
+		754064D2901B6752E802BA06 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "App Icon & Top Shelf Image";
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = LandscapeLogicsTV/LandscapeLogicsTV.entitlements;
+				DEVELOPMENT_TEAM = G7Z6VGL633;
+				INFOPLIST_FILE = LandscapeLogicsTV/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "LL TV (Gemini)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.brettcarrick.landscapelogics.tv.gemini;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = appletvos;
+				SUPPORTED_PLATFORMS = "appletvos appletvsimulator";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 3;
+				TVOS_DEPLOYMENT_TARGET = 18.0;
+			};
+			name = Debug;
+		};
+		831F0B0E7AD0243B76867D45 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "App Icon & Top Shelf Image";
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = LandscapeLogicsTV/LandscapeLogicsTV.entitlements;
+				DEVELOPMENT_TEAM = G7Z6VGL633;
+				INFOPLIST_FILE = LandscapeLogicsTV/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "LL TV (Gemini)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.brettcarrick.landscapelogics.tv.gemini;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = appletvos;
+				SUPPORTED_PLATFORMS = "appletvos appletvsimulator";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 3;
+				TVOS_DEPLOYMENT_TARGET = 18.0;
+			};
+			name = Release;
+		};
+		3C2C11A83D17B49C8712FDFF /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = LandscapeLogicsTVTopShelf/LandscapeLogicsTVTopShelf.entitlements;
+				DEVELOPMENT_TEAM = G7Z6VGL633;
+				INFOPLIST_FILE = LandscapeLogicsTVTopShelf/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.brettcarrick.landscapelogics.tv.gemini.topshelf;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = appletvos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "appletvos appletvsimulator";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 3;
+				TVOS_DEPLOYMENT_TARGET = 18.0;
+			};
+			name = Debug;
+		};
+		F5BAD47DF49243256156FA5B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = LandscapeLogicsTVTopShelf/LandscapeLogicsTVTopShelf.entitlements;
+				DEVELOPMENT_TEAM = G7Z6VGL633;
+				INFOPLIST_FILE = LandscapeLogicsTVTopShelf/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.brettcarrick.landscapelogics.tv.gemini.topshelf;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = appletvos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "appletvos appletvsimulator";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 3;
+				TVOS_DEPLOYMENT_TARGET = 18.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		3D29D9F3A882C4202964FB56 /* Build configuration list for PBXProject "LandscapeLogicsTV" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E3EBCBBFB33611052F1F254E /* Debug */,
+				45A51FDE45C8C9313F9CC216 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		23746EFE221170E24101FE05 /* Build configuration list for PBXNativeTarget "LandscapeLogicsTV" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				754064D2901B6752E802BA06 /* Debug */,
+				831F0B0E7AD0243B76867D45 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		0D19AA20A82C5CBC02ADFB13 /* Build configuration list for PBXNativeTarget "LandscapeLogicsTVTopShelf" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3C2C11A83D17B49C8712FDFF /* Debug */,
+				F5BAD47DF49243256156FA5B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		DE243774198E0A3164BF4886 /* XCLocalSwiftPackageReference "Packages/LLTVCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/LLTVCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		3E724C19B3BA17E09EA7B80B /* LLTVCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = DE243774198E0A3164BF4886 /* XCLocalSwiftPackageReference "Packages/LLTVCore" */;
+			productName = LLTVCore;
+		};
+		3DD8D4BAE17A97B7ED8B7695 /* LLTVCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = DE243774198E0A3164BF4886 /* XCLocalSwiftPackageReference "Packages/LLTVCore" */;
+			productName = LLTVCore;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+}
