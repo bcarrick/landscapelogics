@@ -68,7 +68,7 @@ jobs:
         run: |
           # Firebase config keys (data project) are public identifiers and are allowed in these files only.
           # The landing page repeats the same public web config as packages/studio/src/cloud/firebase.ts.
-          hits=$(git grep -lE 'AIza[0-9A-Za-z_-]{35}' -- ':!packages/studio/src/cloud/firebase.ts' ':!website/client/src/lib/firebaseWaitlist.ts' ':!apps/field/android/app/google-services.json' ':!apps/field/ios/App/App/Firebase/GoogleService-Info.plist' ':!apps/mac' || true)
+          hits=$(git grep -lE 'AIza[0-9A-Za-z_-]{35}' -- ':!packages/studio/src/cloud/firebase.ts' ':!website/client/src/lib/firebaseWaitlist.ts' ':!apps/field/android/app/google-services.json' ':!apps/field/ios/App/App/Firebase/GoogleService-Info.plist' ':!apps/mac' ':!apps/tv/Sources/Core/CloudConfig.swift' || true)
           if [ -n "$hits" ]; then echo "Google API key found in:"; echo "$hits"; exit 1; fi
 
       - name: Field checks
