@@ -794,8 +794,12 @@ internal sealed class HomePage : Grid
     /// <summary>The design Property Capture wrote into its folder ("&lt;address&gt;.landscapelogics").</summary>
     private static string? FindCaptureDesign(string folder)
     {
-        try { return Directory.EnumerateFiles(folder, "*.landscapelogics").FirstOrDefault()
-                ?? Directory.EnumerateFiles(folder, "*.gwnative").FirstOrDefault(); // captures from before December 2026 }
+        try
+        {
+            // .gwnative: captures from before December 2026.
+            return Directory.EnumerateFiles(folder, "*.landscapelogics").FirstOrDefault()
+                ?? Directory.EnumerateFiles(folder, "*.gwnative").FirstOrDefault();
+        }
         catch { return null; }
     }
 
