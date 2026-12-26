@@ -250,7 +250,7 @@ final class FieldCaptures: ObservableObject {
 
     let engine = FieldCaptureEngine()
     private let root: URL
-    private let writes = DispatchQueue(label: "app.groundwork.field.capture-files")
+    private let writes = DispatchQueue(label: "app.landscapelogics.field.capture-files")
     private var lastProgressSave = Date.distantPast
 
     init() {

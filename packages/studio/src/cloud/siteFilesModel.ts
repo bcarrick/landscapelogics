@@ -7,7 +7,7 @@
 // Storage:   users/{uid}/siteFiles/{projectId}/{fileId}   the original file (storage.rules)
 // Firestore: users/{uid}/siteFiles/{fileId}               the record that lists it on the design (firestore.rules).
 //                                                         Records never change once written.
-// The Mac writes the same two things (apps/mac GroundworkCore/Cloud/SiteFiles.swift). Same layout as the saved PDFs
+// The Mac writes the same two things (apps/mac LandscapeLogicsCore/Cloud/SiteFiles.swift). Same layout as the saved PDFs
 // (savedDocumentsModel.ts), which sit beside the Property Capture files (captureArchiveModel.ts).
 
 import { SAFE_ID } from './savedDocumentsModel';

@@ -12,7 +12,7 @@
 //   node server.mjs --client grok      Grok    (port 7551)
 //   node server.mjs --client copilot   GitHub Copilot (port 7561)
 //
-// The ports match the channels the app (and Landscape Logics for Windows) looks for. GROUNDWORK_PORT overrides.
+// The ports match the channels the app (and Landscape Logics for Windows) looks for. LANDSCAPELOGICS_PORT overrides.
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { WebSocketServer } from 'ws';
@@ -40,10 +40,10 @@ if (!CLIENTS[clientArg]) {
 }
 const CLIENT = CLIENTS[clientArg];
 // The app scans five ports per assistant, so if the first is taken (say by Landscape Logics for Mac's helper)
-// the connector moves to the next free one. An explicit GROUNDWORK_PORT is used as-is.
-const FIXED_PORT = process.env.GROUNDWORK_PORT ? Number(process.env.GROUNDWORK_PORT) : null;
+// the connector moves to the next free one. An explicit LANDSCAPELOGICS_PORT is used as-is.
+const FIXED_PORT = process.env.LANDSCAPELOGICS_PORT ? Number(process.env.LANDSCAPELOGICS_PORT) : null;
 let PORT = FIXED_PORT ?? CLIENT.port;
-const DIST = resolve(process.env.GROUNDWORK_DIST || join(dirname(fileURLToPath(import.meta.url)), '..', 'apps', 'web', 'dist'));
+const DIST = resolve(process.env.LANDSCAPELOGICS_DIST || join(dirname(fileURLToPath(import.meta.url)), '..', 'apps', 'web', 'dist'));
 // Any connector may serve the app, so a page from one connector's port can reach another's socket.
 const APP_PORTS = new Set([PORT, ...Object.values(CLIENTS).flatMap((c) => [0, 1, 2, 3, 4].map((i) => c.port + i))]);
 const ALLOWED_ORIGINS = new Set([
@@ -59,7 +59,7 @@ const ALLOWED_ORIGINS = new Set([
   'https://groundwork-apc.firebaseapp.com',
   'https://groundwork-3d.web.app',
   'https://groundwork-3d.firebaseapp.com',
-  ...(process.env.GROUNDWORK_ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean),
+  ...(process.env.LANDSCAPELOGICS_ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean),
 ]);
 
 const log = (...a) => console.error('[landscapelogics-mcp]', ...a); // stdout is reserved for MCP
@@ -109,7 +109,7 @@ http.on('error', (e) => {
     http.listen(PORT, '127.0.0.1');
     return;
   }
-  log(`HTTP server error: ${e.message}${e.code === 'EADDRINUSE' ? ` (ports ${CLIENT.port}-${CLIENT.port + 4} are in use; set GROUNDWORK_PORT)` : ''}`);
+  log(`HTTP server error: ${e.message}${e.code === 'EADDRINUSE' ? ` (ports ${CLIENT.port}-${CLIENT.port + 4} are in use; set LANDSCAPELOGICS_PORT)` : ''}`);
 });
 http.on('listening', () => log(`Landscape Logics app: http://localhost:${PORT} (${CLIENT.label} channel)`));
 http.listen(PORT, '127.0.0.1');
@@ -120,7 +120,7 @@ const wss = new WebSocketServer({
     const origin = info.origin || info.req.headers.origin;
     if (ALLOWED_ORIGINS.has(origin)) cb(true);
     else {
-      log(`rejected connection from origin ${origin}. Open Landscape Logics at http://localhost:${PORT} instead, or add the origin to GROUNDWORK_ALLOWED_ORIGINS.`);
+      log(`rejected connection from origin ${origin}. Open Landscape Logics at http://localhost:${PORT} instead, or add the origin to LANDSCAPELOGICS_ALLOWED_ORIGINS.`);
       cb(false, 403, 'Origin not allowed');
     }
   },
@@ -267,7 +267,7 @@ Recommended workflow
 
 Every change is one undo step in the app; the user can see and adjust everything you do.`;
 
-const server = new McpServer({ name: 'groundwork', version: VERSION }, { instructions: INSTRUCTIONS });
+const server = new McpServer({ name: 'landscapelogics', version: VERSION }, { instructions: INSTRUCTIONS });
 
 const len = z.union([z.number(), z.string()]).describe('number in project units, or a string with units like "12\'6\\"" or "3.5m"');
 const point = z.array(z.union([z.number(), z.string()])).min(2).max(4).describe('[x, y] or [x, y, bulge]');

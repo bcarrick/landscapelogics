@@ -48,10 +48,10 @@ public class FieldThemeTest {
 
     @Test
     public void packageFolderUsesTheSharedCaptureNameRules() {
-        assertEquals("123 Main St, Rochester.groundwork",
-                FieldExport.captureFolderName(" 123 Main St, Rochester ") + ".groundwork");
-        assertEquals("bad-name.groundwork",
-                FieldExport.captureFolderName("bad/name") + ".groundwork");
+        assertEquals("123 Main St, Rochester.landscapelogics",
+                FieldExport.captureFolderName(" 123 Main St, Rochester ") + ".landscapelogics");
+        assertEquals("bad-name.landscapelogics",
+                FieldExport.captureFolderName("bad/name") + ".landscapelogics");
     }
 
     @Test

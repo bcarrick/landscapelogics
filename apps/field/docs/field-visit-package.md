@@ -6,7 +6,7 @@ This is the format Landscape Logics Field uses to hand a site visit to Landscape
 |---|---|
 | Writers | One shared writer, `src/field/files.ts` (`visitPackageText`), makes every text file. The Field web app zips it with its blobs (`exportVisit`). Field for iOS (`ios/App/App/FieldExport.swift`, `FieldPackageWriter`) and Android (`android/.../FieldPackageWriter.java`) run it in the bundled engine page (`google3d.html`, `window.gwFieldPackage`) and add every media file it lists, including downloaded job-pack maps (`exportVisitZip`). |
 | Firestore record writers | Field for iOS: `ios/App/App/FieldCrm.swift` (`uploadVisit`) · Field for Android: `android/.../FieldCrm.java` (`uploadVisit`) |
-| Readers | Field: `apps/field/src/field/files.ts` (`decodeVisit`) · Landscape Logics web app: `packages/studio/src/app/fieldVisitImport.ts`, `packages/studio/src/cloud/fieldVisitModel.ts` and `apps/web/firestore.rules` / `storage.rules` · Landscape Logics for Mac, design only: `apps/mac/Sources/GroundworkCore/Model/FieldDesign.swift` · Self-hosted inbox: `server/field-inbox.mjs` (stores packages without opening them) |
+| Readers | Field: `apps/field/src/field/files.ts` (`decodeVisit`) · Landscape Logics web app: `packages/studio/src/app/fieldVisitImport.ts`, `packages/studio/src/cloud/fieldVisitModel.ts` and `apps/web/firestore.rules` / `storage.rules` · Landscape Logics for Mac, design only: `apps/mac/Sources/LandscapeLogicsCore/Model/FieldDesign.swift` · Self-hosted inbox: `server/field-inbox.mjs` (stores packages without opening them) |
 | Checker | `src/field/packageSpec.ts` (`checkVisitPackage`) lists every way a ZIP differs from this spec |
 | Sample packages | `tests/fixtures/field-visit/ios-practice.zip` (written by Field for iOS) and `web-practice.zip` (written by the Field web app), both for the fictional practice property. They now include the downloaded pack and map; the tests separately verify that omitting a pack remains valid. |
 | Tests | `npm run test:package` here (also `npm run test:package -- <visit.zip>` to check any package, such as one exported from Field for Android) · `packages/studio/tests/unit/fieldVisitPackage.test.ts` · `FieldDesignTests.swift` in `apps/mac` |
@@ -15,14 +15,14 @@ Coordinates on the map are WGS84 `[longitude, latitude]`. Times are milliseconds
 
 ## The ZIP
 
-Everything is inside one folder named `<title>.groundwork/`, where `<title>` is the visit title made safe for file names (`captureFolderName` in `src/gis/captureDesign.ts`: no `<>:"/\|?*` or control characters, spaces collapsed, at most 120 characters). Nothing else may be in the ZIP. Entries may be stored or deflated; folder entries are optional.
+Everything is inside one folder named `<title>.landscapelogics/`, where `<title>` is the visit title made safe for file names (`captureFolderName` in `src/gis/captureDesign.ts`: no `<>:"/\|?*` or control characters, spaces collapsed, at most 120 characters). Nothing else may be in the ZIP. Packages from before December 2026 have a `<title>.groundwork/` folder and a `<title>.gwnative` design; readers accept both. Entries may be stored or deflated; folder entries are optional.
 
 | File | Required | Contents |
 |---|---|---|
 | `metadata.json` | yes | The property report, with the visit itself under `fieldVisit` (below) |
 | `zones.geojson` | yes | The zones the crew drew or walked (below) |
 | `context.md` | yes | A readable summary for people and AI tools (notes, walk and talk, checklist, photos, 3D views, and how to build the property in Landscape Logics through its MCP tools). Free text; readers don't parse it |
-| `<title>.gwnative` | yes, exactly one | The visit as a Landscape Logics design (below) |
+| `<title>.landscapelogics` | yes, exactly one | The visit as a Landscape Logics design (below) |
 | `job-pack.json` | with a downloaded job pack | The full offline pack metadata: `bounds`, `imagery`, `buildings`, `terrain`, optional `savedAt`, and a `tiles` list. Each tile contains `id`, `file`, and `bounds` |
 | `maps/<name>.jpg` | for each downloaded map tile | The referenced raster map; `.png` and `.webp` are also allowed. Names must be safe lowercase `maps/<name>.<extension>` paths |
 | `elevation.json` | no | The terrain grid from the job pack (below) |
@@ -41,7 +41,7 @@ The property report Landscape Logics' Property Capture also writes (`PropertyRep
 | Field | Type | Meaning |
 |---|---|---|
 | `lat`, `lon` | number | The visit's origin: where the local east/north meters in this package are measured from |
-| `designFile` | string | The name of the `.gwnative` file in the folder |
+| `designFile` | string | The name of the `.landscapelogics` file in the folder |
 | `images` | list | One entry per photo, in the same order as `fieldVisit.photos`: `file`, `description`, `camera` ([x, y, height] in local meters), `headingDeg`, `lookDownDeg`, `fovDeg` and so on. Then one entry per 3D view, `kind` `"orbit"`, landscape views first, then the yard, then the house |
 
 The other report fields (`address`, `parcel`, `sources`, `notes`, `features`, `neighbors` and so on) are informational.
@@ -88,7 +88,7 @@ A GeoJSON `FeatureCollection` with one `Feature` per zone:
 | `edge` | `LineString`, at least two points |
 | `tree`, `spigot`, `utility`, `slope` | `Point` |
 
-## The design (.gwnative)
+## The design (.landscapelogics)
 
 The visit as a Landscape Logics design, so it opens in Studio and in Landscape Logics for Mac without the rest of the package. Either:
 

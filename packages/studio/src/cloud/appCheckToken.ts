@@ -1,6 +1,6 @@
 // Landscape Logics for Windows serves Studio from tauri.localhost, a host reCAPTCHA can't vouch for. Each Windows
 // install makes its own App Check debug token and keeps it in this WebView's storage. Help → Copy App Check token for
-// this PC (Groundwork.WinUI/MainWindow.cs, through apps/winui/homeBridge.ts) puts it on the clipboard so an admin can
+// this PC (LandscapeLogics.WinUI/MainWindow.cs, through apps/winui/homeBridge.ts) puts it on the clipboard so an admin can
 // register it under App Check → Apps → the web app → Manage debug tokens. Until it is registered, the Cloud Functions
 // see the install's calls as unverified. A debug token is a secret: it is never logged or shown on screen and goes
 // nowhere but App Check and that clipboard copy. This module imports nothing from Firebase, so the Mac interop bundle

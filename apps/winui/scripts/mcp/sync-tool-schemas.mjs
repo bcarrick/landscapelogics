@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Regenerates apps/winui/mcp-helper/src/tool_schemas.json, the tool list the bundled landscapelogics-mcp.exe connector
-// advertises, from the web connector (groundwork/mcp/server.mjs). Landscape Logics for Windows runs the same
+// advertises, from the web connector (landscapelogics/mcp/server.mjs). Landscape Logics for Windows runs the same
 // src/agent/agentTools.ts as the web app, so the web connector's schemas describe what Windows can do; only
 // the wording below differs. Every change is an exact text replacement, so this fails if the web wording
 // moves and the replacement would silently miss.

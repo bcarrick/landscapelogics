@@ -59,6 +59,7 @@ test('capture ids sort by time and project ids fall back when unsafe', () => {
 test('content types and the cover image', () => {
   assert.equal(contentTypeFor('aerial/x.JPG'), 'image/jpeg');
   assert.equal(contentTypeFor('context.md'), 'text/markdown; charset=utf-8');
+  assert.equal(contentTypeFor('12 Main St.landscapelogics'), 'application/json');
   assert.equal(contentTypeFor('12 Main St.gwnative'), 'application/json');
   assert.equal(contentTypeFor('mystery.bin'), 'application/octet-stream');
   assert.equal(coverPath(['context.md', 'street/a.jpg', 'aerial/usgs_top_down.jpg']), 'aerial/usgs_top_down.jpg');
@@ -74,7 +75,7 @@ const report = {
   createdAt: '2026-12-16T22:00:00.000Z',
   generator: { app: 'Landscape Logics Web', version: '0.1.0', commit: 'abc123' },
   captureHealth: 82,
-  designFile: '12 Main St.gwnative',
+  designFile: '12 Main St.landscapelogics',
   images: [
     { file: 'street/sv_01.jpg', kind: 'street', source: 'Google', description: 'Front', key: true, headingDeg: 180 },
     { file: 'aerial/esri_top_down.jpg', kind: 'aerial', source: 'Esri', description: 'Top down', key: true },

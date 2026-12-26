@@ -1,5 +1,5 @@
 // File interchange with Landscape Logics for Mac. Both apps save the same JSON document
-// (.gwnative / .groundwork.json), but a few fields are stored differently. Landscape Logics for Mac decodes with
+// (.landscapelogics / .landscapelogics.json), but a few fields are stored differently. Landscape Logics for Mac decodes with
 // Swift's strict Codable, so one mismatched field makes it refuse the whole file. Windows therefore
 // converts at the file boundary only:
 //   toSharedFile    on every save / export / capture design: writes the Mac shape for each differing field
@@ -69,7 +69,7 @@ const PLAN_FROM_MAC: Record<string, string> = { color: 'standard', drafting: 'ca
 
 // ---------------------------------------------------------------------------------------------- save
 
-/** The project as written to a .gwnative / .groundwork.json file (readable by both apps). */
+/** The project as written to a .landscapelogics / .landscapelogics.json file (readable by both apps). */
 export function toSharedFile(project: Project): Json {
   const p = clone(project) as Json;
 
@@ -191,7 +191,7 @@ export function projectFileText(project: Project): string {
 
 // ---------------------------------------------------------------------------------------------- open
 
-/** A parsed .gwnative / .groundwork.json (from either app) in Windows' in-memory shape. */
+/** A parsed .landscapelogics / .landscapelogics.json (from either app) in Windows' in-memory shape. */
 export function fromSharedFile(raw: Json): Project {
   const p = raw as Json;
 

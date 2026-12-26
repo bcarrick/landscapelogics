@@ -88,8 +88,8 @@ test('every connector and the apps agree on the channels and their ports', () =>
   const server = readFileSync(repo('mcp/server.mjs'), 'utf8');
   const bridge = readFileSync(repo('packages/studio/src/agent/bridge.ts'), 'utf8');
   const rust = readFileSync(repo('apps/winui/mcp-helper/src/main.rs'), 'utf8');
-  const macHelper = readFileSync(repo('apps/mac/Sources/GroundworkConnector/main.swift'), 'utf8');
-  const macApp = readFileSync(repo('apps/mac/Sources/GroundworkApp/AssistantBridge.swift'), 'utf8');
+  const macHelper = readFileSync(repo('apps/mac/Sources/LandscapeLogicsConnector/main.swift'), 'utf8');
+  const macApp = readFileSync(repo('apps/mac/Sources/LandscapeLogicsApp/AssistantBridge.swift'), 'utf8');
   const ports = { chatgpt: 7531, gemini: 7541, grok: 7551, copilot: 7561 };
   for (const [id, port] of Object.entries(ports)) {
     assert.match(server, new RegExp(`${id}: \\{ label: '[^']+', port: ${port}`), `server.mjs ${id}`);

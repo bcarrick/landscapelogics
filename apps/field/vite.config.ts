@@ -9,7 +9,7 @@ import { viteSingleFile } from 'vite-plugin-singlefile';
 
 function fieldOffline(): Plugin {
   return {
-    name: 'groundwork-field-offline',
+    name: 'landscapelogics-field-offline',
     configureServer(server) {
       server.middlewares.use((req, _res, next) => {
         if (/^\/field(?:\/|\/inbox)?(?:\?|$)/.test(req.url ?? '')) {

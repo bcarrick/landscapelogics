@@ -2,8 +2,8 @@
 // Collects publicly available imagery, building footprints & addresses (Esri USA Structures with
 // OpenStreetMap fallback), county tax parcels & assessor records (Monroe County, NY + ArcGIS Online),
 // site features, 1 m USGS 3DEP bare-earth elevation (with Terrarium fallback), and USGS 3DEP LiDAR
-// point clouds from The National Map into "<address>.groundwork" with `context.md`, `metadata.json`,
-// labeled contact sheets, and a Landscape Logics design "<address>.gwnative".
+// point clouds from The National Map into "<address>.landscapelogics" with `context.md`, `metadata.json`,
+// labeled contact sheets, and a Landscape Logics design "<address>.landscapelogics".
 
 import { queryOverpass } from './overpass';
 import {

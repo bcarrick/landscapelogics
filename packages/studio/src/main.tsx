@@ -25,7 +25,7 @@ if (fieldProject) {
     else store.toast('This field design is unavailable on this device.', 'error');
   }).catch(() => store.toast('Could not open this field design.', 'error'));
 }
-// If launched by double-clicking a .gwnative / .groundwork.json file in Windows Explorer, open it directly.
+// If launched by double-clicking a .landscapelogics / .landscapelogics.json file in Windows Explorer, open it directly.
 if (isTauri()) {
   void (async () => {
     const startupPath = await takeStartupProjectPathNative();

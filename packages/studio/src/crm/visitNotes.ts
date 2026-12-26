@@ -8,7 +8,7 @@
 // Where the briefs are: the phone saves them on the Landscape Logics project picked there
 // (users/{uid}/projects/{that id}/fieldSummaries, each with the visit's id). A design imported from that visit is its own
 // project (fieldVisit.linkedProjectId names the picked one), so it reads both: its own briefs, and the linked project's
-// briefs for this visit. The Mac app (GroundworkCore VisitNotes.swift) does the same.
+// briefs for this visit. The Mac app (LandscapeLogicsCore VisitNotes.swift) does the same.
 import type { FieldVisitOrigin } from '../model/types';
 
 /** The brief's headings, in the order the AI writes them. */

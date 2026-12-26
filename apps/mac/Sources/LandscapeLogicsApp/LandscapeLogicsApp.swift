@@ -1,0 +1,69 @@
+// Landscape Logics for Mac: app entry point.
+
+import LandscapeLogicsCore
+import SwiftUI
+
+@main
+struct LandscapeLogicsApp: App {
+    @NSApplicationDelegateAdaptor(LandscapeLogicsAppDelegate.self) private var appDelegate
+
+    init() {
+        MainActor.assumeIsolated {
+            AccountStore.shared.restore()
+            for bridge in AssistantBridge.all { bridge.start() }
+        }
+    }
+
+    var body: some Scene {
+        DocumentGroup(newDocument: ProjectDocument()) { file in
+            EditorView(document: file.$document)
+                .landscapeLogicsThemed()
+        }
+        .defaultSize(width: 1440, height: 900)
+        .commands {
+            EditorCommands()
+            AccountCommands()
+            KeyboardShortcutsCommands()
+            PropertyCaptureCommands()
+            CRMHubCommands()
+            CommandGroup(after: .appInfo) {
+                // Which build this is (also on the capture window and at the top of each capture's context.md).
+                // Choosing it copies the version, to paste into a bug report.
+                Button("Version \(BuildInfo.short)") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString("Landscape Logics for Mac \(BuildInfo.short)", forType: .string)
+                }
+            }
+        }
+
+        Window("Projects & CRM Pipeline", id: CRMHubView.windowID) {
+            CRMHubView()
+                .landscapeLogicsThemed()
+        }
+        .defaultSize(width: 1180, height: 740)
+
+        Window("Keyboard Shortcuts", id: KeyboardShortcutsView.windowID) {
+            KeyboardShortcutsView()
+                .landscapeLogicsThemed()
+        }
+        .windowResizability(.contentSize)
+
+        Window("Manage Access", id: ManageAccessView.windowID) {
+            ManageAccessView()
+                .landscapeLogicsThemed()
+        }
+        .defaultSize(width: 520, height: 520)
+        .windowResizability(.contentSize)
+
+        Window("Capture Property", id: PropertyCaptureView.windowID) {
+            PropertyCaptureView()
+                .landscapeLogicsThemed()
+        }
+        .defaultSize(width: 760, height: 780)
+
+        Settings {
+            LandscapeLogicsSettingsView()
+                .landscapeLogicsThemed()
+        }
+    }
+}

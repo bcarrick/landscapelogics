@@ -1,4 +1,4 @@
-// What the native Home (Groundwork.WinUI/HomePage.cs) asks of Studio: the saved projects and the actions on them.
+// What the native Home (LandscapeLogics.WinUI/HomePage.cs) asks of Studio: the saved projects and the actions on them.
 // The app sends { name: 'page-call', payload: { id, method, args } } and this page answers with a 'page-result'
 // message (see PageCalls in HostBridge.cs). Projects live in the page's storage (IndexedDB, synced to the account),
 // so the list and every change to it go through Studio's own persistence code.

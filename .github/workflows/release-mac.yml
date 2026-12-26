@@ -125,10 +125,10 @@ jobs:
             exit 0
           fi
 
-          KEYCHAIN_PATH="$RUNNER_TEMP/groundwork-signing.keychain-db"
+          KEYCHAIN_PATH="$RUNNER_TEMP/landscapelogics-signing.keychain-db"
           KEYCHAIN_PASSWORD="$(openssl rand -hex 32)"
           CERTIFICATE_PATH="$RUNNER_TEMP/developer-id-application.p12"
-          NOTARY_PROFILE="groundwork-notary"
+          NOTARY_PROFILE="landscapelogics-notary"
 
           echo "KEYCHAIN_PATH=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
           printf '%s' "$MACOS_CERTIFICATE_P12_BASE64" | base64 --decode > "$CERTIFICATE_PATH"

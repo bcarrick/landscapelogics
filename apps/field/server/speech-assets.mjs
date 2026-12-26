@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
-const temporary = await mkdtemp(join(tmpdir(), 'groundwork-speech-'));
+const temporary = await mkdtemp(join(tmpdir(), 'landscapelogics-speech-'));
 const out = resolve('public/field/speech');
 const inputs = [
   ['vosk.tgz', 'https://registry.npmjs.org/vosk-browser/-/vosk-browser-0.0.8.tgz', 'fd16fc7e64c935d7a79cf07c8f67d84232b6485376a59144af8a234979a9a4b4'],

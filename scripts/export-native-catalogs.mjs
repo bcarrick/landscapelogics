@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Writes the catalogs Landscape Logics for Mac loads from Sources/GroundworkCore/Resources, straight from this app's
+// Writes the catalogs Landscape Logics for Mac loads from Sources/LandscapeLogicsCore/Resources, straight from this app's
 // TypeScript catalogs, so the plants, objects, materials and wall presets stay the same in both apps. The files are
 // compact JSON.stringify output, exactly what Native's Catalog.swift and Codable models read.
 //
@@ -21,7 +21,7 @@ const src = (p) => import(pathToFileURL(join(root, 'packages', 'studio', 'src', 
 const args = process.argv.slice(2);
 const check = args.includes('--check');
 const nativeRepo = resolve(args.find((a) => !a.startsWith('--')) ?? join(root, 'apps', 'mac'));
-const resources = join(nativeRepo, 'Sources', 'GroundworkCore', 'Resources');
+const resources = join(nativeRepo, 'Sources', 'LandscapeLogicsCore', 'Resources');
 if (!existsSync(resources)) {
   console.error(`Can't find ${resources}. Pass the Landscape Logics for Mac folder.`);
   process.exit(1);

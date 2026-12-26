@@ -14,7 +14,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const args = process.argv.slice(2);
 const check = args.includes('--check');
 const nativeRepo = resolve(args.find((a) => !a.startsWith('--')) ?? join(root, '..', 'mac'));
-const source = join(nativeRepo, 'Sources', 'GroundworkCore', 'Resources', 'lidar_analyze.py');
+const source = join(nativeRepo, 'Sources', 'LandscapeLogicsCore', 'Resources', 'lidar_analyze.py');
 const target = join(root, 'resources', 'lidar_analyze.py');
 
 if (!existsSync(source)) {

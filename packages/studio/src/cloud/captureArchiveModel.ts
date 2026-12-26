@@ -128,8 +128,8 @@ const TYPES: Record<string, string> = {
   txt: 'text/plain; charset=utf-8',
   json: 'application/json',
   csv: 'text/csv; charset=utf-8',
-  gwnative: 'application/json',
-  groundwork: 'application/json',
+  landscapelogics: 'application/json',
+  gwnative: 'application/json', // designs saved before December 2026
   zip: 'application/zip',
   tif: 'image/tiff',
   tiff: 'image/tiff',

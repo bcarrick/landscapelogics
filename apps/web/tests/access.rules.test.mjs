@@ -4,7 +4,7 @@ import { test, before, after, beforeEach } from 'node:test';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { doc, setDoc, getDoc, getDocs, collection, deleteDoc, updateDoc } from 'firebase/firestore';
 
-const PROJECT = 'demo-groundwork-rules';
+const PROJECT = 'demo-landscapelogics-rules';
 let env;
 const OWNER = { uid: 'owner', email: 'armstrongpropertycareco@gmail.com' };
 const ADMIN = { uid: 'admin1', email: 'admin@example.com' };
@@ -195,7 +195,7 @@ test('client records accept cross-app fractional timestamps but only strictly ne
   const db = as(MEMBER);
   const ref = doc(db, 'users', MEMBER.uid, 'clients', 'c1');
   await assertSucceeds(setDoc(ref, cloudClient('c1', 100.125, {
-    rec: clientRecord('c1', 100.125, { captureFolder: 'Juniper Lane.groundwork' }),
+    rec: clientRecord('c1', 100.125, { captureFolder: 'Juniper Lane.landscapelogics' }),
   })));
   await assertFails(setDoc(ref, cloudClient('c1', 99.5)));
   await assertFails(setDoc(ref, cloudClient('c1', 100.125)));

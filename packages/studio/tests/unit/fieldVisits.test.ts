@@ -58,7 +58,7 @@ function visit(over: Partial<FieldVisit> = {}): FieldVisit {
   return { id: 'visit-juniper', title: 'Juniper Lane backyard', revision: 1, projectId: '', updatedAt: T0, bytes: 1234, packageId: 'pkg-1.zip', seenRevision: 0, ...over };
 }
 
-/** A fictional design as the phone would embed it: the shared .gwnative format, with two objects. */
+/** A fictional design as the phone would embed it: the shared .landscapelogics format, with two objects. */
 function fictionalDesign(name = 'Juniper Lane (field sketch)'): Project {
   const p = newProject();
   p.name = name;
@@ -69,7 +69,7 @@ function fictionalDesign(name = 'Juniper Lane (field sketch)'): Project {
   ];
   return p;
 }
-function fictionalZip(files: Record<string, string> = { 'Juniper Lane.gwnative': projectFileText(fictionalDesign()) }) {
+function fictionalZip(files: Record<string, string> = { 'Juniper Lane.landscapelogics': projectFileText(fictionalDesign()) }) {
   return zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)])));
 }
 
@@ -87,7 +87,7 @@ function fullAssetZip() {
     'visit/memos/memo-1.m4a': 'memo bytes',
     'visit/3d-orbit/orbit_landscape_0.jpg': 'orbit bytes',
     'visit/maps/tile-1.png': 'map bytes',
-    'visit/design.gwnative': projectFileText(fictionalDesign()),
+    'visit/design.landscapelogics': projectFileText(fictionalDesign()),
   });
 }
 
@@ -344,22 +344,22 @@ describe('import ids', () => {
 describe('package ZIP', () => {
   const design = projectFileText(fictionalDesign());
   test('finds the design at the top of the ZIP, next to photos and notes', () => {
-    const zip = fictionalZip({ 'notes.txt': 'Gate is on the left.', 'photos/IMG_0001.jpg': 'jpeg', 'Juniper Lane.gwnative': design });
+    const zip = fictionalZip({ 'notes.txt': 'Gate is on the left.', 'photos/IMG_0001.jpg': 'jpeg', 'Juniper Lane.landscapelogics': design });
     assert.equal(extractDesignText(zip), design);
   });
   test('finds a design in a folder, and prefers the top-level one', () => {
-    assert.equal(extractDesignText(fictionalZip({ 'visit/Design.GWNATIVE': design })), design);
-    assert.equal(extractDesignText(fictionalZip({ 'old/other.gwnative': '{}', 'main.gwnative': design })), design);
+    assert.equal(extractDesignText(fictionalZip({ 'visit/Design.LANDSCAPELOGICS': design })), design);
+    assert.equal(extractDesignText(fictionalZip({ 'old/other.landscapelogics': '{}', 'main.landscapelogics': design })), design);
   });
   test('ignores macOS metadata entries', () => {
-    assert.equal(extractDesignText(fictionalZip({ '__MACOSX/._a.gwnative': 'junk', '._b.gwnative': 'junk', 'a.gwnative': design })), design);
+    assert.equal(extractDesignText(fictionalZip({ '__MACOSX/._a.landscapelogics': 'junk', '._b.landscapelogics': 'junk', 'a.landscapelogics': design })), design);
   });
   test('extracts package photos with the manifest id and timestamp', () => {
     const metadata = JSON.stringify({ fieldVisit: { photos: [{ id: 'photo-1', file: 'photos/photo-1.jpg', created: T0 }] } });
     const extracted = extractVisitPackage(fictionalZip({
       'visit/metadata.json': metadata,
       'visit/photos/photo-1.jpg': 'jpeg bytes',
-      'visit/design.gwnative': design,
+      'visit/design.landscapelogics': design,
     }));
     assert.equal(extracted.photos.length, 1);
     assert.equal(extracted.photos[0].id, 'photo-1');
@@ -392,7 +392,7 @@ describe('package ZIP', () => {
       'visit/3d-orbit/orbit_landscape_0.jpg': '3d',
       'visit/maps/aerial-0.png': 'png',
       'visit/maps/detail-0.jpg': 'jpeg',
-      'visit/design.gwnative': design,
+      'visit/design.landscapelogics': design,
     }));
     assert.deepEqual(extracted.assets.map((asset) => [asset.id, asset.category, asset.blob.type]), [
       ['photo-1', 'photo', 'image/webp'],
@@ -408,34 +408,36 @@ describe('package ZIP', () => {
   });
   test('rejects unsafe, mismatched, missing and unreferenced media paths', () => {
     assert.throws(() => extractVisitPackage(fictionalZip({
-      '../visit/design.gwnative': design,
+      '../visit/design.landscapelogics': design,
     })), /unsafe archive path/);
     assert.throws(() => extractVisitPackage(fictionalZip({
       'visit/metadata.json': JSON.stringify({ fieldVisit: { photos: [{ id: 'photo-1', file: 'photos/other.jpg' }] } }),
       'visit/photos/other.jpg': 'jpeg',
-      'visit/design.gwnative': design,
+      'visit/design.landscapelogics': design,
     })), /doesn’t match its manifest/);
     assert.throws(() => extractVisitPackage(fictionalZip({
       'visit/metadata.json': JSON.stringify({ fieldVisit: { photos: [{ id: 'photo-1', file: 'photos/photo-1.jpg' }] } }),
-      'visit/design.gwnative': design,
+      'visit/design.landscapelogics': design,
     })), /missing photo asset/);
     assert.throws(() => extractVisitPackage(fictionalZip({
       'visit/metadata.json': JSON.stringify({ fieldVisit: { photos: [] } }),
       'visit/photos/unlisted.jpg': 'jpeg',
-      'visit/design.gwnative': design,
+      'visit/design.landscapelogics': design,
     })), /unreferenced media asset/);
     assert.throws(() => extractVisitPackage(fictionalZip({
       'visit/metadata.json': JSON.stringify({ fieldVisit: { notes: [{ id: 'memo-1', file: '../memos/memo-1.m4a' }] } }),
-      'visit/design.gwnative': design,
+      'visit/design.landscapelogics': design,
     })), /unsafe file path/);
   });
   test('clear errors for packages it can’t use', () => {
-    assert.throws(() => extractDesignText(fictionalZip({ 'notes.txt': 'x' })), /doesn’t contain a \.gwnative/);
-    assert.throws(() => extractDesignText(fictionalZip({ 'a.gwnative': design, 'b.gwnative': design })), /contains 2 designs/);
+    // Visits exported before the December 2026 rename.
+    assert.equal(extractDesignText(fictionalZip({ 'Juniper Lane.groundwork/Juniper Lane.gwnative': design })), design);
+    assert.throws(() => extractDesignText(fictionalZip({ 'notes.txt': 'x' })), /doesn’t contain a \.landscapelogics/);
+    assert.throws(() => extractDesignText(fictionalZip({ 'a.landscapelogics': design, 'b.landscapelogics': design })), /contains 2 designs/);
     assert.throws(() => extractDesignText(strToU8('not a zip at all')), /isn’t a readable ZIP/);
-    assert.throws(() => extractDesignText(fictionalZip({ 'a.gwnative': design }), 100), /too large/);
+    assert.throws(() => extractDesignText(fictionalZip({ 'a.landscapelogics': design }), 100), /too large/);
     assert.throws(
-      () => extractVisitPackage(fictionalZip({ 'notes.txt': '12345678', 'a.gwnative': design }), MAX_DESIGN_BYTES, T0, 16),
+      () => extractVisitPackage(fictionalZip({ 'notes.txt': '12345678', 'a.landscapelogics': design }), MAX_DESIGN_BYTES, T0, 16),
       /expands beyond the import limit/,
     );
   });
@@ -542,7 +544,7 @@ describe('Landscape Logics Field design files', () => {
   });
 
   test('a visit package with a Field design imports', async () => {
-    const zip = fictionalZip({ '00000000-0000-4000-8000-000000000001.gwnative': JSON.stringify(fictionalFieldDesign()) });
+    const zip = fictionalZip({ '00000000-0000-4000-8000-000000000001.landscapelogics': JSON.stringify(fictionalFieldDesign()) });
     const { deps, projects } = memoryDeps(zip);
     const res = await importFieldVisit(visit({ id: 'visit-quarry', title: '12 Quarry Rd', revision: 2 }), deps);
     assert.equal(res.status, 'imported');
@@ -649,7 +651,7 @@ describe('importing a fictional visit', () => {
     const photoZip = fictionalZip({
       'visit/metadata.json': JSON.stringify({ fieldVisit: { photos: [{ id: 'photo-1', file: 'photos/photo-1.jpg', created: T0 }] } }),
       'visit/photos/photo-1.jpg': 'private A photo',
-      'visit/design.gwnative': projectFileText(fictionalDesign()),
+      'visit/design.landscapelogics': projectFileText(fictionalDesign()),
     });
     const base = memoryDeps(photoZip);
     const aMedia = new Map<string, string>();
@@ -706,7 +708,7 @@ describe('importing a fictional visit', () => {
     const { deps } = memoryDeps(fictionalZip({
       'visit/metadata.json': metadata,
       'visit/photos/photo-1.jpg': 'jpeg bytes',
-      'visit/design.gwnative': projectFileText(fictionalDesign()),
+      'visit/design.landscapelogics': projectFileText(fictionalDesign()),
     }));
     const attached: Array<{ projectId: string; id: string; name: string; text: string }> = [];
     deps.attachMedia = async (projectId, photo, name) => attached.push({ projectId, id: photo.id, name, text: await photo.blob.text() });
@@ -753,7 +755,7 @@ describe('importing a fictional visit', () => {
     assert.equal(attached.length, 4);
   });
 
-  test('unlinked visit becomes a new project parsed with the .gwnative parser', async () => {
+  test('unlinked visit becomes a new project parsed with the .landscapelogics parser', async () => {
     const { deps, projects, calls } = memoryDeps(fictionalZip());
     const res = await importFieldVisit(visit(), deps);
     assert.equal(res.status, 'imported');
@@ -795,7 +797,7 @@ describe('importing a fictional visit', () => {
     const zip = fictionalZip({
       'visit/metadata.json': metadata,
       'visit/photos/photo-1.jpg': 'jpeg bytes',
-      'visit/design.gwnative': projectFileText(fictionalDesign()),
+      'visit/design.landscapelogics': projectFileText(fictionalDesign()),
     });
     const id = importedProjectId('visit-juniper', 1);
     const existing = fictionalDesign('Locally edited imported option');
@@ -933,7 +935,7 @@ describe('importing a fictional visit', () => {
 
   test('linked visit: new design for the same client; the CRM project only gains one activity', async () => {
     const maple = existingCrmProject();
-    const { deps, projects } = memoryDeps(fictionalZip({ 'design.gwnative': projectFileText({ ...fictionalDesign('Maple sketch'), info: { ...fictionalDesign().info, client: '', address: '' } }) }), [maple]);
+    const { deps, projects } = memoryDeps(fictionalZip({ 'design.landscapelogics': projectFileText({ ...fictionalDesign('Maple sketch'), info: { ...fictionalDesign().info, client: '', address: '' } }) }), [maple]);
     const v = visit({ id: 'visit-maple', title: 'Maple Court walkthrough', projectId: 'prj_maple' });
     const res = await importFieldVisit(v, deps);
     assert.equal(res.status, 'imported');
@@ -970,7 +972,7 @@ describe('importing a fictional visit', () => {
   });
 
   test('a bad package saves nothing', async () => {
-    for (const zip of [fictionalZip({ 'readme.txt': 'no design' }), fictionalZip({ 'a.gwnative': '{"format":"other"}' }), fictionalZip({ 'a.gwnative': 'not json' })]) {
+    for (const zip of [fictionalZip({ 'readme.txt': 'no design' }), fictionalZip({ 'a.landscapelogics': '{"format":"other"}' }), fictionalZip({ 'a.landscapelogics': 'not json' })]) {
       const { deps, projects } = memoryDeps(zip);
       await assert.rejects(importFieldVisit(visit(), deps));
       assert.equal(projects.size, 0);

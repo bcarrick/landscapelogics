@@ -57,8 +57,8 @@ if (-not $SkipConnector) {
 
 Write-Host "== LandscapeLogics.exe ($rid)" -ForegroundColor Cyan
 if (Test-Path $publish) { Remove-Item -Recurse -Force $publish }
-dotnet publish (Join-Path $here 'Groundwork.WinUI\Groundwork.WinUI.csproj') -c Release -r $rid -p:Platform=$platform -o $publish
-if ($LASTEXITCODE) { throw 'Groundwork.WinUI did not build' }
+dotnet publish (Join-Path $here 'LandscapeLogics.WinUI\LandscapeLogics.WinUI.csproj') -c Release -r $rid -p:Platform=$platform -o $publish
+if ($LASTEXITCODE) { throw 'LandscapeLogics.WinUI did not build' }
 if (-not (Test-Path (Join-Path $publish 'Web\index.html'))) { throw 'The build has no Web\index.html: run without -SkipWeb' }
 Write-Host "Built: $publish\LandscapeLogics.exe" -ForegroundColor Green
 
@@ -70,9 +70,9 @@ if ($Installer) {
     "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
   ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
   if (-not $iscc) { throw 'Inno Setup 6 was not found: winget install JRSoftware.InnoSetup' }
-  $version = (Select-Xml -Path (Join-Path $here 'Groundwork.WinUI\Groundwork.WinUI.csproj') -XPath '//Version').Node.InnerText
+  $version = (Select-Xml -Path (Join-Path $here 'LandscapeLogics.WinUI\LandscapeLogics.WinUI.csproj') -XPath '//Version').Node.InnerText
   Write-Host "== Installer ($version)" -ForegroundColor Cyan
-  & $iscc "/DAppVersion=$version" "/DArch=$Arch" "/DSourceDir=$publish" (Join-Path $here 'installer\Groundwork.iss')
+  & $iscc "/DAppVersion=$version" "/DArch=$Arch" "/DSourceDir=$publish" (Join-Path $here 'installer\LandscapeLogics.iss')
   if ($LASTEXITCODE) { throw 'The installer did not build' }
   Get-ChildItem (Join-Path $here 'installer\Output') | ForEach-Object { Write-Host "Installer: $($_.FullName)" -ForegroundColor Green }
 }

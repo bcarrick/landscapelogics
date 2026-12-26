@@ -9,7 +9,7 @@
 // Storage:   users/{uid}/versions/{projectId}/{versionId}   the design (the same JSON cloud sync keeps, application/json)
 // Firestore: users/{uid}/versions/{versionId}               the record that lists it in Version history (firestore.rules).
 //                                                           Records never change once written.
-// The Mac writes the same two things (apps/mac GroundworkCore/Cloud/DesignVersions.swift).
+// The Mac writes the same two things (apps/mac LandscapeLogicsCore/Cloud/DesignVersions.swift).
 import type { Project } from '../model/types';
 import type { ActivityEntry } from '../crm/types';
 

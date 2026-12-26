@@ -5,7 +5,7 @@
 // Storage:   users/{uid}/documents/{projectId}/{docId}   the PDF (storage.rules)
 // Firestore: users/{uid}/documents/{docId}               the record that lists it on the project and client pages
 //                                                         (firestore.rules). Records never change once written.
-// The Mac writes the same two things (apps/mac GroundworkCore/Cloud/SavedDocuments.swift).
+// The Mac writes the same two things (apps/mac LandscapeLogicsCore/Cloud/SavedDocuments.swift).
 
 export const SAFE_ID = /^[A-Za-z0-9._-]{1,200}$/;
 export const SAVED_DOCUMENT_VERSION = 1;

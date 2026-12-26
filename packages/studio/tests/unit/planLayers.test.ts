@@ -80,7 +80,7 @@ test('counts skip objects that are individually hidden', () => {
 });
 
 test("the Mac's PlanLayers list matches these groups, labels, colors and types", () => {
-  const swift = readFileSync(join(root, 'apps/mac/Sources/GroundworkCore/PlanLayers.swift'), 'utf8');
+  const swift = readFileSync(join(root, 'apps/mac/Sources/LandscapeLogicsCore/PlanLayers.swift'), 'utf8');
   const found = [...swift.matchAll(/PlanLayerGroup\(id: "([^"]+)", label: "([^"]+)", color: "(#[0-9a-fA-F]{6})", types: \[([^\]]*)\]\)/g)].map((m) => ({
     id: m[1],
     label: m[2],

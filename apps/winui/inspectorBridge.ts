@@ -1,4 +1,4 @@
-// The native inspector (Groundwork.WinUI/InspectorPane.cs). While a design is open with the Inspector sidebar on,
+// The native inspector (LandscapeLogics.WinUI/InspectorPane.cs). While a design is open with the Inspector sidebar on,
 // this page renders Studio's own inspector (ui/Panel.tsx) off screen through inspectorKit.tsx, reads it as a list
 // of sections, rows and controls, and sends that to the app as an 'inspector' message whenever it changes. The
 // app draws it with WinUI controls and sends edits back as page calls (inspectorSet). Studio's HTML inspector is

@@ -1,4 +1,4 @@
-// What the native Property Capture window (Groundwork.WinUI/CaptureWindow.cs) asks of Studio. The capture itself
+// What the native Property Capture window (LandscapeLogics.WinUI/CaptureWindow.cs) asks of Studio. The capture itself
 // (runPropertyCapture), address lookups, the map's building outlines and lot lines, and the prompts stay in the
 // shared TypeScript, so Landscape Logics for Windows captures exactly what the web and the Tauri build do; the window
 // only shows it. Progress goes to the app as 'capture-event' messages, the end as 'capture-done'.

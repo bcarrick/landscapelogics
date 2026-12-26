@@ -8,7 +8,7 @@ against the same property every time, instead of judged by eye on whatever was c
 | File | What it is |
 |---|---|
 | `metadata.json` | The capture's full report (the same file the capture writes). Everything else is generated from it. |
-| `*.gwnative` | The starting design the capture wrote (what `get_design` returns before the assistant builds). |
+| `*.landscapelogics` | The starting design the capture wrote (what `get_design` returns before the assistant builds). |
 | `aerial/`, `street-level/`, … | Only the images the prompt starts with, shrunk to keep the repo small. |
 | `snapshots/` | `context.md` and the prompt(s) as the current code writes them for this capture. |
 | `ground-truth.json` | What the property really has: trees and shrubs (with species once confirmed), the house outline, eave and ridge heights, roof style, and windows/doors per numbered wall (E0, E1…). `provenance` says where each part came from and whether a person has checked it. |
@@ -22,10 +22,10 @@ against the same property every time, instead of judged by eye on whatever was c
 2. `npm test -w @landscapelogics/studio` fails on the reference capture's snapshots. Run
    `npm run capture:snapshot -w @landscapelogics/studio` and read the diff in `snapshots/`: that's exactly what the
    assistant will see differently. Commit the snapshots with the change.
-3. Build the design: open this folder's `.gwnative` in Landscape Logics, connect an AI assistant (Assistants),
+3. Build the design: open this folder's `.landscapelogics` in Landscape Logics, connect an AI assistant (Assistants),
    and paste the prompt from `snapshots/` with `context.md` and the start images attached. Save the design.
 4. Score it:
-   `npm run capture:score -w @landscapelogics/studio -- "<saved design>.gwnative" --label "what changed" --log`
+   `npm run capture:score -w @landscapelogics/studio -- "<saved design>.landscapelogics" --label "what changed" --log`
 5. Compare with earlier rows in `scores.md`. A change is better if the total goes up, or a part you were
    targeting goes up without the others dropping. Assistants vary run to run, so build twice when the
    difference is small (under about 5 points).
@@ -57,7 +57,7 @@ visit or the photos, and flips `verified` in `provenance`. Fill them in: species
 
 ## Replacing the capture
 
-`npm run capture:fixture -w @landscapelogics/studio -- "<path to the .groundwork capture folder>"`, then shrink the
+`npm run capture:fixture -w @landscapelogics/studio -- "<path to the .landscapelogics capture folder>"`, then shrink the
 images, then `npm run capture:snapshot -w @landscapelogics/studio`. It never overwrites `ground-truth.json`.
 
 ## Capture health over time

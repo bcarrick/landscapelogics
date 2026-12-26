@@ -1,5 +1,5 @@
 // What Landscape Logics for Mac runs of this app's code, through JavaScriptCore: converting projects between the
-// app's own shape (as stored in the cloud) and the shared .gwnative file shape, and summarizing a project for its
+// app's own shape (as stored in the cloud) and the shared .landscapelogics file shape, and summarizing a project for its
 // cloud record. Bundled by scripts/export-native-interop.mjs.
 import { fromSharedFile as fromSharedShape } from '../src/app/interop';
 import { migrate } from '../src/app/projectFile';

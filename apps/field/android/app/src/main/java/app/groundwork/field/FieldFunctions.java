@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Groundwork's Cloud Functions (apps/web/functions in the monorepo), the only way Field reaches Gemini and the
+ * Landscape Logics' Cloud Functions (apps/web/functions in the monorepo), the only way Field reaches Gemini and the
  * Google Maps key. Each call carries the Firebase sign-in and a one-time App Check token; the functions check the
  * access list and apply per-user limits. Nothing that grants Google API access on its own is built in or saved.
  */

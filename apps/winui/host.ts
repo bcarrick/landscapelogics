@@ -1,7 +1,7 @@
-// The message channel between this page and the native Landscape Logics for Windows app (Groundwork.WinUI, C#), over
+// The message channel between this page and the native Landscape Logics for Windows app (LandscapeLogics.WinUI, C#), over
 // WebView2's postMessage. A call is { type: 'invoke', id, cmd, args } and is answered by { type: 'result', id, ok,
 // value | error }; the app also sends { type: 'event', name, payload } (menu commands, LiDAR progress, closing).
-// The C# side is Groundwork.WinUI/HostBridge.cs.
+// The C# side is LandscapeLogics.WinUI/HostBridge.cs.
 
 interface WebViewHost {
   postMessage(message: unknown): void;

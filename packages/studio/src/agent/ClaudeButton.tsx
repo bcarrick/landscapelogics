@@ -38,7 +38,7 @@ export function ClaudeButton(p: { dark?: boolean }) {
     ? 'Let Claude Desktop or Claude Code design in this app (needs the landscapelogics-mcp connector running on this computer)'
     : b.status === 'connected'
       ? `Connected to the Claude connector on port ${b.port}. ${b.calls} actions so far. Click to disconnect.`
-      : `Looking for the Claude connector on 127.0.0.1:${b.port}. Start Claude with the groundwork connector installed. Click to stop.`;
+      : `Looking for the Claude connector on 127.0.0.1:${b.port}. Start Claude with the landscapelogics connector installed. Click to stop.`;
   return (
     <button
       className={'btn btn-sm ' + (p.dark ? 'btn-ghost' : '')}

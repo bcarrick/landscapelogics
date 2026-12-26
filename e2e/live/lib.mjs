@@ -1,6 +1,6 @@
 // Live tests against the real landscape-logics project (Phase 1: the Cloud Functions that reach Gemini and Maps).
 // No dependencies: plain fetch to Google's public REST endpoints, the same calls the Mac app makes
-// (apps/mac/Sources/GroundworkCore/Cloud/AppCheck.swift, MapsKey.swift).
+// (apps/mac/Sources/LandscapeLogicsCore/Cloud/AppCheck.swift, MapsKey.swift).
 //
 // Never print a token, ID token, App Check token or Maps key. Every derived secret goes through secret(), which
 // tells GitHub Actions to mask it before anything could echo it.

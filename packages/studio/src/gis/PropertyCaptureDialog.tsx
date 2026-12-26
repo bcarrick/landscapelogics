@@ -1,6 +1,6 @@
 // Property Capture modal: search an address, collect public aerial/map/street imagery + USA Structures / OSM
 // building outlines + county parcels + USGS 3DEP 1 m elevation into a folder with context.md,
-// metadata.json, and <address>.gwnative for 3D modeling or AI assistants. In the browser the folder is
+// metadata.json, and <address>.landscapelogics for 3D modeling or AI assistants. In the browser the folder is
 // built in memory and downloaded as a ZIP; the captured design can be opened straight into the editor.
 
 import { useEffect, useRef, useState } from 'react';

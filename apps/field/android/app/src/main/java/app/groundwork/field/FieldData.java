@@ -71,7 +71,7 @@ final class FieldData {
             normalizedCloudState = true;
         }
         if (normalizedCloudState) save();
-        // Older builds saved a Google Maps key here. The 3D views now get one from Groundwork per capture, so
+        // Older builds saved a Google Maps key here. The 3D views now get one from Landscape Logics per capture, so
         // the next save drops it from the file.
     }
 

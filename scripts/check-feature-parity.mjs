@@ -3,9 +3,9 @@
 // packages/studio/src/app/features.ts. The Mac and WinUI apps aren't built on Studio and keep their own copies, so
 // this reads them and fails when they drift:
 //
-// - Mac: the StudioFeature enum in apps/mac/Sources/GroundworkCore/StudioFeatures.swift (ids, labels, defaultOn).
+// - Mac: the StudioFeature enum in apps/mac/Sources/LandscapeLogicsCore/StudioFeatures.swift (ids, labels, defaultOn).
 //   Its descriptions are worded for the Mac's own controls on purpose, so they aren't compared.
-// - WinUI: FeatureToggles in apps/winui/Groundwork.WinUI/Menus.cs (ids and labels).
+// - WinUI: FeatureToggles in apps/winui/LandscapeLogics.WinUI/Menus.cs (ids and labels).
 // - feature-parity.json says for each of those apps whether it has each feature's toggle: true, or a sentence saying
 //   why not yet. Every feature needs an entry for every app, so a new feature in features.ts fails until the same
 //   pull request decides about the Mac and WinUI.
@@ -57,7 +57,7 @@ function compare(app, file, list) {
 }
 
 // Mac: enum StudioFeature { case …; var label { switch … }; var defaultOn { switch … } }
-const macFile = 'apps/mac/Sources/GroundworkCore/StudioFeatures.swift';
+const macFile = 'apps/mac/Sources/LandscapeLogicsCore/StudioFeatures.swift';
 const swift = read(macFile);
 const enumBody = swift.match(/enum\s+StudioFeature\b[^{]*\{([\s\S]*?)\n\}/)?.[1];
 if (!enumBody) {
@@ -79,7 +79,7 @@ if (!enumBody) {
 }
 
 // WinUI: FeatureToggles = { ("id", "Label"), … };
-const winuiFile = 'apps/winui/Groundwork.WinUI/Menus.cs';
+const winuiFile = 'apps/winui/LandscapeLogics.WinUI/Menus.cs';
 const block = read(winuiFile).match(/FeatureToggles\s*=\s*\{([\s\S]*?)\};/)?.[1];
 if (!block) problems.push(`Couldn't find FeatureToggles in ${winuiFile}.`);
 else compare('winui', winuiFile, [...block.matchAll(/\(\s*"(\w+)"\s*,\s*"([^"]*)"\s*\)/g)].map((m) => ({ id: m[1], label: m[2] })));

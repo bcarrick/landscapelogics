@@ -135,14 +135,15 @@ test('broken packages are reported', async () => {
   const photo = Object.keys(original).find((n) => n.includes('/photos/'));
   has(broken((f) => delete f[photo]), 'is missing from the package');
   has(broken((f) => { f[root + 'notes.txt'] = strToU8('x'); }), 'Unexpected file "notes.txt"');
-  has(broken((f) => { f[root + 'Copy.gwnative'] = original[Object.keys(original).find((n) => n.endsWith('.gwnative'))]; }), 'Expected one .gwnative');
+  // The samples were exported before the December 2026 rename, so their design is still a .gwnative.
+  has(broken((f) => { f[root + 'Copy.landscapelogics'] = original[Object.keys(original).find((n) => n.endsWith('.gwnative'))]; }), 'Expected one .landscapelogics');
   has(broken(editJson('zones.geojson', (z) => { z.features[0].properties.kind = 'pond'; })), 'unknown kind "pond"');
   has(broken(editJson('zones.geojson', (z) => { z.features[0].geometry = { type: 'Point', coordinates: [-77.6, 43.1] }; })), 'must be a Polygon');
   has(broken(editJson('metadata.json', (m) => { m.fieldVisit.id = m.fieldVisit.id.toUpperCase(); })), 'lowercase UUID');
   has(broken(editJson('metadata.json', (m) => { m.fieldVisit.version = 2; })), 'fieldVisit.version must be 1');
   has(broken(editJson('metadata.json', (m) => { m.fieldVisit.tasks[0].tag = 'Regrade'; })), 'tag "Regrade"');
   has(broken(editJson('metadata.json', (m) => { m.fieldVisit.photos[0].zoneId = 'no-such-zone'; })), 'zoneId must be the id of a zone');
-  has(broken(editJson('metadata.json', (m) => { m.designFile = 'Other.gwnative'; })), 'designFile');
+  has(broken(editJson('metadata.json', (m) => { m.designFile = 'Other.landscapelogics'; })), 'designFile');
 });
 
 test('3D views from the phones conform, and stray or broken ones are reported', async () => {
@@ -203,7 +204,7 @@ test('a phone-shaped visit (media as files, with 3D views) writes a conforming p
   };
   const tilesFree = { ...pack, tiles: [{ id: 'nys-0', file: 'maps/nys-0.png', bounds: pack.bounds }] };
   const out = JSON.parse(JSON.stringify(visitPackageText(JSON.parse(JSON.stringify(phone)), JSON.parse(JSON.stringify(tilesFree)))));
-  assert.equal(out.folder, 'Practice property.groundwork');
+  assert.equal(out.folder, 'Practice property.landscapelogics');
   assert.deepEqual(out.media, [`photos/${photoId}.jpg`, '3d-orbit/orbit_landscape_d200_tilt45_h000.jpg', '3d-orbit/flyover_yard_d060_tilt60_h000.jpg', '3d-orbit/orbit_house_d045_tilt22_h000.jpg', `memos/${noteId}.m4a`, 'maps/nys-0.png']);
   const files = {};
   for (const [name, body] of Object.entries(out.files)) files[name] = strToU8(body);
@@ -255,7 +256,7 @@ test('walk and talk notes (phone-shaped) go with their photos and are checked', 
   assert.match(meta.images[0].description, /Said here: "Big oak here, water pools by the fence\."/);
   assert.equal(meta.fieldVisit.notes.find((n) => n.id === said).photoId, photoId);
   // The design Studio opens carries the walk in its notes, where the AI proposal options start from.
-  const design = JSON.parse(out.files[`${out.folder.replace(/\.groundwork$/, '')}.gwnative`] ?? Object.entries(out.files).find(([n]) => n.endsWith('.gwnative'))[1]);
+  const design = JSON.parse(out.files[`${out.folder.replace(/\.landscapelogics$/, '')}.landscapelogics`] ?? Object.entries(out.files).find(([n]) => n.endsWith('.landscapelogics'))[1]);
   assert.match(design.info.notes, /Walk and talk/);
 
   const bad = (notes) => checkVisitPackage(zipSync(write({ ...phone, notes }).files));
@@ -463,21 +464,21 @@ test('streamed ZIP reads bounded chunks and enforces limits before a large alloc
   const text = new TextEncoder().encode('{"schema":1}');
   const media = new TrackedBlob([new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9])], { type: 'image/jpeg' });
   const entries = [{ name: 'metadata.json', data: text, compress: true }, { name: 'photos/a.jpg', data: media, compress: false }];
-  const blob = await streamZipArchive('Boundary.groundwork', entries, { chunkBytes: 3 });
+  const blob = await streamZipArchive('Boundary.landscapelogics', entries, { chunkBytes: 3 });
   const zip = new Uint8Array(await blob.arrayBuffer());
   const expanded = unzipSync(zip);
-  assert.deepEqual([...expanded['Boundary.groundwork/photos/a.jpg']], [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  assert.deepEqual([...expanded['Boundary.landscapelogics/photos/a.jpg']], [1, 2, 3, 4, 5, 6, 7, 8, 9]);
   assert.ok(slices >= 3, 'media should be read in several bounded slices');
   assert.equal(largestSlice, 3, 'media reads must never exceed the configured chunk');
   assert.equal(zip[0], 0x50);
 
-  await streamZipArchive('Boundary.groundwork', entries, { chunkBytes: 3, packageBytes: blob.size, expandedBytes: text.length + media.size });
+  await streamZipArchive('Boundary.landscapelogics', entries, { chunkBytes: 3, packageBytes: blob.size, expandedBytes: text.length + media.size });
   await assert.rejects(
-    streamZipArchive('Boundary.groundwork', entries, { chunkBytes: 3, packageBytes: blob.size - 1 }),
+    streamZipArchive('Boundary.landscapelogics', entries, { chunkBytes: 3, packageBytes: blob.size - 1 }),
     /200 MB/,
   );
   await assert.rejects(
-    streamZipArchive('Boundary.groundwork', entries, { chunkBytes: 3, expandedBytes: text.length + media.size - 1 }),
+    streamZipArchive('Boundary.landscapelogics', entries, { chunkBytes: 3, expandedBytes: text.length + media.size - 1 }),
     /400 MB/,
   );
 });
@@ -485,15 +486,15 @@ test('streamed ZIP reads bounded chunks and enforces limits before a large alloc
 test('ZIP output is file-backed in OPFS and the fallback limit is graceful', async () => {
   const opfs = fakeOpfs();
   const data = new Uint8Array(13).fill(7);
-  const output = await streamZipArchive('Opfs.groundwork', [
+  const output = await streamZipArchive('Opfs.landscapelogics', [
     { name: 'data.bin', data, compress: true },
   ], { chunkBytes: 3, spoolFactory: opfs.factory });
   assert.equal(output instanceof File, true);
   assert.ok(opfs.writes.length > 1);
-  assert.deepEqual([...unzipSync(new Uint8Array(await output.arrayBuffer()))['Opfs.groundwork/data.bin']], [...data]);
+  assert.deepEqual([...unzipSync(new Uint8Array(await output.arrayBuffer()))['Opfs.landscapelogics/data.bin']], [...data]);
   const bounded = createArchiveSpoolFactory({ opfs: async () => undefined, fallbackBytes: 4 });
   await assert.rejects(
-    streamZipArchive('Fallback.groundwork', [{ name: 'data.bin', data, compress: true }], {
+    streamZipArchive('Fallback.landscapelogics', [{ name: 'data.bin', data, compress: true }], {
       chunkBytes: 3,
       spoolFactory: bounded,
     }),

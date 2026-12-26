@@ -1589,7 +1589,7 @@ public class MainActivity extends AppCompatActivity {
             }
         }
 
-        handoff.addView(label("Export the Landscape Logics visit ZIP (metadata, context, zones, all photos, voice memos, maps, 3D views, terrain, and the .gwnative design; up to 200 MB) or finish to sync.",
+        handoff.addView(label("Export the Landscape Logics visit ZIP (metadata, context, zones, all photos, voice memos, maps, 3D views, terrain, and the .landscapelogics design; up to 200 MB) or finish to sync.",
                 13, color(R.color.gw_muted), false));
         LinearLayout hRow = row();
         addTopMargin(hRow, 10);
@@ -3088,7 +3088,7 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         if (views3DKeyPending) return;
-        // Groundwork hands out the Google Maps key for this one capture after checking the sign-in; it is kept in
+        // Landscape Logics hands out the Google Maps key for this one capture after checking the sign-in; it is kept in
         // memory only.
         views3DKeyPending = true;
         views3DStatus = "Getting Google access…";
@@ -3204,7 +3204,7 @@ public class MainActivity extends AppCompatActivity {
         bg.execute(() -> {
             try {
                 File exportsDir = new File(getCacheDir(), "exports");
-                File zipFile = new File(exportsDir, FieldExport.captureFolderName(visit.optString("title")) + ".groundwork.zip");
+                File zipFile = new File(exportsDir, FieldExport.captureFolderName(visit.optString("title")) + ".landscapelogics.zip");
                 FieldExport.exportVisitZip(this, data, visit, pack, zipFile);
                 ui.post(() -> {
                     String latestAccount = FieldCrm.cloudUserId(this);
@@ -3458,7 +3458,7 @@ public class MainActivity extends AppCompatActivity {
             try {
                 String id = entry.optString("id");
                 int rev = entry.optInt("revision");
-                File zip = new File(new File(getCacheDir(), "exports"), "visit-" + id + "-r" + rev + ".groundwork.zip");
+                File zip = new File(new File(getCacheDir(), "exports"), "visit-" + id + "-r" + rev + ".landscapelogics.zip");
                 if (entry.has("ownerId")) FieldCrm.downloadCloudVisit(this, entry, zip);
                 else FieldExport.downloadInboxZip(data.serverUrl, data.teamKey, id, rev, zip);
                 ui.post(() -> {

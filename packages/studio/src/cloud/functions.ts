@@ -1,4 +1,4 @@
-// Groundwork's Cloud Functions (apps/web/functions), the only way the apps reach Gemini and the Google Maps key.
+// Landscape Logics' Cloud Functions (apps/web/functions), the only way the apps reach Gemini and the Google Maps key.
 // Each call carries the Firebase sign-in and a one-time App Check token; the functions check the access list and
 // apply per-user limits. No Google API key that grants access on its own is built into the app or saved here.
 import { getFunctions, httpsCallable, type HttpsCallableOptions } from 'firebase/functions';

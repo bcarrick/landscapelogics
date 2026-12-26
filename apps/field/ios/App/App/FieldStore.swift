@@ -1101,7 +1101,7 @@ final class FieldStore: ObservableObject {
             defer { busyText = "" }
             do {
                 let outURL = FileManager.default.temporaryDirectory
-                    .appendingPathComponent("\(FieldExport.captureFolderName(visit.title)).groundwork.zip")
+                    .appendingPathComponent("\(FieldExport.captureFolderName(visit.title)).landscapelogics.zip")
                 let zipURL = try await FieldExport.exportVisitZip(
                     visit: visit,
                     pack: activePack,
@@ -1768,7 +1768,7 @@ final class FieldStore: ObservableObject {
             defer { busyText = "" }
             do {
                 let dest = FileManager.default.temporaryDirectory
-                    .appendingPathComponent("visit-\(entry.id)-r\(entry.revision).groundwork.zip")
+                    .appendingPathComponent("visit-\(entry.id)-r\(entry.revision).landscapelogics.zip")
                 if entry.ownerID != nil {
                     shareURL = try await FieldCrm.downloadCloudVisit(entry, to: dest)
                 } else {

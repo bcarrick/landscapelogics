@@ -244,7 +244,7 @@ class AssistantChannel {
         sock.send(
           JSON.stringify({
             type: 'hello',
-            app: 'groundwork-windows',
+            app: 'landscapelogics-windows',
             version: 1,
             tools: AGENT_TOOL_NAMES,
             project: store.get().screen === 'editor' ? store.get().project.name : null,

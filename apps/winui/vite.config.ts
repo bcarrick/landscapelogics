@@ -12,7 +12,7 @@ const studioKit = here('../../packages/studio/src/ui/kit.tsx');
 const inspectorKit = here('./inspectorKit.tsx');
 function inspectorKitPlugin(): Plugin {
   return {
-    name: 'groundwork-inspector-kit',
+    name: 'landscapelogics-inspector-kit',
     enforce: 'pre',
     async resolveId(source, importer, options) {
       if (!importer || importer === inspectorKit || !/(^|\/)kit(\.tsx)?$/.test(source)) return null;
@@ -22,7 +22,7 @@ function inspectorKitPlugin(): Plugin {
   };
 }
 
-// The page that the WinUI 3 app (Groundwork.WinUI) shows in its WebView2. `npm run build` writes dist/, which the
+// The page that the WinUI 3 app (LandscapeLogics.WinUI) shows in its WebView2. `npm run build` writes dist/, which the
 // C# project copies next to LandscapeLogics.exe as Web\ and serves as http://tauri.localhost (see MainWindow.cs).
 export default defineConfig({
   plugins: [inspectorKitPlugin(), react()],

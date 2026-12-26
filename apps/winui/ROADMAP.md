@@ -9,7 +9,7 @@ This roadmap tracks Landscape Logics for Windows. The Windows app and installer 
 - [x] Landscape Logics app icons (`32x32.png`, `128x128.png`, `128x128@2x.png`, multi-size `icon.ico`)
 - [x] Historical Tauri cloud builds completed; release automation moved to `.github/workflows/release-winui.yml`
 - [x] Full React + TypeScript + Three.js Landscape Logics engine integrated (`src/`)
-- [x] Native Windows Open/Save dialogs wired for `.groundwork.json`, `.gwnative`, PDF, PNG/JPG, DXF, CSV, GLB, USDZ, and MP4 exports
+- [x] Native Windows Open/Save dialogs wired for `.landscapelogics.json`, `.landscapelogics`, PDF, PNG/JPG, DXF, CSV, GLB, USDZ, and MP4 exports
 
 ### Phase 2: Realtime Landscaping Architect & Mac Native Parity (Done)
 - [x] **Schema v1 compatibility**: round-trip support for `hardscape.water`, `opening.recess`, `house.facadeDetail`, `plant.crownScale` & `estimatedExisting`, `item.modelAsset` & `modelSize`, irrigation markup (`irr` layer: `irrigationPipe`, `sprinkler`, `irrigationValve`), `planAppearance`, `photoDesign`, `importedModels`, `importedMaterials`, `initialCameraID`, `customEstimateItems`, `env.plantGrowthYears`, `env.groundVariation`, `env.snowCover`, `env.importedSky`, and `SavedCamera.sunDate`/`realSun`

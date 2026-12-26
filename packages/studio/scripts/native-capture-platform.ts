@@ -1,5 +1,5 @@
 // @landscapelogics/platform for Property Capture inside Landscape Logics for Mac. The Mac runs the shared capture
-// engine (src/gis/propertyCapture.ts) in a hidden web view (apps/mac Sources/GroundworkCore/PropertyCapture/
+// engine (src/gis/propertyCapture.ts) in a hidden web view (apps/mac Sources/LandscapeLogicsCore/PropertyCapture/
 // SharedCapture.swift); every native call here is a message the app answers: network requests go out
 // through URLSession (no CORS, no referrer), files are written into the capture folder, and lidar runs in
 // the app's Python environment. Bundled with scripts/native-capture-entry.ts by scripts/export-native-interop.mjs.

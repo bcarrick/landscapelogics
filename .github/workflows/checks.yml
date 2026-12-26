@@ -109,8 +109,8 @@ jobs:
 
       # The WinUI app's UI is built in C# (no XAML), so it compiles off Windows. PRI and the self-contained
       # runtime manifest need Windows tools, so they are skipped here; Release · Windows (WinUI) builds it all.
-      - name: Compile Groundwork.WinUI
+      - name: Compile LandscapeLogics.WinUI
         run: >
-          dotnet build apps/winui/Groundwork.WinUI/Groundwork.WinUI.csproj -c Release
+          dotnet build apps/winui/LandscapeLogics.WinUI/LandscapeLogics.WinUI.csproj -c Release
           -p:Platform=x64 -p:RuntimeIdentifier=win-x64 -p:EnableWindowsTargeting=true
           -p:AppxGeneratePriEnabled=false -p:WindowsAppSDKSelfContained=false -warnaserror

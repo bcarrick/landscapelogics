@@ -66,9 +66,9 @@ const r4 = (n: number) => Math.round(n * 1e4) / 1e4;
 function blenderRoot(project: Project, includeGrass: boolean) {
   const byId = new Map(project.objects.map((o) => [o.id, o]));
   const wrapper = exportRoot(true);
-  wrapper.name = 'groundwork_root';
+  wrapper.name = 'landscapelogics_root';
   const design = wrapper.children[0];
-  design.name = 'groundwork_design';
+  design.name = 'landscapelogics_design';
   const used = new Map<string, number>();
   const unique = (n: string) => {
     const k = (used.get(n) ?? 0) + 1;
@@ -231,7 +231,7 @@ export async function buildBlenderPackage(opts: BlenderExportOptions = {}) {
   }
 
   const scene = {
-    format: 'groundwork-blender',
+    format: 'landscapelogics-blender',
     version: 1,
     project: project.name,
     blend_name: name,

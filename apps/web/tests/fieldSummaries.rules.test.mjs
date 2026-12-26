@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { doc, setDoc, getDoc, getDocs, updateDoc, deleteDoc, collection, query, orderBy, writeBatch, serverTimestamp, Timestamp } from 'firebase/firestore';
 
-const PROJECT = 'demo-groundwork-rules';
+const PROJECT = 'demo-landscapelogics-rules';
 let env;
 const ALICE = { uid: 'alice', email: 'alice@example.com' };
 const BOB = { uid: 'bob', email: 'bob@example.com' };

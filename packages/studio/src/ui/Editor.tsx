@@ -363,10 +363,10 @@ function AppBar() {
         <Redo2 size={15} />
       </IconButton>
       <SaveStatus dirty={dirty} state={saveState} lastSaved={lastSaved} notSaved={notSaved} />
-      <IconButton label="Open a project file (.gwnative or .groundwork.json)" onClick={importFlow}>
+      <IconButton label="Open a project file (.landscapelogics or .landscapelogics.json)" onClick={importFlow}>
         <FolderOpen size={15} />
       </IconButton>
-      <IconButton label="Download a copy (.gwnative — opens in Landscape Logics on the web, Mac and Windows)" onClick={exportFlow}>
+      <IconButton label="Download a copy (.landscapelogics — opens in Landscape Logics on the web, Mac and Windows)" onClick={exportFlow}>
         <Download size={15} />
       </IconButton>
       {fieldVisits && edition.fieldApp && (

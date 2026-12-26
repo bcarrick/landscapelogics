@@ -1,9 +1,9 @@
-"""Reads Landscape Logics for Mac's Swift Codable model (GroundworkCore) and validates a project JSON against it,
+"""Reads Landscape Logics for Mac's Swift Codable model (LandscapeLogicsCore) and validates a project JSON against it,
 the way Swift's synthesized JSONDecoder would: non-optional properties must be present (defaults don't
 make a key optional), optionals may be missing or null, String-raw enums must match a case, Int must be
 integral, Data is base64, [String: T] is an object, DesignObject switches on "type" (unknown -> raw JSON).
 
-Usage: python3 check_mac_compat.py <GroundworkCore dir> <project.json> [...]"""
+Usage: python3 check_mac_compat.py <LandscapeLogicsCore dir> <project.json> [...]"""
 import base64, json, re, sys
 from pathlib import Path
 

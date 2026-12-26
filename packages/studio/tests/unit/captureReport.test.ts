@@ -1,6 +1,6 @@
 // The shared capture text (src/gis/captureReport.ts) with what only the Mac collects today: the numbered
 // plant aerial, tree photos, `_ruler` close-ups, zone boards and Apple Flyover. These are the Mac's own
-// expectations (apps/mac Tests/GroundworkCoreTests/CaptureRealismTests.swift), since the Mac now renders
+// expectations (apps/mac Tests/LandscapeLogicsCoreTests/CaptureRealismTests.swift), since the Mac now renders
 // context.md and the capture prompt from this code.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

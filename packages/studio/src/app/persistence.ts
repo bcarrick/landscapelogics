@@ -715,7 +715,7 @@ export async function duplicateProject(id: string): Promise<string | null> {
   return copy.id;
 }
 
-/** Download a saved project as a .gwnative file without opening it. */
+/** Download a saved project as a .landscapelogics file without opening it. */
 export async function exportSavedProject(id: string): Promise<void> {
   const p = await loadProject(id);
   if (p) exportProjectFile(p);
@@ -1280,11 +1280,11 @@ export function safeName(s: string) {
   return (s || 'project').replace(/[^a-z0-9\- _]+/gi, '').trim().replace(/\s+/g, '-') || 'project';
 }
 
-/** Saves the design as "<name>.gwnative", the file Landscape Logics for Mac opens; the Save dialog also
- *  offers .groundwork.json. Either way the JSON is the shared format (see interop.ts). */
+/** Saves the design as "<name>.landscapelogics", the file Landscape Logics for Mac opens; the Save dialog also
+ *  offers .landscapelogics.json. Either way the JSON is the shared format (see interop.ts). */
 export function exportProjectFile(p: Project = store.get().project) {
   const blob = new Blob([projectFileText(p)], { type: 'application/json' });
-  downloadBlob(blob, `${safeName(p.name)}.gwnative`);
+  downloadBlob(blob, `${safeName(p.name)}.landscapelogics`);
 }
 
 export function pickFile(accept: string): Promise<File | null> {
@@ -1307,7 +1307,7 @@ export async function importProjectFile(): Promise<Project | null> {
       if (!picked) return null;
       text = picked.text;
     } else {
-      const f = await pickFile('.json,.groundwork.json,.gwnative,application/json');
+      const f = await pickFile('.json,.landscapelogics,.gwnative,application/json');
       if (!f) return null;
       text = await f.text();
     }

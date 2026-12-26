@@ -328,7 +328,7 @@ export function visitPackageText(visit: PackageVisit, pack?: PackagePack) {
   if (jobPack) files['job-pack.json'] = jobPack.json;
   const media = uniqueMedia([...fieldVisit.photos.map((p) => p.file), ...views3D(visit).map(({ view }) => view.file),
     ...fieldVisit.notes.flatMap((n) => n.file ? [n.file] : []), ...(jobPack?.tiles.map((tile) => tile.file) ?? [])]);
-  return { folder: captureFolderName(visit.title) + '.groundwork', files, media };
+  return { folder: captureFolderName(visit.title) + '.landscapelogics', files, media };
 }
 
 export interface ZipArchiveEntry { name: string; data: Blob | Uint8Array; compress?: boolean }

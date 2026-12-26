@@ -100,7 +100,7 @@ function parentDir(p: string) {
   return /^[A-Za-z]:$/.test(par) ? par + '\\' : par;
 }
 
-const PROJECT_FILE = /\.(gwnative|json)$/i;
+const PROJECT_FILE = /\.(landscapelogics|gwnative|json)$/i;
 
 /** First-run welcome: shown instead of an empty project list. */
 function Welcome() {
@@ -151,7 +151,7 @@ function Welcome() {
         </button>
       </div>
       <div className="welcome-hint">
-        <Upload size={13} /> Have a <code>.gwnative</code> file? Drop it anywhere on this page, or{' '}
+        <Upload size={13} /> Have a <code>.landscapelogics</code> file? Drop it anywhere on this page, or{' '}
         <button className="link-btn" onClick={() => void importFlow()}>
           open a file
         </button>
@@ -267,7 +267,7 @@ export function Home() {
   const openDroppedFiles = async (files: FileList) => {
     const f = [...files].find((x) => PROJECT_FILE.test(x.name));
     if (!f) {
-      store.toast('Drop a Landscape Logics project file (.gwnative or .groundwork.json)', 'error');
+      store.toast('Drop a Landscape Logics project file (.landscapelogics or .landscapelogics.json)', 'error');
       return;
     }
     try {
@@ -348,7 +348,7 @@ export function Home() {
       {dragging && (
         <div className="drop-overlay">
           <Upload size={28} />
-          <div>Drop a Landscape Logics project file (.gwnative or .groundwork.json) to open it</div>
+          <div>Drop a Landscape Logics project file (.landscapelogics or .landscapelogics.json) to open it</div>
         </div>
       )}
       {/* Left sidebar */}
@@ -590,7 +590,7 @@ export function Home() {
                   </div>
                   <div>
                     <h3>Open a file</h3>
-                    <p>A Landscape Logics project file (.gwnative or .groundwork.json), or drop one on this page.</p>
+                    <p>A Landscape Logics project file (.landscapelogics or .landscapelogics.json), or drop one on this page.</p>
                   </div>
                 </button>
               </div>
@@ -631,7 +631,7 @@ export function Home() {
                 <div className="empty">Loading folder…</div>
               ) : filteredEntries.length === 0 ? (
                 <div className="empty">
-                  No subfolders, pictures or Landscape Logics project files (.gwnative, .groundwork.json) found here.
+                  No subfolders, pictures or Landscape Logics project files (.landscapelogics, .landscapelogics.json) found here.
                 </div>
               ) : (
                 <>

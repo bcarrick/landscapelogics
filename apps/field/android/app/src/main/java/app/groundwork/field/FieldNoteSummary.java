@@ -28,7 +28,7 @@ import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 
 final class FieldNoteSummary {
-    // Gemini runs in Groundwork's summarizeNotes Cloud Function (apps/web/functions), which checks the Google sign-in,
+    // Gemini runs in Landscape Logics' summarizeNotes Cloud Function (apps/web/functions), which checks the Google sign-in,
     // the access list and App Check and holds the prompt. No Gemini key or second Firebase project is in the app.
     private static final int MAX_INPUT_SIZE = 24_000;
     private static final String CONSENT =
@@ -295,7 +295,7 @@ final class FieldNoteSummary {
         return details instanceof java.util.Map<?, ?> map && code.equals(map.get("code"));
     }
 
-    /** What went wrong with a Groundwork function call, in words a crew member can act on. */
+    /** What went wrong with a Landscape Logics function call, in words a crew member can act on. */
     static String errorMessage(Exception error, String feature, String fallback) {
         if (error instanceof FirebaseFunctionsException e) {
             switch (e.getCode()) {

@@ -42,7 +42,7 @@ enum FieldExport {
     }
 
     static func designFileName(_ title: String) -> String {
-        "\(captureFolderName(title)).gwnative"
+        "\(captureFolderName(title)).landscapelogics"
     }
 
     /// Where the package's local east/north meters are measured from: the house's center, or the visit's
@@ -62,7 +62,7 @@ enum FieldExport {
     static func exportVisitZip(visit: Visit, pack: JobPack?, mediaURL: (String) throws -> URL, outURL: URL) async throws -> URL {
         try? FileManager.default.removeItem(at: outURL)
         let package = try await FieldPackageWriter.shared.write(visit: visit, pack: pack)
-        let expectedFolder = captureFolderName(visit.title) + ".groundwork"
+        let expectedFolder = captureFolderName(visit.title) + ".landscapelogics"
         guard package.folder == expectedFolder,
               !package.folder.contains("/"),
               FieldArchivePath.isSafeMember(package.folder + "/metadata.json") else {
@@ -111,8 +111,8 @@ enum FieldExport {
     static func assertArchiveCases() {
         assert(captureFolderName(" 123 Main St, Rochester ") == "123 Main St, Rochester")
         assert(captureFolderName("43.21225, -77.42986") == "43.21225, -77.42986")
-        assert(FieldArchivePath.isSafeMember("property.groundwork/metadata.json"))
-        assert(FieldArchivePath.isSafeMember("43.21225, -77.42986.groundwork/metadata.json"))
+        assert(FieldArchivePath.isSafeMember("property.landscapelogics/metadata.json"))
+        assert(FieldArchivePath.isSafeMember("43.21225, -77.42986.landscapelogics/metadata.json"))
         assert(FieldArchivePath.isSafeMediaPath("maps/nys-0.png"))
         assert(FieldArchivePath.isSafeMediaPath("3d-orbit/google/house.webp"))
         assert(!FieldArchivePath.isSafeMediaPath("../maps/a.png"))
@@ -515,8 +515,8 @@ enum ZipWriter {
         let rejectedURL = root.appendingPathComponent("rejected.zip")
         try media.write(to: mediaURL)
         let entries = [
-            Entry(name: "property.groundwork/metadata.json", source: .text(text)),
-            Entry(name: "property.groundwork/photos/photo.jpg", source: .file(mediaURL)),
+            Entry(name: "property.landscapelogics/metadata.json", source: .text(text)),
+            Entry(name: "property.landscapelogics/photos/photo.jpg", source: .file(mediaURL)),
         ]
         try archive(entries: entries, to: zipURL, limit: 1_000_000)
         let inspection = try inspectArchive(at: zipURL)

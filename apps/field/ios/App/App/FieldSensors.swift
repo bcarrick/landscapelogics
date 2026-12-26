@@ -114,7 +114,7 @@ final class FieldMotionMonitor: ObservableObject {
 final class FieldNetworkMonitor: ObservableObject {
     @Published var isOnline: Bool = true
     private let monitor = NWPathMonitor()
-    private let queue = DispatchQueue(label: "app.groundwork.field.network")
+    private let queue = DispatchQueue(label: "app.landscapelogics.field.network")
 
     init() {
         monitor.pathUpdateHandler = { [weak self] path in
