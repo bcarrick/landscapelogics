@@ -1,5 +1,5 @@
 #!/bin/bash
-# Fails if the Gemini model in Groundwork's Cloud Functions (apps/web/functions/src/model.ts, the only place Field's
+# Fails if the Gemini model in Landscape Logics' Cloud Functions (apps/web/functions/src/model.ts, the only place Field's
 # AI summaries pick a model) differs from ai-model.txt (source of truth) or the README, if a stray gemini-* model
 # string appears in native code, or if the apps reach the old keyed AI project or the old Armstrong data project again. Run: npm run check:ai-model
 cd "$(dirname "$0")/.." || exit 1

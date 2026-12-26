@@ -497,7 +497,7 @@ export function FieldApp() {
     const target = storage;
     setBusy('Building the Landscape Logics ZIP…');
     try {
-      await downloadFile(await exportVisit(visit, pack), `${captureFolderName(visit.title)}.groundwork.zip`);
+      await downloadFile(await exportVisit(visit, pack), `${captureFolderName(visit.title)}.landscapelogics.zip`);
       if (storageRef.current === target) setStatus('Visit export created.');
     } catch (e) { if (storageRef.current === target) setStatus(errorText(e)); } finally { setBusy(''); }
   }
@@ -790,7 +790,7 @@ export function FieldApp() {
                 <option value="">Create a new design</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}{p.address ? ` · ${p.address}` : ''}</option>)}
               </select></label>}
             <div className="field-actions"><button className="field-btn tertiary" onClick={() => { setReview(undefined); setReviewBlob(undefined); }}>Back to inbox</button>
-              {reviewBlob && <button className="field-btn secondary" onClick={() => void downloadFile(reviewBlob, `${captureFolderName(review.visit.title)}.groundwork.zip`, false).catch((e) => setStatus(errorText(e)))}><ArrowDownToLine size={16} /> Save ZIP</button>}
+              {reviewBlob && <button className="field-btn secondary" onClick={() => void downloadFile(reviewBlob, `${captureFolderName(review.visit.title)}.landscapelogics.zip`, false).catch((e) => setStatus(errorText(e)))}><ArrowDownToLine size={16} /> Save ZIP</button>}
               {isNativeField ? <button className="field-btn primary" onClick={openStudio}>Open Studio inbox</button>
                 : <button className="field-btn primary" disabled={Boolean(busy)} onClick={() => void importToStudio()}><Check size={17} /> Open in Landscape Logics</button>}</div>
           </> : <>

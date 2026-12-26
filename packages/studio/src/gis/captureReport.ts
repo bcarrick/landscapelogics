@@ -139,7 +139,7 @@ export interface PropertyReport {
   lidar?: LidarSummary;
   /** Elevation source description ("USGS 3DEP lidar-derived bare earth, 1 m" or coarse fallback). */
   terrainSource?: string;
-  /** The Landscape Logics design written into the capture folder ("<address>.gwnative"). */
+  /** The Landscape Logics design written into the capture folder ("<address>.landscapelogics"). */
   designFile?: string;
   /** The app and build that made this capture. */
   generator?: CaptureGenerator;

@@ -1,6 +1,6 @@
 // Scores a Landscape Logics design that an assistant built from the reference capture against its ground truth.
 //
-//   npm run capture:score -w @landscapelogics/studio -- <design.gwnative> [--label "what changed"] [--log] [--json]
+//   npm run capture:score -w @landscapelogics/studio -- <design.landscapelogics> [--label "what changed"] [--log] [--json]
 //                                                  [--truth <ground-truth.json>]
 //
 // Prints a report card (trees found and where, sizes, species, house outline, eave height, roof, openings).
@@ -20,7 +20,7 @@ const option = (name: string) => {
 };
 const designPath = args.find((a, i) => !a.startsWith('--') && !['--label', '--truth'].includes(args[i - 1] ?? ''));
 if (!designPath) {
-  console.error('Usage: npm run capture:score -w @landscapelogics/studio -- <design.gwnative> [--label text] [--log] [--json]');
+  console.error('Usage: npm run capture:score -w @landscapelogics/studio -- <design.landscapelogics> [--label text] [--log] [--json]');
   process.exit(2);
 }
 

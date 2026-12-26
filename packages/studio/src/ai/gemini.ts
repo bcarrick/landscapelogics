@@ -1,4 +1,4 @@
-// In-app design assistant: Gemini through Groundwork's designGenerate Cloud Function (apps/web/functions), which
+// In-app design assistant: Gemini through Landscape Logics' designGenerate Cloud Function (apps/web/functions), which
 // checks the Google sign-in, the access list and App Check, applies per-user limits and calls Gemini on Vertex AI.
 // No Gemini key or AI project lives in the app. Two jobs:
 //   1. planProposals(): read the customer's wishes plus the captured "before" design and write a brief and

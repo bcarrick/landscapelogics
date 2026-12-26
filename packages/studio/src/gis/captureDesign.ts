@@ -2,7 +2,7 @@
 // CaptureImport: the house from its outline and LiDAR heights, lot lines from the county parcel,
 // neighboring buildings, trees and shrubs from LiDAR, the aerial photo and 1 m USGS 3DEP terrain
 // (falling back to Terrarium), and a saved view matching each Street View photo. Written into the
-// capture folder as "<address>.gwnative".
+// capture folder as "<address>.landscapelogics".
 
 import type { HouseObj, Opening, Project, SavedCamera, Site } from '../model/types';
 import { newHouse, newOpening, newPlant, newProject, newPropertyLine } from '../model/defaults';
@@ -14,13 +14,13 @@ import { fetch3DEP, type LidarTree } from './lidar';
 import type { PropertyReport } from './propertyCapture';
 import { eaveEstimate, FLOOR_ABOVE_GROUND_M } from './captureReport';
 
-/** The design file written into a capture folder: a Landscape Logics for Mac design (.gwnative, JSON inside). */
-export const DESIGN_EXTENSION = 'gwnative';
-/** Capture folders are named "<address>.groundwork", like Landscape Logics for Mac's. */
-export const CAPTURE_FOLDER_SUFFIX = '.groundwork';
+/** The design file written into a capture folder: a Landscape Logics for Mac design (.landscapelogics, JSON inside). */
+export const DESIGN_EXTENSION = 'landscapelogics';
+/** Capture folders are named "<address>.landscapelogics", like Landscape Logics for Mac's. */
+export const CAPTURE_FOLDER_SUFFIX = '.landscapelogics';
 
 /** Folder-safe name for an address (Landscape Logics for Mac's PropertyCapture.folderName, plus the characters
- *  Windows does not allow in file names). Must match the folder-name code in apps/winui/Groundwork.WinUI/Services/CaptureFolders.cs. */
+ *  Windows does not allow in file names). Must match the folder-name code in apps/winui/LandscapeLogics.WinUI/Services/CaptureFolders.cs. */
 export function captureFolderName(address: string): string {
   let s = address.replace(/[<>:"/\\|?*\r\n]/g, '-');
   // eslint-disable-next-line no-control-regex

@@ -18,7 +18,7 @@ import static app.groundwork.field.FieldData.*;
  * trees, then the yard from above, then the house. They're rendered from Google Photorealistic 3D Tiles by
  * the Google 3D views page (apps/field/google3d.html, the same three.js code as Studio's Property
  * Capture), which the app bundles as an asset and runs in a WebView. The Google Maps key comes from
- * Groundwork's mapsKey function for each capture (signed-in crew only) and is never saved; one billed request
+ * Landscape Logics' mapsKey function for each capture (signed-in crew only) and is never saved; one billed request
  * a capture. The JPEGs go in the visit's 3d-orbit/ folder and
  * the visit's "views3d" list (one set per source: {source, captured, views, sources, notes}).
  */

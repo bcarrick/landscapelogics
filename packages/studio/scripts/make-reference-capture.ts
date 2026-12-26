@@ -1,8 +1,8 @@
 // Makes (or remakes) the reference capture fixture from a Property Capture folder:
 //
-//   npm run capture:fixture -w @landscapelogics/studio -- "<path>/1144 Amberwood Lane, Webster NY.groundwork"
+//   npm run capture:fixture -w @landscapelogics/studio -- "<path>/1144 Amberwood Lane, Webster NY.landscapelogics"
 //
-// Copies metadata.json, the starting design (.gwnative) and the images the prompt starts with into
+// Copies metadata.json, the starting design (.landscapelogics) and the images the prompt starts with into
 // tests/fixtures/reference-capture/, and seeds ground-truth.json from the capture's own measurements when
 // there isn't one yet (an existing ground-truth.json is never overwritten: it holds checked answers).
 // Then run `npm run capture:snapshot -w @landscapelogics/studio` to write the context.md and prompt snapshots.
@@ -24,7 +24,7 @@ const report = JSON.parse(readFileSync(join(src, 'metadata.json'), 'utf8')) as P
 const files = new Set<string>(['metadata.json']);
 // The capture's log (sources tried, errors, image checks), so its health is kept with it.
 for (const f of ['capture-log.json', 'capture-log.md']) if (existsSync(join(src, f))) files.add(f);
-const design = readdirSync(src).find((f) => f.endsWith('.gwnative'));
+const design = readdirSync(src).find((f) => /\.(landscapelogics|gwnative)$/i.test(f));
 if (design) files.add(design);
 for (const im of startImages(report)) files.add(im.file);
 let bytes = 0;

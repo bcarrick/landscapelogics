@@ -77,7 +77,7 @@ public class FieldInstrumentedTest {
         data.edit(visit);
 
         // 2. Export ZIP and verify contract
-        File outZip = new File(ctx.getExternalFilesDir(null), "android-verified.groundwork.zip");
+        File outZip = new File(ctx.getExternalFilesDir(null), "android-verified.landscapelogics.zip");
         FieldExport.exportVisitZip(ctx, data, visit, pack, outZip);
         assertTrue("ZIP should exist and be non-empty", outZip.isFile() && outZip.length() > 1000);
 
@@ -90,7 +90,7 @@ public class FieldInstrumentedTest {
                 if (n.endsWith("/context.md")) hasContext = true;
                 if (n.endsWith("/zones.geojson")) hasZones = true;
                 if (n.endsWith("/elevation.json")) hasElev = true;
-                if (n.endsWith(".gwnative")) hasDesign = true;
+                if (n.endsWith(".landscapelogics")) hasDesign = true;
                 if (n.endsWith("/" + photoRel)) hasPhoto = true;
             }
         }
@@ -98,7 +98,7 @@ public class FieldInstrumentedTest {
         assertTrue("context.md", hasContext);
         assertTrue("zones.geojson", hasZones);
         assertTrue("elevation.json", hasElev);
-        assertTrue(".gwnative", hasDesign);
+        assertTrue(".landscapelogics", hasDesign);
         assertTrue("photo", hasPhoto);
 
         // 3. Verify bundled offline Vosk English speech model loads on device

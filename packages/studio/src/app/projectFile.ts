@@ -1,4 +1,4 @@
-// Opening a project file's text (.gwnative / .groundwork.json): the shared-format parser plus the migration
+// Opening a project file's text (.landscapelogics / .landscapelogics.json): the shared-format parser plus the migration
 // that fills in fields added in later versions. Also reads the slimmer design Landscape Logics Field (iOS/Android)
 // saves in a visit package. Kept free of storage and UI imports so it can run anywhere (the editor, Field visit
 // imports, and the unit tests in tests/unit).
@@ -93,7 +93,10 @@ function mergedOver(base: Json, over: Json): Json {
   return out;
 }
 
-/** Parse a .gwnative / .groundwork.json file's text (or a Landscape Logics Field design) into a project with a fresh id. */
+/** A file name with a design's ending: today's, or .gwnative from before December 2026 (never written now, still opened). */
+export const DESIGN_FILE_NAME = /\.(landscapelogics|gwnative)$/i;
+
+/** Parse a .landscapelogics / .landscapelogics.json file's text (or a Landscape Logics Field design) into a project with a fresh id. */
 export function parseProjectText(text: string): Project {
   const parsed = JSON.parse(text);
   const raw = isFieldDesign(parsed) ? fromFieldDesign(parsed) : parsed;

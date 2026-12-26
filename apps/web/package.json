@@ -9,7 +9,7 @@
     "build:single": "vite build --mode single",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p .",
-    "test:rules": "firebase emulators:exec --only firestore,storage --project demo-groundwork-rules \"node --test --test-concurrency=1 tests/*.rules.test.mjs\""
+    "test:rules": "firebase emulators:exec --only firestore,storage --project demo-landscapelogics-rules \"node --test --test-concurrency=1 tests/*.rules.test.mjs\""
   },
   "dependencies": {
     "@landscapelogics/studio": "*"

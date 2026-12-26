@@ -1,4 +1,4 @@
-// Importing a Landscape Logics Field visit: unzip its package, open the embedded .gwnative design with the normal
+// Importing a Landscape Logics Field visit: unzip its package, open the embedded .landscapelogics design with the normal
 // project-file parser, and keep it as a project of its own.
 //
 // Rules:
@@ -16,7 +16,7 @@ import { Unzip, UnzipInflate, unzipSync, strFromU8 } from 'fflate';
 import type { Project } from '../model/types';
 import type { ActivityEntry } from '../crm/types';
 import { defaultProjectCrm, generateQuoteNumber } from '../crm/types';
-import { parseProjectText } from './projectFile';
+import { DESIGN_FILE_NAME, parseProjectText } from './projectFile';
 import { fieldProjectId, importedProjectId, importedProjectName, type FieldVisit } from '../cloud/fieldVisitModel';
 
 /** Largest design file we'll unpack from a package (guards against ZIP bombs). */
@@ -226,7 +226,7 @@ function archivedMediaPath(name: string): boolean {
   return false;
 }
 
-/** Find and decode the .gwnative design and every media file referenced by a visit package. */
+/** Find and decode the .landscapelogics design and every media file referenced by a visit package. */
 export function extractVisitPackage(
   zip: Uint8Array,
   maxBytes = MAX_DESIGN_BYTES,
@@ -252,7 +252,7 @@ export function extractVisitPackage(
         if (expanded > maxExpandedBytes) throw new Error('The visit package expands beyond the import limit.');
         const base = safe.split('/').pop() ?? '';
         if (f.name.endsWith('/') || safe.startsWith('__MACOSX/') || base.startsWith('._')) return false;
-        const design = /\.gwnative$/i.test(base);
+        const design = DESIGN_FILE_NAME.test(base);
         const metadata = base === 'metadata.json';
         const jobPack = base === 'job-pack.json';
         if (design) {
@@ -273,7 +273,7 @@ export function extractVisitPackage(
     )) throw e;
     throw new Error('The visit package isn’t a readable ZIP file.');
   }
-  if (designs.length === 0) throw new Error('The visit package doesn’t contain a .gwnative design.');
+  if (designs.length === 0) throw new Error('The visit package doesn’t contain a .landscapelogics design.');
   // Prefer a design at the top of the ZIP; more than one candidate at the same level is ambiguous.
   const depth = (n: string) => n.split('/').length;
   const shallowest = Math.min(...designs.map((d) => depth(d.name)));
@@ -568,7 +568,7 @@ async function walkVisitArchive(
         pendingBytes += copy.byteLength;
         if (actualExpanded > maxExpanded) failure ??= new Error('The visit package expands beyond the import limit.');
         if (target?.maxBytes !== undefined && targetBytes > target.maxBytes) {
-          failure ??= new Error(`The ${target.name.includes('.gwnative') ? 'design' : 'manifest'} in this package is too large to open.`);
+          failure ??= new Error(`The ${DESIGN_FILE_NAME.test(target.name) ? 'design' : 'manifest'} in this package is too large to open.`);
         }
         if (pendingBytes > PACKAGE_PENDING_BYTES) failure ??= new Error('The visit package reader exceeded its bounded chunk queue.');
       }
@@ -703,9 +703,9 @@ export async function inspectVisitPackage(
   const factory = options.spoolFactory ?? createVisitPackageSpoolFactory();
   const select = (name: string): ArchiveWalkTarget | null => {
     const base = name.split('/').pop() ?? '';
-    if (!/\.gwnative$/i.test(base) && base !== 'metadata.json' && base !== 'job-pack.json') return null;
-    if (/\.gwnative$/i.test(base)) designs.push(name);
-    const maxBytes = /\.gwnative$/i.test(base) ? (options.maxDesignBytes ?? MAX_DESIGN_BYTES) : MAX_MANIFEST_BYTES;
+    if (!DESIGN_FILE_NAME.test(base) && base !== 'metadata.json' && base !== 'job-pack.json') return null;
+    if (DESIGN_FILE_NAME.test(base)) designs.push(name);
+    const maxBytes = DESIGN_FILE_NAME.test(base) ? (options.maxDesignBytes ?? MAX_DESIGN_BYTES) : MAX_MANIFEST_BYTES;
     return {
       name,
       maxBytes,
@@ -717,7 +717,7 @@ export async function inspectVisitPackage(
   await walkVisitArchive(source, select, { ...options, spoolFactory: factory }, (name) => archiveNames.add(name));
   const disposeAll = async () => Promise.all([...texts.values()].map(({ dispose }) => dispose().catch(() => undefined))).then(() => undefined);
   try {
-    if (!designs.length) throw new Error('The visit package doesn’t contain a .gwnative design.');
+    if (!designs.length) throw new Error('The visit package doesn’t contain a .landscapelogics design.');
     const depth = (name: string) => name.split('/').length;
     const shallow = Math.min(...designs.map(depth));
     const top = designs.filter((name) => depth(name) === shallow);
@@ -725,7 +725,7 @@ export async function inspectVisitPackage(
     const designName = top[0];
     const root = designName.includes('/') ? designName.slice(0, designName.lastIndexOf('/') + 1) : '';
     const designRecord = texts.get(designName);
-    if (!designRecord) throw new Error('The visit package doesn’t contain a readable .gwnative design.');
+    if (!designRecord) throw new Error('The visit package doesn’t contain a readable .landscapelogics design.');
     const designText = await designRecord.blob.text();
     const readJson = async (name: string) => {
       const record = texts.get(`${root}${name}`);

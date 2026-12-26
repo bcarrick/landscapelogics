@@ -2,20 +2,20 @@
 import PackageDescription
 
 let package = Package(
-    name: "GroundworkNative",
+    name: "LandscapeLogicsNative",
     platforms: [.macOS(.v15)],
     products: [
-        .executable(name: "LandscapeLogics", targets: ["GroundworkApp"]),
-        .executable(name: "landscapelogics-mcp", targets: ["GroundworkConnector"]),
-        .executable(name: "landscapelogics-snapshot", targets: ["GroundworkSnapshot"]),
-        .library(name: "GroundworkCore", targets: ["GroundworkCore"]),
+        .executable(name: "LandscapeLogics", targets: ["LandscapeLogicsApp"]),
+        .executable(name: "landscapelogics-mcp", targets: ["LandscapeLogicsConnector"]),
+        .executable(name: "landscapelogics-snapshot", targets: ["LandscapeLogicsSnapshot"]),
+        .library(name: "LandscapeLogicsCore", targets: ["LandscapeLogicsCore"]),
     ],
     targets: [
-        .target(name: "GroundworkCore", resources: [.copy("Resources")]),
-        .executableTarget(name: "GroundworkApp", dependencies: ["GroundworkCore"]),
-        .executableTarget(name: "GroundworkConnector"),
-        .executableTarget(name: "GroundworkSnapshot", dependencies: ["GroundworkCore"]),
-        .testTarget(name: "GroundworkCoreTests", dependencies: ["GroundworkCore"], resources: [.copy("Fixtures")]),
+        .target(name: "LandscapeLogicsCore", resources: [.copy("Resources")]),
+        .executableTarget(name: "LandscapeLogicsApp", dependencies: ["LandscapeLogicsCore"]),
+        .executableTarget(name: "LandscapeLogicsConnector"),
+        .executableTarget(name: "LandscapeLogicsSnapshot", dependencies: ["LandscapeLogicsCore"]),
+        .testTarget(name: "LandscapeLogicsCoreTests", dependencies: ["LandscapeLogicsCore"], resources: [.copy("Fixtures")]),
     ],
     swiftLanguageModes: [.v5]
 )

@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // Landscape Logics Storage rules. The files are:
-//   users/{uid}/fieldVisits/{visitId}/{packageId}   a Field visit package: a ZIP with the visit's .gwnative design
+//   users/{uid}/fieldVisits/{visitId}/{packageId}   a Field visit package: a ZIP with the visit's .landscapelogics design
 //                                                    inside, listed by the Firestore document
 //                                                    users/{uid}/fieldVisits/{visitId} (see firestore.rules)
 //   users/{uid}/media/{projectId}/{mediaId}         a project's saved render, video or field photo (the account's

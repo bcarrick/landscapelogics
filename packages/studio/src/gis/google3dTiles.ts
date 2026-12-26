@@ -25,7 +25,7 @@ export type FetchBytes = (url: string) => Promise<{ status: number; contentType:
 
 /** Adds the key and session token to Google's tile requests and sends them through the native fetch. */
 class GoogleTilesAuth {
-  name = 'GROUNDWORK_GOOGLE_3D_AUTH';
+  name = 'LANDSCAPELOGICS_GOOGLE_3D_AUTH';
   session: string | null = null;
   rootError: string | null = null;
 

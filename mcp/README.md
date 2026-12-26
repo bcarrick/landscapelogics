@@ -18,7 +18,7 @@ Each assistant gets its own port, matching Landscape Logics for Windows and Land
 | Grok (Grok Build) | `node server.mjs --client grok` | 7551 |
 | GitHub Copilot | `node server.mjs --client copilot` | 7561 |
 
-If a port is taken (for example by Landscape Logics for Mac's helper), the connector uses the next one, up to four higher; the app checks those too. Set `GROUNDWORK_PORT` to force a port.
+If a port is taken (for example by Landscape Logics for Mac's helper), the connector uses the next one, up to four higher; the app checks those too. Set `LANDSCAPELOGICS_PORT` to force a port.
 
 **Set Up Assistants…** in the Assistants menu shows each snippet below with your connector path filled in, ready to copy.
 
@@ -37,7 +37,7 @@ cd mcp
 npm install
 ```
 
-Rebuild with `npm run build` at the top after changing the app. To serve a different build, set `GROUNDWORK_DIST` to its folder.
+Rebuild with `npm run build` at the top after changing the app. To serve a different build, set `LANDSCAPELOGICS_DIST` to its folder.
 
 ### Claude Desktop
 
@@ -147,5 +147,5 @@ This connector's tool list is the reference for Landscape Logics' other assistan
 
 ## Settings
 
-- `GROUNDWORK_PORT`: WebSocket port (default `7520`). If you change it, set the same port in the app with `localStorage['groundwork.claudeBridge.v1'] = '{"enabled":true,"port":7600}'` and reload.
-- `GROUNDWORK_ALLOWED_ORIGINS`: extra comma-separated origins allowed to connect, for example another hosting address.
+- `LANDSCAPELOGICS_PORT`: WebSocket port (default `7520`). If you change it, set the same port in the app with `localStorage['groundwork.claudeBridge.v1'] = '{"enabled":true,"port":7600}'` and reload.
+- `LANDSCAPELOGICS_ALLOWED_ORIGINS`: extra comma-separated origins allowed to connect, for example another hosting address.

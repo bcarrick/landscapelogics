@@ -14,7 +14,7 @@ user_agent, the app's own User-Agent for the USGS requests).
 Progress: JSON lines {"progress": "..."} on stdout; the last line is {"result": {...}} or {"error": "..."}.
 
 Landscape Logics for Mac and Landscape Logics for Windows run this same file. Edit the copy in apps/mac
-(Sources/GroundworkCore/Resources/lidar_analyze.py); Landscape Logics for Windows copies it with `npm run lidar:sync`.
+(Sources/LandscapeLogicsCore/Resources/lidar_analyze.py); Landscape Logics for Windows copies it with `npm run lidar:sync`.
 """
 import json
 import math

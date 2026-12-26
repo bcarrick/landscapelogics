@@ -21,7 +21,7 @@
 		4F1E1D000000000000000004 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 4F1E1D000000000000000003 /* PrivacyInfo.xcprivacy */; };
 		504EC30F1FED79650016851F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 504EC30E1FED79650016851F /* Assets.xcassets */; };
 		504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC3101FED79650016851F /* LaunchScreen.storyboard */; };
-		AA1000000000000000000002 /* GroundworkFieldApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1000000000000000000001 /* GroundworkFieldApp.swift */; };
+		AA1000000000000000000002 /* LandscapeLogicsFieldApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1000000000000000000001 /* LandscapeLogicsFieldApp.swift */; };
 		AA1000000000000000000004 /* FieldModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1000000000000000000003 /* FieldModels.swift */; };
 		AA1000000000000000000006 /* FieldGis.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1000000000000000000005 /* FieldGis.swift */; };
 		AA1000000000000000000008 /* FieldExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1000000000000000000007 /* FieldExport.swift */; };
@@ -49,7 +49,7 @@
 		504EC30E1FED79650016851F /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		504EC3111FED79650016851F /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		504EC3131FED79650016851F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		AA1000000000000000000001 /* GroundworkFieldApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroundworkFieldApp.swift; sourceTree = "<group>"; };
+		AA1000000000000000000001 /* LandscapeLogicsFieldApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LandscapeLogicsFieldApp.swift; sourceTree = "<group>"; };
 		AA1000000000000000000003 /* FieldModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FieldModels.swift; sourceTree = "<group>"; };
 		AA1000000000000000000005 /* FieldGis.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FieldGis.swift; sourceTree = "<group>"; };
 		AA1000000000000000000007 /* FieldExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FieldExport.swift; sourceTree = "<group>"; };
@@ -107,7 +107,7 @@
 				AA1100000000000000000001 /* FieldNoteSummary.swift */,
 				AA1100000000000000000003 /* Firebase */,
 				AA1100000000000000000005 /* App.entitlements */,
-				AA1000000000000000000001 /* GroundworkFieldApp.swift */,
+				AA1000000000000000000001 /* LandscapeLogicsFieldApp.swift */,
 				AA1000000000000000000003 /* FieldModels.swift */,
 				AA1000000000000000000005 /* FieldGis.swift */,
 				AA1000000000000000000007 /* FieldExport.swift */,
@@ -239,7 +239,7 @@
 				AA1500000000000000000002 /* FieldStudioProjects.swift in Sources */,
 				AA1700000000000000000002 /* FieldPropertyCapture.swift in Sources */,
 				AA1100000000000000000002 /* FieldNoteSummary.swift in Sources */,
-				AA1000000000000000000002 /* GroundworkFieldApp.swift in Sources */,
+				AA1000000000000000000002 /* LandscapeLogicsFieldApp.swift in Sources */,
 				AA1000000000000000000004 /* FieldModels.swift in Sources */,
 				AA1000000000000000000006 /* FieldGis.swift in Sources */,
 				AA1000000000000000000008 /* FieldExport.swift in Sources */,

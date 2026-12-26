@@ -1,6 +1,6 @@
-# Groundwork Cloud Functions
+# Landscape Logics Cloud Functions
 
-The only place Groundwork's apps reach Gemini or the Google Maps key. Field (Android and iOS), the web app and the
+The only place Landscape Logics' apps reach Gemini or the Google Maps key. Field (Android and iOS), the web app and the
 Windows capture window call these callable functions with the user's Firebase sign-in; no app ships or saves a
 Gemini or Maps key.
 
@@ -181,7 +181,7 @@ How each app gets a token:
 |---|---|---|
 | Web (app.landscapelogics.com) | reCAPTCHA Enterprise | The site key's domain list includes app.landscapelogics.com, and the web app is registered for it under App Check → Apps. |
 | Windows (WinUI and Tauri) | Debug token per install (`packages/studio/src/cloud/appCheckToken.ts`) | Register each install's token under App Check → Apps → the web app → Manage debug tokens. An App Check error in the app shows the token. |
-| Mac | Debug token per Mac, over App Check's REST API (`apps/mac/Sources/GroundworkCore/Cloud/AppCheck.swift`) | Register each Mac's token the same way: **Landscape Logics → Copy App Check Token for This Mac**. |
+| Mac | Debug token per Mac, over App Check's REST API (`apps/mac/Sources/LandscapeLogicsCore/Cloud/AppCheck.swift`) | Register each Mac's token the same way: **Landscape Logics → Copy App Check Token for This Mac**. |
 | Field, iOS | App Attest (release), debug provider (Debug builds) | App Attest needs a paid Apple developer team. Builds installed from Xcode are Debug, so register their debug token. |
 | Field, Android | Play Integrity (release), debug provider (debug builds) | Play Integrity with the app-signing SHA-256 in App Check; a sideloaded release APK may not pass it. |
 

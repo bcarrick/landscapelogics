@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// Compares the Mac connector's tool list (Sources/GroundworkConnector/ToolSchemas.swift) with the web connector's
-// (groundwork/mcp/server.mjs). The Mac runs its own tool code (AgentTools.swift, AgentHost.swift), so the two may
+// Compares the Mac connector's tool list (Sources/LandscapeLogicsConnector/ToolSchemas.swift) with the web connector's
+// (landscapelogics/mcp/server.mjs). The Mac runs its own tool code (AgentTools.swift, AgentHost.swift), so the two may
 // differ, but only where it's listed below on purpose; anything else that differs is drift and fails the check.
 // When the web connector changes, decide for each difference whether the Mac should follow (edit ToolSchemas.swift
 // and, if needed, the Mac tool code) or keep its own (list it here with the reason).
 //
-//   node scripts/check-tool-schemas.mjs [path/to/groundwork]
+//   node scripts/check-tool-schemas.mjs [path/to/landscapelogics]
 //
 // The web connector is the monorepo's own mcp/ folder (two folders up), which needs `npm install`.
 import { readFileSync, existsSync } from 'node:fs';
@@ -28,7 +28,7 @@ const MAC = {
   ],
   // Tools only the Mac offers, and why.
   macOnlyTools: {
-    compare_view: 'needs the capture folder next to the .gwnative document, which only the desktop app can read',
+    compare_view: 'needs the capture folder next to the .landscapelogics document, which only the desktop app can read',
     ground_point: 'measures on the photo behind a saved photo view, with compare_view',
   },
   // Tools whose description says something different on the Mac, and why.
@@ -37,7 +37,7 @@ const MAC = {
     add_object: 'water and irrigation settings are their own options on the Mac (water_depth, coverage_radius, bearing_deg, sweep_deg), not properties',
     set_environment: 'the Mac also sets fog',
     render_3d: 'the Mac also takes fov',
-    save_project: 'saves a .gwnative document instead of browser storage',
+    save_project: 'saves a .landscapelogics document instead of browser storage',
     export_ar: 'the Mac writes the file next to the document with different options (scale, house, surroundings)',
   },
   // Options only one side offers, per tool.
@@ -65,7 +65,7 @@ if (!existsSync(lister)) {
 }
 const { listConnectorTools } = await import(pathToFileURL(lister).href);
 const web = await listConnectorTools();
-const swift = readFileSync(join(root, 'Sources', 'GroundworkConnector', 'ToolSchemas.swift'), 'utf8');
+const swift = readFileSync(join(root, 'Sources', 'LandscapeLogicsConnector', 'ToolSchemas.swift'), 'utf8');
 const mac = JSON.parse(swift.slice(swift.indexOf('#"""\n') + 5, swift.indexOf('\n"""#')));
 
 const problems = [];

@@ -9,7 +9,7 @@ from lime through emerald to teal. It reads at 16 px as a white L and a yellow d
 | `landscape-logics-mark-square.svg` | Same, square corners, for platforms that round the icon themselves (iOS, maskable web icons) |
 | `landscape-logics-mac-tile.svg` | macOS icon grid: 824 px tile on a transparent 1024 canvas |
 | `landscape-logics-foreground.svg` | Android adaptive icon foreground (glyph only, inside the safe zone) |
-| `landscape-logics-document.svg` | Windows document icon for `.gwnative` files |
+| `landscape-logics-document.svg` | Windows document icon for `.landscapelogics` files |
 | `landscape-logics-wordmark.svg`, `-light.svg` | Mark plus name, for light and dark backgrounds |
 
 Colors: lime `#B6F23A`, emerald `#19C37D`, teal `#0B9FC4`, leaf `#FFE14D`, ink `#0E2A22`. The wordmark is

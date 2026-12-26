@@ -132,7 +132,7 @@ describe('cloud client records', () => {
     const active = { rec, modified: rec.modified, deleted: false };
     assert.deepEqual(parseCloudClient(rec.id, active), active);
     assert.ok(parseCloudClient(rec.id, {
-      rec: { ...rec, captureFolder: 'Juniper Lane.groundwork' },
+      rec: { ...rec, captureFolder: 'Juniper Lane.landscapelogics' },
       modified: rec.modified,
       deleted: false,
     }));

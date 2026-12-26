@@ -40,7 +40,7 @@ COLLECTION_COLORS = {"House": "COLOR_01", "Hardscape": "COLOR_02", "Structures":
 
 
 def log(msg):
-    print("[groundwork] " + msg)
+    print("[landscapelogics] " + msg)
     sys.stdout.flush()
 
 
@@ -93,7 +93,7 @@ def set_units(scene, units):
     us.length_unit = "METERS"
     # geometry is always meters; designers working in feet can switch the display here
     if units == "imperial":
-        scene["groundwork_units_note"] = "Designed in feet; Scene > Units > Unit System = Imperial to display feet."
+        scene["landscapelogics_units_note"] = "Designed in feet; Scene > Units > Unit System = Imperial to display feet."
 
 
 def make_collections(scene):
@@ -139,7 +139,7 @@ def import_design(scene, cols, here):
         mw = o.matrix_world.copy()
         o.parent = None
         o.matrix_world = mw
-    # what's left in the import collection is the wrapper empties (groundwork_root > groundwork_design)
+    # what's left in the import collection is the wrapper empties (landscapelogics_root > landscapelogics_design)
     leftovers = sorted(tmp.all_objects, key=lambda ob: -len(list(ob.children_recursive)))
     for ob in reversed(leftovers):  # children first
         if ob.type == "EMPTY" and not ob.children:
@@ -272,7 +272,7 @@ def add_sun(scene, cols, sun):
     ob = bpy.data.objects.new("Sun", data)
     ob.location = d * 40.0
     ob.rotation_euler = d.to_track_quat("Z", "Y").to_euler()  # light shines down its -Z, away from the sun
-    ob["groundwork_time"] = "%s %02d:%02d" % (sun.get("date", ""), int(sun["time"]), round((sun["time"] % 1) * 60))
+    ob["landscapelogics_time"] = "%s %02d:%02d" % (sun.get("date", ""), int(sun["time"]), round((sun["time"] % 1) * 60))
     cols["Lighting"].objects.link(ob)
     return ob
 
@@ -345,7 +345,7 @@ def add_cameras(scene, cols, cams):
         if v.length > 1e-6:
             ob.rotation_euler = v.to_track_quat("-Z", "Y").to_euler()
         if c.get("time") is not None:
-            ob["groundwork_time_of_day"] = c["time"]
+            ob["landscapelogics_time_of_day"] = c["time"]
         cols["Cameras"].objects.link(ob)
         made.append((ob, bool(c.get("auto"))))
     return made
@@ -471,11 +471,11 @@ def main():
     render_settings(scene)
     remove_empty_collections(cols)
 
-    scene["groundwork_project"] = name
-    scene["groundwork_site_center_plan_m"] = info.get("site_center", [0, 0])
+    scene["landscapelogics_project"] = name
+    scene["landscapelogics_site_center_plan_m"] = info.get("site_center", [0, 0])
     site = info.get("site") or {}
     if site.get("lat") is not None:
-        scene["groundwork_lat_lon"] = [site["lat"], site["lon"]]
+        scene["landscapelogics_lat_lon"] = [site["lat"], site["lon"]]
 
     summary = ", ".join("%s %d" % (c.name, len(c.all_objects)) for c in scene.collection.children)
     log("Collections: " + summary)

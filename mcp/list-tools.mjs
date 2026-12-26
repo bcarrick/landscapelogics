@@ -15,7 +15,7 @@ const server = join(dirname(fileURLToPath(import.meta.url)), 'server.mjs');
 /** The connector's { instructions, tools }. Needs `npm install` in this folder. */
 export function listConnectorTools() {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [server], { env: { ...process.env, GROUNDWORK_PORT: '0' }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [server], { env: { ...process.env, LANDSCAPELOGICS_PORT: '0' }, stdio: ['pipe', 'pipe', 'pipe'] });
     const replies = new Map();
     let buf = '';
     let stderr = '';

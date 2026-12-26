@@ -140,12 +140,12 @@ fn parse_client() -> ClientKind {
 fn configured_base_port() -> u16 {
     let default_port = 7521u16;
     let highest = u16::MAX - (5 * PORTS_PER_CLIENT - 1);
-    match env::var("GROUNDWORK_NATIVE_PORT") {
+    match env::var("LANDSCAPELOGICS_NATIVE_PORT") {
         Ok(v) => match v.parse::<u16>() {
             Ok(p) if p >= 1 && p <= highest => p,
             _ => {
                 log(&format!(
-                    "GROUNDWORK_NATIVE_PORT must be 1..={highest}. Using {default_port}."
+                    "LANDSCAPELOGICS_NATIVE_PORT must be 1..={highest}. Using {default_port}."
                 ));
                 default_port
             }

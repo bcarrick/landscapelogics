@@ -1,5 +1,5 @@
 // Landscape Logics for Windows' platform layer: the same functions as the old Tauri build's platform.ts, done by
-// the native WinUI 3 app (Groundwork.WinUI/HostBridge.cs) through WebView2 messages. Under `npm run dev` in a plain
+// the native WinUI 3 app (LandscapeLogics.WinUI/HostBridge.cs) through WebView2 messages. Under `npm run dev` in a plain
 // browser they fall back to what the browser can do, like the Tauri build's.
 import { blobToBase64, inWindowsApp, invokeHost, onHostEvent } from './host';
 
@@ -14,15 +14,18 @@ export interface FileFilter {
   extensions: string[];
 }
 
+/** A design file's own ending: .landscapelogics, or .gwnative from before December 2026. */
+const DESIGN_FILE = /\.(landscapelogics|gwnative)$/i;
+
 function filtersForFilename(filename: string): FileFilter[] {
   const lower = filename.toLowerCase();
-  if (lower.endsWith('.gwnative')) {
+  if (lower.endsWith('.landscapelogics')) {
     return [
-      { name: 'Landscape Logics Design (Mac and Windows)', extensions: ['gwnative'] },
-      { name: 'Landscape Logics Web Project (.groundwork.json)', extensions: ['json'] },
+      { name: 'Landscape Logics Design (Mac and Windows)', extensions: ['landscapelogics'] },
+      { name: 'Landscape Logics Web Project (.landscapelogics.json)', extensions: ['json'] },
     ];
   }
-  if (lower.endsWith('.groundwork.json') || lower.endsWith('.json')) {
+  if (lower.endsWith('.json')) {
     return [{ name: 'Landscape Logics Project', extensions: ['json'] }];
   }
   const dot = lower.lastIndexOf('.');
@@ -35,15 +38,15 @@ function filtersForFilename(filename: string): FileFilter[] {
 
 function isTextFilename(filename: string): boolean {
   const lower = filename.toLowerCase();
-  return lower.endsWith('.json') || lower.endsWith('.gwnative') || lower.endsWith('.dxf') || lower.endsWith('.csv') || lower.endsWith('.obj') || lower.endsWith('.txt');
+  return lower.endsWith('.json') || DESIGN_FILE.test(lower) || lower.endsWith('.dxf') || lower.endsWith('.csv') || lower.endsWith('.obj') || lower.endsWith('.txt');
 }
 
 /** Shows the Windows Save dialog and writes the file there; null if the user cancelled. */
 export async function saveBlobNative(blob: Blob, filename: string): Promise<string | null> {
   let target = await invokeHost<string | null>('save_file_dialog', { suggestedName: filename, filters: filtersForFilename(filename) });
   if (!target) return null;
-  if (filename.toLowerCase().endsWith('.gwnative') && target.toLowerCase().endsWith('.json') && !target.toLowerCase().endsWith('.groundwork.json')) {
-    target = target.slice(0, -5) + '.groundwork.json';
+  if (filename.toLowerCase().endsWith('.landscapelogics') && target.toLowerCase().endsWith('.json') && !target.toLowerCase().endsWith('.landscapelogics.json')) {
+    target = target.slice(0, -5) + '.landscapelogics.json';
   }
   if (isTextFilename(filename)) {
     await invokeHost('write_text_file', { path: target, content: await blob.text() });
@@ -55,7 +58,7 @@ export async function saveBlobNative(blob: Blob, filename: string): Promise<stri
 
 export async function openProjectTextNative(): Promise<{ path: string; text: string } | null> {
   const path = await invokeHost<string | null>('open_file_dialog', {
-    filters: [{ name: 'Landscape Logics Design', extensions: ['gwnative', 'json'] }],
+    filters: [{ name: 'Landscape Logics Design', extensions: ['landscapelogics', 'gwnative', 'json'] }],
   });
   if (!path) return null;
   const text = await invokeHost<string>('read_project_file', { path });

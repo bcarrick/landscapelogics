@@ -4,7 +4,7 @@
 // Firestore: users/{uid}/fieldVisits/{visitId}
 //   { schemaVersion: 1, title, revision, projectId ('' if unlinked), updatedAt (timestamp), bytes, packageId,
 //     seenRevision? (written by Studio when the designer opens the visit's project; the phone's next save drops it) }
-// Storage:   users/{uid}/fieldVisits/{visitId}/{packageId}   a ZIP with the visit's .gwnative design inside.
+// Storage:   users/{uid}/fieldVisits/{visitId}/{packageId}   a ZIP with the visit's .landscapelogics design inside.
 // The package and this record are specified in the Landscape Logics Field repo: docs/field-visit-package.md.
 
 export const FIELD_VISIT_SCHEMA = 1;

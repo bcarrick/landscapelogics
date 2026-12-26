@@ -7,20 +7,20 @@ Read README.md first for the layout. This file holds the rules that keep the app
 Landscape Logics ships as four apps: web (`apps/web`), Windows (`apps/winui`, native shell with Studio in WebView2), Field (`apps/field`) and Mac (`apps/mac`). Code in `packages/studio` reaches web, Windows and Field's Studio by itself. It does **not** reach:
 
 - **Mac** (`apps/mac`): a separate Swift and SwiftUI rewrite. Only what the export scripts write (catalogs, `web-interop.js`) and the capture text reach it. It keeps its own copy of the feature toggle list.
-- **WinUI's native parts** (`apps/winui/Groundwork.WinUI`): menus, Home, the inspector pane and the capture window are C#.
+- **WinUI's native parts** (`apps/winui/LandscapeLogics.WinUI`): menus, Home, the inspector pane and the capture window are C#.
 - **Field's native apps** (`apps/field/ios`, `apps/field/android`): SwiftUI and Android code for visits, sign-in and AI summaries.
 
 So a change people would notice (a feature, a setting, a toggle, a menu item, how sign-in or keys work, a Cloud Function an app calls) is done only when every app that has that part has it. In the same pull request either make the change on each of those apps, or say in the description which app is left out and why. A miss here has happened twice: the Settings → Features toggles (PR 8) and the move to the `mapsKey` function (PR 41, fixed for the Mac in PR 54) both skipped the Mac.
 
 Before calling a change done:
 
-1. Search `apps/mac/Sources`, `apps/winui/Groundwork.WinUI` and `apps/field/ios` / `apps/field/android` for the thing you changed (its name, its menu label, the key or function it uses).
+1. Search `apps/mac/Sources`, `apps/winui/LandscapeLogics.WinUI` and `apps/field/ios` / `apps/field/android` for the thing you changed (its name, its menu label, the key or function it uses).
 2. Run the exports and their checks after changing shared code: `npm run catalogs:native` and `npm run interop:native` (each takes `-- --check`), and `npm run features:check`.
 3. Fill in the platform checklist in the pull request template.
 
 ## Feature toggles
 
-The list lives in `packages/studio/src/app/features.ts`. The Mac (`StudioFeature` in `apps/mac/Sources/GroundworkCore/StudioFeatures.swift`) and WinUI (`FeatureToggles` in `apps/winui/Groundwork.WinUI/Menus.cs`) keep their own copies. When you add, rename or remove a feature or change a default, change both copies in the same pull request, and update `feature-parity.json`: each native app needs `true` or a sentence saying why it doesn't have the toggle yet. `npm run features:check` (run by the Checks workflow) fails when an id, label or Mac default differs from `features.ts` or an entry is missing.
+The list lives in `packages/studio/src/app/features.ts`. The Mac (`StudioFeature` in `apps/mac/Sources/LandscapeLogicsCore/StudioFeatures.swift`) and WinUI (`FeatureToggles` in `apps/winui/LandscapeLogics.WinUI/Menus.cs`) keep their own copies. When you add, rename or remove a feature or change a default, change both copies in the same pull request, and update `feature-parity.json`: each native app needs `true` or a sentence saying why it doesn't have the toggle yet. `npm run features:check` (run by the Checks workflow) fails when an id, label or Mac default differs from `features.ts` or an entry is missing.
 
 ## Mac checks
 

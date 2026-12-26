@@ -14,7 +14,7 @@ Other files in this folder: `windowsEdition.tsx` (Studio's Windows edition, wrap
 | Window | WinUI 3 `Window` with Mica, the title bar extended into the app, remembered size and maximized state. Studio's six Appearance themes drive the native window, Home, menus, cards, inspector and capture window |
 | Menus | WinUI `MenuBar` in the title bar: File, Edit, View, Design, Tools, Help (`Menus.cs`). View → Appearance is a six-choice radio menu synced with Studio's saved `webTheme` preference. Items turn on, off and get ticked from Studio's state; feature-gated items hide when the feature is off in Settings → Features |
 | Dialogs | Windows App SDK Open, Save and folder pickers; `ContentDialog` for About and "not responding" |
-| Files | `.gwnative` opens Landscape Logics (per-user registry, no admin), File → Open recent, one running copy (a second double-click hands the file to the open window) |
+| Files | `.landscapelogics` opens Landscape Logics (per-user registry, no admin), File → Open recent, one running copy (a second double-click hands the file to the open window) |
 | Errors | `InfoBar` for a missing WebView2, a crashed design view (with Reload), missing files |
 | Property Capture | `CaptureWindow.cs`: its own window. Address search with suggestions, a satellite map of the lot (building outlines, numbered choices, click to pick the house), coverage and source choices, Google key and folder, then live progress with picture thumbnails. When it finishes: the address check, Open design, Load lot, Show folder, Copy prompt and Open context.md. Closing it while it runs asks before stopping. The capture itself is Studio's own engine, run in the page (`captureBridge.ts`) |
 | Inspector | `InspectorPane.cs`: the panel at the right of a design, in WinUI controls: project settings (Site, Scene, Analysis, Details) and the selected object's properties, with lengths typed in your units, sliders, switches, drop-downs, a colour picker and a searchable material picker. It is Studio's own inspector, read through `inspectorBridge.ts`, so every object type and setting Studio has is there. View → Windows inspector switches back to Studio's HTML panel; the Present, Plans and Data drawers still use Studio's panel |
@@ -37,11 +37,11 @@ cd apps\winui
 .\build.ps1 -Installer    # also makes installer\Output\LandscapeLogics-Setup-<version>-x64.exe
 ```
 
-Rust is only for `landscapelogics-mcp.exe` (Assistants → Connect); without it the build warns and leaves it out. Visual Studio isn't needed. To work on it in Visual Studio 2022, install the "WinUI application development" workload, open `Groundwork.WinUI\Groundwork.WinUI.csproj`, and build the page first with `npm run build -w @landscapelogics/winui`.
+Rust is only for `landscapelogics-mcp.exe` (Assistants → Connect); without it the build warns and leaves it out. Visual Studio isn't needed. To work on it in Visual Studio 2022, install the "WinUI application development" workload, open `LandscapeLogics.WinUI\LandscapeLogics.WinUI.csproj`, and build the page first with `npm run build -w @landscapelogics/winui`.
 
-For live page edits, run `npm run dev -w @landscapelogics/winui` and start Landscape Logics with `GROUNDWORK_DEV_URL=http://localhost:1430` (this also turns on DevTools, F12). `GROUNDWORK_DEVTOOLS=1` turns DevTools on for the built page.
+For live page edits, run `npm run dev -w @landscapelogics/winui` and start Landscape Logics with `LANDSCAPELOGICS_DEV_URL=http://localhost:1430` (this also turns on DevTools, F12). `LANDSCAPELOGICS_DEVTOOLS=1` turns DevTools on for the built page.
 
-The app's log is at `%LOCALAPPDATA%\Landscape Logics\groundwork.log` (Help → Show log file).
+The app's log is at `%LOCALAPPDATA%\Landscape Logics\landscapelogics.log` (Help → Show log file).
 
 ## Claude Desktop
 

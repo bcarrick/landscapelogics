@@ -1,6 +1,6 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "groundwork", "runtimeExecutable": "/Users/brett/.local/node/bin/npm", "runtimeArgs": ["run", "dev"], "port": 5178, "env": { "PATH": "/Users/brett/.local/node/bin:/usr/bin:/bin" } }
+    { "name": "landscapelogics", "runtimeExecutable": "/Users/brett/.local/node/bin/npm", "runtimeArgs": ["run", "dev"], "port": 5178, "env": { "PATH": "/Users/brett/.local/node/bin:/usr/bin:/bin" } }
   ]
 }

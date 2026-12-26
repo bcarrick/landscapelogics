@@ -33,7 +33,7 @@ import { notifyHost, onHostEvent } from './host';
 import { nativeInspectorOn, toggleNativeInspector } from './inspectorBridge';
 import { planLayerGroup, planLayerRows, hiddenPlanGroupCount, soloPlanLayer, togglePlanLayer } from '@landscapelogics/studio/plan/planLayers';
 
-/** What the native menus show. Mirrored by MenuState in Groundwork.WinUI/HostBridge.cs. */
+/** What the native menus show. Mirrored by MenuState in LandscapeLogics.WinUI/HostBridge.cs. */
 export interface HostMenuState {
   screen: 'home' | 'editor';
   projectName: string;

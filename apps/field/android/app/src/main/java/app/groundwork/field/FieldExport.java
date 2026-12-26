@@ -25,7 +25,7 @@ final class FieldExport {
     }
 
     static String designFileName(String title) {
-        return captureFolderName(title) + ".gwnative";
+        return captureFolderName(title) + ".landscapelogics";
     }
 
     /** Where the package's local meters are measured from: the house's center, or the visit's target.
@@ -54,7 +54,7 @@ final class FieldExport {
         String visitId = visit.optString("id");
         JSONObject pkg = FieldPackageWriter.write(context, visit, pack);
         String folderName = pkg.getString("folder");
-        String expectedFolder = captureFolderName(visit.optString("title")) + ".groundwork";
+        String expectedFolder = captureFolderName(visit.optString("title")) + ".landscapelogics";
         if (!expectedFolder.equals(folderName) || !safeArchivePart(folderName)) {
             throw new IOException("The visit package has an invalid capture folder.");
         }

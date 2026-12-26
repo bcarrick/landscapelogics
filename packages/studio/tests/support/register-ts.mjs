@@ -8,8 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { transformSync } from 'rolldown/experimental';
 
 // The shared code imports the running app's edition and platform layer by these names (each app's vite.config.ts
-// sets them). Node runs the shared code as the web app does. GROUNDWORK_APP=windows or field picks another shell.
-const app = process.env.GROUNDWORK_APP ?? 'web';
+// sets them). Node runs the shared code as the web app does. LANDSCAPELOGICS_APP=windows or field picks another shell.
+const app = process.env.LANDSCAPELOGICS_APP ?? 'web';
 const appDir = (name) => new URL(`../../../../apps/${name}/`, import.meta.url);
 const aliases = {
   '@landscapelogics/edition': new URL('edition', appDir(app)).href,

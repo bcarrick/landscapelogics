@@ -1,16 +1,16 @@
 # Landscape Logics for Mac roadmap
 
-Landscape Logics for Mac is a full rewrite of Landscape Logics as a Mac app in Swift, SwiftUI and RealityKit. It replaces the web app (bcarrick/groundwork), which is frozen: no new work goes into it.
+Landscape Logics for Mac is a full rewrite of Landscape Logics as a Mac app in Swift, SwiftUI and RealityKit. It replaces the web app (bcarrick/landscapelogics), which is frozen: no new work goes into it.
 
 ## Decisions
 
 | Topic | Decision |
 |---|---|
-| Repository | `apps/mac` in the landscapelogics monorepo (Dec 2026), its own Swift package next to the shared TypeScript code; it started as the separate groundwork-native repo |
+| Repository | `apps/mac` in the landscapelogics monorepo (Dec 2026), its own Swift package next to the shared TypeScript code; it started as the separate landscapelogics-native repo |
 | Platforms | macOS 15 and later, Apple silicon and Intel |
 | UI | SwiftUI, with AppKit views where SwiftUI falls short (the 2D plan canvas) |
 | 3D | RealityKit (`RealityView`), custom meshes built from the project model |
-| File format | The web app's `.groundwork.json` format, version 1, so existing projects open unchanged |
+| File format | The web app's project JSON format, version 1, so existing projects open unchanged |
 | Documents | Standard Mac documents (`DocumentGroup`): open, save, autosave, versions, undo |
 | Claude | Required from the first version. Same tool contract as the web app's connector |
 | Claude connector | A Swift helper (`landscapelogics-mcp`) inside the app bundle, on port 7521. No Node.js needed. The web connector keeps port 7520, so both can be installed |
@@ -22,14 +22,14 @@ Landscape Logics for Mac is a full rewrite of Landscape Logics as a Mac app in S
 
 ```
 Sources/
-  GroundworkCore/       Platform-independent code, unit tested
+  LandscapeLogicsCore/       Platform-independent code, unit tested
     Model/              Codable project model (mirrors the web app's src/model/types.ts)
     Geometry/           Arc-aware paths, polygons, triangulation, offsets
     Catalog/            Plants (403), objects (220), materials (270), loaded from JSON
     Terrain/            Heightfield, slope, constraints, sculpt, contours (phase 2)
     Agent/              Claude tool implementations (phase 1b)
-  GroundworkApp/        The SwiftUI app: documents, editor, plan canvas, 3D view, inspector
-  GroundworkConnector/  landscapelogics-mcp: the MCP server Claude starts (stdio), bridged to the app
+  LandscapeLogicsApp/        The SwiftUI app: documents, editor, plan canvas, 3D view, inspector
+  LandscapeLogicsConnector/  landscapelogics-mcp: the MCP server Claude starts (stdio), bridged to the app
 ```
 
 ### Claude integration
@@ -52,7 +52,7 @@ Rough sizes are relative, not dates.
 - [x] Codable model that round-trips the web format, with tests against real projects
 - [x] Arc-aware path math, polygon area, centroid, hit testing, triangulation
 - [x] Plant, object and material catalogs
-- [x] Document app: new, open, save `.groundwork.json`, undo and redo
+- [x] Document app: new, open, save `.landscapelogics.json`, undo and redo
 - [x] 2D plan: site, objects, plants, labels; pan, zoom, select, move, delete
 - [x] Offscreen plan and 3D renderers (for Claude's render tools and tests)
 - [x] 3D view: terrain plane, houses (hip, gable and shed roofs on rectangles; flat roofs on other outlines until phase 2), hardscape, decks, planters, walls, fences, custom shapes, pergolas, steps, kitchens, plants, objects
@@ -107,7 +107,7 @@ Rough sizes are relative, not dates.
   - Opening a large design shows the ground and structures in 0.3 s and fills in plants over the next frames instead of freezing for 2.8 s
   - The neighborhood is cached, so full renders for photos, video and export are about 40% faster
   - Plan drawing (44 ms), loading and saving (11 to 12 ms), Smart Data (4 ms) were already fast
-  - `GROUNDWORK_DEBUG_PERF=1` reruns the measurements and checks the live scene against a fresh build
+  - `LANDSCAPELOGICS_DEBUG_PERF=1` reruns the measurements and checks the live scene against a fresh build
 - [x] Retire the WebKit Mac app: removed from bcarrick/landscapelogics (the web app itself is unchanged) and uninstalled
 
 ## Porting notes
@@ -115,5 +115,5 @@ Rough sizes are relative, not dates.
 - Plan coordinates: x east, y north, meters. 3D: (x, height, -y). Rotation is counter-clockwise in plan, which is a positive rotation about +Y in RealityKit.
 - Paths use DXF bulges (`b` = tan(sweep/4)) exactly as in the web app's `src/geom/path.ts`.
 - Fields the native app doesn't use yet (pages, storyboard, cameras, markup and so on) are kept as raw JSON so saving never drops data.
-- The Claude connector's tools (`Sources/GroundworkConnector/ToolSchemas.swift`) match the web connector's except for the differences listed in `scripts/check-tool-schemas.mjs`; run it after either changes. `AgentToolSchemaTests` checks that the Mac code reads every option the list offers.
-- Catalog JSON in `Sources/GroundworkCore/Resources` (plants, items, materials, wall presets) is generated from the web app's TypeScript catalogs: don't edit it here. After a catalog changes there, run `npm run catalogs:native` at the top of the monorepo (`-- --check` only compares).
+- The Claude connector's tools (`Sources/LandscapeLogicsConnector/ToolSchemas.swift`) match the web connector's except for the differences listed in `scripts/check-tool-schemas.mjs`; run it after either changes. `AgentToolSchemaTests` checks that the Mac code reads every option the list offers.
+- Catalog JSON in `Sources/LandscapeLogicsCore/Resources` (plants, items, materials, wall presets) is generated from the web app's TypeScript catalogs: don't edit it here. After a catalog changes there, run `npm run catalogs:native` at the top of the monorepo (`-- --check` only compares).

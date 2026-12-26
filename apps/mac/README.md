@@ -1,6 +1,6 @@
 # Landscape Logics for Mac
 
-A native Mac rewrite of Landscape Logics, the 3D landscape design app, in Swift, SwiftUI and RealityKit. It saves designs as `.gwnative` files (Landscape Logics for Mac designs: the same JSON as the web version's `.groundwork.json` files, with their own icon and Kind in Finder, and a double-click opens them here). It still opens `.groundwork.json` files, and Save As can still write one for the web version.
+A native Mac rewrite of Landscape Logics, the 3D landscape design app, in Swift, SwiftUI and RealityKit. It saves designs as `.landscapelogics` files (Landscape Logics for Mac designs: the same JSON as the web version's `.landscapelogics.json` files, with their own icon and Kind in Finder, and a double-click opens them here). It still opens `.landscapelogics.json` files and the older `.gwnative` and `.groundwork.json`, and Save As can still write one for the web version.
 
 It lives in the landscapelogics monorepo as `apps/mac`, next to the web, Windows and Field apps. It is its own Swift package (open `apps/mac/Package.swift`), and it loads catalogs, the interop bundle and the LiDAR script generated from the shared TypeScript code (`npm run catalogs:native` and `npm run interop:native` at the top of the monorepo; the Checks workflow fails when they are out of date).
 
@@ -43,7 +43,7 @@ Claude's `export_ar` tool writes any of the three (`format`: `usdz`, `glb` or `o
 
 ## Capturing a property for 3D modeling
 
-Choose **File > Capture Property from Address…** (Option-Command-N), type an address, pick the match and press **Start Capture**. The window shows a progress bar and the images as they arrive. Everything goes into a new folder named `<address>.groundwork` (by default in `~/Documents/Groundwork Property Captures`):
+Choose **File > Capture Property from Address…** (Option-Command-N), type an address, pick the match and press **Start Capture**. The window shows a progress bar and the images as they arrive. Everything goes into a new folder named `<address>.landscapelogics` (by default in `~/Documents/Landscape Logics Property Captures`):
 
 | Folder or file | What it holds | Source |
 |---|---|---|
@@ -65,9 +65,9 @@ Choose **File > Capture Property from Address…** (Option-Command-N), type an a
 
 **Landscape.** With lidar on, `context.md` lists the trees on the lot (front, back or side yard, position, height and crown spread) and patches of low planting such as shrubs and hedges, each with its ID (T1…, S1…) and the photos that show it.
 
-**Landscape Logics design.** When the capture finds the building, it also writes `<address>.gwnative` into the folder: the aerial photo and terrain, the house from its outline (with lidar heights and roof pitch when measured), the lot lines, neighboring buildings, trees and shrubs at their measured positions and sizes (species are placeholders), and a saved view matching each Street View photo. **Open in Landscape Logics** in the finished capture window opens it. The assistants' `render_3d` tool also takes a `fov` (horizontal degrees) to match a photo's field of view.
+**Landscape Logics design.** When the capture finds the building, it also writes `<address>.landscapelogics` into the folder: the aerial photo and terrain, the house from its outline (with lidar heights and roof pitch when measured), the lot lines, neighboring buildings, trees and shrubs at their measured positions and sizes (species are placeholders), and a saved view matching each Street View photo. **Open in Landscape Logics** in the finished capture window opens it. The assistants' `render_3d` tool also takes a `fov` (horizontal degrees) to match a photo's field of view.
 
-**Finishing it with an assistant.** Open the `.gwnative` design, connect an AI assistant (**Assistants > Set Up AI Assistants…**), attach `context.md` and the images it lists, and paste the capture prompt (`prompt.txt`). The assistant builds the property immediately in the open design through Landscape Logics' MCP tools (`get_design`, `place_plants`, `add_object`, `add_opening`, `render_3d`, `save_project`), so the result is a Landscape Logics design, not a Blender script: the landscape first (each tree and shrub's species with a confidence), then the yard, then the house. Coordinates are meters from the building center with x east, y north and z up, the design's own coordinates. Coverage (Quick, Standard, Detailed) sets how many 3D views are taken; Detailed rings are dense enough to try photogrammetry. Everything is fetched through each provider's official interface; imagery stays subject to their terms.
+**Finishing it with an assistant.** Open the `.landscapelogics` design, connect an AI assistant (**Assistants > Set Up AI Assistants…**), attach `context.md` and the images it lists, and paste the capture prompt (`prompt.txt`). The assistant builds the property immediately in the open design through Landscape Logics' MCP tools (`get_design`, `place_plants`, `add_object`, `add_opening`, `render_3d`, `save_project`), so the result is a Landscape Logics design, not a Blender script: the landscape first (each tree and shrub's species with a confidence), then the yard, then the house. Coordinates are meters from the building center with x east, y north and z up, the design's own coordinates. Coverage (Quick, Standard, Detailed) sets how many 3D views are taken; Detailed rings are dense enough to try photogrammetry. Everything is fetched through each provider's official interface; imagery stays subject to their terms.
 
 ## Releasing
 
@@ -84,7 +84,7 @@ Landscape Logics isn't in the paid Apple Developer Program, so these DMGs are si
 3. Save notary credentials in the keychain. Use your Apple ID and your 10-character team ID; the command asks for the app-specific password:
 
 ```bash
-xcrun notarytool store-credentials groundwork-notary --apple-id YOUR_APPLE_ID --team-id YOUR_TEAM_ID
+xcrun notarytool store-credentials landscapelogics-notary --apple-id YOUR_APPLE_ID --team-id YOUR_TEAM_ID
 ```
 
 Then, for a local release, set the version in `App/Info.plist` (`CFBundleShortVersionString` and `CFBundleVersion`) and run:
@@ -172,17 +172,17 @@ You need a ChatGPT workspace that allows custom MCP servers, a private tunnel as
    printf '\n'
    export CONTROL_PLANE_API_KEY
 
-   groundwork_helper='/Applications/Landscape Logics.app/Contents/Helpers/landscapelogics-mcp'
-   tunnel-client init --sample sample_mcp_stdio_local --profile groundwork \
+   landscapelogics_helper='/Applications/Landscape Logics.app/Contents/Helpers/landscapelogics-mcp'
+   tunnel-client init --sample sample_mcp_stdio_local --profile landscapelogics \
      --tunnel-id "$CONTROL_PLANE_TUNNEL_ID" \
-     --mcp-command "'$groundwork_helper' --client chatgpt"
-   tunnel-client doctor --profile groundwork --explain
-   tunnel-client run --profile groundwork
+     --mcp-command "'$landscapelogics_helper' --client chatgpt"
+   tunnel-client doctor --profile landscapelogics --explain
+   tunnel-client run --profile landscapelogics
    ```
 
 3. While the tunnel is running, open [ChatGPT Plugins](https://chatgpt.com/plugins) on the web. Select **+ → Add custom MCP server**. Name it **Landscape Logics for Mac**, choose **Tunnel**, and select your private tunnel. For this local stdio setup select **No authentication** for the server connection. The tunnel runtime uses its OpenAI key. Create and install the plugin for your use. [ChatGPT custom MCP setup](https://developers.openai.com/api/docs/guides/custom-mcp-server)
 
-On later sessions, load the runtime key into `CONTROL_PLANE_API_KEY` in the current terminal and run `tunnel-client run --profile groundwork`.
+On later sessions, load the runtime key into `CONTROL_PLANE_API_KEY` in the current terminal and run `tunnel-client run --profile landscapelogics`.
 
 ### Share and verify a project
 
@@ -190,7 +190,7 @@ On later sessions, load the runtime key into `CONTROL_PLANE_API_KEY` in the curr
 2. Start a chat, mention **@Landscape Logics for Mac**, and ask “Summarize the current site and show me the plan.” Check the project name and plan image. On a disposable project with write access, ask it to add a small patio, then undo the edit in Landscape Logics.
 3. Select **Stop Sharing** or close the shared project to end Landscape Logics' session. Keep one tunnel client running per tunnel ID while you use ChatGPT. Stop it with Control-C when you're done.
 
-The helper runs over stdio and Landscape Logics communicates with it over loopback. The private tunnel reaches OpenAI over an outbound connection. For local troubleshooting, the [tunnel client's development proxy](https://github.com/openai/tunnel-client/blob/master/docs/development.md#mcp-tunnel-proxy-test-patterns) can verify the helper with `tunnel-client dev proxy --mcp-command "'$groundwork_helper' --client chatgpt" --print-json`. A successful local test verifies the connector independently of ChatGPT workspace access.
+The helper runs over stdio and Landscape Logics communicates with it over loopback. The private tunnel reaches OpenAI over an outbound connection. For local troubleshooting, the [tunnel client's development proxy](https://github.com/openai/tunnel-client/blob/master/docs/development.md#mcp-tunnel-proxy-test-patterns) can verify the helper with `tunnel-client dev proxy --mcp-command "'$landscapelogics_helper' --client chatgpt" --print-json`. A successful local test verifies the connector independently of ChatGPT workspace access.
 
 ### Use Codex locally in the ChatGPT desktop app
 
@@ -206,19 +206,19 @@ Landscape Logics for Mac includes a connector that lets Claude Desktop or Claude
 
 Claude works on the project window it opened with new_project, or otherwise the frontmost project window. Each change is one undo step named after the tool (for example "Claude: Add Object").
 
-Both connectors listen only on your Mac (127.0.0.1) and reject browser connections. Claude uses ports 7521–7530 and ChatGPT uses 7531–7540. For local testing, set `GROUNDWORK_NATIVE_PORT` on both the app and helper to shift the starting port for both ranges.
+Both connectors listen only on your Mac (127.0.0.1) and reject browser connections. Claude uses ports 7521–7530 and ChatGPT uses 7531–7540. For local testing, set `LANDSCAPELOGICS_NATIVE_PORT` on both the app and helper to shift the starting port for both ranges.
 
 ## Layout
 
 | Path | Contents |
 |---|---|
-| `Sources/GroundworkCore` | Model, geometry, catalogs, units, and shared assistant tools |
-| `Sources/GroundworkApp` | SwiftUI documents, plan canvas, RealityKit scene, inspector, renderers, and assistant bridge |
-| `Sources/GroundworkConnector` | `landscapelogics-mcp`, the stdio server bundled in the app's Helpers folder |
-| `Tests/GroundworkCoreTests` | Tests, including a lossless round trip of a web project |
+| `Sources/LandscapeLogicsCore` | Model, geometry, catalogs, units, and shared assistant tools |
+| `Sources/LandscapeLogicsApp` | SwiftUI documents, plan canvas, RealityKit scene, inspector, renderers, and assistant bridge |
+| `Sources/LandscapeLogicsConnector` | `landscapelogics-mcp`, the stdio server bundled in the app's Helpers folder |
+| `Tests/LandscapeLogicsCoreTests` | Tests, including a lossless round trip of a web project |
 | `App/Info.plist` | App bundle settings |
 | `scripts/` | Build script and icon generator |
 
 ## Debugging
 
-`GROUNDWORK_DEBUG_SNAPSHOT_DIR=/some/folder` makes each opened document write `plan.png`, `scene.png` and `window.png` to that folder, rendered offscreen.
+`LANDSCAPELOGICS_DEBUG_SNAPSHOT_DIR=/some/folder` makes each opened document write `plan.png`, `scene.png` and `window.png` to that folder, rendered offscreen.

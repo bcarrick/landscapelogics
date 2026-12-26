@@ -77,21 +77,22 @@ export function checkVisitPackage(zip: Uint8Array): string[] {
   }
   const names = Object.keys(entries).filter((n) => !n.endsWith('/'));
 
-  // Layout: one top folder "<name>.groundwork/" holding everything.
+  // Layout: one top folder "<name>.landscapelogics/" holding everything.
   const roots = new Set(names.map((n) => n.split('/')[0]));
   if (roots.size !== 1 || names.some((n) => !n.includes('/'))) {
-    problem(`Everything must be inside one "<name>.groundwork/" folder; found: ${[...roots].join(', ') || 'nothing'}.`);
+    problem(`Everything must be inside one "<name>.landscapelogics/" folder; found: ${[...roots].join(', ') || 'nothing'}.`);
     return problems;
   }
   const root = [...roots][0];
-  if (!root.endsWith('.groundwork')) problem(`The top folder "${root}" must end in ".groundwork".`);
+  // Visits exported before December 2026 have a .groundwork folder and a .gwnative design; both stay valid.
+  if (!/\.(landscapelogics|groundwork)$/.test(root)) problem(`The top folder "${root}" must end in ".landscapelogics".`);
   const files = new Map(names.map((n) => [n.slice(root.length + 1), entries[n]]));
-  const designs = [...files.keys()].filter((f) => !f.includes('/') && f.endsWith('.gwnative'));
+  const designs = [...files.keys()].filter((f) => !f.includes('/') && /\.(landscapelogics|gwnative)$/.test(f));
   for (const f of files.keys()) {
     if (!ROOT_FILES.includes(f) && !designs.includes(f) && !PHOTO.test(f) && !MEMO.test(f) && !VIEW3D.test(f) && !MAP_TILE.test(f)) problem(`Unexpected file "${f}".`);
   }
   for (const f of ['metadata.json', 'zones.geojson', 'context.md']) if (!files.has(f)) problem(`Missing ${f}.`);
-  if (designs.length !== 1) problem(`Expected one .gwnative design; found ${designs.length}.`);
+  if (designs.length !== 1) problem(`Expected one .landscapelogics design; found ${designs.length}.`);
 
   const json = (f: string): unknown => {
     const bytes = files.get(f);

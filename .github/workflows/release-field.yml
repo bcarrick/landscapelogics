@@ -230,7 +230,7 @@ jobs:
           done
 
           umask 077
-          keystore_path="$RUNNER_TEMP/groundwork-upload.keystore"
+          keystore_path="$RUNNER_TEMP/landscapelogics-upload.keystore"
           printf '%s' "$GW_ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore_path"
           keytool -list -keystore "$keystore_path" -storepass "$GW_ANDROID_STORE_PASSWORD" \
             -alias "$GW_ANDROID_KEY_ALIAS" >/dev/null
@@ -317,7 +317,7 @@ jobs:
 
       - name: Remove Android signing assets
         if: always()
-        run: rm -f "$RUNNER_TEMP/groundwork-upload.keystore"
+        run: rm -f "$RUNNER_TEMP/landscapelogics-upload.keystore"
 
       - name: Upload Android release artifacts
         uses: actions/upload-artifact@v4
@@ -405,10 +405,10 @@ jobs:
           done
 
           umask 077
-          certificate_path="$RUNNER_TEMP/groundwork-distribution.p12"
-          profile_path="$RUNNER_TEMP/groundwork-distribution.mobileprovision"
-          profile_plist="$RUNNER_TEMP/groundwork-distribution.plist"
-          keychain_path="$RUNNER_TEMP/groundwork-signing.keychain-db"
+          certificate_path="$RUNNER_TEMP/landscapelogics-distribution.p12"
+          profile_path="$RUNNER_TEMP/landscapelogics-distribution.mobileprovision"
+          profile_plist="$RUNNER_TEMP/landscapelogics-distribution.plist"
+          keychain_path="$RUNNER_TEMP/landscapelogics-signing.keychain-db"
           keychain_password="$(openssl rand -hex 24)"
 
           printf '%s' "$GW_IOS_DISTRIBUTION_P12_BASE64" | base64 --decode > "$certificate_path"
@@ -455,8 +455,8 @@ jobs:
         run: |
           set -euo pipefail
           export_options="$RUNNER_TEMP/ExportOptions.plist"
-          archive_path="$RUNNER_TEMP/GroundworkField.xcarchive"
-          export_path="$RUNNER_TEMP/GroundworkField-export"
+          archive_path="$RUNNER_TEMP/LandscapeLogicsField.xcarchive"
+          export_path="$RUNNER_TEMP/LandscapeLogicsField-export"
 
           python3 - "$export_options" <<'PY'
           import os
@@ -515,7 +515,7 @@ jobs:
         if: needs.validate.outputs.ios_signed != 'true'
         run: |
           set -euo pipefail
-          archive_path="$RUNNER_TEMP/GroundworkField.xcarchive"
+          archive_path="$RUNNER_TEMP/LandscapeLogicsField.xcarchive"
           xcodebuild \
             -workspace ios/App/App.xcworkspace \
             -scheme App \
@@ -539,14 +539,14 @@ jobs:
       - name: Remove Apple signing assets
         if: always()
         run: |
-          security delete-keychain "$RUNNER_TEMP/groundwork-signing.keychain-db" >/dev/null 2>&1 || true
+          security delete-keychain "$RUNNER_TEMP/landscapelogics-signing.keychain-db" >/dev/null 2>&1 || true
           if [[ -n "${APPLE_PROFILE_UUID:-}" ]]; then
             rm -f "$HOME/Library/MobileDevice/Provisioning Profiles/$APPLE_PROFILE_UUID.mobileprovision"
           fi
           rm -f \
-            "$RUNNER_TEMP/groundwork-distribution.p12" \
-            "$RUNNER_TEMP/groundwork-distribution.mobileprovision" \
-            "$RUNNER_TEMP/groundwork-distribution.plist" \
+            "$RUNNER_TEMP/landscapelogics-distribution.p12" \
+            "$RUNNER_TEMP/landscapelogics-distribution.mobileprovision" \
+            "$RUNNER_TEMP/landscapelogics-distribution.plist" \
             "$RUNNER_TEMP/ExportOptions.plist"
 
       - name: Upload iOS release artifact

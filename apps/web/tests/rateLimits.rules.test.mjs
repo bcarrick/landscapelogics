@@ -4,7 +4,7 @@ import { test, before, after } from 'node:test';
 import { initializeTestEnvironment, assertFails } from '@firebase/rules-unit-testing';
 import { doc, setDoc, getDoc } from 'firebase/firestore';
 
-const PROJECT = 'demo-groundwork-rules';
+const PROJECT = 'demo-landscapelogics-rules';
 let env;
 const OWNER = { uid: 'owner', email: 'armstrongpropertycareco@gmail.com' };
 

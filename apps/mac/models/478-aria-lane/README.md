@@ -13,7 +13,7 @@ Build the scene and save `house_478_aria_lane.blend` next to the script:
 
 Add `-- --render` to also render the 16 orbit views into `renders/`.
 
-The capture folder defaults to `~/Documents/Groundwork Property Captures/478 aria lane, webster ny.groundwork`.
+The capture folder defaults to `~/Documents/Landscape Logics Property Captures/478 aria lane, webster ny.landscapelogics`.
 Set `PROPERTY_DIR` to use a different one.
 
 ## Not in this repo

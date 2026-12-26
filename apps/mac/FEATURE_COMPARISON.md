@@ -35,4 +35,4 @@ Field survey JSON contains a `source` and optional `facade`, `plants`, and `repl
 
 ## Windows port
 
-Reuse the project data and algorithms in `GroundworkCore` for the new road, pool, irrigation, solid, decal, library and property-evidence fields. Port the SwiftUI and RealityKit editing and preview paths to Windows equivalents. The Blender job script is shared across platforms. Windows needs its own process discovery, H.264 encoder, archive reader, COLLADA conversion and photogrammetry integration.
+Reuse the project data and algorithms in `LandscapeLogicsCore` for the new road, pool, irrigation, solid, decal, library and property-evidence fields. Port the SwiftUI and RealityKit editing and preview paths to Windows equivalents. The Blender job script is shared across platforms. Windows needs its own process discovery, H.264 encoder, archive reader, COLLADA conversion and photogrammetry integration.

@@ -6,18 +6,18 @@
 # One-time setup (see README, "Releasing"):
 #   1. A "Developer ID Application" certificate in your login keychain.
 #   2. Notary credentials saved in the keychain under a profile name:
-#        xcrun notarytool store-credentials groundwork-notary \
+#        xcrun notarytool store-credentials landscapelogics-notary \
 #          --apple-id <your Apple ID> --team-id <your team ID>
 #      (it asks for an app-specific password from account.apple.com).
 #
 # Options (environment variables):
 #   SIGN_IDENTITY   certificate name; default: the first Developer ID Application found
-#   NOTARY_PROFILE  notarytool keychain profile; default: groundwork-notary
+#   NOTARY_PROFILE  notarytool keychain profile; default: landscapelogics-notary
 #   SKIP_NOTARIZE=1 sign and package only (for testing; the result isn't notarized)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-PROFILE="${NOTARY_PROFILE:-groundwork-notary}"
+PROFILE="${NOTARY_PROFILE:-landscapelogics-notary}"
 IDENTITY="${SIGN_IDENTITY:-$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application:[^"]*\)".*/\1/p' | head -1)}"
 if [ -z "$IDENTITY" ]; then
     echo "No Developer ID Application certificate found in the keychain." >&2

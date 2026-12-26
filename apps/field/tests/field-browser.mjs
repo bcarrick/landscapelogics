@@ -7,7 +7,7 @@ import { connectionTo } from './field-connection.mjs';
 
 const { chromium, webkit } = await import(process.env.GW_PLAYWRIGHT ?? 'playwright');
 const origin = process.env.GW_TEST_ORIGIN ?? 'http://127.0.0.1:5180';
-const key = process.env.GW_FIELD_KEY ?? 'groundwork-test-team-key-321';
+const key = process.env.GW_FIELD_KEY ?? 'landscapelogics-test-team-key-321';
 const screenshot = process.env.GW_FIELD_SCREENSHOT;
 const launch = { headless: true };
 const fix = { longitude: -77.5813, latitude: 43.1283, accuracy: 2 };
@@ -130,7 +130,7 @@ async function run(name, engine) {
     const downloading = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Export visit ZIP' }).click();
     const archive = await downloading;
-    const output = join('/tmp', `groundwork-field-test-${name.toLowerCase()}.zip`);
+    const output = join('/tmp', `landscapelogics-field-test-${name.toLowerCase()}.zip`);
     await archive.saveAs(output);
     const contents = unzipSync(await readFile(output));
     const file = (pattern) => Object.keys(contents).find((f) => f.endsWith(pattern));
@@ -146,7 +146,7 @@ async function run(name, engine) {
     assert.equal(trace.geometry.type, 'LineString');
     assert.equal(trace.properties.method, 'gps');
     assert(trace.properties.mapFeet > 20);
-    assert(file('.gwnative') && file('/elevation.json'));
+    assert(file('.landscapelogics') && file('/elevation.json'));
     assert.match(strFromU8(contents[file('/context.md')]), /Landscape Logics field visit instructions/);
     assert(Object.keys(contents).some((f) => f.endsWith('.jpg')));
     if (name === 'Chromium') { assert.equal(report.fieldVisit.photos[0].heading, 0); assert.equal(report.fieldVisit.photos[0].fix.accuracy, 2); }

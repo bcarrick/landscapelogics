@@ -72,7 +72,7 @@ import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 
 final class FieldCrm {
-    private static final String TAG = "GroundworkSignIn";
+    private static final String TAG = "LandscapeLogicsSignIn";
 
     record Project(
             String id,
