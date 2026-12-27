@@ -51,7 +51,8 @@ import { pickFile, readFileAsDataURL } from '../app/persistence';
 import { uid } from '../lib/random';
 import { MaterialBrowser, cx, Select, Toggle, Slider, Button, Section, SearchInput, EmptyState, requestConfirm, requestPrompt } from './kit';
 import { useFeature } from '../app/featureState';
-import { fmtLen } from '../lib/units';
+import { fmtLen, FT } from '../lib/units';
+import { defaultRibbonWidth, isRibbonKind } from '../geom/freehand';
 
 export function Thumb(p: { kind: 'item' | 'plant'; id: string; size?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -170,34 +171,37 @@ interface ShapeDef {
 const SHAPE_CARDS: ShapeDef[] = [
   { id: 'house', label: 'House', icon: <Home size={16} />, tool: 'rect', create: { type: 'house', closed: true } },
   { id: 'patio', label: 'Patio', icon: <LayoutGrid size={16} />, tool: 'rect', create: { type: 'hardscape', kind: 'patio', closed: true } },
-  { id: 'walkway', label: 'Walkway', icon: <Footprints size={16} />, tool: 'line', create: { type: 'hardscape', kind: 'walkway', closed: true } },
+  { id: 'walkway', label: 'Walkway', icon: <Footprints size={16} />, tool: 'freehand', create: { type: 'hardscape', kind: 'walkway', closed: true } },
   { id: 'driveway', label: 'Driveway', icon: <Car size={16} />, tool: 'rect', create: { type: 'hardscape', kind: 'driveway', closed: true } },
   { id: 'lawn', label: 'Lawn', icon: <Sprout size={16} />, tool: 'rect', create: { type: 'hardscape', kind: 'lawn', closed: true } },
-  { id: 'bed', label: 'Planting Bed', icon: <Flower2 size={16} />, tool: 'curve', create: { type: 'hardscape', kind: 'bed', closed: true } },
+  { id: 'bed', label: 'Planting Bed', icon: <Flower2 size={16} />, tool: 'freehand', create: { type: 'hardscape', kind: 'bed', closed: true } },
   { id: 'deck', label: 'Wood Deck', icon: <Layers size={16} />, tool: 'rect', create: { type: 'deck', closed: true } },
   { id: 'planter', label: 'Raised Planter', icon: <Box size={16} />, tool: 'rect', create: { type: 'planter', closed: true } },
   { id: 'custom', label: 'Custom Shape', icon: <Box size={16} />, tool: 'line', create: { type: 'custom', closed: true } },
   { id: 'pergola', label: 'Pergola', icon: <Grid3x3 size={16} />, tool: 'rect', create: { type: 'pergola', closed: true } },
   { id: 'pool', label: 'Pool', icon: <Waves size={16} />, tool: 'line', create: { type: 'hardscape', kind: 'pool', closed: true } },
   { id: 'spa', label: 'Spa / Hot Tub', icon: <Flame size={16} />, tool: 'circle', create: { type: 'hardscape', kind: 'spa', closed: true } },
-  { id: 'pond', label: 'Pond', icon: <Droplets size={16} />, tool: 'curve', create: { type: 'hardscape', kind: 'pond', closed: true } },
-  { id: 'stream', label: 'Stream', icon: <Spline size={16} />, tool: 'curve', create: { type: 'hardscape', kind: 'stream', closed: true } },
+  { id: 'pond', label: 'Pond', icon: <Droplets size={16} />, tool: 'freehand', create: { type: 'hardscape', kind: 'pond', closed: true } },
+  { id: 'stream', label: 'Stream', icon: <Spline size={16} />, tool: 'freehand', create: { type: 'hardscape', kind: 'stream', closed: true } },
   { id: 'kitchen', label: 'Kitchen Island', icon: <SlidersHorizontal size={16} />, tool: 'line', create: { type: 'kitchen', closed: false } },
   { id: 'lights', label: 'String Lights', icon: <Lightbulb size={16} />, tool: 'line', create: { type: 'stringLights', closed: false } },
 ];
 
-const DRAW_MODES: { tool: ToolId; label: string; closedOnly?: boolean }[] = [
-  { tool: 'rect', label: 'Rect', closedOnly: true },
-  { tool: 'line', label: 'Poly' },
-  { tool: 'curve', label: 'Curve' },
-  { tool: 'arc', label: 'Arc' },
-  { tool: 'circle', label: 'Circle', closedOnly: true },
+const DRAW_MODES: { tool: ToolId; label: string; title: string; closedOnly?: boolean }[] = [
+  { tool: 'freehand', label: 'Pen', title: 'Smooth Pen: click and drag like a brush to fit a smooth curve' },
+  { tool: 'rect', label: 'Rect', title: 'Drag from corner to corner', closedOnly: true },
+  { tool: 'line', label: 'Poly', title: 'Click points to trace straight segments' },
+  { tool: 'curve', label: 'Curve', title: 'Click control points for a smooth spline' },
+  { tool: 'arc', label: 'Arc', title: 'Click start, end, and bend to draw arcs' },
+  { tool: 'circle', label: 'Circle', title: 'Drag from center outward', closedOnly: true },
 ];
 
 function DrawPalette() {
   const tool = useStore((s) => s.tool);
   const create = useStore((s) => s.create);
   const brush = useStore((s) => s.materialBrush);
+  const units = useStore((s) => s.config.units);
+  const penWidth = useStore((s) => s.toolOpts.penWidth as number | undefined);
   const construction = useFeature('construction');
 
   const isSelect = tool === 'select' && !brush;
@@ -205,7 +209,13 @@ function DrawPalette() {
     create?.type === spec.type && (spec.kind === undefined || create?.kind === spec.kind);
 
   const pickShape = (s: ShapeDef) => {
-    store.set({ materialBrush: null, placing: null });
+    store.set((st) => ({
+      materialBrush: null,
+      placing: null,
+      toolOpts: isRibbonKind(s.create.type, s.create.kind)
+        ? { ...st.toolOpts, penWidth: defaultRibbonWidth(s.create.kind) }
+        : st.toolOpts,
+    }));
     startDrawing(s.tool, s.create);
   };
 
@@ -267,12 +277,46 @@ function DrawPalette() {
             {DRAW_MODES.filter((m) => create.closed || !m.closedOnly).map((m) => (
               <button
                 key={m.tool}
-                className={cx(tool === m.tool && 'active')}
+                className={cx((tool === m.tool || (tool === 'road' && m.tool === 'line')) && 'active')}
+                title={m.title}
                 onClick={() => startDrawing(m.tool, create)}
               >
                 {m.label}
               </button>
             ))}
+          </div>
+        )}
+
+        {tool === 'freehand' && isRibbonKind(create?.type, create?.kind) && (
+          <div className="draw-width-strip" role="group" aria-label="Path brush width">
+            <span className="draw-width-label">Width</span>
+            {(units === 'metric'
+              ? [
+                  { label: '0.9m', v: 0.9 },
+                  { label: '1.2m', v: 1.2 },
+                  { label: '1.5m', v: 1.5 },
+                  { label: '1.8m', v: 1.8 },
+                ]
+              : [
+                  { label: "3'", v: 3 * FT },
+                  { label: "4'", v: 4 * FT },
+                  { label: "5'", v: 5 * FT },
+                  { label: "6'", v: 6 * FT },
+                ]
+            ).map((opt) => {
+              const cur = penWidth ?? defaultRibbonWidth(create?.kind);
+              const active = Math.abs(cur - opt.v) < 0.05;
+              return (
+                <button
+                  key={opt.label}
+                  type="button"
+                  className={cx(active && 'active')}
+                  onClick={() => store.set((st) => ({ toolOpts: { ...st.toolOpts, penWidth: opt.v } }))}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
           </div>
         )}
       </div>
@@ -324,9 +368,9 @@ function DrawPalette() {
               <span>Property Line</span>
             </button>
             <button
-              className={cx('tool-row', tool === 'road' && 'active')}
-              title="Click along the road's centerline; double-click or press Enter to finish"
-              onClick={() => pickTool('road')}
+              className={cx('tool-row', (tool === 'road' || (create?.type === 'hardscape' && create?.kind === 'road')) && tool !== 'select' && 'active')}
+              title="Click points or switch to Pen to drag a smooth curved road centerline"
+              onClick={() => pickTool('line', { type: 'hardscape', kind: 'road', closed: false })}
             >
               <Route size={15} />
               <span>Road Centerline</span>

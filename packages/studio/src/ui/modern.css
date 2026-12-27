@@ -626,6 +626,9 @@ button.kanban-stack-chip {
   bottom: auto;
   pointer-events: none;
 }
+.tip-coach {
+  top: 96px;
+}
 .toast {
   pointer-events: auto;
   background: var(--floating-panel);
@@ -737,6 +740,38 @@ button.kanban-stack-chip {
   gap: 8px;
   flex: none;
   background: var(--panel);
+}
+.draw-width-strip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.draw-width-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-3);
+  margin-right: 2px;
+}
+.draw-width-strip button {
+  flex: 1;
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  color: var(--text-2);
+  border-radius: var(--radius-sm);
+  padding: 3px 5px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+.draw-width-strip button:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+.draw-width-strip button.active {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent-bright);
 }
 .draw-sections {
   padding: 0;

@@ -733,7 +733,15 @@ struct StatusBar: View {
                 ? "Choose a shape in the library to start drawing."
                 : features.isOn(.precision) ? "Click to select. Option-click or Tab cycles overlapping layers." : "Click to select."
         }
-        if drawsShapes { return (model.tool == .carve ? "Select the shape first. " : "") + model.shapeMode.hint }
+        if drawsShapes {
+            if model.shapeMode == .freehand && model.tool.isRibbonShape {
+                return "Drag from A to B to brush a smooth curved path (or loop back to trace an outline)."
+            }
+            return (model.tool == .carve ? "Select the shape first. " : "") + model.shapeMode.hint
+        }
+        if model.tool.supportsLinePen && model.shapeMode == .freehand {
+            return "Drag from A to B to brush a smooth curve."
+        }
         return model.tool.hint
     }
 
@@ -763,7 +771,38 @@ struct StatusBar: View {
                 .labelsHidden()
                 .controlSize(.small)
                 .fixedSize()
-                .help("Shape drawing mode: rectangle or polygon, circle, curve, or freehand")
+                .help("Shape drawing mode: rectangle/polygon, circle, curve, or smooth pen")
+            } else if model.tool.supportsLinePen && model.viewMode != .scene {
+                Picker("Line drawing mode", selection: Binding(
+                    get: { model.shapeMode == .freehand ? ShapeDrawMode.freehand : .rectangle },
+                    set: { model.shapeMode = $0 }
+                )) {
+                    Image(systemName: "point.topleft.down.to.point.bottomright.curvepath").help("Click points").tag(ShapeDrawMode.rectangle)
+                    Image(systemName: ShapeDrawMode.freehand.symbol).help("Smooth Pen: drag from A to B").tag(ShapeDrawMode.freehand)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .controlSize(.small)
+                .fixedSize()
+                .help("Drawing mode: click points or smooth pen brush")
+            }
+            if model.tool.isRibbonShape && model.shapeMode == .freehand && model.viewMode != .scene {
+                let choices: [(String, Double)] = project.units == .metric
+                    ? [("0.9m", 0.9), ("1.2m", 1.2), ("1.5m", 1.5), ("1.8m", 1.8)]
+                    : [("3'", 3 * FT), ("4'", 4 * FT), ("5'", 5 * FT), ("6'", 6 * FT)]
+                Picker("Path width", selection: Binding(
+                    get: { choices.min(by: { abs($0.1 - model.penWidth) < abs($1.1 - model.penWidth) })?.1 ?? choices[1].1 },
+                    set: { model.penWidth = $0 }
+                )) {
+                    ForEach(choices, id: \.1) { label, width in
+                        Text(label).tag(width)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .controlSize(.small)
+                .fixedSize()
+                .help("Brushed path width")
             }
             Text(hint)
                 .lineLimit(1)

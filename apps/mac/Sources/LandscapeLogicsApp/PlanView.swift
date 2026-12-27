@@ -766,8 +766,64 @@ final class PlanCanvas: NSView {
             ctx.strokeEllipse(in: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r))
             drawDimension(ctx, hypot(b.x - a.x, b.y - a.y), at: toView(Vec2((a.x + b.x) / 2, (a.y + b.y) / 2)), below: true)
         } else if case .freehand(let points) = drag, points.count > 1 {
-            ctx.addPath(cgPath(points, closed: false))
-            ctx.strokePath()
+            let fitTol = max(0.07, 5.5 / Double(scale))
+            let seamTol = max(0.65, fitTol * 5.0)
+            let closedLoop = PathMath.isClosedFreehandLoop(points, seamTol: seamTol)
+            let ribbonPreview = tool.isRibbonShape && !closedLoop
+            ctx.saveGState()
+            if ribbonPreview {
+                let width = model?.penWidth ?? (tool == .rectangle(.stream) ? 3 * FT : 4 * FT)
+                ctx.setLineDash(phase: 0, lengths: [])
+                ctx.setStrokeColor(Palette.selection.withAlphaComponent(0.22).cgColor)
+                ctx.setLineWidth(max(4, CGFloat(width) * scale))
+                ctx.setLineCap(.butt)
+                ctx.setLineJoin(.round)
+                ctx.addPath(cgPath(points, closed: false))
+                ctx.strokePath()
+
+                ctx.setStrokeColor(Palette.selection.cgColor)
+                ctx.setLineWidth(2)
+                ctx.setLineCap(.round)
+                ctx.setLineDash(phase: 0, lengths: [6, 4])
+                ctx.addPath(cgPath(points, closed: false))
+                ctx.strokePath()
+            } else {
+                if drawsShapes && points.count >= 3 {
+                    ctx.setFillColor(Palette.selection.withAlphaComponent(0.12).cgColor)
+                    ctx.addPath(cgPath(points, closed: true))
+                    ctx.fillPath()
+                }
+                ctx.setLineDash(phase: 0, lengths: [])
+                ctx.setStrokeColor(Palette.selection.cgColor)
+                ctx.setLineWidth(2.5)
+                ctx.setLineCap(.round)
+                ctx.setLineJoin(.round)
+                ctx.addPath(cgPath(points, closed: false))
+                ctx.strokePath()
+                if drawsShapes && points.count >= 3 && !closedLoop, let first = points.first, let last = points.last {
+                    ctx.setStrokeColor(Palette.selection.withAlphaComponent(0.45).cgColor)
+                    ctx.setLineWidth(1.5)
+                    ctx.setLineDash(phase: 0, lengths: [5, 5])
+                    ctx.addPath(cgPath([last, first], closed: false))
+                    ctx.strokePath()
+                }
+            }
+            if let first = points.first {
+                let v = toView(first)
+                let snapClose = drawsShapes && closedLoop
+                let r: CGFloat = snapClose ? 6.5 : 4
+                ctx.setLineDash(phase: 0, lengths: [])
+                ctx.setFillColor((snapClose ? NSColor.systemGreen : NSColor.white).cgColor)
+                ctx.setStrokeColor((snapClose ? NSColor.white : Palette.selection).cgColor)
+                ctx.setLineWidth(2)
+                ctx.fillEllipse(in: CGRect(x: v.x - r, y: v.y - r, width: 2 * r, height: 2 * r))
+                ctx.strokeEllipse(in: CGRect(x: v.x - r, y: v.y - r, width: 2 * r, height: 2 * r))
+            }
+            ctx.restoreGState()
+            let total = PathMath.strokeLength(points, closed: false)
+            if total >= 0.15, let last = points.last {
+                drawDimension(ctx, total, at: toView(last), below: false)
+            }
         } else if case .rect(let a, let b) = drag {
             let pts = [a, Vec2(b.x, a.y), b, Vec2(a.x, b.y)]
             ctx.addPath(cgPath(pts, closed: true))
@@ -1073,9 +1129,21 @@ final class PlanCanvas: NSView {
             } else { NSSound.beep() }
             model?.tool = .select
         case .road:
-            if event.clickCount >= 2 { finishRoad() } else { wallPoints.append(snap(p)) }
+            if shapeMode == .freehand {
+                drag = .freehand(points: [snap(p)])
+            } else if event.clickCount >= 2 {
+                finishRoad()
+            } else {
+                wallPoints.append(snap(p))
+            }
         case .stringLights:
-            if event.clickCount >= 2 { finishStringLights() } else { wallPoints.append(snap(p)) }
+            if shapeMode == .freehand {
+                drag = .freehand(points: [snap(p)])
+            } else if event.clickCount >= 2 {
+                finishStringLights()
+            } else {
+                wallPoints.append(snap(p))
+            }
         case .select:
             if let handled = pathHandleDown(event, vp: vp, p: p), handled { break }
             let hits = hitTestAll(p)
@@ -1132,7 +1200,9 @@ final class PlanCanvas: NSView {
             }
         case .wall(let kind):
             let s = snap(p)
-            if event.clickCount >= 2 {
+            if shapeMode == .freehand {
+                drag = .freehand(points: [s])
+            } else if event.clickCount >= 2 {
                 finishWall(kind)
             } else {
                 wallPoints.append(s)
@@ -1151,7 +1221,13 @@ final class PlanCanvas: NSView {
             model?.selection = obj.id
         case .terrainLine:
             let s = snap(p)
-            if event.clickCount >= 2 { finishTerrainLine() } else { wallPoints.append(s) }
+            if shapeMode == .freehand {
+                drag = .freehand(points: [s])
+            } else if event.clickCount >= 2 {
+                finishTerrainLine()
+            } else {
+                wallPoints.append(s)
+            }
         case .calibrate:
             wallPoints.append(p)
             if wallPoints.count == 2 {
@@ -1309,9 +1385,58 @@ final class PlanCanvas: NSView {
                 finishShape(Factory.rect(cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, width: abs(b.x - a.x), depth: abs(b.y - a.y)))
             }
         case .freehand(let points):
-            // Thinned as the web app does: within about 3 px, but never finer than 5 cm.
-            let pts = PathMath.simplify(points, tol: max(0.05, 3.2 / Double(scale)))
-            if pts.count >= 3 { finishShape(pts.map { PathPoint(x: $0.x, y: $0.y) }) }
+            let fitTol = max(0.07, 5.5 / Double(scale))
+            let seamTol = max(0.65, fitTol * 5.0)
+            switch tool {
+            case .rectangle(let kind) where tool.isRibbonShape:
+                if PathMath.isClosedFreehandLoop(points, seamTol: seamTol) {
+                    let loop = PathMath.fitFreehand(points, closed: true, tol: fitTol, seamTol: seamTol)
+                    if loop.count >= 3 { finishShape(loop) }
+                } else {
+                    let center = PathMath.fitFreehand(points, closed: false, tol: fitTol)
+                    let width = model?.penWidth ?? (kind == .stream ? 3 * FT : 4 * FT)
+                    let poly = PathMath.ribbon(along: center, width: width, fitTol: min(0.05, fitTol * 0.45))
+                    if poly.count >= 3 { finishShape(poly) }
+                }
+            case .rectangle, .carve:
+                let pts = PathMath.fitFreehand(points, closed: true, tol: fitTol, seamTol: seamTol)
+                if pts.count >= 3 { finishShape(pts) }
+            case .wall(let kind):
+                let pts = PathMath.fitFreehand(points, closed: false, tol: fitTol)
+                if pts.count >= 2 {
+                    let obj = DesignObject.wall(Factory.wall(pts, kind: kind))
+                    edit?("Add \(kind.rawValue.capitalized)") { $0.objects.append(obj) }
+                    model?.selection = obj.id
+                    model?.tool = .select
+                }
+            case .road:
+                let pts = PathMath.fitFreehand(points, closed: false, tol: fitTol)
+                if pts.count >= 2, let road = Factory.road(RoadSpec(centerline: pts)) {
+                    edit?("Add Road") { $0.objects.append(.hardscape(road)) }
+                    model?.selection = road.id
+                    model?.tool = .select
+                }
+            case .terrainLine:
+                let pts = PathMath.fitFreehand(points, closed: false, tol: fitTol)
+                if pts.count >= 2 {
+                    let field = SiteModel(project).terrain
+                    let avg = pts.reduce(0) { $0 + field.heightAt($1.x, $1.y) } / Double(pts.count)
+                    let obj = DesignObject.terrainLine(Factory.terrainLine(pts, elevation: avg + 1 * FT))
+                    edit?("Add Terrain Line") { $0.objects.append(obj) }
+                    model?.selection = obj.id
+                    model?.tool = .select
+                }
+            case .stringLights:
+                let pts = PathMath.fitFreehand(points, closed: false, tol: fitTol)
+                if pts.count >= 2 {
+                    let obj = Factory.stringLights(pts)
+                    edit?("Add String Lights") { $0.objects.append(obj) }
+                    model?.selection = obj.id
+                    model?.tool = .select
+                }
+            default:
+                break
+            }
         default:
             break
         }

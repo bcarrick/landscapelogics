@@ -234,16 +234,16 @@ enum Tool: Equatable {
 }
 
 /// How shapes are drawn, as in the web app's shape drawing modes: drag a rectangle (or click points for a polygon),
-/// drag a circle from its center, click points for a smooth curve, or draw freehand.
+/// drag a circle from its center, click points for a smooth curve, or brush with the Smooth Pen.
 enum ShapeDrawMode: String, CaseIterable, Identifiable {
-    case rectangle = "Rectangle", circle = "Circle", curve = "Curve", freehand = "Freehand"
+    case rectangle = "Rectangle", circle = "Circle", curve = "Curve", freehand = "Pen"
     var id: String { rawValue }
     var symbol: String {
         switch self {
         case .rectangle: "rectangle"
         case .circle: "circle"
         case .curve: "point.bottomleft.forward.to.point.topright.scurvepath"
-        case .freehand: "scribble"
+        case .freehand: "scribble.variable"
         }
     }
     var hint: String {
@@ -251,7 +251,25 @@ enum ShapeDrawMode: String, CaseIterable, Identifiable {
         case .rectangle: "Drag a rectangle or click points. Finish with Return, a double-click, or a click on the first point."
         case .circle: "Drag from the center outward."
         case .curve: "Click points the curve passes through. Finish with Return, a double-click, or a click on the first point."
-        case .freehand: "Drag to draw the outline."
+        case .freehand: "Drag like a brush to sketch a smooth curve — close the loop or drag A → B for a straight back edge."
+        }
+    }
+}
+
+extension Tool {
+    /// True for closed hardscape tools where an open A → B Pen drag expands into a uniform-width curved path.
+    var isRibbonShape: Bool {
+        switch self {
+        case .rectangle(.walkway), .rectangle(.stream): true
+        default: false
+        }
+    }
+
+    /// True for open linear tools that support both click-point drawing and Smooth Pen brushing.
+    var supportsLinePen: Bool {
+        switch self {
+        case .wall, .road, .terrainLine, .stringLights: true
+        default: false
         }
     }
 }
@@ -269,12 +287,29 @@ final class EditorModel {
     var tool: Tool = .select {
         // Cut Hole and Score Line work on the shape selected when they're chosen (as the web app keeps the selection
         // for its carve tool), even if a stray click deselects it while drawing.
-        didSet { if tool != oldValue { toolTarget = (tool == .carve || tool == .score) ? selection : nil } }
+        didSet {
+            guard tool != oldValue else { return }
+            toolTarget = (tool == .carve || tool == .score) ? selection : nil
+            switch tool {
+            case .rectangle(.walkway):
+                shapeMode = .freehand
+                penWidth = 4 * FT
+            case .rectangle(.stream):
+                shapeMode = .freehand
+                penWidth = 3 * FT
+            case .rectangle(.bed), .rectangle(.pond):
+                shapeMode = .freehand
+            default:
+                break
+            }
+        }
     }
     /// The shape Cut Hole or Score Line applies to: the selection when the tool was chosen.
     var toolTarget: String?
-    /// How the shape tools (and Cut Hole) draw.
+    /// How the shape tools (and Cut Hole / Smooth Pen linear tools) draw.
     var shapeMode: ShapeDrawMode = .rectangle
+    /// Path brush width in meters when brushing an open walkway or stream with the Smooth Pen.
+    var penWidth: Double = 4 * FT
     /// The 3D Measure's first point, clicked in the 3D view (plan x, y and height).
     var measureStart: SIMD3<Double>?
     /// Bumped to ask the plan to fit the site.

@@ -28,6 +28,7 @@ export const METHOD_TIPS: Record<string, Tip> = {
   curve: { title: 'Curve', body: 'Click points along the edge for a smooth curve. Double-click to finish.', keys: [['Esc', 'cancel']] },
   circle: { title: 'Circle', body: 'Drag from the center outward.' },
   arc: { title: 'Arc', body: 'Click the start, click the end, then move to bend it and click. Double-click to finish.' },
+  freehand: { title: 'Smooth Pen', body: 'Press and drag like a brush from A to B; release to fit a smooth curve.', keys: [['Esc', 'cancel']] },
 };
 
 /** Tips keyed by object type/kind (shapes and boundaries), tool id, or mode. */
@@ -35,7 +36,7 @@ export const TIPS: Record<string, Tip> = {
   // ---- shapes
   house: { title: 'House', body: 'Outline the footprint. Then set wall height, roof style and pitch on the right, and add doors and windows with the Door / Window tool.' },
   patio: { title: 'Patio', body: 'Draw the paved area. Pick its surface under Materials, and turn on coping for a finished edge.' },
-  walkway: { title: 'Walkway', body: 'Trace the path’s outline. Use the Curve or Arc mode above the shapes for flowing edges.' },
+  walkway: { title: 'Walkway', body: 'Drag from A to B with Smooth Pen to brush a curved path (pick width below Pen), or switch to Poly/Curve to trace a custom outline.' },
   driveway: { title: 'Driveway', body: 'Draw the drive. Concrete drives can get score lines with the Score tool.' },
   lawn: { title: 'Lawn', body: 'Draw the turf area. It sits just above grade so beds and paths read clearly against it.' },
   bed: { title: 'Planting bed', body: 'Draw a curved bed, then fill it from the Plants tab, or select it and use Auto-Populate to plant it for you.' },

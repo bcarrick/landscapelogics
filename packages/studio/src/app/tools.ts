@@ -27,6 +27,7 @@ import {
   newImage3D,
 } from '../model/defaults';
 import { bulgeThrough, catmullRom, circlePath, closestOnPath, closestOnSegment, distanceAlong, ensureCCWPath, rectPath, segAt, segCount, segMid, simplify, tessellate, dist, pathSignedArea } from '../geom/path';
+import { defaultRibbonWidth, fitFreehandPath, isClosedFreehandLoop, isRibbonKind, ribbonFromCenterline } from '../geom/freehand';
 import { rotateObject, translateObject, selectionBounds, objectCenter, hasPath, isClosedShape } from '../model/transform';
 import { parseLength, FT } from '../lib/units';
 import { encodeF32, decodeF32 } from '../terrain/terrain';
@@ -286,6 +287,7 @@ class ToolController {
       case 'freehand':
         this.drag = { kind: 'freehand', pts: [p] };
         this.overlay.draft = [{ ...p }];
+        this.overlay.draftClosed = false;
         break;
       case 'stairs':
         this.drag = { kind: 'stairs', start: p };
@@ -369,13 +371,15 @@ class ToolController {
           this.redraw();
           return;
         }
-        case 'freehand':
-          if (dist(d.pts[d.pts.length - 1], e.p) > e.tol * 0.5) {
+        case 'freehand': {
+          const step = Math.max(0.03, e.tol * 0.28);
+          if (dist(d.pts[d.pts.length - 1], e.p) > step) {
             d.pts.push(e.p);
             this.overlay.draft = d.pts.map((q) => ({ ...q }));
             this.redraw();
           }
           return;
+        }
         case 'stairs':
           this.overlay.measure = { a: d.start, b: e.p };
           this.redraw();
@@ -465,10 +469,28 @@ class ToolController {
       }
       case 'freehand': {
         this.overlay.draft = null;
-        const pts = simplify(d.pts, Math.max(0.05, e.tol * 0.4));
-        if (pts.length >= 3) {
-          const closed = dist(pts[0], pts[pts.length - 1]) < e.tol * 3 && this.shapeIsClosed();
-          this.finishShape(pts.map((q) => ({ x: q.x, y: q.y })), closed);
+        this.overlay.draftClosed = false;
+        const fitTol = Math.max(0.07, e.tol * 0.55);
+        const seamTol = Math.max(0.65, fitTol * 5.0);
+        const c = s.create;
+        if (isRibbonKind(c?.type, c?.kind)) {
+          if (isClosedFreehandLoop(d.pts, seamTol)) {
+            const loop = fitFreehandPath(d.pts, { closed: true, tol: fitTol, seamTol });
+            if (loop.length >= 3) this.finishShape(loop, true);
+          } else {
+            const center = fitFreehandPath(d.pts, { closed: false, tol: fitTol });
+            const width = typeof s.toolOpts.penWidth === 'number' && s.toolOpts.penWidth > 0.1
+              ? s.toolOpts.penWidth
+              : defaultRibbonWidth(c?.kind);
+            const poly = ribbonFromCenterline(center, width, Math.min(0.05, fitTol * 0.45));
+            if (poly.length >= 3) this.finishShape(poly, true);
+          }
+        } else if (this.shapeIsClosed()) {
+          const pts = fitFreehandPath(d.pts, { closed: true, tol: fitTol, seamTol });
+          if (pts.length >= 3) this.finishShape(pts, true);
+        } else {
+          const pts = fitFreehandPath(d.pts, { closed: false, tol: fitTol });
+          if (pts.length >= 2) this.finishShape(pts, false);
         }
         break;
       }
@@ -895,7 +917,11 @@ class ToolController {
         obj = newWall(P, (c.kind as any) ?? 'wall', closed && c.closed !== false ? closed : false);
         break;
       case 'hardscape':
-        obj = newHardscape(P, (c.kind as any) ?? 'patio');
+        if (c.kind === 'road') {
+          obj = newRoad(P);
+        } else {
+          obj = newHardscape(P, (c.kind as any) ?? 'patio');
+        }
         break;
       case 'deck':
         obj = newDeck(ensureCCWPath(P));

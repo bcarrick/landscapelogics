@@ -65,6 +65,7 @@ import {
 } from '../plan/planLayers';
 import { Viewport3D, setViewport, viewport } from '../three/Viewport3D';
 import { tools, startDrawing } from '../app/tools';
+import { isRibbonKind } from '../geom/freehand';
 import { objectDisplayName } from '../app/hittest';
 import { TYPE_LABELS } from '../model/defaults';
 import {
@@ -1075,7 +1076,7 @@ const TOOL_HINTS: Record<string, React.ReactNode> = {
   curve: <>Click control points for a smooth curve · double-click to finish</>,
   rect: <>Drag from corner to corner</>,
   circle: <>Drag from the center outward</>,
-  freehand: <>Press and drag to sketch a shape</>,
+  freehand: <>Press and drag like a brush from A to B — fits a smooth curve automatically</>,
   carve: <>Draw a closed shape inside the selected object to cut a hole</>,
   place: (
     <>
@@ -1113,7 +1114,14 @@ function HintBar() {
   useStore((s) => s.overlayTick);
   const hint = tools.overlay.hint;
   const hasDraft = !!tools.overlay.draft && tools.overlay.draft.length >= 2;
-  const h = TOOL_HINTS[tool];
+  const h =
+    tool === 'freehand'
+      ? isRibbonKind(create?.type, create?.kind)
+        ? <>Drag from A to B to brush a smooth curved path (or loop back to trace an outline)</>
+        : create?.closed
+          ? <>Drag like a brush to sketch a smooth curve — close the loop or drag A → B for a straight back edge</>
+          : <>Drag from A to B to sketch a smooth curve</>
+      : TOOL_HINTS[tool];
 
   if (brush) {
     return (

@@ -3,6 +3,7 @@ import { store } from '../app/store';
 import { tools, type PtrEvent } from '../app/tools';
 import { drawPlan, W2S, S2W, type PlanView, clearPatternCache } from './render';
 import { arcInfo, segAt, segCount, segLength, segMid, dist, pathArea, pathLength } from '../geom/path';
+import { defaultRibbonWidth, isClosedFreehandLoop, isRibbonKind, strokeLength } from '../geom/freehand';
 import { fmtLen, fmtArea } from '../lib/units';
 import { materials } from '../three/materials';
 import { thumbs } from '../three/thumbs';
@@ -396,54 +397,141 @@ export class PlanCanvas {
     const dr = ov.draft;
     if (dr && dr.length) {
       ctx.save();
-      ctx.beginPath();
-      const [x0, y0] = W2S(v, dr[0].x, dr[0].y);
-      ctx.moveTo(x0, y0);
-      for (let i = 0; i < dr.length - (ov.draftClosed ? 0 : 1); i++) {
-        const a = dr[i],
-          b = dr[(i + 1) % dr.length];
-        const arc = arcInfo(a, b, a.b);
-        if (arc) {
-          const [cx, cy] = W2S(v, arc.center.x, arc.center.y);
-          ctx.arc(cx, cy, arc.r * v.zoom, -arc.a0, -(arc.a0 + arc.sweep), arc.sweep > 0);
-        } else {
-          const [x, y] = W2S(v, b.x, b.y);
+      if (s.tool === 'freehand') {
+        const tol = Math.max(0.08, (10 / v.zoom) * 0.75);
+        const seamTol = Math.max(0.65, tol * 4.5);
+        const isRibbon = isRibbonKind(s.create?.type, s.create?.kind);
+        const closedLoop = isClosedFreehandLoop(dr, seamTol);
+        const ribbonPreview = isRibbon && !closedLoop;
+
+        ctx.beginPath();
+        const [x0, y0] = W2S(v, dr[0].x, dr[0].y);
+        ctx.moveTo(x0, y0);
+        for (let i = 1; i < dr.length; i++) {
+          const [x, y] = W2S(v, dr[i].x, dr[i].y);
           ctx.lineTo(x, y);
         }
-      }
-      if (ov.draftClosed) ctx.closePath();
-      ctx.fillStyle = 'rgba(28,126,214,0.12)';
-      if (ov.draftClosed || dr.length > 2) ctx.fill();
-      ctx.strokeStyle = '#1c7ed6';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([]);
-      ctx.stroke();
-      // segment lengths
-      const n = segCount(dr, ov.draftClosed);
-      for (let i = 0; i < n; i++) {
-        const [a, b] = segAt(dr, i);
-        const L = segLength(a, b, a.b);
-        if (L < 0.05) continue;
-        const m = segMid(a, b, a.b);
-        const [mx, my] = W2S(v, m.x, m.y);
-        pill(ctx, fmtLen(L), mx, my - 12, '#1c7ed6');
-      }
-      for (const p of dr) {
-        const [x, y] = W2S(v, p.x, p.y);
+
+        if (ribbonPreview) {
+          const width = typeof s.toolOpts.penWidth === 'number' && s.toolOpts.penWidth > 0.1
+            ? s.toolOpts.penWidth
+            : defaultRibbonWidth(s.create?.kind);
+          ctx.lineCap = 'butt';
+          ctx.lineJoin = 'round';
+          ctx.strokeStyle = 'rgba(28, 126, 214, 0.22)';
+          ctx.lineWidth = Math.max(4, width * v.zoom);
+          ctx.stroke();
+
+          ctx.strokeStyle = '#1c7ed6';
+          ctx.lineWidth = 2;
+          ctx.lineCap = 'round';
+          ctx.setLineDash([6, 4]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        } else {
+          if (s.create?.closed && dr.length >= 3) {
+            ctx.save();
+            ctx.closePath();
+            ctx.fillStyle = 'rgba(28, 126, 214, 0.12)';
+            ctx.fill();
+            ctx.restore();
+          }
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.strokeStyle = '#1c7ed6';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+
+          // Show faint straight closing chord when sketching a closed shape openly from A to B
+          if (s.create?.closed && dr.length >= 3 && !closedLoop) {
+            const last = dr[dr.length - 1];
+            const [lx, ly] = W2S(v, last.x, last.y);
+            ctx.beginPath();
+            ctx.moveTo(lx, ly);
+            ctx.lineTo(x0, y0);
+            ctx.strokeStyle = 'rgba(28, 126, 214, 0.45)';
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([5, 5]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+        }
+
+        // Start point marker (highlights green when close enough to close a loop seamlessly)
         ctx.beginPath();
-        ctx.arc(x, y, 3.5, 0, Math.PI * 2);
-        ctx.fillStyle = '#fff';
+        ctx.arc(x0, y0, closedLoop && s.create?.closed ? 7 : 4, 0, Math.PI * 2);
+        ctx.fillStyle = closedLoop && s.create?.closed ? '#2b8a3e' : '#fff';
         ctx.fill();
-        ctx.strokeStyle = '#1c7ed6';
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = closedLoop && s.create?.closed ? '#fff' : '#1c7ed6';
+        ctx.lineWidth = 2;
         ctx.stroke();
+
+        // Single clean readout pill near the brush tip
+        const total = strokeLength(dr, false);
+        if (total >= 0.15) {
+          const tip = dr[dr.length - 1];
+          const [tx, ty] = W2S(v, tip.x, tip.y);
+          const width = typeof s.toolOpts.penWidth === 'number' && s.toolOpts.penWidth > 0.1
+            ? s.toolOpts.penWidth
+            : defaultRibbonWidth(s.create?.kind);
+          const label = ribbonPreview
+            ? `${fmtLen(total)} × ${fmtLen(width)}`
+            : closedLoop && s.create?.closed
+              ? `${fmtLen(total)} · closes loop`
+              : fmtLen(total);
+          pill(ctx, label, tx + 16, ty - 18, closedLoop && s.create?.closed ? '#2b8a3e' : '#1c7ed6');
+        }
+        ctx.restore();
+      } else {
+        ctx.beginPath();
+        const [x0, y0] = W2S(v, dr[0].x, dr[0].y);
+        ctx.moveTo(x0, y0);
+        for (let i = 0; i < dr.length - (ov.draftClosed ? 0 : 1); i++) {
+          const a = dr[i],
+            b = dr[(i + 1) % dr.length];
+          const arc = arcInfo(a, b, a.b);
+          if (arc) {
+            const [cx, cy] = W2S(v, arc.center.x, arc.center.y);
+            ctx.arc(cx, cy, arc.r * v.zoom, -arc.a0, -(arc.a0 + arc.sweep), arc.sweep > 0);
+          } else {
+            const [x, y] = W2S(v, b.x, b.y);
+            ctx.lineTo(x, y);
+          }
+        }
+        if (ov.draftClosed) ctx.closePath();
+        ctx.fillStyle = 'rgba(28,126,214,0.12)';
+        if (ov.draftClosed || dr.length > 2) ctx.fill();
+        ctx.strokeStyle = '#1c7ed6';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([]);
+        ctx.stroke();
+        // segment lengths
+        const n = segCount(dr, ov.draftClosed);
+        for (let i = 0; i < n; i++) {
+          const [a, b] = segAt(dr, i);
+          const L = segLength(a, b, a.b);
+          if (L < 0.05) continue;
+          const m = segMid(a, b, a.b);
+          const [mx, my] = W2S(v, m.x, m.y);
+          pill(ctx, fmtLen(L), mx, my - 12, '#1c7ed6');
+        }
+        for (const p of dr) {
+          const [x, y] = W2S(v, p.x, p.y);
+          ctx.beginPath();
+          ctx.arc(x, y, 3.5, 0, Math.PI * 2);
+          ctx.fillStyle = '#fff';
+          ctx.fill();
+          ctx.strokeStyle = '#1c7ed6';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+        if (ov.draftClosed && dr.length >= 3) {
+          const c = dr.reduce((acc, p) => ({ x: acc.x + p.x / dr.length, y: acc.y + p.y / dr.length }), { x: 0, y: 0 });
+          const [cx, cy] = W2S(v, c.x, c.y);
+          pill(ctx, `${fmtArea(pathArea(dr))} · ${fmtLen(pathLength(dr, true))} perimeter`, cx, cy, '#0b7285');
+        }
+        ctx.restore();
       }
-      if (ov.draftClosed && dr.length >= 3) {
-        const c = dr.reduce((acc, p) => ({ x: acc.x + p.x / dr.length, y: acc.y + p.y / dr.length }), { x: 0, y: 0 });
-        const [cx, cy] = W2S(v, c.x, c.y);
-        pill(ctx, `${fmtArea(pathArea(dr))} · ${fmtLen(pathLength(dr, true))} perimeter`, cx, cy, '#0b7285');
-      }
-      ctx.restore();
     }
     // snap indicator
     if (ov.snap && ov.snap.kind && ov.cursor) {
