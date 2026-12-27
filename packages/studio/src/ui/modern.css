@@ -1646,6 +1646,12 @@ button.client-row.active .ll-row-chevron {
   border: 1px solid var(--border-strong);
   box-shadow: var(--inner-highlight-strong), var(--shadow-md);
 }
+.quickstart-banner {
+  max-width: calc(100% - 20px);
+  flex-wrap: wrap;
+  justify-content: center;
+  padding: 6px 10px;
+}
 .scalebar {
   background: color-mix(in srgb, #ffffff 82%, transparent);
   backdrop-filter: blur(12px) saturate(140%);

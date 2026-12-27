@@ -83,15 +83,15 @@
   line-height: 1.55;
   max-width: 65ch;
 }
-.signin-google {
+.btn.signin-google {
   margin-top: 6px;
   width: 100%;
   height: 44px;
   background: #ffffff;
   color: #141b17;
-  border: 1px solid light-dark(rgb(15 29 51 / 0.18), rgb(255 255 255 / 0.18));
+  border: 1px solid light-dark(rgb(15 29 51 / 0.2), rgb(255 255 255 / 0.22));
   border-radius: var(--radius-md);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 2px 8px rgb(0 0 0 / 0.22);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.95), 0 2px 8px rgb(0 0 0 / 0.22);
   font-size: 14px;
   font-weight: 600;
   gap: 10px;
@@ -102,16 +102,17 @@
     box-shadow var(--dur-fast) var(--ease-out);
 }
 @media (hover: hover) and (pointer: fine) {
-  .signin-google:hover:not(:disabled) {
-    background: #f5f7f6;
-    border-color: light-dark(rgb(15 29 51 / 0.32), rgb(255 255 255 / 0.3));
+  .btn.signin-google:hover:not(:disabled) {
+    background: #f4f6f5;
+    color: #0e1411;
+    border-color: light-dark(rgb(15 29 51 / 0.34), rgb(255 255 255 / 0.36));
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 1), 0 4px 14px rgb(0 0 0 / 0.28);
   }
 }
-.signin-google:active:not(:disabled) {
+.btn.signin-google:active:not(:disabled) {
   transform: scale(0.97);
 }
-.signin-google:focus-visible {
+.btn.signin-google:focus-visible {
   outline: 2px solid var(--accent-bright);
   outline-offset: 3px;
 }
