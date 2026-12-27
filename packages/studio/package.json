@@ -26,6 +26,7 @@
     "jspdf": "^4.2.1",
     "lucide-react": "^1.83.0",
     "mediabunny": "^1.66.5",
+    "motion": "^15.0.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "straight-skeleton": "^3.0.0",
