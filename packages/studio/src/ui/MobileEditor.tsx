@@ -2,6 +2,7 @@
 // to inspect); what people do on a phone is look, present, and fill in text: client details, notes, stage.
 // Drawing and moving stay on the desktop editor. `store.viewOnly` makes the plan and 3D refuse edits.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ChevronLeft,
   Box,
@@ -34,7 +35,7 @@ import { getPlantDef } from '../plants/catalog';
 import { getItemDef } from '../items/catalog';
 import { PIPELINE_STAGES, defaultProjectCrm, type ProjectStatus } from '../crm/types';
 import { fmtTime } from './Editor';
-import { cx } from './kit';
+import { SpringPill, ViewTransition, cx } from './kit';
 import { setLayoutOverride } from './device';
 import { edition } from '@landscapelogics/edition';
 import { useFeature } from '../app/featureState';
@@ -170,9 +171,11 @@ export function MobileEditor() {
         <div className="m-float">
           <div className="m-seg" role="tablist" aria-label="View">
             <button type="button" role="tab" aria-selected={view === '3d'} className={cx(view === '3d' && 'active')} onClick={() => setView('3d')}>
+              {view === '3d' && <SpringPill layoutId="mobile-view-pill" />}
               <Box size={15} /> 3D
             </button>
             <button type="button" role="tab" aria-selected={view === 'plan'} className={cx(view === 'plan' && 'active')} onClick={() => setView('plan')}>
+              {view === 'plan' && <SpringPill layoutId="mobile-view-pill" />}
               <MapIcon size={15} /> Plan
             </button>
           </div>
@@ -211,26 +214,41 @@ export function MobileEditor() {
         )}
         {selected && <SelectedCard o={selected} />}
         <nav className="m-tabs" role="tablist">
-          {tabs.map(([id, label]) => (
-            <button type="button" key={id} role="tab" aria-selected={tab === id && open} className={cx(tab === id && 'active')} onClick={() => pickTab(id)}>
-              {label}
-            </button>
-          ))}
+          {tabs.map(([id, label]) => {
+            const active = tab === id && open;
+            return (
+              <button type="button" key={id} role="tab" aria-selected={active} className={cx(tab === id && 'active')} onClick={() => pickTab(id)}>
+                {active && <SpringPill layoutId="mobile-sheet-tab-pill" variant="soft" className="m-sheet-tab-pill" />}
+                {label}
+              </button>
+            );
+          })}
         </nav>
-        {open && (
-          <div className="m-sheet-body">
-            {tab === 'details' && <DetailsTab />}
-            {tab === 'views' && (
-              <ViewsTab
-                onPick={() => {
-                  skipNextFrame.current = true;
-                  setView('3d');
-                }}
-              />
-            )}
-            {tab === 'estimate' && <EstimateTab />}
-          </div>
-        )}
+        <AnimatePresence initial={false}>
+          {open && (
+            <motion.div
+              key="m-sheet-body"
+              className="m-sheet-body"
+              initial={landscape ? false : { opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={landscape ? undefined : { opacity: 0, height: 0 }}
+              transition={{ duration: 0.26, ease: [0.32, 0.72, 0, 1] }}
+            >
+              <ViewTransition viewKey={tab}>
+                {tab === 'details' && <DetailsTab />}
+                {tab === 'views' && (
+                  <ViewsTab
+                    onPick={() => {
+                      skipNextFrame.current = true;
+                      setView('3d');
+                    }}
+                  />
+                )}
+                {tab === 'estimate' && <EstimateTab />}
+              </ViewTransition>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </section>
     </div>
   );

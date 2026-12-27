@@ -3,14 +3,14 @@
 // Delete, and placing a plot plan as the overlay (from a picked file or a saved one). Storage and Firestore are in
 // cloud/siteFiles.ts.
 import { useState } from 'react';
-import { Compass, Download, ExternalLink, FileCode, Image as ImageIcon, Layers, Mountain, Trash2 } from 'lucide-react';
+import { ChevronRight, Compass, Download, ExternalLink, FileCode, Image as ImageIcon, Layers, Mountain, Trash2 } from 'lucide-react';
 import { store, useStore } from '../app/store';
 import { downloadBlob, readFileAsDataURL } from '../app/persistence';
 import { useAuth } from '../cloud/auth';
 import { deleteSiteFile, keepReplacedOverlay, loadSiteFile, saveSiteFileToAccount, siteFileUrl, useSiteFiles } from '../cloud/siteFiles';
 import { formatBytes } from '../cloud/captureArchiveModel';
 import { canUseAsOverlay, siteFileLabel, type SiteFile, type SiteFileKind } from '../cloud/siteFilesModel';
-import { Button, IconButton, Section, requestConfirm } from './kit';
+import { Button, IconButton, ListSkeleton, Section, requestConfirm } from './kit';
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -137,23 +137,35 @@ export function SiteFilesSection() {
 
   return (
     <Section id="site-files" title="Site files" summary={files.length ? `${files.length} kept` : undefined}>
-      {loading && !files.length && <div className="tip">Looking for site files…</div>}
+      {loading && !files.length && <ListSkeleton rows={2} label="Loading site files" />}
       {error && <div className="tip">Couldn't load site files: {error}</div>}
       {!loading && !error && !files.length && (
         <div className="tip">No site files yet. Plot plans, DXF drawings, survey files and bearings you bring in below are kept here, so you can open, download or reuse the originals.</div>
       )}
       <div className="capture-data-list saved-docs-list">
         {files.map((f) => (
-          <div key={f.id} className="capture-data-item saved-doc-item">
+          <div
+            key={f.id}
+            role="button"
+            tabIndex={0}
+            className="capture-data-item saved-doc-item interactive-row"
+            onClick={() => void open(f)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                void open(f);
+              }
+            }}
+          >
             <div className="saved-doc-icon"><KindIcon kind={f.kind} /></div>
             <div className="capture-data-info">
               <div className="capture-data-title" title={f.fileName}>{f.fileName}</div>
-              <div className="muted">
+              <div className="muted tabular-nums">
                 {siteFileLabel(f.kind)} · {fileDate(f.createdAt)} · {formatBytes(f.bytes)}
                 {f.kind === 'plot-plan' && overlaySource === f.fileName ? ' · current overlay' : ''}
               </div>
               {f.summary && <div className="muted">{f.summary}</div>}
-              <div className="capture-data-actions">
+              <div className="capture-data-actions" onClick={(e) => e.stopPropagation()}>
                 <Button small icon={<ExternalLink size={13} />} onClick={() => void open(f)}>Open</Button>
                 <Button small icon={<Download size={13} />} disabled={busy === f.id} onClick={() => void download(f)}>
                   {busy === f.id ? 'Working…' : 'Download'}
@@ -164,6 +176,7 @@ export function SiteFilesSection() {
                 <IconButton label="Delete site file" onClick={() => void remove(f)}><Trash2 size={13} /></IconButton>
               </div>
             </div>
+            <ChevronRight size={15} className="ll-row-chevron" style={{ alignSelf: 'center' }} aria-hidden="true" />
           </div>
         ))}
       </div>

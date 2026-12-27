@@ -1902,6 +1902,16 @@ button.client-row.active .ll-row-chevron {
   min-width: 0;
   width: 100%;
 }
+.lib-tab-pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.m-sheet-tab-pill {
+  border-radius: 11px;
+}
 
 /* ------------------------------------------------------------ Universal reduced motion */
 @media (prefers-reduced-motion: reduce) {

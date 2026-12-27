@@ -3,7 +3,7 @@ import { Eye, EyeOff, Lock, Unlock, Plus, Trash2, Type, Ruler, MessageSquare, Pe
 import { store, useStore, addObjects, type ToolId } from '../app/store';
 import { newIrrigationPipe, newSprinkler, newIrrigationValve } from '../model/defaults';
 import { startDrawing } from '../app/tools';
-import { Section, Row, Button, Segmented, Select, TextInput, ColorInput, cx, LengthInput, NumberInput, Toggle, requestConfirm, requestPrompt } from '../ui/kit';
+import { Section, Row, Button, Segmented, Select, TextInput, ColorInput, cx, LengthInput, NumberInput, Toggle, ViewTransition, requestConfirm, requestPrompt } from '../ui/kit';
 import { MARKUP_SYMBOLS } from '../plan/render';
 import { PAPER, SCALES } from './pages';
 import { exportPDF, exportPagePNG, printPages } from './pdf';
@@ -29,9 +29,19 @@ export function ConstructionPanel() {
     <div>
       <div className="panel-sub">Mark up utilities, dimensions and notes, then lay out and print build-ready plan sheets.</div>
       <div style={{ padding: '0 14px 10px' }}>
-        <Segmented value={view} onChange={(v) => store.set({ constructionView: v, tool: 'select' })} options={[{ value: 'markup', label: 'Markup' }, { value: 'pages', label: 'Page layout' }]} />
+        <Segmented
+          layoutId="construction-tabs-pill"
+          value={view}
+          onChange={(v) => store.set({ constructionView: v, tool: 'select' })}
+          options={[
+            { value: 'markup', label: 'Markup' },
+            { value: 'pages', label: 'Page layout' },
+          ]}
+        />
       </div>
-      {view === 'markup' ? <Markup /> : <Pages />}
+      <ViewTransition viewKey={view}>
+        {view === 'markup' ? <Markup /> : <Pages />}
+      </ViewTransition>
       <Exports />
     </div>
   );

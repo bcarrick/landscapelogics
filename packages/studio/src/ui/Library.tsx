@@ -49,7 +49,7 @@ import { listTemplates, deleteTemplate, onTemplatesChange } from '../app/templat
 import { newIrrigationPipe, newSprinkler, newIrrigationValve } from '../model/defaults';
 import { pickFile, readFileAsDataURL } from '../app/persistence';
 import { uid } from '../lib/random';
-import { MaterialBrowser, cx, Select, Toggle, Slider, Button, Section, SearchInput, EmptyState, requestConfirm, requestPrompt } from './kit';
+import { MaterialBrowser, cx, Select, Toggle, Slider, Button, Section, SearchInput, EmptyState, SpringPill, ViewTransition, requestConfirm, requestPrompt } from './kit';
 import { useFeature } from '../app/featureState';
 import { fmtLen, FT } from '../lib/units';
 import { defaultRibbonWidth, isRibbonKind } from '../geom/freehand';
@@ -136,7 +136,7 @@ export function Library() {
   return (
     <>
       <div className="lib-top-seg">
-        <div className="lib-seg-bar">
+        <div className="lib-seg-bar" role="tablist" aria-label="Library categories">
           {(
             [
               ['draw', 'Draw'],
@@ -145,16 +145,26 @@ export function Library() {
               ['materials', 'Materials'],
             ] as [LibTab, string][]
           ).map(([id, label]) => (
-            <button key={id} className={cx(tab === id && 'active')} onClick={() => setTab(id)}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              key={id}
+              className={cx(tab === id && 'active')}
+              onClick={() => setTab(id)}
+            >
+              {tab === id && <SpringPill layoutId="library-cat-pill" />}
               {label}
             </button>
           ))}
         </div>
       </div>
-      {tab === 'draw' && <DrawPalette />}
-      {tab === 'plants' && <PlantsLibrary />}
-      {tab === 'items' && <ItemsLibrary />}
-      {tab === 'materials' && <MaterialsLibrary />}
+      <ViewTransition viewKey={tab} className="lib-tab-pane">
+        {tab === 'draw' && <DrawPalette />}
+        {tab === 'plants' && <PlantsLibrary />}
+        {tab === 'items' && <ItemsLibrary />}
+        {tab === 'materials' && <MaterialsLibrary />}
+      </ViewTransition>
     </>
   );
 }

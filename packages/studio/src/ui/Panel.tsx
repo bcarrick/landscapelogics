@@ -30,7 +30,7 @@ import {
 } from 'lucide-react';
 import { store, useStore, addObjects, select, setStage } from '../app/store';
 import { startDrawing } from '../app/tools';
-import { Section, More, Row, Button, Toggle, Select, Slider, LengthInput, NumberInput, TextInput, Segmented, MaterialField, Empty, cx } from './kit';
+import { Section, More, Row, Button, Toggle, Select, Slider, LengthInput, NumberInput, TextInput, Segmented, MaterialField, Empty, ViewTransition, cx } from './kit';
 import { Properties } from './Properties';
 import { TYPE_LABELS } from '../model/defaults';
 import { fmtLen, fmtArea, fmtVolume } from '../lib/units';
@@ -154,6 +154,7 @@ export function Panel() {
           </button>
           <div className="grow">
             <Segmented
+              layoutId="inspector-mode-pill"
               value={viewMode}
               onChange={setViewMode}
               options={[
@@ -184,6 +185,7 @@ export function Panel() {
           </div>
           <div className="inspector-tabs">
             <Segmented
+              layoutId="inspector-tabs-pill"
               value={tab}
               onChange={setTab}
               options={[
@@ -197,15 +199,17 @@ export function Panel() {
           <div className="panel-scroll">
             {isTerrainTool && <ActiveToolOptions tool={tool} />}
             {tool === 'opening' && <OpeningToolOptions />}
-            {tab === 'site' && <SiteTab />}
-            {tab === 'env' && <EnvironmentTab />}
-            {tab === 'analysis' && (
-              <>
-                <SiteComplianceSection />
-                <SunDrainageSection />
-              </>
-            )}
-            {tab === 'details' && <DetailsTab />}
+            <ViewTransition viewKey={tab}>
+              {tab === 'site' && <SiteTab />}
+              {tab === 'env' && <EnvironmentTab />}
+              {tab === 'analysis' && (
+                <>
+                  <SiteComplianceSection />
+                  <SunDrainageSection />
+                </>
+              )}
+              {tab === 'details' && <DetailsTab />}
+            </ViewTransition>
           </div>
         </>
       )}

@@ -5,7 +5,7 @@ import { launchEmailProposal } from '../crm/exports';
 import { store, useStore } from '../app/store';
 import { viewport } from '../three/Viewport3D';
 import { uid } from '../lib/random';
-import { Section, Row, Button, Select, Segmented, TextInput, NumberInput, ColorInput, Slider, cx } from '../ui/kit';
+import { Section, Row, Button, Select, Segmented, TextInput, NumberInput, ColorInput, Slider, ViewTransition, cx } from '../ui/kit';
 import { EFFECTS, applyEffect, drawCaption, type PhotoEffect, type Caption } from './effects';
 import { previewStoryboard, stopPreview, renderVideo, totalDuration, RES } from './video';
 import { addMedia, downloadBlob, safeName, pickFile, readFileAsDataURL } from '../app/persistence';
@@ -35,6 +35,7 @@ export function PresentationPanel() {
       <div className="panel-sub">Save camera views, capture photos & 360° panoramas, design over client photos, and build video tours.</div>
       <div style={{ padding: '0 14px 10px' }}>
         <Segmented
+          layoutId="present-tabs-pill"
           value={tab}
           onChange={setTab}
           options={[
@@ -45,10 +46,12 @@ export function PresentationPanel() {
           ]}
         />
       </div>
-      {tab === 'photo' && <PhotoMode />}
-      {tab === 'video' && <VideoMode />}
-      {tab === 'photo-design' && <PhotoDesignMode />}
-      {tab === 'present' && <PresentMode />}
+      <ViewTransition viewKey={tab}>
+        {tab === 'photo' && <PhotoMode />}
+        {tab === 'video' && <VideoMode />}
+        {tab === 'photo-design' && <PhotoDesignMode />}
+        {tab === 'present' && <PresentMode />}
+      </ViewTransition>
     </div>
   );
 }

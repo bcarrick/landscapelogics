@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Loader2,
   Smartphone,
@@ -90,7 +91,7 @@ import { computeEstimate } from '../data/smartData';
 import { DEFAULT_FINANCING, monthlyPayment, parseBudgetRangeTarget } from '../crm/types';
 import { computeSunMap, computeDrainage } from '../analysis/siteAnalysis';
 import { computeSiteCompliance } from '../analysis/siteMetrics';
-import { IconButton, cx, Kbd } from './kit';
+import { IconButton, SpringPill, EASE_OUT_BEZIER, cx, Kbd } from './kit';
 import { BrandMark } from './BrandMark';
 import { AnchoredMenu } from './AnchoredMenu';
 import { Library } from './Library';
@@ -199,10 +200,16 @@ export function Editor() {
   useEffect(() => {
     viewport?.setVisible(show3d);
     plan.current?.resize();
-    requestAnimationFrame(() => {
+    const syncSize = () => {
       plan.current?.resize();
       viewport?.resize();
-    });
+    };
+    const raf = requestAnimationFrame(syncSize);
+    const t = window.setTimeout(syncSize, 295);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(t);
+    };
   }, [show3d, showPlan, stage, presentation, leftOpen, rightOpen, leftWidth, rightWidth]);
 
   const prevWalk = useRef<typeof walk>(null);
@@ -223,7 +230,14 @@ export function Editor() {
     >
       {!presentation && <AppBar />}
       <div
-        className={cx('library', (presentation || !leftOpen) && 'hidden')}
+        className={cx(
+          'library',
+          presentation && 'hidden',
+          !presentation && !leftOpen && 'dock-closed',
+          resizing === 'left' && 'is-resizing',
+        )}
+        aria-hidden={presentation || !leftOpen}
+        {...(presentation || !leftOpen ? ({ inert: '' } as Record<string, string>) : {})}
         style={!presentation && leftOpen ? { width: leftWidth } : undefined}
       >
         <Library />
@@ -340,7 +354,14 @@ export function Editor() {
 
       {!presentation && (
         <div
-          className={cx('panel', widePanel && 'wide', !rightOpen && 'hidden')}
+          className={cx(
+            'panel',
+            widePanel && 'wide',
+            !rightOpen && 'dock-closed',
+            resizing === 'right' && 'is-resizing',
+          )}
+          aria-hidden={!rightOpen}
+          {...(!rightOpen ? ({ inert: '' } as Record<string, string>) : {})}
           style={rightOpen ? { width: widePanel ? Math.max(rightWidth, 420) : rightWidth } : undefined}
         >
           {rightOpen && (
@@ -551,8 +572,8 @@ function AppBar() {
 
       <div className="grow" />
 
-      {/* Center Mac-style Plan | Split | 3D segmented control */}
-      <div className="view-toggle">
+      {/* Center Mac-style Plan | Split | 3D segmented control with spring pill */}
+      <div className="view-toggle" role="group" aria-label="Viewport layout">
         {(
           [
             ['2d', 'Plan'],
@@ -561,11 +582,14 @@ function AppBar() {
           ] as [ViewMode, string][]
         ).map(([v, label]) => (
           <button
+            type="button"
             key={v}
             className={cx(view === v && 'active')}
+            aria-pressed={view === v}
             onClick={() => store.set({ view: v, walk: null })}
             title={v === 'split' ? 'Side by side (Tab cycles views)' : label + ' view (Tab cycles views)'}
           >
+            {view === v && <SpringPill layoutId="editor-view-pill" variant="surface" />}
             {label}
           </button>
         ))}
@@ -585,40 +609,53 @@ function AppBar() {
         </IconButton>
       )}
 
-      {present && (
-      <button
-        className={cx('toolbar-pill', stage === 'presentation' && rightOpen && 'active')}
-        onClick={() => toggleDrawer('presentation')}
-        title="Renders, 360° Panoramas, Photo Design, Video & Export"
-        aria-label="Present"
-      >
-        <Sparkles size={13} />
-        <span className="pill-label">Present</span>
-      </button>
-      )}
+      {(present || construction || estimates) && (
+        <div className="stage-switch-group" role="group" aria-label="Studio workspace stages">
+          {present && (
+            <button
+              type="button"
+              className={cx('toolbar-pill', stage === 'presentation' && rightOpen && 'active')}
+              aria-pressed={stage === 'presentation' && rightOpen}
+              onClick={() => toggleDrawer('presentation')}
+              title="Renders, 360° Panoramas, Photo Design, Video & Export"
+              aria-label="Present"
+            >
+              {stage === 'presentation' && rightOpen && <SpringPill layoutId="editor-stage-pill" variant="soft" />}
+              <Sparkles size={13} />
+              <span className="pill-label">Present</span>
+            </button>
+          )}
 
-      {construction && (
-      <button
-        className={cx('toolbar-pill', stage === 'construction' && rightOpen && 'active')}
-        onClick={() => toggleDrawer('construction')}
-        title="Markup Layers, Page Layout, PDF & DXF"
-        aria-label="Plans"
-      >
-        <FileText size={13} />
-        <span className="pill-label">Plans</span>
-      </button>
-      )}
+          {construction && (
+            <button
+              type="button"
+              className={cx('toolbar-pill', stage === 'construction' && rightOpen && 'active')}
+              aria-pressed={stage === 'construction' && rightOpen}
+              onClick={() => toggleDrawer('construction')}
+              title="Markup Layers, Page Layout, PDF & DXF"
+              aria-label="Plans"
+            >
+              {stage === 'construction' && rightOpen && <SpringPill layoutId="editor-stage-pill" variant="soft" />}
+              <FileText size={13} />
+              <span className="pill-label">Plans</span>
+            </button>
+          )}
 
-      {estimates && (
-      <button
-        className={cx('toolbar-pill', stage === 'data' && rightOpen && 'active')}
-        onClick={() => toggleDrawer('data')}
-        title="Quantities, Plant Schedule & Cost Estimates"
-        aria-label="Data"
-      >
-        <Calculator size={13} />
-        <span className="pill-label">Data</span>
-      </button>
+          {estimates && (
+            <button
+              type="button"
+              className={cx('toolbar-pill', stage === 'data' && rightOpen && 'active')}
+              aria-pressed={stage === 'data' && rightOpen}
+              onClick={() => toggleDrawer('data')}
+              title="Quantities, Plant Schedule & Cost Estimates"
+              aria-label="Data"
+            >
+              {stage === 'data' && rightOpen && <SpringPill layoutId="editor-stage-pill" variant="soft" />}
+              <Calculator size={13} />
+              <span className="pill-label">Data</span>
+            </button>
+          )}
+        </div>
       )}
 
       <div className="sep" />
@@ -1212,54 +1249,66 @@ function SelectionActionBar() {
     single.type !== 'house';
 
   return (
-    <div className="sel-bar" onPointerDown={(e) => e.stopPropagation()}>
-      <span className="sel-bar-name">{label}</span>
-      <span className="sel-bar-sep" />
-      {canAutoPopulate && (
-        <button
-          className="sel-bar-btn accent"
-          onClick={() => store.set({ dialog: { kind: 'auto-populate', data: { objectId: single.id } } })}
-          title="Smart Auto-Populate this planting bed with layered, zone-aware plants"
+    <AnimatePresence>
+      {objs.length > 0 && (
+        <motion.div
+          key="sel-bar"
+          className="sel-bar"
+          initial={{ opacity: 0, y: 8, x: '-50%', scale: 0.96 }}
+          animate={{ opacity: 1, y: 0, x: '-50%', scale: 1 }}
+          exit={{ opacity: 0, y: 6, x: '-50%', scale: 0.96 }}
+          transition={{ duration: 0.17, ease: EASE_OUT_BEZIER }}
+          onPointerDown={(e) => e.stopPropagation()}
         >
-          <Trees size={13} />
-          <span>Auto-Fill Plants</span>
-        </button>
+          <span className="sel-bar-name">{label}</span>
+          <span className="sel-bar-sep" />
+          {canAutoPopulate && (
+            <button
+              className="sel-bar-btn accent"
+              onClick={() => store.set({ dialog: { kind: 'auto-populate', data: { objectId: single.id } } })}
+              title="Smart Auto-Populate this planting bed with layered, zone-aware plants"
+            >
+              <Trees size={13} />
+              <span>Auto-Fill Plants</span>
+            </button>
+          )}
+          {canSpaceAlong && (
+            <button
+              className="sel-bar-btn"
+              onClick={() => store.set({ dialog: { kind: 'space-along-path', data: { objectId: single.id } } })}
+              title="Space plants, path lights, or items evenly along this path/edge"
+            >
+              <Route size={13} />
+              <span>Space Along</span>
+            </button>
+          )}
+          {precision && stack && stack.ids.length > 1 && (
+            <button className="sel-bar-btn" onClick={() => tools.cycleOverlap(1)} title="Switch to next overlapping object (C)">
+              <Layers size={13} />
+              <span>Next layer</span>
+            </button>
+          )}
+          <button className="sel-bar-btn" disabled={allLocked} onClick={() => rotateSelection(90)} title="Rotate 90° (R for 15°)" aria-label="Rotate 90 degrees">
+            <RotateCw size={13} />
+          </button>
+          <button className="sel-bar-btn" disabled={allLocked} onClick={() => mirrorSelection('x')} title="Flip horizontally" aria-label="Flip horizontally">
+            <FlipHorizontal size={13} />
+          </button>
+          <button className="sel-bar-btn" onClick={duplicateSelection} title={`Duplicate (${platformKeys('Mod+D')})`} aria-label="Duplicate">
+            <Copy size={13} />
+          </button>
+          <button className="sel-bar-btn" onClick={() => setLocked(selection, !allLocked)} title={allLocked ? 'Unlock' : 'Lock'} aria-label={allLocked ? 'Unlock' : 'Lock'}>
+            {allLocked ? <Unlock size={13} /> : <Lock size={13} />}
+          </button>
+          <button className="sel-bar-btn" onClick={() => setHidden(selection, true)} title="Hide (H)" aria-label="Hide">
+            <EyeOff size={13} />
+          </button>
+          <button className="sel-bar-btn danger" disabled={allLocked} onClick={deleteSelection} title="Delete (Del)" aria-label="Delete">
+            <Trash2 size={13} />
+          </button>
+        </motion.div>
       )}
-      {canSpaceAlong && (
-        <button
-          className="sel-bar-btn"
-          onClick={() => store.set({ dialog: { kind: 'space-along-path', data: { objectId: single.id } } })}
-          title="Space plants, path lights, or items evenly along this path/edge"
-        >
-          <Route size={13} />
-          <span>Space Along</span>
-        </button>
-      )}
-      {precision && stack && stack.ids.length > 1 && (
-        <button className="sel-bar-btn" onClick={() => tools.cycleOverlap(1)} title="Switch to next overlapping object (C)">
-          <Layers size={13} />
-          <span>Next layer</span>
-        </button>
-      )}
-      <button className="sel-bar-btn" disabled={allLocked} onClick={() => rotateSelection(90)} title="Rotate 90° (R for 15°)" aria-label="Rotate 90 degrees">
-        <RotateCw size={13} />
-      </button>
-      <button className="sel-bar-btn" disabled={allLocked} onClick={() => mirrorSelection('x')} title="Flip horizontally" aria-label="Flip horizontally">
-        <FlipHorizontal size={13} />
-      </button>
-      <button className="sel-bar-btn" onClick={duplicateSelection} title={`Duplicate (${platformKeys('Mod+D')})`} aria-label="Duplicate">
-        <Copy size={13} />
-      </button>
-      <button className="sel-bar-btn" onClick={() => setLocked(selection, !allLocked)} title={allLocked ? 'Unlock' : 'Lock'} aria-label={allLocked ? 'Unlock' : 'Lock'}>
-        {allLocked ? <Unlock size={13} /> : <Lock size={13} />}
-      </button>
-      <button className="sel-bar-btn" onClick={() => setHidden(selection, true)} title="Hide (H)" aria-label="Hide">
-        <EyeOff size={13} />
-      </button>
-      <button className="sel-bar-btn danger" disabled={allLocked} onClick={deleteSelection} title="Delete (Del)" aria-label="Delete">
-        <Trash2 size={13} />
-      </button>
-    </div>
+    </AnimatePresence>
   );
 }
 

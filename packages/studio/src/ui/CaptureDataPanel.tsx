@@ -3,7 +3,7 @@
 // status the capture window shows. Saving and reading are in cloud/captureArchive.ts.
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Camera, Check, Copy, Download, ExternalLink, FileText, Images, Trash2, X } from 'lucide-react';
+import { Camera, Check, ChevronRight, Copy, Download, ExternalLink, FileText, Images, Trash2, X } from 'lucide-react';
 import { store, useStore } from '../app/store';
 import { useAuth } from '../cloud/auth';
 import {
@@ -18,7 +18,7 @@ import {
 } from '../cloud/captureArchive';
 import { formatBytes, groupImages, isImagePath, type CaptureManifest, type CaptureRecord, type ManifestFile } from '../cloud/captureArchiveModel';
 import { BUILD_PROMPT_FILE, CAPTURE_PROMPT_FILE } from '../gis/captureReport';
-import { Button, Dialog, Section, requestConfirm } from './kit';
+import { Button, Dialog, ListSkeleton, Section, StatusBadge, requestConfirm } from './kit';
 
 function jobLine(job: CaptureUploadJob): string {
   const { done, failed, total, bytesDone, bytesTotal } = job.progress;
@@ -96,7 +96,7 @@ export function CaptureDataSection() {
 
   return (
     <Section id="site-captures" title="Capture data" summary={captures.length ? `${captures.length} saved` : undefined}>
-      {loading && !captures.length && <div className="tip">Looking for saved captures…</div>}
+      {loading && !captures.length && <ListSkeleton rows={2} label="Loading saved captures" />}
       {error && <div className="tip">Couldn't load saved captures: {error}</div>}
       {!loading && !error && !captures.length && (
         <div className="tip">No saved captures for this property yet. Run Capture below and its photos, context.md and prompts are saved here automatically.</div>
@@ -105,15 +105,28 @@ export function CaptureDataSection() {
         {captures.map((record) => {
           const job = jobs.find((j) => j.captureId === record.id && j.state === 'uploading');
           const z = zipping?.id === record.id ? zipping : null;
+          const canOpen = !(record.status === 'uploading' && !!job);
           return (
-            <div key={record.id} className="capture-data-item">
+            <div
+              key={record.id}
+              role="button"
+              tabIndex={canOpen ? 0 : -1}
+              className="capture-data-item interactive-row"
+              onClick={() => canOpen && setViewing(record)}
+              onKeyDown={(e) => {
+                if ((e.key === 'Enter' || e.key === ' ') && canOpen) {
+                  e.preventDefault();
+                  setViewing(record);
+                }
+              }}
+            >
               <CoverThumb record={record} />
               <div className="capture-data-info">
                 <div className="capture-data-title" title={record.address}>{record.address || 'Property capture'}</div>
-                <div className="muted">
+                <div className="muted tabular-nums">
                   {captureDate(record.createdAt)} · {record.uploadedCount || record.fileCount} files · {formatBytes(record.totalBytes)}
-                  {record.status === 'partial' && ' · some files missing'}
                 </div>
+                {record.status === 'partial' && <StatusBadge tone="warn">Some files missing</StatusBadge>}
                 {job ? (
                   <>
                     <div className="muted">{jobLine(job)}</div>
@@ -123,15 +136,16 @@ export function CaptureDataSection() {
                   <div className="muted">Still saving (or the upload stopped before it finished).</div>
                 ) : null}
                 {z && <ProgressBar value={z.done / Math.max(1, z.total)} />}
-                <div className="capture-data-actions">
-                  <Button small icon={<Images size={13} />} disabled={record.status === 'uploading' && !!job} onClick={() => setViewing(record)}>
+                <div className="capture-data-actions" onClick={(e) => e.stopPropagation()}>
+                  <Button small icon={<Images size={13} />} disabled={!canOpen} onClick={() => setViewing(record)}>
                     View
                   </Button>
-                  <Button small icon={<Download size={13} />} disabled={!!zipping || (record.status === 'uploading' && !!job)} onClick={() => void downloadZip(record)}>
+                  <Button small icon={<Download size={13} />} disabled={!!zipping || !canOpen} onClick={() => void downloadZip(record)}>
                     {z ? `Zipping ${z.done}/${z.total}` : 'Download ZIP'}
                   </Button>
                 </div>
               </div>
+              <ChevronRight size={15} className="ll-row-chevron" style={{ alignSelf: 'center' }} aria-hidden="true" />
             </div>
           );
         })}

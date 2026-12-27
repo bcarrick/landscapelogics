@@ -5,7 +5,7 @@ import { store, useStore, select, selectedObjects } from '../app/store';
 import { uid } from '../lib/random';
 import { computeSmartData, computeEstimate, DEFAULT_PRICES } from './smartData';
 import type { DataCategory, DataValue } from './types';
-import { Section, Segmented, Select, Button, Swatch, requestConfirm } from '../ui/kit';
+import { Section, Segmented, Select, Button, Swatch, EmptyState, ViewTransition, requestConfirm } from '../ui/kit';
 import { fmtArea, fmtLen, fmtVolume, fmtMoney, getUnits } from '../lib/units';
 import { downloadBlob, safeName } from '../app/persistence';
 import { getMaterialDef } from '../materials/catalog';
@@ -127,6 +127,7 @@ export function DataPanel() {
       <div className="panel-sub">Quantities update as you design. Click a row to select those objects. Export for ordering or pricing.</div>
       <div style={{ padding: '0 14px 10px' }}>
         <Segmented
+          layoutId="data-tabs-pill"
           value={tab}
           onChange={setTab}
           options={[
@@ -137,6 +138,7 @@ export function DataPanel() {
           ]}
         />
       </div>
+      <ViewTransition viewKey={tab}>
       {tab === 'auto' &&
         (data.categories.length ? (
           data.categories.map((c) => (
@@ -145,7 +147,13 @@ export function DataPanel() {
             </Section>
           ))
         ) : (
-          <div className="empty">Nothing to calculate yet. Draw hardscapes, walls, decks or place plants.</div>
+          <div style={{ padding: '0 14px' }}>
+            <EmptyState
+              icon={<FileText size={16} />}
+              title="Nothing to calculate yet"
+              text="Draw hardscapes, walls, decks, or place plants to see live quantities."
+            />
+          </div>
         ))}
       {tab === 'selected' &&
         (selData && selData.categories.length ? (
@@ -155,7 +163,13 @@ export function DataPanel() {
             </Section>
           ))
         ) : (
-          <div className="empty">Select objects in the plan or 3D view to see their combined quantities.</div>
+          <div style={{ padding: '0 14px' }}>
+            <EmptyState
+              icon={<FileText size={16} />}
+              title="Nothing selected"
+              text="Select objects in the 2D plan or 3D view to inspect their combined quantities."
+            />
+          </div>
         ))}
       {tab === 'estimate' && (
         <Section title="Estimate">
@@ -312,7 +326,11 @@ export function DataPanel() {
       {tab === 'bloom' && (
         <Section title={`4-Season Bloom Calendar (${bloom.rows.length} species)`}>
           {bloom.rows.length === 0 ? (
-            <div className="empty">Place plants (or run Smart Auto-Populate on a planting bed) to generate your 12-month bloom calendar &amp; care guide.</div>
+            <EmptyState
+              icon={<Sprout size={16} />}
+              title="No plants placed yet"
+              text="Place plants or run Auto-Fill on a planting bed to build a 12-month bloom calendar and care guide."
+            />
           ) : (
             <>
               <div className="bloom-seasons">
@@ -390,6 +408,7 @@ export function DataPanel() {
           )}
         </Section>
       )}
+      </ViewTransition>
       <Section title="Field & Vendor Tear-Sheet PDFs (No Pricing)">
         <div className="tip" style={{ marginBottom: 6 }}>
           Clean field packets with zero pricing — ready for wholesale nurseries, hardscape crews, and lighting/irrigation techs.
