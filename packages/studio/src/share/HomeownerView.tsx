@@ -3,10 +3,12 @@
 // Data: shareCloud.ts. The 3D view is Studio's own viewport.
 // in view-only mode, fed from the shared store with the downloaded design.
 import { Component, Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { Heart, Send, Check, Loader2, MessageSquare, Download, BadgeCheck } from 'lucide-react';
 import { fmtMoney } from '../lib/units';
 import { hasWebGL2 } from '../ui/webgl';
 import { BrandMark } from '../ui/BrandMark';
+import { EASE_OUT_BEZIER } from '../ui/kit';
 import { downloadSharePdf, submitFeedback, watchShare } from './shareCloud';
 import { FEEDBACK_NAME_MAX, FEEDBACK_TEXT_MAX, newShareId, optionCardViewLabel, type ShareDoc, type ShareOption } from './shareModel';
 import './homeowner.css';
@@ -67,15 +69,47 @@ export function HomeownerView({ shareId }: { shareId: string }) {
     );
   }, [shareId]);
 
-  if (load.state === 'loading') return <Centered><Loader2 className="ho-spin" size={22} /> Opening your proposal…</Centered>;
+  if (load.state === 'loading')
+    return (
+      <MotionConfig reducedMotion="user">
+        <Centered>
+          <div className="ho-status-card">
+            <BrandMark size={30} />
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 600, color: 'var(--ho-text)' }}>
+              <Loader2 className="ho-spin" size={18} /> Opening your proposal…
+            </div>
+          </div>
+        </Centered>
+      </MotionConfig>
+    );
   if (load.state === 'missing')
-    return <Centered>This proposal link isn’t available any more. Ask your landscape designer for a new one.</Centered>;
+    return (
+      <MotionConfig reducedMotion="user">
+        <Centered>
+          <div className="ho-status-card">
+            <BrandMark size={30} />
+            <p>This proposal link isn’t available any more. Ask your landscape designer for a new one.</p>
+          </div>
+        </Centered>
+      </MotionConfig>
+    );
   if (load.state === 'error')
-    return <Centered>Couldn’t open this proposal. Check your connection and try again, or ask your landscape designer for a new link.</Centered>;
+    return (
+      <MotionConfig reducedMotion="user">
+        <Centered>
+          <div className="ho-status-card">
+            <BrandMark size={30} />
+            <p>Couldn’t open this proposal. Check your connection and try again, or ask your landscape designer for a new link.</p>
+          </div>
+        </Centered>
+      </MotionConfig>
+    );
   return (
-    <ProposalBoundary shareId={shareId}>
-      <Proposal shareId={shareId} share={load.share} />
-    </ProposalBoundary>
+    <MotionConfig reducedMotion="user">
+      <ProposalBoundary shareId={shareId}>
+        <Proposal shareId={shareId} share={load.share} />
+      </ProposalBoundary>
+    </MotionConfig>
   );
 }
 
@@ -108,6 +142,7 @@ class ProposalBoundary extends Component<{ shareId: string; children: ReactNode 
         <div>
           <p>Something went wrong showing this proposal.</p>
           <button
+            type="button"
             className="ho-send"
             onClick={() => {
               clearSaved(this.props.shareId);
@@ -202,11 +237,20 @@ function Proposal({ shareId, share }: { shareId: string; share: ShareDoc }) {
   return (
     <div className="ho-page">
       <header className="ho-head">
-        {share.logo ? <img className="ho-logo" src={share.logo} alt="" /> : <BrandMark size={30} />}
-        <div className="ho-head-text">
-          <div className="ho-kicker">{share.company || 'Landscape proposal'}</div>
-          <h1>{share.title || `Landscape design${share.clientName ? ` for ${share.clientName}` : ''}`}</h1>
+        <div className="ho-head-left">
+          {share.logo ? <img className="ho-logo" src={share.logo} alt="" /> : <BrandMark size={30} />}
+          <div className="ho-head-text">
+            <div className="ho-kicker">{share.company || 'Landscape proposal'}</div>
+            <h1>{share.title || `Landscape design${share.clientName ? ` for ${share.clientName}` : ''}`}</h1>
+          </div>
         </div>
+        {share.pdf && (
+          <div className="ho-head-actions">
+            <button type="button" className="ho-download-btn" onClick={() => void downloadPdf()} disabled={pdfState === 'busy'}>
+              {pdfState === 'busy' ? <Loader2 className="ho-spin" size={14} /> : <Download size={14} />} Proposal PDF ({fmtBytes(share.pdf.bytes)})
+            </button>
+          </div>
+        )}
       </header>
 
       <div className={'ho-main' + (no3d ? ' no3d' : '')}>
@@ -229,20 +273,29 @@ function Proposal({ shareId, share }: { shareId: string; share: ShareDoc }) {
             </div>
           )}
           {share.message && <p className="ho-message">{share.message}</p>}
-          {approvedOption && approval && (
-            <div className="ho-approved" role="status">
-              <BadgeCheck size={16} />
-              <div>
-                <b>{approvedOption.label}</b> was approved on {new Date(approval.at).toLocaleDateString()}.{' '}
-                {share.company || 'Your designer'} will be in touch about next steps.
-              </div>
-            </div>
-          )}
+          <AnimatePresence initial={false}>
+            {approvedOption && approval && (
+              <motion.div
+                key="approved-banner"
+                className="ho-approved"
+                role="status"
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.2, ease: EASE_OUT_BEZIER }}
+              >
+                <BadgeCheck size={16} />
+                <div>
+                  <b>{approvedOption.label}</b> was approved on {new Date(approval.at).toLocaleDateString()}.{' '}
+                  {share.company || 'Your designer'} will be in touch about next steps.
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
           {share.pdf && (
             <div className="ho-download">
-              <button className="ho-download-btn" onClick={() => void downloadPdf()} disabled={pdfState === 'busy'}>
-                {pdfState === 'busy' ? <Loader2 className="ho-spin" size={14} /> : <Download size={14} />} Download the proposal (PDF,{' '}
-                {fmtBytes(share.pdf.bytes)})
+              <button type="button" className="ho-download-btn" onClick={() => void downloadPdf()} disabled={pdfState === 'busy'}>
+                {pdfState === 'busy' ? <Loader2 className="ho-spin" size={14} /> : <Download size={14} />} Download proposal PDF ({fmtBytes(share.pdf.bytes)})
               </button>
               {pdfState === 'error' && <div className="ho-err">Couldn’t download it. Check your connection and try again.</div>}
             </div>
@@ -268,25 +321,35 @@ function Proposal({ shareId, share }: { shareId: string; share: ShareDoc }) {
                   }}
                   no3d={no3d}
                 />
-                {choosing === o.id && !approval && (
-                  <DecisionBox
-                    shareId={shareId}
-                    share={share}
-                    option={o}
-                    onCancel={() => setChoosing(null)}
-                    onFavorite={async (requestId) => {
-                      const saved = await pickFavorite(o, requestId);
-                      if (saved) setChoosing(null);
-                      return saved;
-                    }}
-                    onApproved={(a) => {
-                      setApproval(a);
-                      setFavorite('');
-                      writeLocal(localKey(shareId, 'favorite'), '');
-                      setChoosing(null);
-                    }}
-                  />
-                )}
+                <AnimatePresence initial={false}>
+                  {choosing === o.id && !approval && (
+                    <motion.div
+                      key={`decision-${o.id}`}
+                      initial={{ opacity: 0, y: -6, scale: 0.985 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -4, scale: 0.985 }}
+                      transition={{ duration: 0.19, ease: EASE_OUT_BEZIER }}
+                    >
+                      <DecisionBox
+                        shareId={shareId}
+                        share={share}
+                        option={o}
+                        onCancel={() => setChoosing(null)}
+                        onFavorite={async (requestId) => {
+                          const saved = await pickFavorite(o, requestId);
+                          if (saved) setChoosing(null);
+                          return saved;
+                        }}
+                        onApproved={(a) => {
+                          setApproval(a);
+                          setFavorite('');
+                          writeLocal(localKey(shareId, 'favorite'), '');
+                          setChoosing(null);
+                        }}
+                      />
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </Fragment>
             ))}
           </div>
@@ -320,7 +383,7 @@ function OptionCard(p: {
   const priceDelta = p.showPrice && p.baseTotal && o.total && o.total > p.baseTotal ? o.total - p.baseTotal : 0;
   return (
     <div className={'ho-card' + (p.active ? ' active' : '') + (p.favorite ? ' fav' : '') + (p.decision === 'approved' ? ' approved' : '')}>
-      <button className="ho-card-main" onClick={p.onView} aria-pressed={p.active}>
+      <button type="button" className="ho-card-main" onClick={p.onView} aria-pressed={p.active}>
         <div className="ho-card-top">
           <b>{o.label}</b>
           {p.showPrice && o.total != null && o.total > 0 && (
@@ -342,11 +405,15 @@ function OptionCard(p: {
             ))}
           </ul>
         )}
-        <span className="ho-card-view">{optionCardViewLabel(p.active, !!p.no3d)}</span>
+        <span className="ho-card-view">
+          {p.active && <span className="ho-card-view-dot" aria-hidden="true" />}
+          {optionCardViewLabel(p.active, !!p.no3d)}
+        </span>
       </button>
       <div className="ho-card-actions">
         <button
-          className={'ho-choose' + (p.decision ? ' on' : '')}
+          type="button"
+          className={'ho-choose' + (p.decision === 'approved' ? ' is-approved' : p.decision === 'favorite' ? ' on' : '')}
           onClick={p.onChoose}
           disabled={p.locked}
           aria-pressed={p.decision !== null}

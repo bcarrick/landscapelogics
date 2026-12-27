@@ -1,8 +1,10 @@
 // The heavy 3D half of the homeowner proposal. Kept in a lazy chunk so comparison-only devices never load the editor runtime.
 import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Box, Camera, Eye, Heart, Loader2, Maximize2, Minimize2, Moon, RotateCw, Sun, Sunset } from 'lucide-react';
 import { store, useStore } from '../app/store';
 import { Viewport3D, setViewport } from '../three/Viewport3D';
+import { EASE_OUT_BEZIER, SPRING_PILL } from '../ui/kit';
 import { loadShareDesign } from './shareCloud';
 import type { ShareOption } from './shareModel';
 
@@ -87,17 +89,26 @@ export function Homeowner3D(p: {
   return (
     <section ref={stageRef} className="ho-stage" aria-label="3D view">
       <div className="ho-vp" ref={host} onPointerDown={() => !hintDismissed && setHintDismissed(true)} />
-      {state !== 'ready' && (
-        <div className="ho-vp-cover">
-          {state === 'loading' ? (
-            <>
-              <Loader2 className="ho-spin" size={20} /> Loading {p.active.label}…
-            </>
-          ) : (
-            'This design couldn’t be loaded. Reload the page to try again.'
-          )}
-        </div>
-      )}
+      <AnimatePresence>
+        {state !== 'ready' && (
+          <motion.div
+            key="ho-cover"
+            className="ho-vp-cover"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18, ease: EASE_OUT_BEZIER }}
+          >
+            {state === 'loading' ? (
+              <>
+                <Loader2 className="ho-spin" size={20} /> Loading {p.active.label}…
+              </>
+            ) : (
+              'This design couldn’t be loaded. Reload the page to try again.'
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
       <div className="ho-vp-title">
         {p.active.label}
         {p.favorite && <Heart size={14} fill="currentColor" />}
@@ -114,14 +125,29 @@ export function Homeowner3D(p: {
         </button>
       )}
       {viewer && state === 'ready' && <ViewChips viewer={viewer} />}
-      {viewer && state === 'ready' && !hintDismissed && (
-        <div className="ho-hint">
-          <RotateCw size={13} /> Drag to spin · scroll or pinch to zoom
-        </div>
-      )}
+      <AnimatePresence>
+        {viewer && state === 'ready' && !hintDismissed && (
+          <motion.div
+            key="ho-hint"
+            className="ho-hint"
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 4 }}
+            transition={{ duration: 0.18, ease: EASE_OUT_BEZIER }}
+          >
+            <RotateCw size={13} /> Drag to spin · scroll or pinch to zoom
+          </motion.div>
+        )}
+      </AnimatePresence>
     </section>
   );
 }
+
+const TIME_PRESETS = [
+  { id: 'day', label: 'Daytime', value: 13, icon: Sun, match: (t: number) => t >= 7 && t < 17.5 },
+  { id: 'dusk', label: 'Dusk', value: 19.6, icon: Sunset, match: (t: number) => t >= 17.5 && t < 20.5 },
+  { id: 'night', label: 'Night', value: 22, icon: Moon, match: (t: number) => t >= 20.5 || t < 7 },
+] as const;
 
 function ViewChips({ viewer }: { viewer: Viewport3D }) {
   const cameras = useStore((s) => s.project.cameras);
@@ -129,15 +155,16 @@ function ViewChips({ viewer }: { viewer: Viewport3D }) {
   const setTime = (value: number) => store.update((d) => void (d.env.time = value), { history: false });
   return (
     <div className="ho-chips">
-      <button onClick={() => viewer.frameSite()}>
+      <button type="button" onClick={() => viewer.frameSite()}>
         <Box size={14} /> Whole yard
       </button>
-      <button onClick={() => viewer.frameEyeLevel()}>
+      <button type="button" onClick={() => viewer.frameEyeLevel()}>
         <Eye size={14} /> Eye level
       </button>
       {cameras.slice(0, 6).map((camera) => (
         <button
           key={camera.id}
+          type="button"
           onClick={() => {
             if (camera.time !== undefined) setTime(camera.time);
             viewer.animateTo({ position: camera.position, target: camera.target, fov: camera.fov }, 0.8);
@@ -146,16 +173,26 @@ function ViewChips({ viewer }: { viewer: Viewport3D }) {
           <Camera size={14} /> {camera.name}
         </button>
       ))}
-      <span className="ho-chip-sep" />
-      <button className={time >= 7 && time < 17.5 ? 'on' : ''} onClick={() => setTime(13)} aria-label="Daytime">
-        <Sun size={14} />
-      </button>
-      <button className={time >= 17.5 && time < 20.5 ? 'on' : ''} onClick={() => setTime(19.6)} aria-label="Dusk">
-        <Sunset size={14} />
-      </button>
-      <button className={time >= 20.5 || time < 7 ? 'on' : ''} onClick={() => setTime(22)} aria-label="Night">
-        <Moon size={14} />
-      </button>
+      <div className="ho-time-group" role="group" aria-label="Time of day">
+        {TIME_PRESETS.map((preset) => {
+          const active = preset.match(time);
+          const Icon = preset.icon;
+          return (
+            <button
+              key={preset.id}
+              type="button"
+              className={'ho-time-btn' + (active ? ' on' : '')}
+              onClick={() => setTime(preset.value)}
+              aria-label={preset.label}
+              aria-pressed={active}
+              title={preset.label}
+            >
+              {active && <motion.span layoutId="ho-time-pill" className="ho-time-pill" transition={SPRING_PILL} aria-hidden="true" />}
+              <Icon size={14} />
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
