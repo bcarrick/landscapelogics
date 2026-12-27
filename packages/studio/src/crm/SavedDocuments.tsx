@@ -3,7 +3,7 @@
 // project's Saved documents section, and the list on the client page. Storage and Firestore are in
 // cloud/savedDocuments.ts.
 import { useState } from 'react';
-import { Download, ExternalLink, FileText, Trash2 } from 'lucide-react';
+import { ChevronRight, Download, ExternalLink, FileText, Trash2 } from 'lucide-react';
 import { store, useStore } from '../app/store';
 import { downloadBlob } from '../app/persistence';
 import { useAuth } from '../cloud/auth';
@@ -13,7 +13,7 @@ import { formatBytes } from '../cloud/captureArchiveModel';
 import { savedDocumentTitle, type SavedDocument, type SavedDocumentKind } from '../cloud/savedDocumentsModel';
 import type { Project } from '../model/types';
 import { fmtMoney } from '../lib/units';
-import { Button, IconButton, Section, requestConfirm } from '../ui/kit';
+import { Button, EmptyState, IconButton, ListSkeleton, Section, requestConfirm } from '../ui/kit';
 
 /** A made PDF: what the generators hand back after downloading it. */
 export interface MadePdf {
@@ -82,16 +82,28 @@ export function SavedDocumentsList({ documents, showProject }: { documents: Save
   return (
     <div className="capture-data-list saved-docs-list">
       {documents.map((d) => (
-        <div key={d.id} className="capture-data-item saved-doc-item">
+        <div
+          key={d.id}
+          role="button"
+          tabIndex={0}
+          className="capture-data-item saved-doc-item interactive-row"
+          onClick={() => void open(d)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              void open(d);
+            }
+          }}
+        >
           <div className="saved-doc-icon"><FileText size={18} /></div>
           <div className="capture-data-info">
             <div className="capture-data-title" title={d.fileName}>{savedDocumentTitle(d)}</div>
-            <div className="muted">
+            <div className="muted tabular-nums">
               {showProject && d.projectName ? `${d.projectName} · ` : ''}
               {docDate(d.createdAt)} · {formatBytes(d.bytes)}
               {d.total > 0 ? ` · ${fmtMoney(d.total)}` : ''}
             </div>
-            <div className="capture-data-actions">
+            <div className="capture-data-actions" onClick={(e) => e.stopPropagation()}>
               <Button small icon={<ExternalLink size={13} />} onClick={() => void open(d)}>Open</Button>
               <Button small icon={<Download size={13} />} disabled={busy === d.id} onClick={() => void download(d)}>
                 {busy === d.id ? 'Downloading…' : 'Download'}
@@ -99,6 +111,7 @@ export function SavedDocumentsList({ documents, showProject }: { documents: Save
               <IconButton label="Delete saved PDF" onClick={() => void remove(d)}><Trash2 size={13} /></IconButton>
             </div>
           </div>
+          <ChevronRight size={15} className="ll-row-chevron" style={{ alignSelf: 'center' }} aria-hidden="true" />
         </div>
       ))}
     </div>
@@ -113,8 +126,8 @@ export function SavedDocumentsSection() {
   if (!signedIn) return null;
   return (
     <Section id="crm-saved-documents" title="Saved documents" summary={documents.length ? `${documents.length} saved` : undefined}>
-      {loading && !documents.length && <div className="tip">Looking for saved PDFs…</div>}
-      {error && <div className="tip">Couldn't load saved PDFs: {error}</div>}
+      {loading && !documents.length && <ListSkeleton rows={2} label="Looking for saved PDFs" />}
+      {error && <EmptyState icon={<FileText size={16} />} title="Couldn't load saved PDFs" text={error} tone="error" />}
       {!loading && !error && !documents.length && (
         <div className="tip">No saved PDFs yet. Each proposal PDF, nursery order, crew sheet and plan set you make for this design is kept here with its quote number.</div>
       )}
@@ -133,10 +146,14 @@ export function ClientSavedDocuments({ clientId, projectIds }: { clientId: strin
       <div className="home-section-label" style={{ marginTop: 14 }}>
         <FileText size={12} /> Saved proposals &amp; PDFs ({documents.length})
       </div>
-      {loading && !documents.length && <div className="tip">Looking for saved PDFs…</div>}
-      {error && <div className="tip">Couldn't load saved PDFs: {error}</div>}
+      {loading && !documents.length && <ListSkeleton rows={2} label="Looking for saved PDFs" />}
+      {error && <EmptyState icon={<FileText size={16} />} title="Couldn't load saved PDFs" text={error} tone="error" />}
       {!loading && !error && !documents.length && (
-        <div className="tip">No saved PDFs for this client yet. Proposal PDFs and crew sheets made from their designs are kept here.</div>
+        <EmptyState
+          icon={<FileText size={16} />}
+          title="No saved PDFs yet"
+          text="Proposal PDFs and crew sheets made from this client's designs are kept here automatically."
+        />
       )}
       <SavedDocumentsList documents={documents} showProject />
     </>

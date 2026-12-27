@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ClientRecord } from '../crm/types';
 import type { LeadsState } from '../cloud/leads';
 import { costRangeText, leadAddress, leadIsUnread, matchClient, replyMailto, type Lead, type LeadStatus } from '../cloud/leadModel';
-import { EmptyState, cx } from './kit';
+import { EmptyState, ListSkeleton, SpringPill, StatusBadge, cx } from './kit';
 
 const dateFmt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const KIND_LABEL: Record<string, string> = { yard: 'Their yard', inspiration: 'Inspiration', plan: 'Plan or sketch', other: 'Photo' };
@@ -55,7 +55,14 @@ export function LeadsView(p: LeadsViewProps) {
     <EmptyState icon={icon} title={title} text={text} tone={tone} />
   );
 
-  if (s.status === 'loading') return note(<Loader2 size={20} className="spin" />, 'Loading leads…', 'Checking for estimate requests from your website.');
+  if (s.status === 'loading') {
+    return (
+      <div className="fv leads" aria-label="Leads">
+        <div className="fv-meta" role="status">Loading leads…</div>
+        <ListSkeleton rows={3} label="Loading leads" />
+      </div>
+    );
+  }
   if (s.status === 'signed-out') return note(<Lock size={20} />, 'Sign in to see leads', 'Estimate requests from your website form show up here for your account.');
   if (s.status === 'denied') return note(<Lock size={20} />, 'Leads aren’t available', 'Your account isn’t allowed to read leads. Ask an admin to check your access.', 'error');
   if (s.status === 'error') return note(<AlertTriangle size={20} />, 'Couldn’t load leads', s.message, 'error');
@@ -84,11 +91,27 @@ export function LeadsView(p: LeadsViewProps) {
         </div>
       )}
       <div className="leads-tabs" role="tablist">
-        {tabs.map((t) => (
-          <button key={t.id} role="tab" aria-selected={tab === t.id} className={cx('chip', tab === t.id && 'active')} onClick={() => setTab(t.id)}>
-            {t.label}{counts[t.id] > 0 && <span className={cx('leads-tab-count', t.id === 'new' && unread > 0 && 'unread')} title={t.id === 'new' && unread > 0 ? `${unread} unread` : undefined}>{counts[t.id]}</span>}
-          </button>
-        ))}
+        {tabs.map((t) => {
+          const active = tab === t.id;
+          return (
+            <button
+              type="button"
+              key={t.id}
+              role="tab"
+              aria-selected={active}
+              className={cx('stage-pill', active && 'active')}
+              onClick={() => setTab(t.id)}
+            >
+              {active && <SpringPill layoutId="leads-tab-pill" variant="soft" pill />}
+              {t.label}
+              {counts[t.id] > 0 && (
+                <span className={cx('leads-tab-count', t.id === 'new' && unread > 0 && 'unread')} title={t.id === 'new' && unread > 0 ? `${unread} unread` : undefined}>
+                  {counts[t.id]}
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
       {s.items.length === 0 && !s.offline
         ? note(<Inbox size={20} />, 'No leads yet', 'Estimate requests from your website form land here. Set the form up in Settings → Integrations & AI.')
@@ -145,7 +168,15 @@ function LeadCard(props: LeadsViewProps & { lead: Lead; offline: boolean }) {
   }, [unread, onSeen, lead]);
 
   return (
-    <li ref={ref} className={cx('fv-item lead-item', unread && 'is-unread')} data-lead={lead.id} onClick={unread && onSeen ? () => onSeen(lead) : undefined}>
+    <li
+      ref={ref}
+      className={cx('fv-item lead-item', unread && 'is-unread', (lead.message || (unread && onSeen)) && 'is-clickable')}
+      data-lead={lead.id}
+      onClick={() => {
+        if (unread && onSeen) onSeen(lead);
+        else if (lead.message) setShowMessage((v) => !v);
+      }}
+    >
       <div className="fv-ic"><Inbox size={16} /></div>
       <div className="fv-body">
         <div className="fv-title">
@@ -204,7 +235,7 @@ function LeadCard(props: LeadsViewProps & { lead: Lead; offline: boolean }) {
         <LeadReply {...props} />
 
         {lead.message && (
-          <div className="lead-message">
+          <div className="lead-message" onClick={(e) => e.stopPropagation()}>
             <button className="link-btn" onClick={() => setShowMessage((v) => !v)}>{showMessage ? 'Hide their message' : 'Show their message'}</button>
             {showMessage && <blockquote>{lead.message}</blockquote>}
           </div>
@@ -216,7 +247,7 @@ function LeadCard(props: LeadsViewProps & { lead: Lead; offline: boolean }) {
         )}
         {err && <div className="fv-error" role="alert"><AlertTriangle size={12} /> {err}</div>}
       </div>
-      <div className="fv-actions lead-actions">
+      <div className="fv-actions lead-actions" onClick={(e) => e.stopPropagation()}>
         {lead.status === 'new' ? (
           <>
             <button className="btn btn-sm btn-primary" disabled={isBusy || offline} onClick={() => onAccept(lead, match)}>
@@ -233,7 +264,7 @@ function LeadCard(props: LeadsViewProps & { lead: Lead; offline: boolean }) {
           </>
         ) : (
           <>
-            <span className="fv-badge"><CheckCircle2 size={12} /> Accepted</span>
+            <StatusBadge tone="quiet" icon={<CheckCircle2 size={12} color="var(--success-text)" />}>Accepted</StatusBadge>
             {props.captureOn && address && props.onCapture && (
               <button className="btn btn-sm btn-primary" disabled={offline} onClick={() => props.onCapture!(lead)} title="Capture the property; its design opens with the concepts ready to build">
                 <Camera size={13} /> Capture property
@@ -242,6 +273,7 @@ function LeadCard(props: LeadsViewProps & { lead: Lead; offline: boolean }) {
           </>
         )}
       </div>
+      <ChevronRight size={15} className="ll-row-chevron" style={{ marginTop: 8 }} aria-hidden="true" />
     </li>
   );
 }
@@ -260,7 +292,7 @@ function LeadConcepts({ lead, fileUrls = {}, working = {}, offline, onRedraft }:
   const aerial = d.look.aerialPath ? fileUrls[d.look.aerialPath] : undefined;
   const street = d.look.streetPath ? fileUrls[d.look.streetPath] : undefined;
   return (
-    <div className="lead-concepts">
+    <div className="lead-concepts" onClick={(e) => e.stopPropagation()}>
       <div className="lead-concepts-head">
         <button
           type="button"
@@ -350,7 +382,7 @@ function LeadReply({ lead, working = {}, offline, onDraftReply, onCopy }: LeadsV
   const value = text ?? lead.replyDraft;
   if (!lead.replyDraft) {
     return (
-      <div className="lead-row-actions">
+      <div className="lead-row-actions" onClick={(e) => e.stopPropagation()}>
         <button className="btn btn-sm" disabled={drafting || offline} onClick={() => onDraftReply(lead)}>
           {drafting ? <Loader2 size={13} className="spin" /> : <Mail size={13} />} {drafting ? 'Drafting a reply…' : 'Draft a reply'}
         </button>
@@ -358,7 +390,7 @@ function LeadReply({ lead, working = {}, offline, onDraftReply, onCopy }: LeadsV
     );
   }
   return (
-    <div className="lead-reply">
+    <div className="lead-reply" onClick={(e) => e.stopPropagation()}>
       <div className="lead-concepts-head">
         <span><Mail size={12} /> Reply to {lead.email}</span>
         <span className="lead-draft-tag">Not sent</span>

@@ -15,6 +15,7 @@ import {
   Layers,
   X,
   Check,
+  ChevronRight,
 } from 'lucide-react';
 import {
   LEAD_SOURCES,
@@ -32,7 +33,7 @@ import { duplicateProjectAsOption, type ProjectMeta, openAndKeep } from '../app/
 import { store } from '../app/store';
 import { newProject } from '../model/defaults';
 import { fmtMoney } from '../lib/units';
-import { EmptyState, cx, requestConfirm } from '../ui/kit';
+import { EmptyState, ViewTransition, cx, requestConfirm } from '../ui/kit';
 import { edition } from '@landscapelogics/edition';
 import { currentUser } from '../cloud/auth';
 import { findShareForClient, setShareRevoked } from '../share/shareCloud';
@@ -280,6 +281,7 @@ export function ClientDirectory({
                     <span className="client-opt-count">{opts.length} opt{opts.length === 1 ? '' : 's'}</span>
                     {maxEst > 0 && <span className="client-est">{fmtMoney(maxEst)}</span>}
                   </div>
+                  <ChevronRight size={14} className="ll-row-chevron" aria-hidden="true" />
                 </button>
               );
             })
@@ -289,6 +291,7 @@ export function ClientDirectory({
 
       {/* Right Client Detail & Multi-Option Comparison Column */}
       <div className="clients-detail-col">
+        <ViewTransition viewKey={editing ? `edit-${editing.id ?? 'new'}` : activeClient ? `client-${activeClient.id}` : 'none'}>
         {editing ? (
           <form className="client-form" onSubmit={(e) => void handleSaveClient(e)}>
             <div className="client-detail-head">
@@ -526,6 +529,7 @@ export function ClientDirectory({
             }
           />
         )}
+        </ViewTransition>
       </div>
     </div>
   );

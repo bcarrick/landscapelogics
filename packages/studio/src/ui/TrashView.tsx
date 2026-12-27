@@ -1,6 +1,6 @@
 // Home → Trash: projects and clients deleted in the last 30 days, with Restore and Delete forever.
 import { useEffect, useState } from 'react';
-import { Kanban, RotateCcw, Trash2, Users } from 'lucide-react';
+import { ChevronRight, Kanban, RotateCcw, Trash2, Users } from 'lucide-react';
 import { store } from '../app/store';
 import {
   TRASH_DAYS,
@@ -15,7 +15,7 @@ import {
 } from '../app/trash';
 import { onProjectListChange } from '../app/persistence';
 import { onClientListChange } from '../crm/clients';
-import { EmptyState, requestConfirm } from './kit';
+import { EmptyState, ListSkeleton, StatusBadge, requestConfirm } from './kit';
 
 
 function fmtDate(ms: number) {
@@ -123,7 +123,9 @@ export function TrashView({ query, onRestored }: { query: string; onRestored?: (
           </button>
         )}
       </div>
-      {items === null ? null : shown.length === 0 ? (
+      {items === null ? (
+        <ListSkeleton rows={3} label="Loading Trash" />
+      ) : shown.length === 0 ? (
         <EmptyState
           icon={<Trash2 size={20} />}
           title={items.length === 0 ? 'The Trash is empty' : 'Nothing matches your search'}
@@ -135,33 +137,59 @@ export function TrashView({ query, onRestored }: { query: string; onRestored?: (
         />
       ) : (
         <div className="file-list">
-          {shown.map((item) => (
-            <div key={item.key} className="file-row" style={{ cursor: 'default' }}>
-              {item.thumb ? (
-                <img src={item.thumb} alt="" style={{ width: 44, height: 30, objectFit: 'cover', borderRadius: 4 }} />
-              ) : item.kind === 'project' ? (
-                <Kanban size={16} color="var(--text-3)" />
-              ) : (
-                <Users size={16} color="var(--text-3)" />
-              )}
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div className="file-row-name">{item.name}</div>
-                <div className="file-row-meta">
-                  {item.kind === 'project' ? 'Project' : 'Client'}
-                  {item.detail ? ` · ${item.detail}` : ''}
+          {shown.map((item) => {
+            const left = trashDaysLeft(item.expiresAt, now);
+            const expiringSoon = left <= 3;
+            return (
+              <div
+                key={item.key}
+                role="button"
+                tabIndex={0}
+                className="file-row interactive-row"
+                onClick={() => busy === null && void restore(item)}
+                onKeyDown={(e) => {
+                  if ((e.key === 'Enter' || e.key === ' ') && busy === null) {
+                    e.preventDefault();
+                    void restore(item);
+                  }
+                }}
+                title={`Click to restore "${item.name}"`}
+              >
+                {item.thumb ? (
+                  <img src={item.thumb} alt="" style={{ width: 44, height: 30, objectFit: 'cover', borderRadius: 5 }} />
+                ) : item.kind === 'project' ? (
+                  <Kanban size={16} color="var(--text-3)" />
+                ) : (
+                  <Users size={16} color="var(--text-3)" />
+                )}
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div className="file-row-name">{item.name}</div>
+                  <div className="file-row-meta">
+                    {item.kind === 'project' ? 'Project' : 'Client'}
+                    {item.detail ? ` · ${item.detail}` : ''}
+                  </div>
                 </div>
+                {expiringSoon ? (
+                  <StatusBadge tone="warn" title={`Deleted ${fmtDate(item.trashedAt)}`}>
+                    {daysLeft(item, now)}
+                  </StatusBadge>
+                ) : (
+                  <div className="file-row-meta" title={`Deleted ${fmtDate(item.trashedAt)}`}>
+                    Deleted {fmtDate(item.trashedAt)} · {daysLeft(item, now)}
+                  </div>
+                )}
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={(e) => e.stopPropagation()}>
+                  <button type="button" className="btn btn-sm" disabled={busy !== null} onClick={() => void restore(item)}>
+                    <RotateCcw size={12} /> Restore
+                  </button>
+                  <button type="button" className="btn btn-sm btn-danger" disabled={busy !== null} onClick={() => void deleteForever(item)}>
+                    Delete forever
+                  </button>
+                </div>
+                <ChevronRight size={15} className="ll-row-chevron" aria-hidden="true" />
               </div>
-              <div className="file-row-meta" title={`Deleted ${fmtDate(item.trashedAt)}`}>
-                Deleted {fmtDate(item.trashedAt)} · {daysLeft(item, now)}
-              </div>
-              <button className="btn btn-sm" disabled={busy !== null} onClick={() => void restore(item)}>
-                <RotateCcw size={12} /> Restore
-              </button>
-              <button className="btn btn-sm btn-danger" disabled={busy !== null} onClick={() => void deleteForever(item)}>
-                Delete forever
-              </button>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </>

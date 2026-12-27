@@ -1,11 +1,12 @@
 // The Field visits list and its loading / signed-out / denied / error / empty / offline states. Purely
 // presentational (no Firebase or storage imports), so tests/unit renders it directly. Container: FieldVisits.tsx.
-import { AlertTriangle, CheckCircle2, CloudOff, Download, ExternalLink, Link2, Link2Off, Loader2, Lock, Smartphone } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronRight, CloudOff, Download, ExternalLink, Link2, Link2Off, Loader2, Lock, Smartphone } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { ProjectMeta } from '../app/persistence';
 import type { FieldVisitsState } from '../cloud/fieldVisits';
 import { importedProjectId, projectIdForVisit, resolveLink, visitIsUnread, type FieldVisit } from '../cloud/fieldVisitModel';
 import { stageMeta } from '../crm/types';
+import { EmptyState, ListSkeleton, StatusBadge, cx } from './kit';
 
 const dateFmt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -33,14 +34,17 @@ export interface FieldVisitsViewProps {
 
 export function FieldVisitsView({ state: s, projects, query, busy, errors, onImport, onOpenProject }: FieldVisitsViewProps) {
   const note = (icon: ReactNode, title: string, text: string, tone: 'muted' | 'error' = 'muted') => (
-    <div className={`fv-empty${tone === 'error' ? ' fv-empty-error' : ''}`} role={tone === 'error' ? 'alert' : 'status'}>
-      <div className="fv-empty-ic">{icon}</div>
-      <h3>{title}</h3>
-      <p>{text}</p>
-    </div>
+    <EmptyState icon={icon} title={title} text={text} tone={tone} />
   );
 
-  if (s.status === 'loading') return note(<Loader2 size={20} className="spin" />, 'Loading field visits…', 'Checking for visits saved from Landscape Logics Field.');
+  if (s.status === 'loading') {
+    return (
+      <div className="fv" aria-label="Field visits">
+        <div className="fv-meta" role="status">Loading field visits…</div>
+        <ListSkeleton rows={3} label="Loading field visits" />
+      </div>
+    );
+  }
   if (s.status === 'signed-out') return note(<Lock size={20} />, 'Sign in to see field visits', 'Visits saved in Landscape Logics Field show up here for the account that saved them.');
   if (s.status === 'denied') return note(<Lock size={20} />, 'Field visits aren’t available', 'Your account isn’t allowed to read field visits. Ask an admin to check your access.', 'error');
   if (s.status === 'error') return note(<AlertTriangle size={20} />, 'Couldn’t load field visits', s.message, 'error');
@@ -66,15 +70,24 @@ export function FieldVisitsView({ state: s, projects, query, busy, errors, onImp
       {s.items.length === 0 && !s.offline
         ? note(<Smartphone size={20} />, 'No field visits yet', 'Visits saved in Landscape Logics Field on a phone show up here and in your projects by themselves.')
         : rows.length === 0 && q
-          ? <div className="empty" style={{ padding: 24 }}>No visits match “{query}”.</div>
+          ? note(<Smartphone size={18} />, `No visits match “${query}”`, 'Try searching by visit title, linked project, or client name.')
           : (
             <ul className="fv-list">
               {rows.map(({ v, link, importedId, projectId }) => {
                 const isBusy = !!busy[importedId];
                 const err = errors[importedId];
                 const unread = visitIsUnread(v);
+                const rowClick = () => {
+                  if (projectId) onOpenProject(projectId);
+                  else if (!isBusy && !s.offline) onImport(v);
+                };
                 return (
-                  <li key={v.id} className="fv-item" data-visit={v.id}>
+                  <li
+                    key={v.id}
+                    className={cx('fv-item', unread && 'is-unread', (projectId || (!isBusy && !s.offline)) && 'is-clickable')}
+                    data-visit={v.id}
+                    onClick={rowClick}
+                  >
                     <div className="fv-ic"><Smartphone size={16} /></div>
                     <div className="fv-body">
                       <div className="fv-title">
@@ -88,7 +101,14 @@ export function FieldVisitsView({ state: s, projects, query, busy, errors, onImp
                         {link.kind === 'linked' ? (
                           <>
                             <Link2 size={12} /> Linked to{' '}
-                            <button className="link-btn" onClick={() => onOpenProject(link.project.id)} title="Open the linked CRM project">
+                            <button
+                              className="link-btn"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onOpenProject(link.project.id);
+                              }}
+                              title="Open the linked CRM project"
+                            >
                               {link.project.name}
                             </button>
                             {link.project.client && <span> · {link.project.client}</span>}
@@ -106,19 +126,20 @@ export function FieldVisitsView({ state: s, projects, query, busy, errors, onImp
                       </div>
                       {err && <div className="fv-error" role="alert"><AlertTriangle size={12} /> {err}</div>}
                     </div>
-                    <div className="fv-actions">
+                    <div className="fv-actions" onClick={(e) => e.stopPropagation()}>
                       {projectId ? (
                         <>
-                          <span className="fv-badge"><CheckCircle2 size={12} /> In your projects</span>
-                          <button className="btn btn-sm" onClick={() => onOpenProject(projectId)}>
+                          <StatusBadge tone="quiet" icon={<CheckCircle2 size={12} color="var(--success-text)" />}>In your projects</StatusBadge>
+                          <button type="button" className="btn btn-sm" onClick={() => onOpenProject(projectId)}>
                             <ExternalLink size={13} /> Open design
                           </button>
                         </>
                       ) : (
-                        <button className="btn btn-sm btn-primary" disabled={isBusy || s.offline} onClick={() => onImport(v)} title="Visits are added to your projects by themselves; this adds this one now.">
+                        <button type="button" className="btn btn-sm btn-primary" disabled={isBusy || s.offline} onClick={() => onImport(v)} title="Visits are added to your projects by themselves; this adds this one now.">
                           {isBusy ? <Loader2 size={13} className="spin" /> : <Download size={13} />} {isBusy ? 'Adding…' : err ? 'Try again' : 'Add now'}
                         </button>
                       )}
+                      <ChevronRight size={15} className="ll-row-chevron" aria-hidden="true" />
                     </div>
                   </li>
                 );

@@ -31,7 +31,7 @@ import { copiedProjectCrm } from '../crm/types';
 import type { Project } from '../model/types';
 import { uid } from '../lib/random';
 import { Modal } from './Dialogs';
-import { Button, IconButton, TextInput, requestConfirm } from './kit';
+import { Button, EmptyState, IconButton, ListSkeleton, StatusBadge, TextInput, requestConfirm } from './kit';
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const when = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -187,9 +187,15 @@ export function VersionHistoryDialog({ onClose }: { onClose: () => void }) {
           <div className="tip">
             Your changes are kept here by themselves as you work, at most one every {Math.round(CHANGE_INTERVAL_MS / 60000)} minutes. A version is also kept each time you make a client proposal PDF or publish a homeowner link. Every change stays for {KEEP_EVERY_CHANGE_DAYS} days, then the last one of each day stays for a year ({KEEP_DAILY_CHANGE_DAYS} days). It's all in your account, so the web app, Windows and the Mac see the same history.
           </div>
-          {loading && !versions.length && <div className="tip">Loading the history…</div>}
-          {error && <div className="tip">Couldn't load the history: {error}</div>}
-          {!loading && !error && !versions.length && <div className="tip">No history yet. Changes show here once you start editing.</div>}
+          {loading && !versions.length && <ListSkeleton rows={3} label="Loading version history" />}
+          {error && <EmptyState icon={<History size={18} />} title="Couldn't load version history" text={error} tone="error" />}
+          {!loading && !error && !versions.length && (
+            <EmptyState
+              icon={<History size={18} />}
+              title="No history yet"
+              text="Changes save automatically as you work, and whenever you generate a proposal PDF or publish a homeowner link."
+            />
+          )}
           <div className="version-list">
             {days.map((day) => {
               const expanded = open.has(day.key);
@@ -210,16 +216,31 @@ export function VersionHistoryDialog({ onClose }: { onClose: () => void }) {
                   {expanded && (
                     <div className="capture-data-list">
                       {day.entries.map((v) => (
-                        <div key={v.id} className="capture-data-item version-item">
+                        <div
+                          key={v.id}
+                          role="button"
+                          tabIndex={0}
+                          className="capture-data-item version-item interactive-row"
+                          onClick={() => !busy && void restore(v)}
+                          onKeyDown={(e) => {
+                            if ((e.key === 'Enter' || e.key === ' ') && !busy) {
+                              e.preventDefault();
+                              void restore(v);
+                            }
+                          }}
+                        >
                           <div className="saved-doc-icon">{v.reason === 'change' ? <Pencil size={16} /> : <History size={18} />}</div>
                           <div className="capture-data-info">
-                            <div className="capture-data-title">{v.reason === 'change' ? `Changes at ${time(v.createdAt)}` : versionTitle(v)}</div>
-                            <div className="muted">
+                            <div className="capture-data-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                              <span>{v.reason === 'change' ? `Changes at ${time(v.createdAt)}` : versionTitle(v)}</span>
+                              {v.reason === 'conflict' && <StatusBadge tone="warn">Sync clash</StatusBadge>}
+                            </div>
+                            <div className="muted tabular-nums">
                               {v.reason === 'change' ? '' : `${time(v.createdAt)} · `}
                               {v.label && v.reason !== 'change' ? `${versionReasonLabel(v.reason)} · ` : ''}
                               {`${objectsText(v.objects, v.reason === 'conflict' ? undefined : deltas.get(v.id))} · ${formatBytes(v.bytes)}`}
                             </div>
-                            <div className="capture-data-actions">
+                            <div className="capture-data-actions" onClick={(e) => e.stopPropagation()}>
                               <Button small icon={<RotateCcw size={13} />} disabled={!!busy} onClick={() => restore(v)}>
                                 {busy === v.id ? 'Restoring…' : 'Restore'}
                               </Button>
@@ -232,6 +253,7 @@ export function VersionHistoryDialog({ onClose }: { onClose: () => void }) {
                               <IconButton label="Delete from history" disabled={!!busy} onClick={() => remove(v)}><Trash2 size={13} /></IconButton>
                             </div>
                           </div>
+                          <ChevronRight size={15} className="ll-row-chevron" style={{ alignSelf: 'center' }} aria-hidden="true" />
                         </div>
                       ))}
                     </div>

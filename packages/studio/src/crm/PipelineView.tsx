@@ -36,7 +36,7 @@ import { restoreTrashItem, trashKey, trashProject, TRASH_DAYS } from '../app/tra
 import { store } from '../app/store';
 import { useMobileLayout } from '../ui/device';
 import { fmtMoney } from '../lib/units';
-import { IconButton, cx } from '../ui/kit';
+import { EmptyState, SpringPill, ViewTransition, cx } from '../ui/kit';
 import { optionCountLabel, readOpenStacks, stackMembersOf, stackProjects, writeOpenStack } from './projectStacks';
 
 /** "Edited just now", "Edited 5 min ago", "Edited yesterday", "Edited Mar 3". */
@@ -544,21 +544,28 @@ export function PipelineView({
       {/* Filter Pills + Grid/Kanban Switcher + Export */}
       <div className="pipeline-toolbar">
         {pipeline ? (
-        <div className="pipeline-filters">
+        <div className="pipeline-filters" role="group" aria-label="Filter projects by stage">
           <button
+            type="button"
             className={cx('stage-pill', statusFilter === 'all' && 'active')}
+            aria-pressed={statusFilter === 'all'}
             onClick={() => setStatusFilter('all')}
           >
-            All ({live.length})
+            {statusFilter === 'all' && <SpringPill layoutId="pipeline-filter-pill" variant="soft" pill />}
+            All <span className="stage-count">{live.length}</span>
           </button>
           {PIPELINE_STAGES.filter((s) => s.id !== 'archived' || (kpis.byStatus.archived ?? 0) > 0).map((s) => {
             const count = kpis.byStatus[s.id] ?? 0;
+            const active = statusFilter === s.id;
             return (
               <button
+                type="button"
                 key={s.id}
-                className={cx('stage-pill', statusFilter === s.id && 'active')}
-                onClick={() => setStatusFilter(statusFilter === s.id ? 'all' : s.id)}
+                className={cx('stage-pill', active && 'active')}
+                aria-pressed={active}
+                onClick={() => setStatusFilter(active ? 'all' : s.id)}
               >
+                {active && <SpringPill layoutId="pipeline-filter-pill" variant="soft" pill />}
                 <span className="stage-dot" style={{ background: s.color }} />
                 {s.short}
                 {count > 0 && <span className="stage-count">{count}</span>}
@@ -584,14 +591,17 @@ export function PipelineView({
           <div style={{ position: 'relative' }}>
             <button
               ref={exportBtnRef}
+              type="button"
               className="btn btn-sm"
+              aria-haspopup="menu"
+              aria-expanded={exportOpen}
               onClick={() => setExportOpen((v) => !v)}
               title="Export Pipeline & Clients CSV for Jobber, QuickBooks, HubSpot, or Excel"
             >
               <Download size={13} /> Export CRM
             </button>
             {exportOpen && (
-              <AnchoredMenu anchorRef={exportBtnRef} className="crm-export-menu" role="menu" closeOnMouseLeave onClose={() => setExportOpen(false)}>
+              <AnchoredMenu anchorRef={exportBtnRef} className="crm-export-menu" role="menu" ariaLabel="Export CRM" closeOnMouseLeave onClose={() => setExportOpen(false)}>
                 {(
                   [
                     ['jobber', 'Jobber (Clients CSV)'],
@@ -602,6 +612,8 @@ export function PipelineView({
                 ).map(([pid, label]) => (
                   <button
                     key={pid}
+                    type="button"
+                    role="menuitem"
                     className="crm-export-opt"
                     onClick={() => {
                       setExportOpen(false);
@@ -617,12 +629,14 @@ export function PipelineView({
 
           )}
           {pipeline && !mobile && (
-          <div className="view-toggle">
-            <button className={cx(layout === 'grid' && 'active')} onClick={() => setLayout('grid')} title="Card grid view">
+          <div className="view-toggle" role="group" aria-label="Project layout">
+            <button type="button" className={cx(layout === 'grid' && 'active')} aria-pressed={layout === 'grid'} onClick={() => setLayout('grid')} title="Card grid view">
+              {layout === 'grid' && <SpringPill layoutId="pipeline-view-pill" variant="surface" />}
               <LayoutGrid size={13} style={{ verticalAlign: -2, marginRight: 4 }} />
               Grid
             </button>
-            <button className={cx(layout === 'kanban' && 'active')} onClick={() => setLayout('kanban')} title="Drag-and-drop Pipeline board">
+            <button type="button" className={cx(layout === 'kanban' && 'active')} aria-pressed={layout === 'kanban'} onClick={() => setLayout('kanban')} title="Drag-and-drop Pipeline board">
+              {layout === 'kanban' && <SpringPill layoutId="pipeline-view-pill" variant="surface" />}
               <Kanban size={13} style={{ verticalAlign: -2, marginRight: 4 }} />
               Pipeline
             </button>
@@ -631,15 +645,30 @@ export function PipelineView({
         </div>
       </div>
 
-      {/* Empty state */}
+      {/* Empty state / Grid <-> Kanban Animated Swap */}
       {projects.length === 0 ? (
-        <div className="empty">
-          No saved projects yet. Create a new document, capture a property, or load the Sample Backyard to start your pipeline.
-        </div>
-      ) : layout === 'grid' || mobile ? (
-        filtered.length === 0 ? (
-          <div className="empty">No projects match this filter or search.</div>
-        ) : (
+        <EmptyState
+          icon={<LayoutGrid size={18} />}
+          title="No saved projects yet"
+          text="Create a new project, capture a property from an address, or load the sample backyard to start your pipeline."
+        />
+      ) : (
+        <ViewTransition viewKey={mobile ? 'grid' : layout}>
+          {layout === 'grid' || mobile ? (
+            filtered.length === 0 ? (
+              <EmptyState
+                icon={<LayoutGrid size={18} />}
+                title="No matching projects"
+                text="Clear the current stage filter or search term to see all projects."
+                action={
+                  statusFilter !== 'all' ? (
+                    <button type="button" className="btn btn-sm" onClick={() => setStatusFilter('all')}>
+                      Show all projects
+                    </button>
+                  ) : undefined
+                }
+              />
+            ) : (
           <div className="recent-grid">
             {stacked.map((item) => {
               if (item.kind === 'single') return renderCard(item.meta);
@@ -782,6 +811,8 @@ export function PipelineView({
           })}
         </div>
         </>
+      )}
+        </ViewTransition>
       )}
     </div>
   );

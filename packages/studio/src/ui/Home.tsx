@@ -49,7 +49,7 @@ import {
   type DirEntryInfo,
 } from '@landscapelogics/platform';
 import { buildDemoProject } from '../demo/demo';
-import { IconButton, SearchInput, EmptyState, cx } from './kit';
+import { IconButton, SearchInput, EmptyState, ProjectGridSkeleton, SpringPill, ViewTransition, cx } from './kit';
 import { BrandMark } from './BrandMark';
 import { useFeature } from '../app/featureState';
 import { AssistantsButton } from '../agent/AssistantsMenu';
@@ -365,7 +365,9 @@ export function Home() {
         </div>
 
         <button
+          type="button"
           className={cx('home-nav-item', activeNav === 'recents' && 'active')}
+          aria-current={activeNav === 'recents' ? 'page' : undefined}
           onClick={() => {
             setActiveNav('recents');
             setDirPath(null);
@@ -373,6 +375,7 @@ export function Home() {
             setQuery('');
           }}
         >
+          {activeNav === 'recents' && <SpringPill layoutId="home-nav-pill" variant="soft" className="home-nav-pill" />}
           <LayoutGrid size={15} />
           <span className="grow" style={{ textAlign: 'left' }}>Projects</span>
           {recents.length > 0 && <span className="nav-count">{recents.length}</span>}
@@ -380,7 +383,9 @@ export function Home() {
 
         {estimates && (
         <button
+          type="button"
           className={cx('home-nav-item', activeNav === 'clients' && 'active')}
+          aria-current={activeNav === 'clients' ? 'page' : undefined}
           onClick={() => {
             setActiveNav('clients');
             setDirPath(null);
@@ -388,6 +393,7 @@ export function Home() {
             setQuery('');
           }}
         >
+          {activeNav === 'clients' && <SpringPill layoutId="home-nav-pill" variant="soft" className="home-nav-pill" />}
           <Users size={15} />
           <span className="grow" style={{ textAlign: 'left' }}>Clients</span>
           {clients.length > 0 && <span className="nav-count">{clients.length}</span>}
@@ -396,7 +402,9 @@ export function Home() {
 
         {estimates && leadsInbox && (
           <button
+            type="button"
             className={cx('home-nav-item', activeNav === 'leads' && 'active')}
+            aria-current={activeNav === 'leads' ? 'page' : undefined}
             onClick={() => {
               setActiveNav('leads');
               setDirPath(null);
@@ -404,6 +412,7 @@ export function Home() {
               setQuery('');
             }}
           >
+            {activeNav === 'leads' && <SpringPill layoutId="home-nav-pill" variant="soft" className="home-nav-pill" />}
             <Inbox size={15} />
             <span className="grow" style={{ textAlign: 'left' }}>Leads</span>
             {newLeads > 0 && <span className="nav-count unread" title={`${newLeads} unread`}>{newLeads}</span>}
@@ -412,7 +421,9 @@ export function Home() {
 
         {fieldVisitsOn && fieldInbox && (
           <button
+            type="button"
             className={cx('home-nav-item', activeNav === 'field-visits' && 'active')}
+            aria-current={activeNav === 'field-visits' ? 'page' : undefined}
             onClick={() => {
               setActiveNav('field-visits');
               setDirPath(null);
@@ -420,6 +431,7 @@ export function Home() {
               setQuery('');
             }}
           >
+            {activeNav === 'field-visits' && <SpringPill layoutId="home-nav-pill" variant="soft" className="home-nav-pill" />}
             <Smartphone size={15} />
             <span className="grow" style={{ textAlign: 'left' }}>Field visits</span>
             {newVisits > 0 && <span className="nav-count unread" title={`${newVisits} new from Field`}>{newVisits}</span>}
@@ -427,7 +439,9 @@ export function Home() {
         )}
 
         <button
+          type="button"
           className={cx('home-nav-item', activeNav === 'trash' && 'active')}
+          aria-current={activeNav === 'trash' ? 'page' : undefined}
           onClick={() => {
             setActiveNav('trash');
             setDirPath(null);
@@ -435,6 +449,7 @@ export function Home() {
             setQuery('');
           }}
         >
+          {activeNav === 'trash' && <SpringPill layoutId="home-nav-pill" variant="soft" className="home-nav-pill" />}
           <Trash2 size={15} />
           <span className="grow" style={{ textAlign: 'left' }}>Trash</span>
           {trashCount > 0 && <span className="nav-count">{trashCount}</span>}
@@ -445,11 +460,14 @@ export function Home() {
             <div className="home-side-group">Locations</div>
             {quickFolders.map((f) => (
               <button
+                type="button"
                 key={f.id}
                 className={cx('home-nav-item', activeNav === f.id && 'active')}
+                aria-current={activeNav === f.id ? 'page' : undefined}
                 onClick={() => selectFolder(f)}
                 title={f.path}
               >
+                {activeNav === f.id && <SpringPill layoutId="home-nav-pill" variant="soft" className="home-nav-pill" />}
                 {folderIcon(f.id)}
                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.name}</span>
               </button>
@@ -518,13 +536,9 @@ export function Home() {
         </header>
 
         <div className="home-content">
+          <ViewTransition viewKey={activeNav}>
           {activeNav === 'recents' && !loaded ? (
-            <div className="home-skeleton-grid" aria-label="Loading projects" role="status">
-              <div className="home-skeleton-card" />
-              <div className="home-skeleton-card" />
-              <div className="home-skeleton-card" />
-              <div className="home-skeleton-card" />
-            </div>
+            <ProjectGridSkeleton cards={6} showKpis={estimates} />
           ) : activeNav === 'recents' && recents.length === 0 ? (
             <Welcome />
           ) : activeNav === 'recents' ? (
@@ -613,7 +627,7 @@ export function Home() {
                     return (
                       <div
                         key={entry.path}
-                        className={cx('file-row', sel && 'selected')}
+                        className={cx('file-row interactive-row', sel && 'selected')}
                         onClick={() => setSelectedPath(entry.path)}
                         onDoubleClick={() => {
                           if (entry.is_dir) void loadDir(entry.path, true);
@@ -678,6 +692,7 @@ export function Home() {
               )}
             </>
           )}
+          </ViewTransition>
         </div>
         {viewerIndex !== null && images[viewerIndex] && (
           <ImageViewer images={images} index={viewerIndex} onIndex={setViewerIndex} onClose={() => setViewerIndex(null)} />

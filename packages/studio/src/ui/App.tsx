@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import { X } from 'lucide-react';
 import { store, useStore } from '../app/store';
 import { closeAppFlow, isCloseBypassed } from '../app/commands';
 import { flushSave } from '../app/persistence';
@@ -13,7 +15,7 @@ import './modern.css';
 import './mobile.css';
 import { useStudioTheme } from './useStudioTheme';
 import { Dialogs } from './Dialogs';
-import { PromptHost } from './kit';
+import { PromptHost, TOAST_TRANSITION } from './kit';
 import { PropertyCaptureHost } from '../gis/PropertyCaptureDialog';
 import { edition } from '@landscapelogics/edition';
 import { setAccountPrices } from '../data/smartData';
@@ -72,8 +74,10 @@ export function App() {
     };
   }, []);
 
+  const edgeOffset = mobile ? 14 : -12;
+
   return (
-    <>
+    <MotionConfig reducedMotion="user">
       {gate ?? (
         <>
           {screen === 'home' ? (
@@ -88,24 +92,44 @@ export function App() {
         </>
       )}
       <PromptHost />
-      <div className="toasts">
-        {toasts.map((t) => (
-          <div key={t.id} className={'toast ' + t.kind} role="status">
-            <span>{t.text}</span>
-            {t.action && (
+      <div className="toasts" role="region" aria-label="Notifications" aria-live="polite">
+        <AnimatePresence mode="popLayout" initial={false}>
+          {toasts.map((t) => (
+            <motion.div
+              key={t.id}
+              layout
+              initial={{ opacity: 0, y: edgeOffset, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: edgeOffset, scale: 0.96 }}
+              transition={TOAST_TRANSITION}
+              className={'toast ' + t.kind}
+              role={t.kind === 'error' ? 'alert' : 'status'}
+            >
+              <span>{t.text}</span>
+              {t.action && (
+                <button
+                  type="button"
+                  className="toast-action"
+                  onClick={() => {
+                    t.action!.run();
+                    store.dismissToast(t.id);
+                  }}
+                >
+                  {t.action.label}
+                </button>
+              )}
               <button
-                className="toast-action"
-                onClick={() => {
-                  t.action!.run();
-                  store.dismissToast(t.id);
-                }}
+                type="button"
+                className="toast-close"
+                aria-label="Dismiss notification"
+                onClick={() => store.dismissToast(t.id)}
               >
-                {t.action.label}
+                <X size={13} />
               </button>
-            )}
-          </div>
-        ))}
+            </motion.div>
+          ))}
+        </AnimatePresence>
       </div>
-    </>
+    </MotionConfig>
   );
 }
