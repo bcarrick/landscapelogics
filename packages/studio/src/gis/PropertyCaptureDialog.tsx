@@ -9,7 +9,7 @@ import { store, addObjects, useStore } from '../app/store';
 import { listProjects, openAndKeep, type ProjectMeta } from '../app/persistence';
 import { applyCaptureHandoff, type CaptureHandoff } from '../app/captureHandoff';
 import { edition } from '@landscapelogics/edition';
-import { Button, Dialog, Row, Segmented, Toggle } from '../ui/kit';
+import { Button, Dialog, Disclosure, Row, Segmented, Toggle, ViewTransition } from '../ui/kit';
 import { AnchoredMenu } from '../ui/AnchoredMenu';
 import {
   captureFolderFileCount,
@@ -652,8 +652,9 @@ export function PropertyCaptureDialog({
         )
       }
     >
+      <ViewTransition viewKey={phase === 'setup' ? 'setup' : 'progress'}>
       {phase === 'setup' ? (
-        <>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div className="tip" style={{ marginTop: 0 }}>
             Search a client&apos;s address and confirm the house on the aerial to build a ready-to-edit 3D property with terrain, lot lines, aerials, Street View, and an AI build prompt.
           </div>
@@ -763,6 +764,7 @@ export function PropertyCaptureDialog({
 
               <Row label="Detail level">
                 <Segmented<CoverageLevel>
+                  layoutId="capture-coverage-pill"
                   value={options.coverage}
                   onChange={(v) => setOptions({ ...options, coverage: v })}
                   options={[
@@ -773,17 +775,17 @@ export function PropertyCaptureDialog({
                 />
               </Row>
 
-              <details className="more-opts capture-sources-details">
-                <summary>
-                  Data sources ({[
-                    options.siteInfo && 'Parcels & 3DEP',
-                    options.aerial && 'Aerials',
-                    options.streetView && signedIn && 'Street View',
-                    options.google3d && signedIn && '3D views',
-                    options.lidar && isTauri() && 'LiDAR',
-                  ].filter(Boolean).join(' · ') || 'Custom'})
-                </summary>
-                <div className="more-body">
+              <Disclosure
+                title="Data sources"
+                summary={[
+                  options.siteInfo && 'Parcels & 3DEP',
+                  options.aerial && 'Aerials',
+                  options.streetView && signedIn && 'Street View',
+                  options.google3d && signedIn && '3D views',
+                  options.lidar && isTauri() && 'LiDAR',
+                ].filter(Boolean).join(' · ') || 'Custom'}
+                defaultOpen={false}
+              >
                   <Row label="Site & records">
                     <Toggle
                       value={options.siteInfo}
@@ -830,8 +832,7 @@ export function PropertyCaptureDialog({
                       label={signedIn ? 'Photorealistic 3D orbit views' : 'Photorealistic 3D views (sign in required)'}
                     />
                   </Row>
-                </div>
-              </details>
+              </Disclosure>
 
               {!signedIn && (options.streetView || options.googleSatellite || options.google3d) && (
                 <div className="tip" style={{ marginTop: -4 }}>
@@ -849,7 +850,7 @@ export function PropertyCaptureDialog({
                   </div>
                 </Row>
               )}
-            </>
+        </div>
           ) : (
             <CaptureProgressView
               phase={phase}
@@ -961,6 +962,7 @@ export function PropertyCaptureDialog({
 
             </CaptureProgressView>
           )}
+      </ViewTransition>
     </Dialog>
   );
 }

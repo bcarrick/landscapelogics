@@ -1,6 +1,6 @@
 // Space-Along-Path Tool: evenly space plants, path lights, bollards, or items along any path, wall, fence, or edge.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Route, Check, X, Sparkles, ArrowLeftRight } from 'lucide-react';
+import { Route, Check, Sparkles, ArrowLeftRight, SlidersHorizontal } from 'lucide-react';
 import { store, useStore, select } from '../app/store';
 import type { AnyObject, ItemObj, PathPoint, PlantObj, Vec2 } from '../model/types';
 import { isClosedShape } from '../model/transform';
@@ -9,7 +9,7 @@ import { PLANTS, getPlantDef } from './catalog';
 import { ITEMS, getItemDef } from '../items/catalog';
 import { newItem, newPlant } from '../model/defaults';
 import { tessellate, dist } from '../geom/path';
-import { Button, Dialog, LengthInput, NumberInput, Segmented, Slider, Toggle, cx } from '../ui/kit';
+import { Button, Dialog, Disclosure, LengthInput, NumberInput, SearchInput, Segmented, Slider, Toggle, cx } from '../ui/kit';
 import { FT, fmtLen, fmtMoney } from '../lib/units';
 import { estimatePlantPrice } from './autoPopulate';
 import { unitPriceFor } from '../data/smartData';
@@ -352,6 +352,9 @@ export function SpaceAlongPathDialog({ objectId, onClose }: { objectId?: string;
       foot={
         <>
           <div className="grow" />
+          <span className="muted" style={{ fontSize: 12, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+            {generated.objects.length} {kind === 'plant' ? 'plants' : 'objects'} · <strong style={{ color: 'var(--text)' }}>{fmtMoney(generated.cost)}</strong>
+          </span>
           <Button onClick={onClose}>Cancel</Button>
           <Button variant="primary" icon={<Check size={14} />} disabled={generated.objects.length === 0} onClick={apply}>
             Place {generated.objects.length} {kind === 'plant' ? 'Plants' : 'Objects'}
@@ -362,11 +365,11 @@ export function SpaceAlongPathDialog({ objectId, onClose }: { objectId?: string;
         <div className="ap-body" style={{ gridTemplateColumns: '1.05fr 0.95fr' }}>
           <div className="ap-controls">
             {/* Quick presets */}
-            <div className="ap-group">
-              <div className="ap-group-title"><Sparkles size={12} /> Quick Presets</div>
+            <div className="ll-form-group">
+              <div className="ll-form-group-head"><Sparkles size={13} /> Quick Presets</div>
               <div className="ap-layer-chips">
                 {QUICK_PRESETS.map((pr) => (
-                  <button key={pr.label} className="ap-chip" onClick={() => applyPreset(pr)}>
+                  <button key={pr.label} type="button" className="ap-chip" onClick={() => applyPreset(pr)}>
                     {pr.label}
                   </button>
                 ))}
@@ -374,9 +377,10 @@ export function SpaceAlongPathDialog({ objectId, onClose }: { objectId?: string;
             </div>
 
             {/* Object type & picker */}
-            <div className="ap-group">
-              <div className="ap-group-title">1. Choose Plant or Fixture</div>
+            <div className="ll-form-group">
+              <div className="ll-form-group-head">Choose Plant or Fixture</div>
               <Segmented
+                layoutId="sap-kind-pill"
                 value={kind}
                 onChange={(v) => { setKind(v as TargetKind); setSearch(''); }}
                 options={[
@@ -384,11 +388,10 @@ export function SpaceAlongPathDialog({ objectId, onClose }: { objectId?: string;
                   { value: 'item', label: 'Lights & Objects' },
                 ]}
               />
-              <input
-                className="input"
+              <SearchInput
                 placeholder={kind === 'plant' ? 'Filter plants (boxwood, lavender, grass)…' : 'Filter objects (path light, bollard, pot)…'}
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={setSearch}
               />
               <div className="sap-picker">
                 {filteredCatalog.map((entry: any) => {
@@ -397,6 +400,7 @@ export function SpaceAlongPathDialog({ objectId, onClose }: { objectId?: string;
                   return (
                     <button
                       key={id}
+                      type="button"
                       className={cx('sap-item', active && 'active')}
                       onClick={() => {
                         if (kind === 'plant') {
@@ -421,12 +425,13 @@ export function SpaceAlongPathDialog({ objectId, onClose }: { objectId?: string;
             </div>
 
             {/* Spacing & geometry */}
-            <div className="ap-group">
-              <div className="ap-group-title">2. Spacing &amp; Pattern</div>
+            <div className="ll-form-group">
+              <div className="ll-form-group-head">Spacing &amp; Pattern</div>
               <div className="ap-row2">
                 <div>
                   <div className="ap-lbl">Distribution</div>
                   <Segmented
+                    layoutId="sap-mode-pill"
                     value={mode}
                     onChange={(v) => setMode(v as SpacingMode)}
                     options={[
@@ -438,6 +443,7 @@ export function SpaceAlongPathDialog({ objectId, onClose }: { objectId?: string;
                 <div>
                   <div className="ap-lbl">Row Pattern</div>
                   <Segmented
+                    layoutId="sap-pattern-pill"
                     value={pattern}
                     onChange={(v) => setPattern(v as RowPattern)}
                     options={[
@@ -467,7 +473,13 @@ export function SpaceAlongPathDialog({ objectId, onClose }: { objectId?: string;
                   <NumberInput value={count} min={1} max={150} step={1} onChange={setCount} />
                 </div>
               )}
+            </div>
 
+            <Disclosure
+              title="Offset, Margins & Alignment"
+              icon={<SlidersHorizontal size={13} />}
+              summary={`Offset ${fmtLen(offset, { short: true })} · Margin ${fmtLen(margin, { short: true })}${jitter > 0 ? ` · ${Math.round(jitter * 100)}% jitter` : ''}`}
+            >
               <div className="ap-row2" style={{ alignItems: 'end' }}>
                 <div>
                   <div className="ap-lbl">Lateral Offset from Edge</div>
@@ -500,7 +512,7 @@ export function SpaceAlongPathDialog({ objectId, onClose }: { objectId?: string;
                 <span>Align rotation along path tangent</span>
                 <Toggle value={alignRot} onChange={setAlignRot} />
               </div>
-            </div>
+            </Disclosure>
           </div>
 
           {/* RIGHT: Preview */}

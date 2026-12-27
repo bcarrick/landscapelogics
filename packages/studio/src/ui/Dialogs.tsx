@@ -6,7 +6,7 @@ import { studioThemes } from '../app/themes';
 import { useSelectedStudioTheme } from './useStudioTheme';
 import { store, useStore, addObjects } from '../app/store';
 import { startNewProject, saveNow, type UnsavedActionKind } from '../app/commands';
-import { Dialog, Row, Button, LengthInput, Segmented, TextInput, Select, Toggle, Kbd, cx } from './kit';
+import { Dialog, Disclosure, EmptyState, Row, Button, LengthInput, SearchInput, Segmented, SpringPill, TextInput, Select, Toggle, ViewTransition, Kbd, cx } from './kit';
 import { FT, fmtLen, parseLength, getUnits } from '../lib/units';
 import { geocode, loadGis, IMAGERY_SOURCES, type GeoResult } from '../gis/gis';
 import { MediaViewer } from '../presentation/MediaViewer';
@@ -261,19 +261,23 @@ function Config({ onClose }: { onClose: () => void }) {
     >
       <div className="settings-shell">
         <nav className="settings-nav" role="tablist" aria-label="Settings categories" aria-orientation="vertical">
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={tab === t.id}
-              className={cx('settings-nav-item', tab === t.id && 'active')}
-              onClick={() => setTab(t.id)}
-            >
-              {t.icon}
-              <span>{t.label}</span>
-            </button>
-          ))}
+          {tabs.map((t) => {
+            const active = tab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={cx('settings-nav-item', active && 'active')}
+                onClick={() => setTab(t.id)}
+              >
+                {active && <SpringPill layoutId="settings-nav-pill" variant="soft" />}
+                {t.icon}
+                <span>{t.label}</span>
+              </button>
+            );
+          })}
           {edition.AccessDialog && (
             <>
               <div className="settings-nav-sep" />
@@ -290,109 +294,119 @@ function Config({ onClose }: { onClose: () => void }) {
         </nav>
 
         <div className="settings-pane" role="tabpanel">
+          <ViewTransition viewKey={tab} className="settings-pane-inner">
           {tab === 'appearance' && (edition.AppearanceSettings ? <edition.AppearanceSettings /> : <LocalAppearanceSettings />)}
 
           {tab === 'general' && (
             <>
-              <div className="settings-group">Drawing &amp; Units</div>
-              <Row label="Units">
-                <Segmented
-                  value={c.units}
-                  onChange={(v) => {
-                    set({ units: v });
-                    store.update((p) => void (p.units = v), { history: false });
-                  }}
-                  options={[
-                    { value: 'imperial', label: 'Feet & inches' },
-                    { value: 'metric', label: 'Meters' },
-                  ]}
-                />
-              </Row>
-              <Row label="Grid snap">
-                <Select
-                  value={String(c.gridSize)}
-                  onChange={(v) => set({ gridSize: Number(v) })}
-                  options={[
-                    { value: String(FT / 2), label: '6 in / 0.15 m' },
-                    { value: String(FT), label: '1 ft / 0.3 m' },
-                    { value: String(FT * 2), label: '2 ft / 0.6 m' },
-                  ]}
-                />
-              </Row>
-              <Row label="Graphics quality">
-                <Segmented
-                  value={c.quality}
-                  onChange={(v) => set({ quality: v })}
-                  options={[
-                    { value: 'low', label: 'Low' },
-                    { value: 'medium', label: 'Medium' },
-                    { value: 'high', label: 'High' },
-                    { value: 'ultra', label: 'Ultra' },
-                  ]}
-                />
-              </Row>
+              <div className="ll-form-group">
+                <div className="ll-form-group-head">Drawing &amp; Units</div>
+                <Row label="Units">
+                  <Segmented
+                    layoutId="settings-units-pill"
+                    value={c.units}
+                    onChange={(v) => {
+                      set({ units: v });
+                      store.update((p) => void (p.units = v), { history: false });
+                    }}
+                    options={[
+                      { value: 'imperial', label: 'Feet & inches' },
+                      { value: 'metric', label: 'Meters' },
+                    ]}
+                  />
+                </Row>
+                <Row label="Grid snap">
+                  <Select
+                    value={String(c.gridSize)}
+                    onChange={(v) => set({ gridSize: Number(v) })}
+                    options={[
+                      { value: String(FT / 2), label: '6 in / 0.15 m' },
+                      { value: String(FT), label: '1 ft / 0.3 m' },
+                      { value: String(FT * 2), label: '2 ft / 0.6 m' },
+                    ]}
+                  />
+                </Row>
+                <Row label="Graphics quality">
+                  <Segmented
+                    layoutId="settings-quality-pill"
+                    value={c.quality}
+                    onChange={(v) => set({ quality: v })}
+                    options={[
+                      { value: 'low', label: 'Low' },
+                      { value: 'medium', label: 'Medium' },
+                      { value: 'high', label: 'High' },
+                      { value: 'ultra', label: 'Ultra' },
+                    ]}
+                  />
+                </Row>
+              </div>
 
-              <div className="settings-group">Navigation &amp; Guidance</div>
-              <Row label="Walk speed">
-                <Select
-                  value={String(c.walkSpeed)}
-                  onChange={(v) => set({ walkSpeed: Number(v) })}
-                  options={[
-                    { value: '0.8', label: 'Slow' },
-                    { value: '1.4', label: 'Normal' },
-                    { value: '2.4', label: 'Fast' },
-                  ]}
-                />
-              </Row>
-              <Row label="Invert zoom">
-                <Toggle value={c.invertZoom} onChange={(v) => set({ invertZoom: v })} />
-              </Row>
-              <Row label="Drag to pan the plan">
-                <Toggle value={c.dragPans !== false} onChange={(v) => set({ dragPans: v })} />
-              </Row>
-              <TipSettings />
-              <Row label="Backup snapshot every">
-                <Select
-                  value={String(c.autosaveMinutes)}
-                  onChange={(v) => {
-                    set({ autosaveMinutes: Number(v) });
-                    setTimeout(startAutosave, 0);
-                  }}
-                  options={[1, 5, 10, 15, 30, 60].map((n) => ({ value: String(n), label: `${n} min` }))}
-                />
-              </Row>
+              <div className="ll-form-group">
+                <div className="ll-form-group-head">Navigation &amp; Guidance</div>
+                <Row label="Walk speed">
+                  <Segmented
+                    layoutId="settings-walk-pill"
+                    value={String(c.walkSpeed)}
+                    onChange={(v) => set({ walkSpeed: Number(v) })}
+                    options={[
+                      { value: '0.8', label: 'Slow' },
+                      { value: '1.4', label: 'Normal' },
+                      { value: '2.4', label: 'Fast' },
+                    ]}
+                  />
+                </Row>
+                <Row label="Invert zoom">
+                  <Toggle value={c.invertZoom} onChange={(v) => set({ invertZoom: v })} />
+                </Row>
+                <Row label="Drag to pan the plan">
+                  <Toggle value={c.dragPans !== false} onChange={(v) => set({ dragPans: v })} />
+                </Row>
+                <TipSettings />
+                <Row label="Backup snapshot every">
+                  <Select
+                    value={String(c.autosaveMinutes)}
+                    onChange={(v) => {
+                      set({ autosaveMinutes: Number(v) });
+                      setTimeout(startAutosave, 0);
+                    }}
+                    options={[1, 5, 10, 15, 30, 60].map((n) => ({ value: String(n), label: `${n} min` }))}
+                  />
+                </Row>
+              </div>
             </>
           )}
 
           {tab === 'company' && (
             <>
-              <div className="settings-group">Company &amp; Proposals</div>
-              <div className="settings-hint">Shown on branded client proposal PDFs, construction title blocks, and homeowner share links.</div>
-              <Row label="Company">
-                <TextInput value={c.company} onChange={(v) => set({ company: v })} placeholder="Your landscaping company" />
-              </Row>
-              <Row label="Designer">
-                <TextInput value={c.designer} onChange={(v) => set({ designer: v })} placeholder="Your name" />
-              </Row>
-              <Row label="Company logo">
-                <span className="btn-row" style={{ alignItems: 'center' }}>
-                  {c.logo && <img src={c.logo} alt="Company logo preview" height={28} style={{ borderRadius: 4, maxWidth: 110, objectFit: 'contain' }} />}
-                  <Button
-                    small
-                    onClick={async () => {
-                      const f = await pickFile('image/*');
-                      if (f) set({ logo: await readFileAsDataURL(f) });
-                    }}
-                  >
-                    {c.logo ? 'Replace logo' : 'Choose image'}
-                  </Button>
-                  {c.logo && (
-                    <Button small variant="ghost" icon={<Trash2 size={12} />} onClick={() => set({ logo: undefined })}>
-                      Remove
+              <div className="ll-form-group">
+                <div className="ll-form-group-head">Company &amp; Proposals</div>
+                <div className="settings-hint">Shown on branded client proposal PDFs, construction title blocks, and homeowner share links.</div>
+                <Row label="Company">
+                  <TextInput value={c.company} onChange={(v) => set({ company: v })} placeholder="Your landscaping company" />
+                </Row>
+                <Row label="Designer">
+                  <TextInput value={c.designer} onChange={(v) => set({ designer: v })} placeholder="Your name" />
+                </Row>
+                <Row label="Company logo">
+                  <span className="btn-row" style={{ alignItems: 'center' }}>
+                    {c.logo && <img src={c.logo} alt="Company logo preview" height={28} style={{ borderRadius: 4, maxWidth: 110, objectFit: 'contain' }} />}
+                    <Button
+                      small
+                      onClick={async () => {
+                        const f = await pickFile('image/*');
+                        if (f) set({ logo: await readFileAsDataURL(f) });
+                      }}
+                    >
+                      {c.logo ? 'Replace logo' : 'Choose image'}
                     </Button>
-                  )}
-                </span>
-              </Row>
+                    {c.logo && (
+                      <Button small variant="ghost" icon={<Trash2 size={12} />} onClick={() => set({ logo: undefined })}>
+                        Remove
+                      </Button>
+                    )}
+                  </span>
+                </Row>
+              </div>
               {estimatesOn && <PriceListSettings />}
             </>
           )}
@@ -401,11 +415,12 @@ function Config({ onClose }: { onClose: () => void }) {
 
           {tab === 'integrations' && (
             <>
-              {edition.MapsKeySettings && <edition.MapsKeySettings />}
-              {edition.LeadIntakeSettings && estimatesOn && <edition.LeadIntakeSettings />}
+              {edition.MapsKeySettings && <div className="ll-form-group"><edition.MapsKeySettings /></div>}
+              {edition.LeadIntakeSettings && estimatesOn && <div className="ll-form-group"><edition.LeadIntakeSettings /></div>}
               {edition.AIRoutingSettings && <edition.AIRoutingSettings />}
             </>
           )}
+          </ViewTransition>
         </div>
       </div>
     </Dialog>
@@ -413,6 +428,7 @@ function Config({ onClose }: { onClose: () => void }) {
 }
 
 function Help({ onClose }: { onClose: () => void }) {
+  const [q, setQ] = useState('');
   const rows: [string, string][] = [
     ['Tab', 'Cycle Plan / Split / 3D views'],
     ['V', 'Select and move'],
@@ -443,13 +459,20 @@ function Help({ onClose }: { onClose: () => void }) {
     ['Alt while drawing', 'Turn snapping off'],
     ['F7', 'Settings'],
   ];
+  const ql = q.trim().toLowerCase();
+  const filtered = ql ? rows.filter(([k, v]) => k.toLowerCase().includes(ql) || v.toLowerCase().includes(ql)) : rows;
   return (
     <Modal title="Keyboard shortcuts" onClose={onClose}>
-      {rows.map(([k, v]) => (
-        <Row key={k} label={v}>
-          <Kbd>{k}</Kbd>
-        </Row>
-      ))}
+      <SearchInput value={q} onChange={setQ} placeholder="Filter shortcuts…" autoFocus />
+      {filtered.length === 0 ? (
+        <EmptyState title="No matching shortcuts" text={`Nothing matched “${q}”.`} />
+      ) : (
+        filtered.map(([k, v]) => (
+          <Row key={k} label={v}>
+            <Kbd>{k}</Kbd>
+          </Row>
+        ))
+      )}
       <div className="tip">While drawing, type a length such as 12&apos;6&quot; or 3.5m and press Enter to place the next point exactly. Add an angle with &lt;, for example 10&apos;&lt;45.</div>
     </Modal>
   );
@@ -703,27 +726,45 @@ function FeatureSettings() {
   // Field visits only exist in editions that ship the Field app or its inbox.
   const shown = FEATURES.filter((f) => f.id !== 'fieldVisits' || edition.fieldApp || edition.fieldVisits);
   const on = shown.filter((f) => featureOn(flags, f.id)).length;
+  const core = shown.filter((f) => featureOn({}, f.id));
+  const specialist = shown.filter((f) => !featureOn({}, f.id));
+  const specialistOn = specialist.filter((f) => featureOn(flags, f.id)).length;
   return (
     <>
-      <div className="settings-group">
-        <span className="grow">Features</span>
-        <span className="settings-group-note">
-          {on} of {shown.length} on
-        </span>
-        <Button small onClick={() => setFeatures(allFeaturesOn())}>
-          Show everything
-        </Button>
-        <Button small onClick={resetFeatures}>
-          Defaults
-        </Button>
+      <div className="ll-form-group">
+        <div className="ll-form-group-head">
+          <span>Core Workspace Features</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span className="settings-group-note tabular-nums">
+              {on} of {shown.length} on
+            </span>
+            <Button small onClick={() => setFeatures(allFeaturesOn())}>
+              Show all
+            </Button>
+            <Button small onClick={resetFeatures}>
+              Defaults
+            </Button>
+          </div>
+        </div>
+        <div className="settings-hint">Turn off what you don&apos;t use to hide its buttons and panels. Your projects keep all their data.</div>
+        {core.map((f) => (
+          <label key={f.id} className="feature-row">
+            <span className="feature-text">
+              <span className="feature-label">{f.label}</span>
+              <span className="feature-desc">{f.description}</span>
+            </span>
+            <Toggle value={featureOn(flags, f.id)} onChange={(v) => setFeature(f.id, v)} />
+          </label>
+        ))}
       </div>
-      <div className="settings-hint">Turn off what you don&apos;t use to hide its buttons and panels. Your projects keep all their data.</div>
-      {[shown.filter((f) => featureOn({}, f.id)), shown.filter((f) => !featureOn({}, f.id))].map((group, i) => (
-        <Fragment key={i}>
-          {i === 1 && group.length > 0 && (
-            <div className="settings-hint">Specialist tools, off until you need them:</div>
-          )}
-          {group.map((f) => (
+      {specialist.length > 0 && (
+        <Disclosure
+          title="Specialist Tools"
+          summary={`${specialistOn} of ${specialist.length} active`}
+          defaultOpen={specialistOn > 0}
+        >
+          <div className="settings-hint">Off by default until you need construction sheets, site compliance, or advanced camera tools.</div>
+          {specialist.map((f) => (
             <label key={f.id} className="feature-row">
               <span className="feature-text">
                 <span className="feature-label">{f.label}</span>
@@ -732,8 +773,8 @@ function FeatureSettings() {
               <Toggle value={featureOn(flags, f.id)} onChange={(v) => setFeature(f.id, v)} />
             </label>
           ))}
-        </Fragment>
-      ))}
+        </Disclosure>
+      )}
     </>
   );
 }

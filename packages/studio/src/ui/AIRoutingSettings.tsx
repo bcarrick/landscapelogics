@@ -29,7 +29,7 @@ import {
   type LocalEndpointStatus,
   type ReasoningEffort,
 } from '../cloud/aiRouting';
-import { Button, Row, Select, Toggle } from './kit';
+import { Button, Disclosure, Row, Select, Toggle } from './kit';
 import { store } from '../app/store';
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
@@ -232,164 +232,178 @@ export function AIRoutingSettings() {
 
   return (
     <>
-      <div className="settings-group">
-        AI routing
-        {saveLabel && <span className="settings-group-note" role="status" data-testid="ai-routing-save">{saveLabel}</span>}
-      </div>
-      <div className="settings-hint">
-        Choose where each AI feature runs: Google Gemini, or your own OpenAI-compatible server (such as LiteLLM on a
-        Mac Studio). Your choice follows your account to every Landscape Logics app.
-      </div>
+      <div className="ll-form-group">
+        <div className="ll-form-group-head">
+          <span>AI Routing</span>
+          {saveLabel && <span className="settings-group-note" role="status" data-testid="ai-routing-save">{saveLabel}</span>}
+        </div>
+        <div className="settings-hint">
+          Choose where each AI feature runs: Google Gemini, or your own OpenAI-compatible server (such as LiteLLM on a
+          Mac Studio). Your choice follows your account to every Landscape Logics app.
+        </div>
 
-      <div className="settings-subgroup">Local endpoint</div>
-      <Row label="Address" hint="Your server’s OpenAI-compatible base URL, like https://llm.example.com/v1">
-        <input
-          className="input"
-          type="url"
-          spellCheck={false}
-          autoComplete="off"
-          aria-label="Local AI endpoint address"
-          placeholder="https://llm.example.com/v1"
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-        />
-      </Row>
-      <Row label="API key" hint="Kept on the Landscape Logics server, never on this device">
-        <input
-          className="input"
-          type="password"
-          autoComplete="off"
-          spellCheck={false}
-          aria-label="Local AI endpoint API key"
-          placeholder={endpoint?.keySet ? `Saved, ending in ${endpoint.last4}` : 'Optional, like sk-…'}
-          value={key}
-          onChange={(e) => setKey(e.target.value)}
-        />
-      </Row>
-      <div className="btn-row ai-route-actions">
-        <Button small variant="primary" disabled={!!busy || !url.trim() || !!urlProblem || (!urlChanged && !key)} onClick={() => void saveEndpoint()}>
-          {busy === 'save' ? 'Saving…' : 'Save'}
-        </Button>
-        <Button small disabled={!!busy || !configured} onClick={() => void runTest()} data-testid="ai-routing-test-button">
-          {busy === 'test' ? 'Testing…' : 'Test & Refresh Models'}
-        </Button>
-        {endpoint?.keySet && (
-          <Button small variant="ghost" disabled={!!busy} onClick={() => void removeKeyOnly()}>
-            Remove key
+        <div className="settings-subgroup">Local endpoint</div>
+        <Row label="Address" hint="Your server’s OpenAI-compatible base URL, like https://llm.example.com/v1">
+          <input
+            className="input"
+            type="url"
+            spellCheck={false}
+            autoComplete="off"
+            aria-label="Local AI endpoint address"
+            placeholder="https://llm.example.com/v1"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+          />
+        </Row>
+        <Row label="API key" hint="Kept on the Landscape Logics server, never on this device">
+          <input
+            className="input"
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
+            aria-label="Local AI endpoint API key"
+            placeholder={endpoint?.keySet ? `Saved, ending in ${endpoint.last4}` : 'Optional, like sk-…'}
+            value={key}
+            onChange={(e) => setKey(e.target.value)}
+          />
+        </Row>
+        <div className="btn-row ai-route-actions">
+          <Button small variant="primary" disabled={!!busy || !url.trim() || !!urlProblem || (!urlChanged && !key)} onClick={() => void saveEndpoint()}>
+            {busy === 'save' ? 'Saving…' : 'Save'}
           </Button>
-        )}
-        {configured && (
-          <Button small variant="danger" disabled={!!busy} onClick={() => void clearEndpoint()}>
-            {busy === 'clear' ? 'Removing…' : 'Remove endpoint'}
+          <Button small disabled={!!busy || !configured} onClick={() => void runTest()} data-testid="ai-routing-test-button">
+            {busy === 'test' ? 'Testing…' : 'Test & Refresh Models'}
           </Button>
-        )}
+          {endpoint?.keySet && (
+            <Button small variant="ghost" disabled={!!busy} onClick={() => void removeKeyOnly()}>
+              Remove key
+            </Button>
+          )}
+          {configured && (
+            <Button small variant="danger" disabled={!!busy} onClick={() => void clearEndpoint()}>
+              {busy === 'clear' ? 'Removing…' : 'Remove endpoint'}
+            </Button>
+          )}
+        </div>
+        <div className="settings-hint" role="status" data-testid="ai-local-status">
+          {urlProblem
+            ? urlProblem
+            : !endpoint
+              ? error ? '' : 'Checking…'
+              : configured
+                ? `Saved: ${endpoint.baseUrl}${endpoint.keySet ? `, key ending in ${endpoint.last4}` : ', no key'}. A home server needs a public HTTPS address, such as a Cloudflare or Tailscale tunnel.`
+                : 'No local endpoint yet. Every feature runs on Gemini until you add one. A home server needs a public HTTPS address, such as a Cloudflare or Tailscale tunnel.'}
+        </div>
+        {test && <TestResults result={test} />}
       </div>
-      <div className="settings-hint" role="status" data-testid="ai-local-status">
-        {urlProblem
-          ? urlProblem
-          : !endpoint
-            ? error ? '' : 'Checking…'
-            : configured
-              ? `Saved: ${endpoint.baseUrl}${endpoint.keySet ? `, key ending in ${endpoint.last4}` : ', no key'}. A home server needs a public HTTPS address, such as a Cloudflare or Tailscale tunnel.`
-              : 'No local endpoint yet. Every feature runs on Gemini until you add one. A home server needs a public HTTPS address, such as a Cloudflare or Tailscale tunnel.'}
-      </div>
-      {test && <TestResults result={test} />}
 
       {prefs && (
         <>
-          <Row label="Fall back to Gemini if local is offline" hint="If your server is asleep, slow or answers badly, Gemini answers instead">
-            <Toggle value={prefs.fallbackToGemini} onChange={(v) => update({ ...prefs, fallbackToGemini: v })} />
-          </Row>
-          <Row label="Local reasoning effort" hint="Low keeps proposals and leads quick on thinking models">
-            <Select
-              label="Local reasoning effort"
-              value={prefs.localReasoningEffort}
-              onChange={(v) => update({ ...prefs, localReasoningEffort: v as ReasoningEffort })}
-              options={[
-                { value: 'low', label: 'Low (fastest)' },
-                { value: 'medium', label: 'Medium' },
-                { value: 'high', label: 'High (slowest)' },
-              ]}
-            />
-          </Row>
-          <Row label="Local timeout" hint="How long to wait for your server before falling back">
-            <Select
-              label="Local timeout"
-              value={String(prefs.localTimeoutMs)}
-              onChange={(v) => update({ ...prefs, localTimeoutMs: Number(v) })}
-              options={[...new Set([...LOCAL_TIMEOUT_CHOICES, prefs.localTimeoutMs])].sort((a, b) => a - b).map((ms) => ({ value: String(ms), label: `${Math.round(ms / 1000)} s` }))}
-            />
-          </Row>
-          <div className="settings-hint">
-            Proposals wait {formatMs(localTimeoutFor('designGenerate', prefs.localTimeoutMs))}; summaries, lead reading and replies wait{' '}
-            {formatMs(localTimeoutFor('summarizeNotes', prefs.localTimeoutMs))}, so Gemini can still answer in time.
-          </div>
-
-          <div className="ai-route-table" role="table" aria-label="Where each AI feature runs">
-            <div className="ai-route-head" role="row">
-              <span role="columnheader">Feature</span>
-              <span role="columnheader">Gemini</span>
-              <span role="columnheader">Local</span>
-              <span role="columnheader">Model</span>
+          <Disclosure
+            title="Fallback, Reasoning & Timeout"
+            summary={`${prefs.fallbackToGemini ? 'Gemini fallback on' : 'No fallback'} · ${prefs.localReasoningEffort} · ${Math.round(prefs.localTimeoutMs / 1000)}s`}
+            defaultOpen={false}
+          >
+            <Row label="Fall back to Gemini if local is offline" hint="If your server is asleep, slow or answers badly, Gemini answers instead">
+              <Toggle value={prefs.fallbackToGemini} onChange={(v) => update({ ...prefs, fallbackToGemini: v })} />
+            </Row>
+            <Row label="Local reasoning effort" hint="Low keeps proposals and leads quick on thinking models">
+              <Select
+                label="Local reasoning effort"
+                value={prefs.localReasoningEffort}
+                onChange={(v) => update({ ...prefs, localReasoningEffort: v as ReasoningEffort })}
+                options={[
+                  { value: 'low', label: 'Low (fastest)' },
+                  { value: 'medium', label: 'Medium' },
+                  { value: 'high', label: 'High (slowest)' },
+                ]}
+              />
+            </Row>
+            <Row label="Local timeout" hint="How long to wait for your server before falling back">
+              <Select
+                label="Local timeout"
+                value={String(prefs.localTimeoutMs)}
+                onChange={(v) => update({ ...prefs, localTimeoutMs: Number(v) })}
+                options={[...new Set([...LOCAL_TIMEOUT_CHOICES, prefs.localTimeoutMs])].sort((a, b) => a - b).map((ms) => ({ value: String(ms), label: `${Math.round(ms / 1000)} s` }))}
+              />
+            </Row>
+            <div className="settings-hint">
+              Proposals wait {formatMs(localTimeoutFor('designGenerate', prefs.localTimeoutMs))}; summaries, lead reading and replies wait{' '}
+              {formatMs(localTimeoutFor('summarizeNotes', prefs.localTimeoutMs))}, so Gemini can still answer in time.
             </div>
-            {AI_FEATURES.map((f) => {
-              const r = prefs.features[f.id];
-              const local = r.route === 'local';
-              return (
-                <div className="ai-route-row" role="row" key={f.id} data-testid={`ai-route-${f.id}`}>
-                  <span className="ai-route-feature" role="cell">
-                    <span className="ai-route-label">{f.label}</span>
-                    <span className="settings-hint">{f.description}</span>
-                    {local && !configured && endpoint && (
-                      <span className="ai-route-warn">
-                        {prefs.fallbackToGemini ? 'No local endpoint saved, so this runs on Gemini for now.' : 'No local endpoint saved, so this shows an error until you add one or turn on fallback.'}
-                      </span>
-                    )}
-                  </span>
-                  <span role="cell">
-                    <input
-                      type="radio"
-                      name={`ai-route-${f.id}`}
-                      aria-label={`${f.label} on Gemini`}
-                      checked={!local}
-                      onChange={() => local && update(withFeature(prefs, f.id, { route: 'gemini' }))}
-                    />
-                  </span>
-                  <span role="cell" title={configured ? undefined : 'Save a local endpoint above first'}>
-                    <input
-                      type="radio"
-                      name={`ai-route-${f.id}`}
-                      aria-label={`${f.label} on your local endpoint`}
-                      checked={local}
-                      disabled={!configured && !local}
-                      onChange={() => !local && update(withFeature(prefs, f.id, { route: 'local' }))}
-                    />
-                  </span>
-                  <span role="cell">
-                    {local ? (
-                      <LocalModelInput
-                        feature={f.id}
-                        value={r.localModel}
-                        choices={localModelChoices(models, r.localModel)}
-                        onCommit={(v) => update(withFeature(prefs, f.id, { localModel: v }))}
+          </Disclosure>
+
+          <div className="ll-form-group">
+            <div className="ll-form-group-head">
+              <span>Per-Feature Model Routing</span>
+              <span className="settings-group-note tabular-nums">{localInUse} local · {AI_FEATURES.length - localInUse} Gemini</span>
+            </div>
+            <div className="ai-route-table" role="table" aria-label="Where each AI feature runs">
+              <div className="ai-route-head" role="row">
+                <span role="columnheader">Feature</span>
+                <span role="columnheader">Gemini</span>
+                <span role="columnheader">Local</span>
+                <span role="columnheader">Model</span>
+              </div>
+              {AI_FEATURES.map((f) => {
+                const r = prefs.features[f.id];
+                const local = r.route === 'local';
+                return (
+                  <div className="ai-route-row" role="row" key={f.id} data-testid={`ai-route-${f.id}`}>
+                    <span className="ai-route-feature" role="cell">
+                      <span className="ai-route-label">{f.label}</span>
+                      <span className="settings-hint">{f.description}</span>
+                      {local && !configured && endpoint && (
+                        <span className="ai-route-warn">
+                          {prefs.fallbackToGemini ? 'No local endpoint saved, so this runs on Gemini for now.' : 'No local endpoint saved, so this shows an error until you add one or turn on fallback.'}
+                        </span>
+                      )}
+                    </span>
+                    <span role="cell">
+                      <input
+                        type="radio"
+                        name={`ai-route-${f.id}`}
+                        aria-label={`${f.label} on Gemini`}
+                        checked={!local}
+                        onChange={() => local && update(withFeature(prefs, f.id, { route: 'gemini' }))}
                       />
-                    ) : (
-                      <Select
-                        label={`${f.label} Gemini model`}
-                        value={r.geminiModel}
-                        onChange={(v) => update(withFeature(prefs, f.id, { geminiModel: v }))}
-                        options={[GEMINI_AUTO, ...GEMINI_MODELS].map((m) => ({ value: m, label: GEMINI_MODEL_LABELS[m] ?? m }))}
+                    </span>
+                    <span role="cell" title={configured ? undefined : 'Save a local endpoint above first'}>
+                      <input
+                        type="radio"
+                        name={`ai-route-${f.id}`}
+                        aria-label={`${f.label} on your local endpoint`}
+                        checked={local}
+                        disabled={!configured && !local}
+                        onChange={() => !local && update(withFeature(prefs, f.id, { route: 'local' }))}
                       />
-                    )}
-                  </span>
-                </div>
-              );
-            })}
+                    </span>
+                    <span role="cell">
+                      {local ? (
+                        <LocalModelInput
+                          feature={f.id}
+                          value={r.localModel}
+                          choices={localModelChoices(models, r.localModel)}
+                          onCommit={(v) => update(withFeature(prefs, f.id, { localModel: v }))}
+                        />
+                      ) : (
+                        <Select
+                          label={`${f.label} Gemini model`}
+                          value={r.geminiModel}
+                          onChange={(v) => update(withFeature(prefs, f.id, { geminiModel: v }))}
+                          options={[GEMINI_AUTO, ...GEMINI_MODELS].map((m) => ({ value: m, label: GEMINI_MODEL_LABELS[m] ?? m }))}
+                        />
+                      )}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+            {!configured && endpoint && <div className="settings-hint">Save a local endpoint above to enable the Local option.</div>}
+            {localInUse > 0 && !prefs.fallbackToGemini && (
+              <div className="settings-hint ai-route-warn">Fallback is off: if your server is unreachable, {localInUse === 1 ? 'that feature' : 'those features'} will show an error instead of using Gemini.</div>
+            )}
           </div>
-          {!configured && endpoint && <div className="settings-hint">Save a local endpoint above to enable the Local option.</div>}
-          {localInUse > 0 && !prefs.fallbackToGemini && (
-            <div className="settings-hint ai-route-warn">Fallback is off: if your server is unreachable, {localInUse === 1 ? 'that feature' : 'those features'} will show an error instead of using Gemini.</div>
-          )}
         </>
       )}
       {error && <div className="settings-hint" role="alert">{error}</div>}

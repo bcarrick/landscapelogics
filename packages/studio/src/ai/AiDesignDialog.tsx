@@ -45,7 +45,7 @@ import { defaultProjectCrm } from '../crm/types';
 import { uid } from '../lib/random';
 import { Modal } from '../ui/Dialogs';
 import { Markdown } from './Markdown';
-import { Button, Segmented, requestConfirm } from '../ui/kit';
+import { Button, Segmented, ViewTransition, requestConfirm } from '../ui/kit';
 import { planProposals, runDesignAgent, optionInstructions, explainAiError, isBillingError, lastModelUsed, modelOrder, suggestIdeas, remixOption, BUILD_MODEL, DEFAULT_PLAN_STYLE, type ProposalPlan, type PlanStyle, type Tier, type AgentEvent } from './gemini';
 import { wantedCount } from './designPrompts';
 import { IDEAS_FRESH_MS, ideaToOption, readSavedIdeas, starterIdeas, writeSavedIdeas, type DesignIdea, type RemixKind } from './ideas';
@@ -698,9 +698,8 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
 
   const savedCount = sets.length + edits.length;
 
-  return (
-    <>
-    {showing && (
+  if (showing) {
+    return (
       <OptionSetShowcase
         set={showing}
         propertyName={project.info.address || project.name}
@@ -708,27 +707,35 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
         onOpenDesign={(id) => void openDesign(id)}
         onClose={() => setShowing(null)}
       />
-    )}
+    );
+  }
+
+  return (
     <Modal title="Design with AI" wide canClose={!busy} onClose={onClose} foot={foot}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         {phase === 'input' && (
+          <Segmented
+            layoutId="ai-mode-pill"
+            value={mode}
+            onChange={setMode}
+            options={[
+              { value: 'proposals', label: 'Proposal options', title: 'Pick ideas and draft Good / Better / Best options for the client' },
+              { value: 'edit', label: 'Edit this design', title: 'Apply a change request to the open design' },
+              { value: 'history', label: `Saved${savedCount ? ` (${savedCount})` : ''}`, title: 'Every set of options and every AI edit made on this design' },
+            ]}
+          />
+        )}
+        <ViewTransition viewKey={phase === 'input' ? `input:${mode}` : phase}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {phase === 'input' && (
           <>
-            <Segmented
-              value={mode}
-              onChange={setMode}
-              options={[
-                { value: 'proposals', label: 'Proposal options', title: 'Pick ideas and draft Good / Better / Best options for the client' },
-                { value: 'edit', label: 'Edit this design', title: 'Apply a change request to the open design' },
-                { value: 'history', label: `Saved${savedCount ? ` (${savedCount})` : ''}`, title: 'Every set of options and every AI edit made on this design' },
-              ]}
-            />
             {mode === 'edit' && (
               <div className="muted" style={{ fontSize: 12.5, lineHeight: 1.45 }}>
                 Gemini edits the open design with the same tools as the Claude connector. The whole change is one undo step (⌘Z).
               </div>
             )}
             {mode === 'proposals' && latest && (
-              <div style={{ display: 'flex', gap: 10, alignItems: 'center', border: '1px solid var(--border-strong)', borderRadius: 8, padding: '8px 10px', fontSize: 12.5 }}>
+              <div className="ll-form-group" style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: '10px 12px', fontSize: 12.5 }}>
                 <History size={15} style={{ flexShrink: 0 }} />
                 <span className="grow" style={{ lineHeight: 1.4 }}>
                   <b>
@@ -767,6 +774,7 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
             {mode === 'history' && (
               <>
                 <Segmented
+                  layoutId="ai-history-pill"
                   value={historyTab}
                   onChange={setHistoryTab}
                   options={[
@@ -774,6 +782,8 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
                     { value: 'edits', label: `AI edits (${edits.length})` },
                   ]}
                 />
+                <ViewTransition viewKey={historyTab}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {historyTab === 'options' &&
                   (sets.length || !sourceSets?.sets.length ? (
                     <SavedOptionSets
@@ -808,6 +818,8 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
                     onRemove={removeEdit}
                   />
                 )}
+                  </div>
+                </ViewTransition>
                 {status && <div className="muted">{status}</div>}
               </>
             )}
@@ -965,12 +977,13 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
         )}
 
         {error && (
-          <div style={{ color: '#e03131', display: 'flex', gap: 6, alignItems: 'flex-start', fontSize: 13 }}>
+          <div style={{ color: 'var(--danger)', display: 'flex', gap: 6, alignItems: 'flex-start', fontSize: 13 }}>
             <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 2 }} /> {error}
           </div>
         )}
+        </div>
+        </ViewTransition>
       </div>
     </Modal>
-    </>
   );
 }

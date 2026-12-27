@@ -9,7 +9,7 @@ import { keepPdfInAccount } from './SavedDocuments';
 import { launchEmailProposal } from './exports';
 import { computeEstimate } from '../data/smartData';
 import { fmtMoney } from '../lib/units';
-import { Dialog, Row, Button, TextInput, NumberInput, Toggle } from '../ui/kit';
+import { Dialog, Disclosure, Row, Button, TextInput, NumberInput, Toggle } from '../ui/kit';
 
 function ensureCrm(d: any) {
   if (!d.crm) d.crm = defaultProjectCrm(d.id);
@@ -120,6 +120,11 @@ export function ProposalDialog({ onClose }: { onClose: () => void }) {
             Email Proposal
           </Button>
           <span className="grow" />
+          <span className="proposal-foot-total">
+            <span>Total</span>
+            <strong>{fmtMoney(subtotal)}</strong>
+            <span>· Deposit {fmtMoney(depositAmt)}</span>
+          </span>
           <Button disabled={!!busy} onClick={handleCancel}>
             Cancel
           </Button>
@@ -152,189 +157,207 @@ export function ProposalDialog({ onClose }: { onClose: () => void }) {
       <div className="proposal-cols">
         {/* Left column: Quote metadata & sections */}
         <div className="proposal-col">
-          <div className="proposal-subhead">Quote &amp; Payment Terms</div>
-          <Row label="Quote #">
-            <TextInput value={crm.quoteNumber ?? ''} onChange={(v) => updateCrmSilent((d) => void (ensureCrm(d).quoteNumber = v))} />
-          </Row>
-          <Row label="Valid until">
-            <input
-              className="input"
-              type="date"
-              value={crm.validUntil ?? ''}
-              onChange={(e) => updateCrmSilent((d) => void (ensureCrm(d).validUntil = e.target.value))}
-            />
-          </Row>
-          <Row label="Deposit %">
-            <NumberInput
-              value={depositPct}
-              min={0}
-              max={100}
-              step={5}
-              suffix="%"
-              onChange={(v) => updateCrmSilent((d) => void (ensureCrm(d).depositPercent = v))}
-            />
-          </Row>
-          <Row label="Payment schedule">
-            <TextInput
-              multiline
-              value={crm.paymentSchedule ?? ''}
-              onChange={(v) => updateCrmSilent((d) => void (ensureCrm(d).paymentSchedule = v))}
-            />
-          </Row>
-
-          <div className="proposal-subhead" style={{ marginTop: 4 }}>Included PDF Sections</div>
-          <Row label="2D Color Site Plan">
-            <Toggle value={includeSitePlan} onChange={setIncludeSitePlan} />
-          </Row>
-          <Row label="3D Render Showcase">
-            <Toggle value={includeGallery} onChange={setIncludeGallery} label={project.cameras.length ? `${Math.min(4, project.cameras.length)} saved views` : 'Auto hero + eye-level'} />
-          </Row>
-          <Row label="Illustrated Plant Schedule">
-            <Toggle value={includePlants} onChange={setIncludePlants} />
-          </Row>
-          <Row label="4-Season Bloom Calendar">
-            <Toggle value={includeBloomCalendar} onChange={setIncludeBloomCalendar} label="12-mo color + care guide" />
-          </Row>
-          {Boolean(crm.fieldChecklist?.length) && <>
-            <Row label="Field visit checklist">
-              <Toggle value={includeFieldChecklist} onChange={setIncludeFieldChecklist} label="Include in client PDF" />
+          <div className="ll-form-group">
+            <div className="ll-form-group-head">Quote &amp; Payment Terms</div>
+            <Row label="Quote #">
+              <TextInput value={crm.quoteNumber ?? ''} onChange={(v) => updateCrmSilent((d) => void (ensureCrm(d).quoteNumber = v))} />
             </Row>
-            {crm.fieldChecklist!.map((item) => <label key={`${item.visitId}/${item.id}`} className="row">
-              <input aria-label={`${item.zone} · ${item.text}`} type="checkbox" checked={item.done}
-                onChange={(e) => {
-                  const done = e.target.checked;
+            <Row label="Valid until">
+              <input
+                className="input tabular-nums"
+                type="date"
+                value={crm.validUntil ?? ''}
+                onChange={(e) => updateCrmSilent((d) => void (ensureCrm(d).validUntil = e.target.value))}
+              />
+            </Row>
+            <Row label="Deposit %">
+              <NumberInput
+                value={depositPct}
+                min={0}
+                max={100}
+                step={5}
+                suffix="%"
+                onChange={(v) => updateCrmSilent((d) => void (ensureCrm(d).depositPercent = v))}
+              />
+            </Row>
+            <Row label="Payment schedule">
+              <TextInput
+                multiline
+                value={crm.paymentSchedule ?? ''}
+                onChange={(v) => updateCrmSilent((d) => void (ensureCrm(d).paymentSchedule = v))}
+              />
+            </Row>
+          </div>
+
+          <div className="ll-form-group">
+            <div className="ll-form-group-head">Included PDF Sections</div>
+            <Row label="2D Color Site Plan">
+              <Toggle value={includeSitePlan} onChange={setIncludeSitePlan} />
+            </Row>
+            <Row label="3D Render Showcase">
+              <Toggle value={includeGallery} onChange={setIncludeGallery} label={project.cameras.length ? `${Math.min(4, project.cameras.length)} saved views` : 'Auto hero + eye-level'} />
+            </Row>
+            <Row label="Illustrated Plant Schedule">
+              <Toggle value={includePlants} onChange={setIncludePlants} />
+            </Row>
+            <Row label="4-Season Bloom Calendar">
+              <Toggle value={includeBloomCalendar} onChange={setIncludeBloomCalendar} label="12-mo color + care guide" />
+            </Row>
+            {Boolean(crm.fieldChecklist?.length) && <>
+              <Row label="Field visit checklist">
+                <Toggle value={includeFieldChecklist} onChange={setIncludeFieldChecklist} label="Include in client PDF" />
+              </Row>
+              {crm.fieldChecklist!.map((item) => <label key={`${item.visitId}/${item.id}`} className="row">
+                <input aria-label={`${item.zone} · ${item.text}`} type="checkbox" checked={item.done}
+                  onChange={(e) => {
+                    const done = e.target.checked;
+                    updateCrmSilent((d) => {
+                      const entry = d.crm?.fieldChecklist?.find((value: any) => value.visitId === item.visitId && value.id === item.id);
+                      if (entry) entry.done = done;
+                    });
+                  }} />
+                <span>{item.zone} · {item.text}</span>
+              </label>)}
+            </>}
+            <Row label="Terms & Signature Block">
+              <Toggle value={includeTerms} onChange={setIncludeTerms} />
+            </Row>
+            <Row label="Mark Proposal Sent">
+              <Toggle value={markSent} onChange={setMarkSent} label="Advance pipeline stage" />
+            </Row>
+          </div>
+
+          <Disclosure
+            title="Monthly Financing Options"
+            summary={fin.enabled && monthlyAmt > 0 ? `${fmtMoney(monthlyAmt)}/mo (${fin.apr}% · ${fin.termMonths} mo)` : 'Hidden on PDF'}
+            defaultOpen={fin.enabled}
+          >
+            <Row label="Show Financing">
+              <Toggle
+                value={fin.enabled}
+                onChange={(v) =>
                   updateCrmSilent((d) => {
-                    const entry = d.crm?.fieldChecklist?.find((value: any) => value.visitId === item.visitId && value.id === item.id);
-                    if (entry) entry.done = done;
-                  });
-                }} />
-              <span>{item.zone} · {item.text}</span>
-            </label>)}
-          </>}
-          <Row label="Show Monthly Financing">
-            <Toggle
-              value={fin.enabled}
-              onChange={(v) =>
-                updateCrmSilent((d) => {
-                  const c = ensureCrm(d);
-                  c.financing = { ...DEFAULT_FINANCING, ...(c.financing ?? {}), enabled: v };
-                })
-              }
-            />
-          </Row>
-          {fin.enabled && (
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
-              <Row label="APR">
-                <NumberInput
-                  value={fin.apr}
-                  min={0}
-                  max={25}
-                  step={0.25}
-                  suffix="%"
-                  onChange={(v) =>
-                    updateCrmSilent((d) => {
-                      const c = ensureCrm(d);
-                      c.financing = { ...DEFAULT_FINANCING, ...(c.financing ?? {}), apr: v };
-                    })
-                  }
-                />
-              </Row>
-              <Row label="Months">
-                <NumberInput
-                  value={fin.termMonths}
-                  min={12}
-                  max={240}
-                  step={12}
-                  onChange={(v) =>
-                    updateCrmSilent((d) => {
-                      const c = ensureCrm(d);
-                      c.financing = { ...DEFAULT_FINANCING, ...(c.financing ?? {}), termMonths: v };
-                    })
-                  }
-                />
-              </Row>
-            </div>
-          )}
-          <Row label="Terms & Signature Block">
-            <Toggle value={includeTerms} onChange={setIncludeTerms} />
-          </Row>
-          <Row label="Mark Proposal Sent">
-            <Toggle value={markSent} onChange={setMarkSent} label="Advance pipeline stage" />
-          </Row>
+                    const c = ensureCrm(d);
+                    c.financing = { ...DEFAULT_FINANCING, ...(c.financing ?? {}), enabled: v };
+                  })
+                }
+              />
+            </Row>
+            {fin.enabled && (
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                <Row label="APR">
+                  <NumberInput
+                    value={fin.apr}
+                    min={0}
+                    max={25}
+                    step={0.25}
+                    suffix="%"
+                    onChange={(v) =>
+                      updateCrmSilent((d) => {
+                        const c = ensureCrm(d);
+                        c.financing = { ...DEFAULT_FINANCING, ...(c.financing ?? {}), apr: v };
+                      })
+                    }
+                  />
+                </Row>
+                <Row label="Months">
+                  <NumberInput
+                    value={fin.termMonths}
+                    min={12}
+                    max={240}
+                    step={12}
+                    onChange={(v) =>
+                      updateCrmSilent((d) => {
+                        const c = ensureCrm(d);
+                        c.financing = { ...DEFAULT_FINANCING, ...(c.financing ?? {}), termMonths: v };
+                      })
+                    }
+                  />
+                </Row>
+              </div>
+            )}
+          </Disclosure>
         </div>
 
         {/* Right column: Optional Enhancements & Terms */}
         <div className="proposal-col">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <div className="proposal-subhead">Optional Enhancements (Upsells)</div>
-            <Button small icon={<Plus size={12} />} onClick={addOptionalLine}>
-              Add Option
-            </Button>
-          </div>
-          {addOns.length === 0 ? (
-            <div className="tip">
-              Add optional upgrades (e.g., lighting, fire feature, audio) that appear with client initial checkboxes on the quote page.
+          <div className="ll-form-group">
+            <div className="ll-form-group-head">
+              <span>Optional Enhancements ({addOns.length})</span>
+              <Button small icon={<Plus size={12} />} onClick={addOptionalLine}>
+                Add Option
+              </Button>
             </div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 200, overflowY: 'auto' }}>
-              {addOns.map((a) => (
-                <div key={a.id} className="proposal-addon-row">
-                  <input
-                    className="input"
-                    style={{ flex: 1 }}
-                    aria-label="Enhancement name"
-                    value={a.label}
-                    placeholder="Enhancement name"
-                    onChange={(e) =>
-                      updateCrmSilent((d) => {
-                        const item = (ensureCrm(d).optionalAddOns ?? []).find((x: ProposalAddOn) => x.id === a.id);
-                        if (item) item.label = e.target.value;
-                      })
-                    }
-                  />
-                  <span className="proposal-addon-price">
-                    <span>$</span>
+            {addOns.length === 0 ? (
+              <div className="tip">
+                Add optional upgrades (e.g., lighting, fire feature, audio) that appear with client initial checkboxes on the quote page.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 220, overflowY: 'auto' }}>
+                {addOns.map((a) => (
+                  <div key={a.id} className="proposal-addon-row">
                     <input
                       className="input"
-                      type="number"
-                      aria-label={`${a.label || 'Enhancement'} price`}
-                      style={{ width: 82 }}
-                      value={a.price}
+                      style={{ flex: 1 }}
+                      aria-label="Enhancement name"
+                      value={a.label}
+                      placeholder="Enhancement name"
                       onChange={(e) =>
                         updateCrmSilent((d) => {
                           const item = (ensureCrm(d).optionalAddOns ?? []).find((x: ProposalAddOn) => x.id === a.id);
-                          if (item) item.price = Number(e.target.value) || 0;
+                          if (item) item.label = e.target.value;
                         })
                       }
                     />
-                  </span>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    title="Remove option"
-                    aria-label={`Remove ${a.label || 'option'}`}
-                    onClick={() =>
-                      updateCrmSilent((d) => {
-                        const c = ensureCrm(d);
-                        c.optionalAddOns = (c.optionalAddOns ?? []).filter((x: ProposalAddOn) => x.id !== a.id);
-                      })
-                    }
-                  >
-                    <Trash2 size={12} />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
+                    <span className="proposal-addon-price">
+                      <span>$</span>
+                      <input
+                        className="input tabular-nums"
+                        type="number"
+                        aria-label={`${a.label || 'Enhancement'} price`}
+                        style={{ width: 82 }}
+                        value={a.price}
+                        onChange={(e) =>
+                          updateCrmSilent((d) => {
+                            const item = (ensureCrm(d).optionalAddOns ?? []).find((x: ProposalAddOn) => x.id === a.id);
+                            if (item) item.price = Number(e.target.value) || 0;
+                          })
+                        }
+                      />
+                    </span>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      title="Remove option"
+                      aria-label={`Remove ${a.label || 'option'}`}
+                      onClick={() =>
+                        updateCrmSilent((d) => {
+                          const c = ensureCrm(d);
+                          c.optionalAddOns = (c.optionalAddOns ?? []).filter((x: ProposalAddOn) => x.id !== a.id);
+                        })
+                      }
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
 
-          <div className="proposal-subhead" style={{ marginTop: 4 }}>Terms &amp; Conditions</div>
-          <TextInput
-            multiline
-            value={crm.terms ?? ''}
-            onChange={(v) => updateCrmSilent((d) => void (ensureCrm(d).terms = v))}
-          />
+          <Disclosure
+            title="Terms & Conditions"
+            summary={crm.terms?.trim() ? `${crm.terms.trim().length} chars` : 'Default terms'}
+            defaultOpen={false}
+          >
+            <TextInput
+              multiline
+              value={crm.terms ?? ''}
+              onChange={(v) => updateCrmSilent((d) => void (ensureCrm(d).terms = v))}
+            />
+          </Disclosure>
           <div className="tip">
-            Tip: Add your company name, designer name, and logo in Settings → Company &amp; Branding so every proposal carries your brand.
+            Add your company name, designer name, and logo in Settings → Company &amp; Pricing so every proposal carries your brand.
           </div>
         </div>
       </div>

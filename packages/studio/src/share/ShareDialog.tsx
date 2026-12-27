@@ -1,7 +1,7 @@
 // "Share with homeowner": publish a client's design options as a no-account link (/p/{id}), with the client's newest
 // saved proposal PDF to download, and see what the homeowner sent back (their approval, favorite and comments). Feedback is also copied into each option's CRM activity log.
 import { useEffect, useMemo, useState } from 'react';
-import { X, Link2, Copy, ExternalLink, Mail, Heart, MessageSquare, Loader2, RefreshCw, EyeOff, Eye, BadgeCheck } from 'lucide-react';
+import { Link2, Copy, ExternalLink, Mail, Heart, MessageSquare, Loader2, RefreshCw, EyeOff, Eye, BadgeCheck, SlidersHorizontal } from 'lucide-react';
 import { store } from '../app/store';
 import { addProjectActivityOnce, loadProject, type ProjectMeta } from '../app/persistence';
 import { computeEstimate } from '../data/smartData';
@@ -9,7 +9,7 @@ import { SiteModel } from '../model/site';
 import { optionTierLabel, type ClientRecord } from '../crm/types';
 import { currentUser } from '../cloud/auth';
 import { edition } from '@landscapelogics/edition';
-import { Button, Dialog, Toggle, cx } from '../ui/kit';
+import { Button, Dialog, Disclosure, ListSkeleton, SearchInput, StatusBadge, Toggle, cx } from '../ui/kit';
 import { keepVersion } from '../cloud/versions';
 import { loadSavedDocument, useSavedDocuments } from '../cloud/savedDocuments';
 import {
@@ -44,6 +44,7 @@ export function ShareDialog({ client, options, onClose, onRefresh }: { client: C
   const [showPrices, setShowPrices] = useState(true);
   /** Attach the client's newest saved proposal PDF so the homeowner can download it. */
   const [attachPdf, setAttachPdf] = useState(true);
+  const [optionQuery, setOptionQuery] = useState('');
   const saved = useSavedDocuments(
     options.map((o) => o.id),
     client.id,
@@ -114,6 +115,11 @@ export function ShareDialog({ client, options, onClose, onRefresh }: { client: C
   };
 
   const chosen = options.filter((o) => picked[o.id]);
+  const visibleOptions = useMemo(() => {
+    const q = optionQuery.trim().toLowerCase();
+    if (!q) return options;
+    return options.filter((o) => o.name.toLowerCase().includes(q) || (labels[o.id] ?? '').toLowerCase().includes(q));
+  }, [options, optionQuery, labels]);
 
   const publish = async () => {
     if (!uid || busy || !chosen.length) return;
@@ -230,7 +236,9 @@ export function ShareDialog({ client, options, onClose, onRefresh }: { client: C
                 {share.revoked ? 'Turn link back on' : 'Turn link off'}
               </Button>
             )}
-            <span className="grow share-muted">{busy}</span>
+            <span className="grow share-muted" style={{ fontVariantNumeric: 'tabular-nums' }}>
+              {busy || `${chosen.length} option${chosen.length === 1 ? '' : 's'} selected`}
+            </span>
             <Button disabled={!!busy} onClick={onClose}>
               Close
             </Button>
@@ -251,13 +259,19 @@ export function ShareDialog({ client, options, onClose, onRefresh }: { client: C
       {!uid ? (
         <div className="share-muted">Sign in to share designs with homeowners.</div>
       ) : loading && !share ? (
-        <div className="share-muted">
-          <Loader2 size={13} className="spin" /> Checking for an existing link…
-        </div>
+        <ListSkeleton rows={3} label="Checking for an existing link" />
       ) : (
-        <>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           {share && (
             <div className="share-link-box">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                <span style={{ fontSize: 12, fontWeight: 600 }}>Published Link</span>
+                {share.revoked ? (
+                  <StatusBadge tone="warn">Turned off</StatusBadge>
+                ) : (
+                  <StatusBadge tone="quiet" dotColor="var(--accent-bright)">Live</StatusBadge>
+                )}
+              </div>
               <div className="share-link-row">
                 <input readOnly value={url} onFocus={(e) => e.currentTarget.select()} className={cx(share.revoked && 'revoked')} />
                 <button type="button" className="btn btn-sm" onClick={() => void navigator.clipboard?.writeText(url).then(() => store.toast('Link copied', 'success'))}>
@@ -326,65 +340,75 @@ export function ShareDialog({ client, options, onClose, onRefresh }: { client: C
             </div>
           )}
 
-          <div className="home-section-label">
-            {share ? 'Update what the link shows' : 'What the link shows'}
-            <span className="share-muted" style={{ marginLeft: 'auto' }}>{chosen.length} of {MAX_OPTIONS} selected</span>
-          </div>
-          {options.length === 0 ? (
-            <div className="share-muted">This client has no designs yet.</div>
-          ) : (
-            <div className="share-options">
-              {options.map((o) => (
-                <label key={o.id} className="share-option">
-                  <input
-                    type="checkbox"
-                    checked={!!picked[o.id]}
-                    disabled={!!busy || (!picked[o.id] && chosen.length >= MAX_OPTIONS)}
-                    onChange={(e) => setPicked((p) => ({ ...p, [o.id]: e.target.checked }))}
-                  />
-                  <input
-                    className="share-option-label"
-                    value={labels[o.id] ?? ''}
-                    disabled={!!busy || !picked[o.id]}
-                    onChange={(e) => setLabels((l) => ({ ...l, [o.id]: e.target.value }))}
-                    aria-label={`Name shown for ${o.name}`}
-                  />
-                  <span className="share-muted share-option-src">{o.name}</span>
-                </label>
-              ))}
+          <div className="ll-form-group">
+            <div className="ll-form-group-head" style={{ justifyContent: 'space-between' }}>
+              <span>{share ? 'Update what the link shows' : 'What the link shows'}</span>
+              <span className="share-muted" style={{ fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}>{chosen.length} of {MAX_OPTIONS} selected</span>
             </div>
-          )}
-          <label className="share-field">
-            Message to the homeowner
-            <textarea rows={3} value={message} disabled={!!busy} onChange={(e) => setMessage(e.target.value)} />
-          </label>
-          <Toggle value={showPrices} onChange={setShowPrices} label="Show each option’s estimated price" disabled={!!busy} />
-          <Toggle value={attachPdf} onChange={setAttachPdf} label="Let the homeowner download the proposal PDF" disabled={!!busy} />
-          {attachPdf && (
+            {options.length > 4 && (
+              <SearchInput value={optionQuery} onChange={setOptionQuery} placeholder="Filter client designs…" />
+            )}
+            {options.length === 0 ? (
+              <div className="share-muted">This client has no designs yet.</div>
+            ) : visibleOptions.length === 0 ? (
+              <div className="share-muted">No designs match “{optionQuery}”.</div>
+            ) : (
+              <div className="share-options">
+                {visibleOptions.map((o) => (
+                  <label key={o.id} className="share-option">
+                    <input
+                      type="checkbox"
+                      checked={!!picked[o.id]}
+                      disabled={!!busy || (!picked[o.id] && chosen.length >= MAX_OPTIONS)}
+                      onChange={(e) => setPicked((p) => ({ ...p, [o.id]: e.target.checked }))}
+                    />
+                    <input
+                      className="share-option-label"
+                      value={labels[o.id] ?? ''}
+                      disabled={!!busy || !picked[o.id]}
+                      onChange={(e) => setLabels((l) => ({ ...l, [o.id]: e.target.value }))}
+                      aria-label={`Name shown for ${o.name}`}
+                    />
+                    <span className="share-muted share-option-src">{o.name}</span>
+                  </label>
+                ))}
+              </div>
+            )}
+            <label className="share-field">
+              Message to the homeowner
+              <textarea rows={3} value={message} disabled={!!busy} onChange={(e) => setMessage(e.target.value)} />
+            </label>
+          </div>
+
+          <Disclosure
+            title="Pricing, PDF & Notifications"
+            icon={<SlidersHorizontal size={13} />}
+            summary={`${showPrices ? 'Prices shown' : 'Prices hidden'} · ${attachPdf ? 'PDF attached' : 'No PDF'} · ${(emailMe ?? true) ? 'Email on' : 'Email off'}`}
+          >
+            <Toggle value={showPrices} onChange={setShowPrices} label="Show each option’s estimated price" disabled={!!busy} />
+            <Toggle value={attachPdf} onChange={setAttachPdf} label="Let the homeowner download the proposal PDF" disabled={!!busy} />
+            {attachPdf && (
+              <div className="share-muted" style={{ fontSize: 11.5 }}>
+                {saved.loading && !newestProposal
+                  ? 'Looking for a saved proposal…'
+                  : newestProposal
+                    ? `${share?.pdf?.sourceId === newestProposal.id ? 'Attached' : 'Attaches'}: ${newestProposal.fileName}, made ${new Date(newestProposal.createdAt).toLocaleDateString()} (the newest client proposal for ${client.name}).${showPrices ? '' : ' It shows the prices it was made with.'}`
+                    : share?.pdf
+                      ? `Attached: ${share.pdf.fileName}.`
+                      : 'No saved proposal yet. Make one with Client proposal, then press Update.'}
+              </div>
+            )}
+            <Toggle
+              value={emailMe ?? true}
+              onChange={(on) => void changeEmailMe(on)}
+              label="Email me when a homeowner sends feedback"
+              disabled={!!busy}
+            />
             <div className="share-muted" style={{ fontSize: 11.5 }}>
-              {saved.loading && !newestProposal
-                ? 'Looking for a saved proposal…'
-                : newestProposal
-                  ? `${share?.pdf?.sourceId === newestProposal.id ? 'Attached' : 'Attaches'}: ${newestProposal.fileName}, made ${new Date(newestProposal.createdAt).toLocaleDateString()} (the newest client proposal for ${client.name}).${showPrices ? '' : ' It shows the prices it was made with.'}`
-                  : share?.pdf
-                    ? `Attached: ${share.pdf.fileName}.`
-                    : 'No saved proposal yet. Make one with Client proposal, then press Update.'}
+              Goes to {currentUser()?.email || 'your sign-in email'}, for every link you share. Your notes, activity log, unit prices, and construction pages stay private.
             </div>
-          )}
-          <div className="share-muted" style={{ fontSize: 11.5 }}>
-            The link gets a copy of each design for the 3D view. Your notes, activity log, unit prices and construction pages stay
-            private. Edits you make later show up after you press Update.
-          </div>
-          <Toggle
-            value={emailMe ?? true}
-            onChange={(on) => void changeEmailMe(on)}
-            label="Email me when a homeowner sends feedback"
-            disabled={!!busy}
-          />
-          <div className="share-muted" style={{ fontSize: 11.5 }}>
-            Goes to {currentUser()?.email || 'your sign-in email'}, for every link you share.
-          </div>
-        </>
+          </Disclosure>
+        </div>
       )}
       {error && <div className="share-error">{error}</div>}
     </Dialog>

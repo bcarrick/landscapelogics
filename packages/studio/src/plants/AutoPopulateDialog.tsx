@@ -10,10 +10,10 @@ import {
   Sun,
   Layers,
   Check,
-  X,
   AlertTriangle,
   Plus,
   RotateCcw,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { store, useStore, select } from '../app/store';
 import type { HardscapeObj, PlanterObj } from '../model/types';
@@ -30,7 +30,7 @@ import {
   type ContainerTier,
   type PlantLayerRole,
 } from './autoPopulate';
-import { Button, Dialog, Select, Segmented, Slider, Toggle, cx } from '../ui/kit';
+import { Button, Dialog, Disclosure, SearchInput, Select, Segmented, Slider, Toggle, cx } from '../ui/kit';
 import { fmtArea, fmtLen, fmtMoney } from '../lib/units';
 
 const LAYER_META: Record<PlantLayerRole, { label: string; color: string }> = {
@@ -327,6 +327,11 @@ export function AutoPopulateDialog({ objectId, onClose }: { objectId?: string; o
             Shuffle
           </Button>
           <div className="grow" />
+          {result && (
+            <span className="muted" style={{ fontSize: 12, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+              {result.totalCount} plants · {result.summary.length} species · <strong style={{ color: 'var(--text)' }}>{fmtMoney(result.totalCost)}</strong>
+            </span>
+          )}
           <Button onClick={onClose}>Cancel</Button>
           <Button
             variant="primary"
@@ -334,7 +339,7 @@ export function AutoPopulateDialog({ objectId, onClose }: { objectId?: string; o
             disabled={!result || result.totalCount === 0}
             onClick={applyToBed}
           >
-            Apply to Bed ({result?.totalCount ?? 0} plants)
+            Apply to Bed
           </Button>
         </>
       }
@@ -343,12 +348,15 @@ export function AutoPopulateDialog({ objectId, onClose }: { objectId?: string; o
           {/* LEFT: Rich Dynamic Controls */}
           <div className="ap-controls">
             {/* 1. Landscape Style Gallery */}
-            <div className="ap-group">
-              <div className="ap-group-title">1. Landscape Style</div>
+            <div className="ll-form-group">
+              <div className="ll-form-group-head">
+                <Sparkles size={13} /> Landscape Style
+              </div>
               <div className="ap-style-grid">
                 {AUTO_POPULATE_STYLES.map((st) => (
                   <button
                     key={st.id}
+                    type="button"
                     className={cx('ap-style-card', opts.style === st.id && 'active')}
                     onClick={() => setOpt('style', st.id)}
                   >
@@ -363,14 +371,15 @@ export function AutoPopulateDialog({ objectId, onClose }: { objectId?: string; o
             </div>
 
             {/* 2. Layering, Orientation & Pattern */}
-            <div className="ap-group">
-              <div className="ap-group-title">
-                <Layers size={12} /> 2. Height Layering &amp; Composition
+            <div className="ll-form-group">
+              <div className="ll-form-group-head">
+                <Layers size={13} /> Height Layering &amp; Composition
               </div>
               <div className="ap-layer-chips">
                 {(['accent', 'back', 'mid', 'front'] as PlantLayerRole[]).map((role) => (
                   <button
                     key={role}
+                    type="button"
                     className={cx('ap-chip', opts.layers[role] && 'active')}
                     onClick={() => setOpt('layers', { ...opts.layers, [role]: !opts.layers[role] })}
                   >
@@ -398,6 +407,7 @@ export function AutoPopulateDialog({ objectId, onClose }: { objectId?: string; o
                 <div>
                   <div className="ap-lbl">Planting Pattern</div>
                   <Segmented
+                    layoutId="ap-pattern-pill"
                     value={opts.pattern}
                     onChange={(v) => setOpt('pattern', v as AutoPopulatePattern)}
                     options={[
@@ -411,10 +421,11 @@ export function AutoPopulateDialog({ objectId, onClose }: { objectId?: string; o
             </div>
 
             {/* 3. Climate, Sun & Palette */}
-            <div className="ap-group">
-              <div className="ap-group-title">
-                <Sun size={12} /> 3. Microclimate, Color &amp; Structure
-              </div>
+            <Disclosure
+              title="Microclimate, Color & Structure"
+              icon={<Sun size={13} />}
+              summary={`${opts.sun === 'auto-sunmap' ? (result?.detectedSunHours != null ? `Auto (${result.detectedSunHours.toFixed(1)}h)` : 'Auto sun') : opts.sun} · ${opts.useZone ? `Zone ${opts.zoneOverride ?? project.site.zone ?? 7}` : 'Any zone'} · ${opts.minEvergreenPct}% evg`}
+            >
               <div className="ap-row2">
                 <div>
                   <div className="ap-lbl">Sun Exposure</div>
@@ -495,11 +506,14 @@ export function AutoPopulateDialog({ objectId, onClose }: { objectId?: string; o
                   />
                 </div>
               </div>
-            </div>
+            </Disclosure>
 
             {/* 4. Density, Variety, Container Tier & Budget */}
-            <div className="ap-group">
-              <div className="ap-group-title">4. Density, Nursery Size &amp; Budget</div>
+            <Disclosure
+              title="Density, Nursery Size & Budget"
+              icon={<SlidersHorizontal size={13} />}
+              summary={`${opts.density.toFixed(2)}× · ${opts.maxSpecies} spp · ${opts.containerTier}${opts.maxBudget ? ` · ≤${fmtMoney(opts.maxBudget)}` : ''}`}
+            >
               <div className="ap-slider-row">
                 <span>Spacing / Fill</span>
                 <div className="grow">
@@ -543,6 +557,7 @@ export function AutoPopulateDialog({ objectId, onClose }: { objectId?: string; o
                 <div>
                   <div className="ap-lbl">Nursery Container Tier</div>
                   <Segmented
+                    layoutId="ap-container-pill"
                     value={opts.containerTier}
                     onChange={(v) => setOpt('containerTier', v as ContainerTier)}
                     options={[
@@ -569,22 +584,30 @@ export function AutoPopulateDialog({ objectId, onClose }: { objectId?: string; o
                 <span>Replace existing plants inside bed ({result?.existingInsideIds.length ?? 0})</span>
                 <Toggle value={opts.replaceExisting} onChange={(v) => setOpt('replaceExisting', v)} />
               </div>
-            </div>
+            </Disclosure>
 
             {/* 5. Pin Must-Have Species */}
-            <div className="ap-group">
-              <div className="ap-group-title">5. Pin Favorite Species (Optional)</div>
-              <input
-                className="input"
-                placeholder="Search catalog to force-include a species (e.g. Lavender, Maple)…"
+            <Disclosure
+              title="Pin or Exclude Species"
+              icon={<Pin size={13} />}
+              defaultOpen={opts.pinnedSpecies.length > 0 || opts.excludedSpecies.length > 0}
+              summary={
+                opts.pinnedSpecies.length || opts.excludedSpecies.length
+                  ? `${opts.pinnedSpecies.length} pinned · ${opts.excludedSpecies.length} excluded`
+                  : 'Optional'
+              }
+            >
+              <SearchInput
+                placeholder="Search catalog to force-include (e.g. Lavender, Maple)…"
                 value={pinQuery}
-                onChange={(e) => setPinQuery(e.target.value)}
+                onChange={setPinQuery}
               />
               {pinMatches.length > 0 && (
                 <div className="ap-pin-results">
                   {pinMatches.map((p) => (
                     <button
                       key={p.id}
+                      type="button"
                       className="ap-pin-opt"
                       onClick={() => {
                         togglePin(p.id);
@@ -603,13 +626,14 @@ export function AutoPopulateDialog({ objectId, onClose }: { objectId?: string; o
                   {opts.pinnedSpecies.map((id) => (
                     <span key={id} className="ap-tag pin">
                       <Pin size={10} /> {getPlantDef(id)?.common ?? id}
-                      <button onClick={() => togglePin(id)}>×</button>
+                      <button type="button" onClick={() => togglePin(id)}>×</button>
                     </span>
                   ))}
                   {opts.excludedSpecies.map((id) => (
                     <span key={id} className="ap-tag ban">
                       <Ban size={10} /> {getPlantDef(id)?.common ?? id}
                       <button
+                        type="button"
                         onClick={() =>
                           setOpt(
                             'excludedSpecies',
@@ -623,7 +647,7 @@ export function AutoPopulateDialog({ objectId, onClose }: { objectId?: string; o
                   ))}
                 </div>
               )}
-            </div>
+            </Disclosure>
           </div>
 
           {/* RIGHT: Live Preview Canvas + Species Breakdown */}
