@@ -13,6 +13,7 @@ import {
   loadCaptureManifest,
   loadCaptureText,
   useCaptureUploads,
+  linkCaptureToProject,
   usePropertyCaptures,
   type CaptureUploadJob,
 } from '../cloud/captureArchive';
@@ -77,6 +78,12 @@ export function CaptureDataSection() {
   const address = useStore((s) => s.project.info.address);
   const { captures, loading, error } = usePropertyCaptures(signedIn ? projectId : undefined, signedIn ? address : undefined);
   const jobs = useCaptureUploads();
+  useEffect(() => {
+    if (!signedIn || !projectId) return;
+    for (const record of captures) {
+      if (!record.propertyIds.includes(projectId)) void linkCaptureToProject(record, projectId).catch(() => undefined);
+    }
+  }, [signedIn, projectId, captures]);
   const [viewing, setViewing] = useState<CaptureRecord | null>(null);
   const [zipping, setZipping] = useState<{ id: string; done: number; total: number } | null>(null);
 

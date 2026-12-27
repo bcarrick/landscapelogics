@@ -216,26 +216,51 @@ extension GIS {
     /// Bare-earth elevation from the USGS 3DEP service on an nx × ny grid over a square around a point
     /// (row 0 to the south). US only; nil elsewhere or on failure.
     public static func fetch3DEP(lat: Double, lon: Double, sizeM: Double, n: Int) async -> [Float]? {
+        await fetch3DEPDetailed(lat: lat, lon: lon, sizeM: sizeM, n: n).grid
+    }
+
+    /// Same as `fetch3DEP`, keeping the HTTP status, endpoint and error of every attempt.
+    public static func fetch3DEPDetailed(lat: Double, lon: Double, sizeM: Double, n: Int) async -> (grid: [Float]?, url: String, status: Int?, error: String?) {
         let dLat = sizeM / 2 / 111_320, dLon = sizeM / 2 / (111_320 * cos(lat * .pi / 180))
         var c = URLComponents(string: "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage")!
         c.queryItems = [URLQueryItem(name: "bbox", value: "\(lon - dLon),\(lat - dLat),\(lon + dLon),\(lat + dLat)"), URLQueryItem(name: "bboxSR", value: "4326"),
                         URLQueryItem(name: "imageSR", value: "4326"), URLQueryItem(name: "size", value: "\(n),\(n)"), URLQueryItem(name: "format", value: "tiff"),
                         URLQueryItem(name: "pixelType", value: "F32"), URLQueryItem(name: "noData", value: "-9999"),
                         URLQueryItem(name: "interpolation", value: "RSP_BilinearInterpolation"), URLQueryItem(name: "f", value: "image")]
+        let url = c.url!.absoluteString
         var req = request(c.url!)
-        // The service often takes 10-30 s; allow a minute, and one retry.
+        // The service often takes 10-30 s and answers 502/504; allow a minute, and retry.
         req.timeoutInterval = 60
         var got: (Int, Int, [Float])?
-        for attempt in 0..<2 where got == nil {
-            if attempt > 0 { try? await Task.sleep(nanoseconds: 2_000_000_000) }
-            if let (d, r) = try? await URLSession.shared.data(for: req), (r as? HTTPURLResponse)?.statusCode == 200 { got = floatTIFF(d) }
+        var lastStatus: Int?
+        var lastError: String?
+        for attempt in 0..<3 where got == nil {
+            if attempt > 0 { try? await Task.sleep(nanoseconds: UInt64(attempt) * 1_500_000_000) }
+            do {
+                let (d, r) = try await URLSession.shared.data(for: req)
+                let status = (r as? HTTPURLResponse)?.statusCode
+                lastStatus = status
+                if status == 200 {
+                    got = floatTIFF(d)
+                    if got == nil { lastError = "USGS 3DEP returned \(d.count) bytes that were not a float GeoTIFF" }
+                    else { lastError = nil }
+                } else {
+                    lastError = "USGS 3DEP HTTP \(status ?? 0) from \(url)"
+                }
+            } catch {
+                lastError = error.localizedDescription
+            }
         }
-        guard let (w, h, px) = got, w == n, h == n else { return nil }
+        guard let (w, h, px) = got, w == n, h == n else {
+            return (nil, url, lastStatus, lastError ?? "USGS 3DEP returned no elevation grid")
+        }
         // TIFF rows run north to south; flip so row 0 is the south edge.
         var out = [Float](repeating: 0, count: n * n)
         for j in 0..<n { for i in 0..<n { out[j * n + i] = px[(n - 1 - j) * n + i] } }
-        guard !out.contains(where: { $0 < -1000 }) else { return nil }
-        return out
+        guard !out.contains(where: { $0 < -1000 }) else {
+            return (nil, url, lastStatus, "USGS 3DEP grid had no-data or invalid elevations")
+        }
+        return (out, url, lastStatus ?? 200, nil)
     }
 
     /// Reads an uncompressed, single-band, 32-bit float TIFF (strips, little or big endian).

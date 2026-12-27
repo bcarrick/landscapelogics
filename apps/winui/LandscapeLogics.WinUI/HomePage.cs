@@ -404,7 +404,9 @@ internal sealed class HomePage : Grid
 
         var text = new StackPanel { Padding = new Thickness(12, 10, 12, 12), Spacing = 2 };
         text.Children.Add(new TextBlock { Text = name, Style = Res("BodyStrongTextBlockStyle"), TextTrimming = TextTrimming.CharacterEllipsis });
-        var who = string.Join(" · ", new[] { Str(p, "client"), Str(p, "address") }.Where(s => !string.IsNullOrWhiteSpace(s)));
+        var address = Str(p, "address");
+        if (!string.IsNullOrWhiteSpace(address) && string.Equals(address.Trim(), name.Trim(), StringComparison.OrdinalIgnoreCase)) address = null;
+        var who = string.Join(" · ", new[] { Str(p, "client"), address }.Where(s => !string.IsNullOrWhiteSpace(s)));
         text.Children.Add(new TextBlock { Text = who.Length > 0 ? who : " ", Style = Res("CaptionTextBlockStyle"), Opacity = 0.7, TextTrimming = TextTrimming.CharacterEllipsis });
         var meta = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 6, 0, 0) };
         var status = Str(p, "status");

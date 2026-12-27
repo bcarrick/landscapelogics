@@ -6,8 +6,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Camera, Download, FileText, FolderOpen, MapPin, Search, X, CheckCircle2, Layers, AlertTriangle, Minus, Maximize2, Copy, Check, MoreHorizontal } from 'lucide-react';
 import { store, addObjects, useStore } from '../app/store';
-import { listProjects, openAndKeep, type ProjectMeta } from '../app/persistence';
-import { applyCaptureHandoff, type CaptureHandoff } from '../app/captureHandoff';
+import { listProjects, type ProjectMeta } from '../app/persistence';
+import { captureLinkIds, keepCapturedProject, openCapturedProject, savedOpenProjectId } from '../app/captureKeep';
+import { type CaptureHandoff } from '../app/captureHandoff';
 import { edition } from '@landscapelogics/edition';
 import { Button, Dialog, Disclosure, Row, Segmented, Toggle, ViewTransition } from '../ui/kit';
 import { AnchoredMenu } from '../ui/AnchoredMenu';
@@ -294,8 +295,8 @@ export function PropertyCaptureDialog({
     setErrorMsg('');
     setLidarStatus(undefined);
     setSavedCaptureId(null);
-    // The project open when the capture starts lists the capture too (Load Lot into Editor fills this one in).
-    const startProjectId = store.get().project.id;
+    // A saved project open when the capture starts lists the capture too. The unsaved Home placeholder does not.
+    const startProjectId = await savedOpenProjectId();
 
     try {
       const targetBase = baseFolder || (await defaultCaptureFolder());
@@ -338,19 +339,32 @@ export function PropertyCaptureDialog({
       setOutputFolder(res.folder);
       setLastReport(res.report);
       setHealth(healthHeadline(res.log));
-      setDesign(res.design ? (handoff ? applyCaptureHandoff(res.design, handoff) : res.design) : null);
+      const finishedDesign = res.design ?? null;
+      setDesign(finishedDesign);
+      // Save the starter design now, while the finished summary stays on screen. Closing the window
+      // then leaves the project in the library with this capture attached.
+      let keptId = finishedDesign?.id;
+      if (finishedDesign) {
+        try {
+          const kept = await keepCapturedProject(finishedDesign, { handoff });
+          keptId = kept.project.id;
+          setDesign(kept.project);
+        } catch (e) {
+          store.toast('Could not save the captured project: ' + (e instanceof Error ? e.message : String(e)), 'error');
+        }
+      }
       setEndedAt(Date.now());
       setPhase('finished');
-      // Keep the capture with the property: its files are only in this browser's memory until the window closes.
+      // Copy the files before the window can close and drop the in-memory folder.
       const files = signedIn ? captureFolderFiles(res.folder) : null;
       if (files?.length) {
-        const label = address.trim() || selectedMatch.label;
+        const label = res.report.resolvedAddress || address.trim() || selectedMatch.label;
         setSavedCaptureId(saveCaptureToAccount({
           files,
           report: res.report,
           address: label,
-          propertyId: res.design?.id,
-          linkedProjectIds: [startProjectId],
+          propertyId: keptId,
+          linkedProjectIds: captureLinkIds(keptId ?? '', startProjectId),
           onFinished: (job) => {
             if (job.state === 'complete') store.toast(`Capture saved to your account: ${label}`, 'success');
             else if (job.state === 'partial') store.toast(`Capture saved, but ${job.progress.failed} files didn't upload: ${label}`, 'info');
@@ -415,7 +429,7 @@ export function PropertyCaptureDialog({
   const openDesign = () => {
     if (!design) return;
     const withConcepts = !!handoff?.plan?.options.length;
-    void openAndKeep(structuredClone(design)).then(() => {
+    void openCapturedProject(design, { handoff }).then(() => {
       // A lead's design opens Design with AI on its saved concepts, ready to build one.
       if (withConcepts && edition.AiDesignDialog) store.set({ dialog: { kind: 'ai-design', data: { mode: 'history' } } });
     });

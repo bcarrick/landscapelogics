@@ -574,11 +574,12 @@ struct CRMHubView: View {
                     .lineLimit(1)
             }
 
-            if !s.address.isEmpty {
+            if !s.address.isEmpty && s.address.compare(s.name, options: [.caseInsensitive, .diacriticInsensitive]) != .orderedSame {
                 Text(s.address)
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)
+                    .truncationMode(.tail)
             }
 
             HStack(alignment: .firstTextBaseline) {

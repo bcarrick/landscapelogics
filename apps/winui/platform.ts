@@ -312,9 +312,23 @@ export async function downloadCaptureFolder(_folder: string): Promise<boolean> {
 
 export function discardCaptureFolder(_folder: string): void {}
 
-/** Captures are already kept in a folder on disk here; saving them to the account is web-only for now. */
+/** Captures are kept in a folder on disk; read them back so they can be saved to the account. */
 export function captureFolderFiles(_folder: string): { path: string; bytes: Uint8Array }[] | null {
   return null;
+}
+
+export async function readCaptureFolderFiles(folder: string): Promise<{ path: string; bytes: Uint8Array }[] | null> {
+  if (!inWindowsApp() || !folder) return null;
+  const files = await invokeHost<{ path: string; base64: string }[]>('read_capture_folder', { folder });
+  if (!files?.length) return null;
+  return files.map((f) => ({ path: f.path, bytes: base64ToBytesWin(f.base64) }));
+}
+
+function base64ToBytesWin(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
 }
 
 /** Where Google's sign-in page redirected to (OAuthLoopback.cs). */

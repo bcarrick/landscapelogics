@@ -128,6 +128,30 @@ public enum TerrainBuilder {
         return data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
     }
 
+    /// Height span of a GIS/3DEP elevation grid, in meters, or nil when the grid is missing.
+    public static func gisReliefMeters(_ gis: GridData?) -> Double? {
+        guard let gis, gis.nx >= 2, gis.ny >= 2 else { return nil }
+        let data = decodeF32(gis.data)
+        guard data.count >= gis.nx * gis.ny else { return nil }
+        var lo = Float.infinity, hi = -Float.infinity
+        for i in 0..<(gis.nx * gis.ny) {
+            let v = data[i]
+            guard v.isFinite else { continue }
+            lo = min(lo, v); hi = max(hi, v)
+        }
+        guard lo.isFinite, hi.isFinite else { return nil }
+        return Double(hi - lo)
+    }
+
+    /// Collapsed Terrain section label: manual slope, else GIS/3DEP relief, else Flat.
+    public static func panelSummary(_ terrain: TerrainData, units: Units) -> String {
+        if terrain.slope.enabled { return "Sloped" }
+        if let relief = gisReliefMeters(terrain.gis), relief >= 0.1 {
+            return "\(LengthFormat.format(relief, units: units)) relief"
+        }
+        return "Flat"
+    }
+
     static func sampleSiteGrid(_ site: Site, _ g: GridData, _ data: [Float], _ x: Double, _ y: Double) -> Double {
         guard data.count >= g.nx * g.ny, g.nx > 1, g.ny > 1 else { return 0 }
         let u = (x - site.x) / site.width * Double(g.nx - 1)

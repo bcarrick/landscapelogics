@@ -25,7 +25,7 @@ import {
   type CapturedImage,
   type PropertyReport,
 } from './captureReport';
-import { addressKey } from './addressLookup';
+import { canonicalAddressKey } from './addressLookup';
 import {
   MANIFEST_FILE,
   MAX_CAPTURE_FILE_BYTES,
@@ -278,7 +278,7 @@ export function fieldArchivePlan(input: {
     propertyId,
     propertyIds: input.linkedProjectIds ?? [],
     address: input.report?.address || input.address,
-    addressKey: addressKey(input.report?.address || input.address),
+    addressKey: canonicalAddressKey(input.report?.address || input.address),
     createdAt: input.createdAt,
     fileCount: files.length,
     totalBytes: files.reduce((n, f) => n + f.size, 0),

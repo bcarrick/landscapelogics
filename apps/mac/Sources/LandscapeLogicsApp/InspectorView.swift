@@ -345,7 +345,7 @@ private struct ProjectInspector: View {
     }
 
     private var terrain: some View {
-        InspectorSection("Terrain", id: "site-terrain", open: false, summary: project.terrain.slope.enabled ? "Sloped" : "Flat") {
+        InspectorSection("Terrain", id: "site-terrain", open: false, summary: TerrainBuilder.panelSummary(project.terrain, units: project.units)) {
             MaterialMenu(label: "Ground", ref: project.terrain.material) { r in edit("Change Ground") { $0.terrain.material = r } }
             let slope = project.terrain.slope
             Toggle("Overall slope", isOn: Binding(get: { slope.enabled }, set: { on in

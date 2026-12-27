@@ -6,6 +6,7 @@ import { studioThemes } from '../app/themes';
 import { useSelectedStudioTheme } from './useStudioTheme';
 import { store, useStore, addObjects } from '../app/store';
 import { startNewProject, saveNow, type UnsavedActionKind } from '../app/commands';
+import { DEFAULT_NEW_PROJECT_NAME, resolvedNewProjectName } from '../app/projectCardAddress';
 import { Dialog, Disclosure, EmptyState, Row, Button, LengthInput, SearchInput, Segmented, SpringPill, TextInput, Select, Toggle, ViewTransition, Kbd, cx } from './kit';
 import { FT, fmtLen, parseLength, getUnits } from '../lib/units';
 import { geocode, loadGis, IMAGERY_SOURCES, type GeoResult } from '../gis/gis';
@@ -93,7 +94,7 @@ export function Dialogs() {
 }
 
 function NewProject({ onClose }: { onClose: () => void }) {
-  const [name, setName] = useState('New Backyard');
+  const [name, setName] = useState('');
   const [units, setUnits] = useState<'imperial' | 'metric'>(store.get().config.units);
   const [w, setW] = useState(80 * FT);
   const [dpt, setD] = useState(120 * FT);
@@ -109,14 +110,14 @@ function NewProject({ onClose }: { onClose: () => void }) {
     setClientId(id);
     const cli = clients.find((c) => c.id === id);
     if (cli) {
-      if (name === 'New Backyard') setName(`${cli.name} Backyard`);
+      if (!name.trim()) setName(`${cli.name} Backyard`);
       if (cli.address && !address) setAddress(cli.address);
     }
   };
 
   const create = () => {
     const cli = clients.find((c) => c.id === clientId);
-    startNewProject(name, w / FT, dpt / FT, units);
+    startNewProject(resolvedNewProjectName(name), w / FT, dpt / FT, units);
     store.update(
       (p) => {
         p.info.address = address || cli?.address || '';
@@ -162,7 +163,7 @@ function NewProject({ onClose }: { onClose: () => void }) {
         </Row>
       )}
       <Row label="Project name">
-        <TextInput value={name} onChange={setName} autoFocus onEnter={create} />
+        <TextInput value={name} onChange={setName} placeholder={DEFAULT_NEW_PROJECT_NAME} autoFocus onEnter={create} />
       </Row>
       <Row label="Units">
         <Segmented

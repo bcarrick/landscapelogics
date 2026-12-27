@@ -34,6 +34,7 @@ import { Section, More, Row, Button, Toggle, Select, Slider, LengthInput, Number
 import { Properties } from './Properties';
 import { TYPE_LABELS } from '../model/defaults';
 import { fmtLen, fmtArea, fmtVolume } from '../lib/units';
+import { terrainPanelSummary } from '../app/terrainSummary';
 import { computeSiteCompliance } from '../analysis/siteMetrics';
 import { computeSunMap, computeDrainage } from '../analysis/siteAnalysis';
 import { DEFAULT_SETBACKS } from '../crm/types';
@@ -445,7 +446,7 @@ function SiteTab() {
         )}
       </Section>
 
-      <Section id="site-terrain" title="Terrain" defaultOpen={false} summary={t.slope.enabled ? 'Sloped' : 'Flat'}>
+      <Section id="site-terrain" title="Terrain" defaultOpen={false} summary={terrainPanelSummary(t, p.units)}>
         <Row label="Ground">
           <MaterialField value={t.material} categories={['grass', 'soil', 'sand', 'gravel', 'mulch']} onChange={(m) => up((d) => void (d.terrain.material = m))} showAdjust={false} />
         </Row>

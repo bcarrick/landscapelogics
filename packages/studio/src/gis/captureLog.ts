@@ -289,8 +289,14 @@ function googleRefusal(s: SourceAttempt): RequestRecord | undefined {
   return s.requests.find((r) => r.status === 401 || r.status === 403 || r.status === 'REQUEST_DENIED');
 }
 
+/** Point-cloud USGS LiDAR (Python) runs in the desktop apps only. Web and Field captures cannot tick it. */
+export function captureHasPointCloudLidar(app: string | undefined): boolean {
+  if (!app) return true;
+  return !/Landscape Logics (Web|Field)\b/.test(app);
+}
+
 /** The missed opportunities in a capture, most important first. */
-export function findOpportunities(log: Pick<CaptureLog, 'sources' | 'imageChecks' | 'googleKey' | 'hostSources'>, facts: CaptureFacts): Opportunity[] {
+export function findOpportunities(log: Pick<CaptureLog, 'sources' | 'imageChecks' | 'googleKey' | 'hostSources'> & { app?: string }, facts: CaptureFacts): Opportunity[] {
   const out: Opportunity[] = [];
   const add = (o: Opportunity) => {
     if (!out.some((x) => x.what === o.what)) out.push(o);
@@ -347,11 +353,19 @@ export function findOpportunities(log: Pick<CaptureLog, 'sources' | 'imageChecks
     add({ impact: 'medium', what: 'Google 3D views were turned off: the back yard has no view except the aerials.', fix: 'Tick Google 3D views (needs the Map Tiles API on the key).' });
   }
   if (!facts.options.lidar) {
-    add({
-      impact: 'high',
-      what: 'USGS LiDAR was off: trees have no measured positions or heights, so there are no plant IDs, tree photos, numbered aerial or zone boards.',
-      fix: 'Tick USGS LiDAR (sets up Python once; US only).',
-    });
+    if (captureHasPointCloudLidar(log.app)) {
+      add({
+        impact: 'high',
+        what: 'USGS LiDAR was off: trees have no measured positions or heights, so there are no plant IDs, tree photos, numbered aerial or zone boards.',
+        fix: 'Tick USGS LiDAR (sets up Python once; US only).',
+      });
+    } else {
+      add({
+        impact: 'low',
+        what: 'Point-cloud USGS LiDAR (measured tree positions and heights) runs only in Landscape Logics for Windows and Mac. This web capture estimated trees from aerials and photos.',
+        fix: 'For measured trees, roof planes and a point cloud, capture again in the Windows or Mac app with USGS LiDAR on.',
+      });
+    }
   }
   if (facts.options.streetView && facts.options.closeups === false) {
     add({ impact: 'medium', what: 'Street View close-ups were off, so no aimed shots of the beds, front and side yards and no wall rulers.', fix: 'Leave close-ups on.' });

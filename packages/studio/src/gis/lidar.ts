@@ -219,7 +219,20 @@ function sleepMs(ms: number): Promise<void> {
  * Bare-earth elevation from the USGS 3DEP service on an `n x n` grid over a square of `sizeM` meters
  * around (lat, lon), flipped so row 0 is the south edge. US only; returns null elsewhere or on failure.
  */
-export async function fetch3DEP(lat: number, lon: number, sizeM: number, n: number): Promise<Float32Array | null> {
+export interface Fetch3DEPResult {
+  grid: Float32Array | null;
+  url: string;
+  status?: number;
+  ms: number;
+  error?: string;
+  attempts: { status?: number; ms: number; error?: string }[];
+}
+
+/**
+ * Bare-earth elevation from the USGS 3DEP service, with the HTTP status and error of every attempt
+ * so the capture log can say why 1 m terrain was missing. USGS often answers 502/504; three tries.
+ */
+export async function fetch3DEPDetailed(lat: number, lon: number, sizeM: number, n: number): Promise<Fetch3DEPResult> {
   const dLat = sizeM / 2 / 111320;
   const dLon = sizeM / 2 / (111320 * Math.cos((lat * Math.PI) / 180));
   const params = new URLSearchParams({
@@ -234,31 +247,61 @@ export async function fetch3DEP(lat: number, lon: number, sizeM: number, n: numb
     f: 'image',
   });
   const url = `${USGS_3DEP_EXPORT_URL}?${params.toString()}`;
-
+  const attempts: Fetch3DEPResult['attempts'] = [];
+  const t0 = Date.now();
   let parsed: { width: number; height: number; pixels: Float32Array } | null = null;
-  for (let attempt = 0; attempt < 2 && !parsed; attempt++) {
-    if (attempt > 0) await sleepMs(2000);
+  let lastStatus: number | undefined;
+  let lastError: string | undefined;
+  for (let attempt = 0; attempt < 3 && !parsed; attempt++) {
+    if (attempt > 0) await sleepMs(1500 * attempt);
+    const a0 = Date.now();
     try {
       const res = await nativeFetchBytes(url, { timeoutSecs: 60 });
+      lastStatus = res.status;
       if (res.status === 200) {
         parsed = floatTIFF(res.bytes);
+        if (!parsed) lastError = `USGS 3DEP returned ${res.bytes.byteLength} bytes that were not a float GeoTIFF`;
+        else lastError = undefined;
+      } else {
+        lastError = `USGS 3DEP HTTP ${res.status}`;
       }
-    } catch {
-      /* retry once */
+      attempts.push({ status: res.status, ms: Date.now() - a0, error: lastError });
+    } catch (e) {
+      lastError = e instanceof Error ? e.message : String(e);
+      attempts.push({ ms: Date.now() - a0, error: lastError });
     }
   }
 
-  if (!parsed || parsed.width !== n || parsed.height !== n) return null;
+  if (!parsed || parsed.width !== n || parsed.height !== n) {
+    return {
+      grid: null,
+      url,
+      status: lastStatus,
+      ms: Date.now() - t0,
+      error: lastError ?? (parsed ? `USGS 3DEP grid was ${parsed.width}×${parsed.height}, expected ${n}×${n}` : 'USGS 3DEP returned no elevation grid'),
+      attempts,
+    };
+  }
   // TIFF rows run north to south; flip so row 0 is the south edge.
   const out = new Float32Array(n * n);
   for (let j = 0; j < n; j++) {
     for (let i = 0; i < n; i++) {
       const v = parsed.pixels[(n - 1 - j) * n + i];
-      if (!Number.isFinite(v) || v < -1000) return null;
+      if (!Number.isFinite(v) || v < -1000) {
+        return { grid: null, url, status: lastStatus, ms: Date.now() - t0, error: 'USGS 3DEP grid had no-data or invalid elevations', attempts };
+      }
       out[j * n + i] = v;
     }
   }
-  return out;
+  return { grid: out, url, status: lastStatus ?? 200, ms: Date.now() - t0, attempts };
+}
+
+/**
+ * Bare-earth elevation grid, or null on failure. HTTP status, endpoint and error stay on
+ * `fetch3DEPDetailed` so the capture log can record a USGS 502/504 instead of a silent miss.
+ */
+export async function fetch3DEP(lat: number, lon: number, sizeM: number, n: number): Promise<Float32Array | null> {
+  return (await fetch3DEPDetailed(lat, lon, sizeM, n)).grid;
 }
 
 /** Runs USGS 3DEP LiDAR point-cloud analysis around the building and writes `lidar/` into `folder`. */

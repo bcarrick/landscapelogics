@@ -157,10 +157,10 @@ export async function downloadCaptureFolder(folder: string): Promise<boolean> {
   return true;
 }
 
-/** The files of an in-memory capture folder (shared bytes, not copies), so they can be saved to the account. */
+/** The files of an in-memory capture folder, copied so closing the window cannot empty an upload in flight. */
 export function captureFolderFiles(folder: string): { path: string; bytes: Uint8Array }[] | null {
   const files = captureFolders.get(folder);
-  return files ? [...files].map(([path, bytes]) => ({ path, bytes })) : null;
+  return files ? [...files].map(([path, bytes]) => ({ path, bytes: bytes.slice() })) : null;
 }
 
 /** Releases the memory held by a capture folder. */

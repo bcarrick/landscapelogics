@@ -7,6 +7,18 @@ import Testing
         let site = SiteModel(Project.new())
         #expect(site.terrain.isFlat)
         #expect(abs(site.terrain.heightAt(3, 4)) < 1e-6)
+        #expect(TerrainBuilder.panelSummary(Project.new().terrain, units: .imperial) == "Flat")
+    }
+
+    @Test func panelSummaryUsesGisRelief() {
+        var p = Project.new()
+        let heights: [Float] = [0, 0.3, 0.6, 1.5]
+        p.terrain.gis = GridData(nx: 2, ny: 2, data: TerrainEdit.encodeF32(heights))
+        let summary = TerrainBuilder.panelSummary(p.terrain, units: .metric)
+        #expect(summary.contains("relief"))
+        #expect(summary != "Flat")
+        p.terrain.slope.enabled = true
+        #expect(TerrainBuilder.panelSummary(p.terrain, units: .metric) == "Sloped")
     }
 
     @Test func slopeDropsAcrossLot() {

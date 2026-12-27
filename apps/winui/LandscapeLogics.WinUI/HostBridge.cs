@@ -203,6 +203,11 @@ internal sealed class HostBridge
                 var suffix = a.OptStr("suffix");
                 return await Task.Run(() => CaptureFolders.CreateUnique(baseDir, name, suffix));
             }
+            case "read_capture_folder":
+            {
+                var folder = a.Str("folder");
+                return JsonSerializer.SerializeToNode(await Task.Run(() => CaptureFolders.ListFiles(folder)));
+            }
             case "write_capture_file":
             {
                 var folder = a.Str("folder");

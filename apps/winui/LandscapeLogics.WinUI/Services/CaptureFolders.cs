@@ -28,6 +28,27 @@ public static class CaptureFolders
         }
     }
 
+    /// <summary>Every file in a capture folder, as relative path + base64, so Studio can save it to the account.</summary>
+    public static List<Dictionary<string, string>> ListFiles(string folder)
+    {
+        var root = Path.GetFullPath(folder);
+        if (!Directory.Exists(root)) return [];
+        var files = new List<Dictionary<string, string>>();
+        foreach (var path in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+        {
+            var rel = Path.GetRelativePath(root, path).Replace('\\', '/');
+            if (rel.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)) continue;
+            var info = new FileInfo(path);
+            if (info.Length <= 0 || info.Length > 50L * 1024 * 1024) continue;
+            files.Add(new Dictionary<string, string>
+            {
+                ["path"] = rel,
+                ["base64"] = Convert.ToBase64String(File.ReadAllBytes(path)),
+            });
+        }
+        return files;
+    }
+
     public static string WriteFile(string folder, string relativePath, string? base64, string? text)
     {
         var target = folder;

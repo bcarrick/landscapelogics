@@ -2,17 +2,18 @@
 // after the capture window closes, and reads them back for the Site tab's Capture data panel. Uploads run in the
 // background, a few files at a time with retries; the paths and the pure helpers are in captureArchiveModel.ts.
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { collection, deleteDoc, doc, onSnapshot, query, setDoc, where, type Unsubscribe } from 'firebase/firestore';
+import { collection, deleteDoc, doc, onSnapshot, query, setDoc, updateDoc, where, type Unsubscribe } from 'firebase/firestore';
 import { deleteObject, getDownloadURL, listAll, ref, uploadBytes } from 'firebase/storage';
 import { zipSync, type Zippable } from 'fflate';
 import { saveBlobNative } from '@landscapelogics/platform';
 import type { PropertyReport } from '../gis/captureReport';
-import { addressKey } from '../gis/addressLookup';
+import { addressLookupKeys, addressesMatch, canonicalAddressKey } from '../gis/addressLookup';
 import { db, storage } from './firebase';
 import { currentUser } from './auth';
 import {
   MANIFEST_FILE,
   MAX_CAPTURE_FILE_BYTES,
+  MAX_PROPERTY_LINKS,
   buildCaptureManifest,
   captureFilePath,
   captureFolderPath,
@@ -101,14 +102,14 @@ export function saveCaptureToAccount(input: {
   const captureId = newCaptureId();
   const propertyId = safePropertyId(input.propertyId, captureId);
   const taken = new Set<string>();
-  const items = files.map((f) => ({ ...f, storageName: storageNameFor(f.path, taken), size: f.bytes.byteLength }));
+  const items = files.map((f) => ({ ...f, bytes: f.bytes.slice(), storageName: storageNameFor(f.path, taken), size: f.bytes.byteLength }));
   const cover = coverPath(items.map((i) => i.path), input.report ?? undefined);
   const record = newCaptureRecord({
     id: captureId,
     propertyId,
     propertyIds: input.linkedProjectIds ?? [],
     address: input.address,
-    addressKey: addressKey(input.address),
+    addressKey: canonicalAddressKey(input.address) || addressLookupKeys(input.address)[0] || '',
     createdAt: input.report?.createdAt ? Date.parse(input.report.createdAt) || Date.now() : Date.now(),
     fileCount: items.length,
     totalBytes: items.reduce((n, i) => n + i.size, 0),
@@ -173,34 +174,55 @@ export function usePropertyCaptures(projectId: string | undefined, address: stri
   error: string | null;
 } {
   const uid = currentUser()?.uid ?? null;
-  const key = address ? addressKey(address) : '';
+  const keys = address ? addressLookupKeys(address) : [];
+  const keySig = keys.join('\0');
   const [state, setState] = useState<{ captures: CaptureRecord[]; loading: boolean; error: string | null }>({ captures: [], loading: true, error: null });
   useEffect(() => {
-    if (!uid || (!projectId && !key)) {
+    if (!uid || (!projectId && !keys.length)) {
       setState({ captures: [], loading: false, error: null });
       return;
     }
     setState((s) => ({ ...s, loading: true, error: null }));
     const col = collection(db, 'users', uid, 'captures');
-    const lists: Record<'project' | 'address', CaptureRecord[]> = { project: [], address: [] };
+    const lists: Record<string, CaptureRecord[]> = { project: [], all: [] };
     const pending = new Set<string>();
     const subs: Unsubscribe[] = [];
-    const watch = (name: 'project' | 'address', q: ReturnType<typeof query>) => {
+    const publish = () => {
+      const byAddress = address
+        ? lists.all.filter((r) => addressesMatch(r.address, address) || keys.includes(r.addressKey) || keys.includes(canonicalAddressKey(r.address)))
+        : [];
+      setState({ captures: mergeCaptureRecords(lists.project, byAddress), loading: pending.size > 0, error: null });
+    };
+    const watch = (name: string, q: ReturnType<typeof query> | typeof col) => {
       pending.add(name);
       subs.push(onSnapshot(q, (snap) => {
         lists[name] = snap.docs.flatMap((d) => parseCaptureRecord(d.id, d.data()) ?? []);
         pending.delete(name);
-        setState({ captures: mergeCaptureRecords(lists.project, lists.address), loading: pending.size > 0, error: null });
+        publish();
       }, (e) => {
         pending.delete(name);
         setState((s) => ({ ...s, loading: pending.size > 0, error: e.message }));
       }));
     };
     if (projectId) watch('project', query(col, where('propertyIds', 'array-contains', projectId)));
-    if (key) watch('address', query(col, where('addressKey', '==', key)));
+    // Address keys drifted (ZIP present on one side only, "Street" vs "St"). Read the account's
+    // captures and match in the app so a new project at the same property still finds them.
+    if (keys.length) watch('all', col);
+    else lists.all = [];
     return () => subs.forEach((u) => u());
-  }, [uid, projectId, key]);
+  }, [uid, projectId, keySig, address]);
   return state;
+}
+
+/** Attach a saved capture to another project at the same property (Site tab → Capture data). */
+export async function linkCaptureToProject(record: CaptureRecord, projectId: string): Promise<void> {
+  if (!projectId || record.propertyIds.includes(projectId)) return;
+  const uid = requireUid();
+  const propertyIds = [...new Set([...record.propertyIds, projectId])].slice(0, MAX_PROPERTY_LINKS);
+  await withRetry(
+    () => updateDoc(doc(db, 'users', uid, 'captures', record.id), { propertyIds, modified: Date.now() }),
+    { attempts: 3, retryable: isRetryableStorageError },
+  );
 }
 
 function requireUid(): string {

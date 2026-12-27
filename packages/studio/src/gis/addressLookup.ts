@@ -18,6 +18,36 @@ export function addressKey(text: string): string {
     .join(' ');
 }
 
+const COUNTRY_TAIL = /\b(?:united states(?: of america)?|usa|u s a|us)\b/g;
+const ZIP_TAIL = /\b\d{5}(?: \d{4})?\b/g;
+
+/**
+ * Address key used to find a capture from another project at the same property: street suffixes
+ * collapsed, ZIP codes and country names dropped, so "12 Main Street, Webster, NY 14580" matches
+ * "12 Main St, Webster, NY".
+ */
+export function canonicalAddressKey(text: string): string {
+  return addressKey(text).replace(ZIP_TAIL, ' ').replace(COUNTRY_TAIL, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/** Every key a capture or project address may have been stored under. */
+export function addressLookupKeys(text: string): string[] {
+  const keys = new Set<string>();
+  const raw = addressKey(text);
+  const canon = canonicalAddressKey(text);
+  if (raw) keys.add(raw);
+  if (canon) keys.add(canon);
+  return [...keys];
+}
+
+/** True when two address strings name the same property, ignoring ZIP, country and suffix spelling. */
+export function addressesMatch(a: string, b: string): boolean {
+  const ka = canonicalAddressKey(a);
+  const kb = canonicalAddressKey(b);
+  if (!ka || !kb) return false;
+  return ka === kb || ka.startsWith(`${kb} `) || kb.startsWith(`${ka} `);
+}
+
 export function matchesAddress(text: string, query: string): boolean {
   const wanted = addressKey(query);
   if (wanted.length < 2) return false;
