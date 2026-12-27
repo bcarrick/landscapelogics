@@ -23,6 +23,7 @@ import { closestOnPath } from '../geom/path';
 import { hasPath, isClosedShape } from '../model/transform';
 import { platformKeys } from './tips';
 import { requestPrompt } from './kit';
+import { computePointOrigin } from './menuPlacement';
 
 export interface CtxState {
   x: number;
@@ -35,7 +36,7 @@ export interface CtxState {
 
 export function ContextMenu({ state, onClose }: { state: CtxState; onClose: () => void }) {
   const menuRef = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ left: number; top: number; maxHeight?: number } | null>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; maxHeight?: number; origin: string } | null>(null);
 
   useLayoutEffect(() => {
     const el = menuRef.current;
@@ -49,7 +50,8 @@ export function ContextMenu({ state, onClose }: { state: CtxState; onClose: () =
     const maxHeight = h > vh - margin * 2 ? vh - margin * 2 : undefined;
     const clampedH = maxHeight ?? h;
     const top = Math.max(margin, Math.min(state.y, vh - clampedH - margin));
-    setPos({ left, top, maxHeight });
+    const origin = computePointOrigin({ x: state.x, y: state.y }, { left, top, maxHeight }, { width: w, height: h });
+    setPos({ left, top, maxHeight, origin });
   }, [state.x, state.y]);
 
   useEffect(() => {
@@ -153,12 +155,14 @@ export function ContextMenu({ state, onClose }: { state: CtxState; onClose: () =
       className="ctx-menu"
       role="menu"
       aria-label="Canvas actions"
+      data-ready={pos ? 'true' : 'false'}
       style={{
         position: 'fixed',
         left: pos?.left ?? state.x,
         top: pos?.top ?? state.y,
         maxHeight: pos?.maxHeight,
         overflowY: pos?.maxHeight !== undefined ? 'auto' : undefined,
+        transformOrigin: pos?.origin ?? 'top left',
         visibility: pos ? 'visible' : 'hidden',
       }}
       onPointerDown={(e) => e.stopPropagation()}

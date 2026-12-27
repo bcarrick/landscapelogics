@@ -1,8 +1,9 @@
 // A dropdown menu or popover drawn over the whole page, anchored to the button that opened it. Rendered in a portal
-// (top-layer safe even inside overflow-hidden panels), positioned by placeAnchoredMenu, and keyboard accessible.
+// (top-layer safe even inside overflow-hidden panels), positioned by placeAnchoredMenu, trigger-anchored with a
+// computed transform-origin, and keyboard accessible.
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { placeAnchoredMenu, type MenuPlacement } from './menuPlacement';
+import { computeMenuOrigin, placeAnchoredMenu, type MenuPlacement } from './menuPlacement';
 
 export function AnchoredMenu({
   anchorRef,
@@ -25,7 +26,7 @@ export function AnchoredMenu({
   children: ReactNode;
 }) {
   const menuRef = useRef<HTMLDivElement>(null);
-  const [place, setPlace] = useState<MenuPlacement | null>(null);
+  const [placed, setPlaced] = useState<{ place: MenuPlacement; origin: string } | null>(null);
   // Callers pass a fresh onClose each render; keep the listeners set up once per open.
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -38,16 +39,17 @@ export function AnchoredMenu({
       const r = anchor.getBoundingClientRect();
       // Measure at natural size: clear an earlier height limit first.
       menu.style.maxHeight = '';
-      setPlace(
-        placeAnchoredMenu(
-          r,
-          { width: menu.offsetWidth, height: menu.offsetHeight },
-          { width: window.innerWidth, height: window.innerHeight },
-          5,
-          8,
-          align,
-        ),
+      const size = { width: menu.offsetWidth, height: menu.offsetHeight };
+      const place = placeAnchoredMenu(
+        r,
+        size,
+        { width: window.innerWidth, height: window.innerHeight },
+        5,
+        8,
+        align,
       );
+      const origin = computeMenuOrigin(r, place, size);
+      setPlaced({ place, origin });
     };
     update();
     const onPointerDown = (e: PointerEvent) => {
@@ -61,6 +63,27 @@ export function AnchoredMenu({
         e.stopPropagation();
         closeRef.current();
         anchorRef.current?.focus();
+        return;
+      }
+      if (role === 'menu' && menuRef.current) {
+        const items = Array.from(
+          menuRef.current.querySelectorAll<HTMLElement>('button[role="menuitem"]:not(:disabled), button[role="menuitemcheckbox"]:not(:disabled), a[role="menuitem"]'),
+        );
+        if (!items.length) return;
+        const idx = items.indexOf(document.activeElement as HTMLElement);
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          items[(idx + 1 + items.length) % items.length].focus();
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          items[(idx - 1 + items.length) % items.length].focus();
+        } else if (e.key === 'Home') {
+          e.preventDefault();
+          items[0].focus();
+        } else if (e.key === 'End') {
+          e.preventDefault();
+          items[items.length - 1].focus();
+        }
       }
     };
     // Follow the button when the page or a panel scrolls, but not when the menu's own list scrolls.
@@ -79,14 +102,16 @@ export function AnchoredMenu({
       window.removeEventListener('pointerdown', onPointerDown, true);
       window.removeEventListener('keydown', onKey, true);
     };
-  }, [anchorRef, align]);
+  }, [anchorRef, align, role]);
 
+  const place = placed?.place ?? null;
   return createPortal(
     <div
       ref={menuRef}
       role={role}
       aria-label={ariaLabel}
-      className={className}
+      data-ready={place ? 'true' : 'false'}
+      className={className ? `ll-anchored-menu ${className}` : 'll-anchored-menu'}
       onMouseLeave={closeOnMouseLeave ? onClose : undefined}
       onPointerDown={(e) => e.stopPropagation()}
       style={{
@@ -96,6 +121,7 @@ export function AnchoredMenu({
         top: place?.top ?? 0,
         maxHeight: place?.maxHeight,
         overflowY: place?.maxHeight !== undefined ? 'auto' : undefined,
+        transformOrigin: placed?.origin ?? (align === 'left' ? 'top left' : 'top right'),
         visibility: place ? 'visible' : 'hidden',
         zIndex: 1100,
       }}

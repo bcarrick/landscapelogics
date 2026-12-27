@@ -37,3 +37,34 @@ export function placeAnchoredMenu(
   if (menu.height <= above) return { left, top: anchor.top - gap - menu.height };
   return { left, top: margin, maxHeight: Math.max(above, 0) };
 }
+
+/** Computes a trigger-anchored CSS transform-origin so menus visibly open from their invoker corner. */
+export function computeMenuOrigin(
+  anchor: Box,
+  placement: MenuPlacement,
+  menu: { width: number; height: number },
+): string {
+  const h = placement.maxHeight !== undefined ? Math.min(menu.height, placement.maxHeight) : menu.height;
+  const anchorCenterX = (anchor.left + anchor.right) / 2;
+  const ox = Math.round(Math.max(0, Math.min(menu.width, anchorCenterX - placement.left)));
+  const opensAbove = placement.top + h <= anchor.top + 4;
+  const opensBelow = placement.top >= anchor.bottom - 4;
+  const oy = opensBelow
+    ? 0
+    : opensAbove
+      ? Math.round(h)
+      : Math.round(Math.max(0, Math.min(h, (anchor.top + anchor.bottom) / 2 - placement.top)));
+  return `${ox}px ${oy}px`;
+}
+
+/** Computes a pointer-anchored CSS transform-origin for right-click context menus. */
+export function computePointOrigin(
+  point: { x: number; y: number },
+  pos: { left: number; top: number; maxHeight?: number },
+  menu: { width: number; height: number },
+): string {
+  const h = pos.maxHeight !== undefined ? Math.min(menu.height, pos.maxHeight) : menu.height;
+  const ox = Math.round(Math.max(0, Math.min(menu.width, point.x - pos.left)));
+  const oy = Math.round(Math.max(0, Math.min(h, point.y - pos.top)));
+  return `${ox}px ${oy}px`;
+}

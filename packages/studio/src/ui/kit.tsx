@@ -3,6 +3,7 @@
 // so keep existing component names and prop signatures backwards-compatible.
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Search, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { fmtLen, fmtSmall, parseLength, getUnits } from '../lib/units';
 import type { MatRef } from '../model/types';
 import { MATERIALS, MATERIAL_CATEGORY_LABELS } from '../materials/catalog';
@@ -13,6 +14,48 @@ import { AnchoredMenu } from './AnchoredMenu';
 
 export function cx(...a: (string | false | null | undefined)[]) {
   return a.filter(Boolean).join(' ');
+}
+
+// ------------------------------------------------------------------ Shared Motion Presets (emilkowalski/skills)
+
+export const SPRING_PILL = { type: 'spring' as const, duration: 0.4, bounce: 0.16 };
+export const EASE_OUT_BEZIER = [0.23, 1, 0.32, 1] as const;
+export const VIEW_SWAP_TRANSITION = { duration: 0.18, ease: EASE_OUT_BEZIER };
+export const TOAST_TRANSITION = { duration: 0.2, ease: EASE_OUT_BEZIER };
+
+/** Shared-layout spring indicator placed inside an active tab/pill/nav item. */
+export function SpringPill(p: {
+  layoutId: string;
+  variant?: 'accent' | 'surface' | 'soft';
+  pill?: boolean;
+  className?: string;
+}) {
+  return (
+    <motion.span
+      layoutId={p.layoutId}
+      transition={SPRING_PILL}
+      className={cx('seg-spring-pill', p.variant && p.variant !== 'accent' && p.variant, p.pill && 'pill', p.className)}
+      aria-hidden="true"
+    />
+  );
+}
+
+/** Smooth under-200ms view/tab swap with AnimatePresence mode="popLayout" (zero layout jump or double-stacking). */
+export function ViewTransition(p: { viewKey: string; className?: string; children: React.ReactNode }) {
+  return (
+    <AnimatePresence mode="popLayout" initial={false}>
+      <motion.div
+        key={p.viewKey}
+        initial={{ opacity: 0, y: 4, filter: 'blur(2px)' }}
+        animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+        exit={{ opacity: 0, y: -3, filter: 'blur(1px)' }}
+        transition={VIEW_SWAP_TRANSITION}
+        className={cx('ll-view-swap', p.className)}
+      >
+        {p.children}
+      </motion.div>
+    </AnimatePresence>
+  );
 }
 
 export function Button(
@@ -63,6 +106,7 @@ export function Dialog(p: {
   closeRef.current = p.onClose;
   const canCloseRef = useRef(canClose);
   canCloseRef.current = canClose;
+  const pressedBackdropRef = useRef(false);
 
   useEffect(() => {
     const el = ref.current;
@@ -92,14 +136,27 @@ export function Dialog(p: {
   }, []);
 
   const sizeClass = p.size ? `modal-${p.size}` : p.wide ? 'wide' : '';
+  const isOutside = (e: React.PointerEvent<HTMLDialogElement>) => {
+    const el = ref.current;
+    if (!el) return false;
+    const r = el.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
 
   return (
     <dialog
       ref={ref}
       className={cx('modal-dialog', 'modal', sizeClass, p.className)}
       aria-labelledby={titleId}
+      {...({ closedby: canClose ? 'any' : 'none' } as Record<string, string>)}
       onPointerDown={(e) => {
-        if (e.target === ref.current && canClose) p.onClose();
+        pressedBackdropRef.current = e.target === ref.current && isOutside(e);
+      }}
+      onPointerUp={(e) => {
+        if (pressedBackdropRef.current && e.target === ref.current && isOutside(e) && canClose) {
+          p.onClose();
+        }
+        pressedBackdropRef.current = false;
       }}
     >
       <div className="modal-surface" onPointerDown={(e) => e.stopPropagation()}>
@@ -224,8 +281,10 @@ export function PromptHost() {
         onClose={() => finish(false)}
         foot={
           <>
-            <Button onClick={() => finish(false)}>{req.cancelLabel ?? 'Cancel'}</Button>
-            <Button variant={req.danger ? 'danger' : 'primary'} onClick={() => finish(true)} autoFocus>
+            <Button onClick={() => finish(false)} autoFocus={!!req.danger}>
+              {req.cancelLabel ?? 'Cancel'}
+            </Button>
+            <Button variant={req.danger ? 'danger' : 'primary'} onClick={() => finish(true)} autoFocus={!req.danger}>
               {req.confirmLabel ?? 'Continue'}
             </Button>
           </>
@@ -320,6 +379,107 @@ export function StatusDot(p: { color: string; size?: number; label?: string }) {
       aria-hidden={p.label ? undefined : true}
       style={{ width: s, height: s, background: p.color }}
     />
+  );
+}
+
+/** Exception-only status indicator: healthy/normal statuses render quietly; warn/danger/info stand out. */
+export function StatusBadge(p: {
+  tone?: 'quiet' | 'warn' | 'danger' | 'info';
+  dotColor?: string;
+  icon?: React.ReactNode;
+  title?: string;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const tone = p.tone ?? 'quiet';
+  return (
+    <span className={cx('ll-badge', tone, p.className)} title={p.title}>
+      {p.dotColor && <StatusDot color={p.dotColor} size={6} />}
+      {p.icon}
+      <span>{p.children}</span>
+    </span>
+  );
+}
+
+/** Progressive disclosure panel for grouping secondary options in dense forms and dialogs. */
+export function Disclosure(p: {
+  title: React.ReactNode;
+  summary?: React.ReactNode;
+  defaultOpen?: boolean;
+  icon?: React.ReactNode;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(p.defaultOpen ?? false);
+  return (
+    <div className={cx('ll-disclosure', open && 'open', p.className)}>
+      <button
+        type="button"
+        className="ll-disclosure-trigger"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        {open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
+        {p.icon}
+        <span>{p.title}</span>
+        {!open && p.summary && <span className="ll-disclosure-summary">{p.summary}</span>}
+      </button>
+      {open && <div className="ll-disclosure-body">{p.children}</div>}
+    </div>
+  );
+}
+
+/** Geometry-matched shimmer skeletons for loading states. */
+export function Skeleton(p: { width?: number | string; height?: number | string; className?: string }) {
+  return <span className={cx('ll-skeleton', p.className)} style={{ width: p.width, height: p.height }} aria-hidden="true" />;
+}
+
+export function ProjectGridSkeleton(p: { cards?: number; showKpis?: boolean }) {
+  const count = p.cards ?? 6;
+  return (
+    <div aria-label="Loading projects" role="status">
+      {p.showKpis && (
+        <div className="ll-skeleton-kpis">
+          {Array.from({ length: 4 }, (_, i) => (
+            <div key={i} className="ll-skeleton-kpi">
+              <Skeleton width="48%" height={10} className="ll-skeleton-line" />
+              <Skeleton width="66%" height={20} className="ll-skeleton-line" />
+              <Skeleton width="55%" height={10} className="ll-skeleton-line" />
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="home-skeleton-grid">
+        {Array.from({ length: count }, (_, i) => (
+          <div key={i} className="ll-skeleton-card">
+            <Skeleton className="ll-skeleton-thumb" />
+            <div className="ll-skeleton-body">
+              <Skeleton width="72%" height={13} className="ll-skeleton-line" />
+              <Skeleton width="52%" height={10} className="ll-skeleton-line" />
+              <Skeleton width="38%" height={10} className="ll-skeleton-line" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function ListSkeleton(p: { rows?: number; label?: string }) {
+  const count = p.rows ?? 4;
+  return (
+    <div className="fv-list" aria-label={p.label ?? 'Loading'} role="status">
+      {Array.from({ length: count }, (_, i) => (
+        <div key={i} className="ll-skeleton-row">
+          <Skeleton width={32} height={32} />
+          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <Skeleton width="42%" height={13} className="ll-skeleton-line" />
+            <Skeleton width="68%" height={10} className="ll-skeleton-line" />
+          </div>
+          <Skeleton width={76} height={26} />
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -423,7 +583,7 @@ export function LengthInput(p: { value: number; onChange: (v: number) => void; s
   const step = p.step ?? (p.small ? 0.0254 : 0.0762);
   return (
     <input
-      className="input"
+      className="input tabular-nums"
       disabled={p.disabled}
       value={text}
       onFocus={(e) => {
@@ -468,7 +628,7 @@ export function NumberInput(p: { value: number; onChange: (v: number) => void; m
   return (
     <span className="num-wrap">
       <input
-        className="input"
+        className="input tabular-nums"
         disabled={p.disabled}
         value={text}
         onFocus={(e) => {
@@ -548,7 +708,7 @@ export function ColorInput(p: { value: string; onChange: (v: string) => void }) 
   return (
     <span className="color-input">
       <input type="color" value={p.value} onChange={(e) => p.onChange(e.target.value)} />
-      <span>{p.value}</span>
+      <span className="tabular-nums">{p.value}</span>
     </span>
   );
 }
@@ -568,23 +728,34 @@ export function TextInput(p: { value: string; onChange: (v: string) => void; pla
   );
 }
 
-export function Segmented<T extends string>(p: { value: T; onChange: (v: T) => void; options: { value: T; label: React.ReactNode; title?: string }[] }) {
+export function Segmented<T extends string>(p: {
+  value: T;
+  onChange: (v: T) => void;
+  options: { value: T; label: React.ReactNode; title?: string }[];
+  layoutId?: string;
+}) {
+  const autoId = useId();
+  const pillId = p.layoutId ?? `seg-${autoId}`;
   return (
     <span className="segmented" role="group">
-      {p.options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          title={o.title}
-          // Named by its own label: inside a <Row> (a <label>) the first button would otherwise take the whole row's text.
-          aria-label={typeof o.label === 'string' ? o.label : o.title}
-          aria-pressed={p.value === o.value}
-          className={cx(p.value === o.value && 'active')}
-          onClick={(e) => (e.preventDefault(), p.onChange(o.value))}
-        >
-          {o.label}
-        </button>
-      ))}
+      {p.options.map((o) => {
+        const isActive = p.value === o.value;
+        return (
+          <button
+            key={o.value}
+            type="button"
+            title={o.title}
+            // Named by its own label: inside a <Row> (a <label>) the first button would otherwise take the whole row's text.
+            aria-label={typeof o.label === 'string' ? o.label : o.title}
+            aria-pressed={isActive}
+            className={cx(isActive && 'active')}
+            onClick={(e) => (e.preventDefault(), p.onChange(o.value))}
+          >
+            {isActive && <SpringPill layoutId={pillId} />}
+            {o.label}
+          </button>
+        );
+      })}
     </span>
   );
 }
