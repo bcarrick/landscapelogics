@@ -1,6 +1,8 @@
 // Sign-in gate: shown until the allowed Google account is signed in (and while its projects first sync).
-import { Mountain, LogOut } from 'lucide-react';
+import { useState } from 'react';
+import { LogOut, Loader2 } from 'lucide-react';
 import { signInWithGoogle, signOut, recheckAccess, cancelSignIn, type AuthState } from '../cloud/auth';
+import { BrandMark } from './BrandMark';
 import './signin.css';
 
 function GoogleMark() {
@@ -16,20 +18,18 @@ function GoogleMark() {
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="signin-shell">
+    <main className="signin-shell">
       <div className="signin-card">
         <div className="signin-brand">
-          <div className="brand-logo" style={{ width: 44, height: 44, borderRadius: 12 }}>
-            <Mountain color="var(--on-accent, #e8f5e9)" size={24} />
-          </div>
+          <BrandMark size={44} className="signin-mark" />
           <div>
             <div className="signin-title">Landscape Logics</div>
-            <div className="signin-sub">Landscape Studio</div>
+            <div className="signin-sub">3D Landscape Studio</div>
           </div>
         </div>
         {children}
       </div>
-    </div>
+    </main>
   );
 }
 
@@ -37,8 +37,8 @@ function Shell({ children }: { children: React.ReactNode }) {
 export function SignInBusy({ message }: { message: string }) {
   return (
     <Shell>
-      <div className="signin-busy" role="status">
-        <span className="signin-spinner" />
+      <div className="signin-busy" role="status" aria-live="polite">
+        <span className="signin-spinner" aria-hidden="true" />
         {message}
       </div>
     </Shell>
@@ -46,16 +46,26 @@ export function SignInBusy({ message }: { message: string }) {
 }
 
 export function SignIn({ auth }: { auth: AuthState }) {
+  const [busy, setBusy] = useState(false);
+
+  const runAuth = (job: () => Promise<unknown>) => {
+    if (busy) return;
+    setBusy(true);
+    void job()
+      .catch(() => undefined)
+      .finally(() => setBusy(false));
+  };
+
   if (auth.waitingForBrowser) {
     return (
       <Shell>
         <h1>Finish signing in in your browser</h1>
         <p>Google’s sign-in page opened in your web browser. Choose your account there, then come back to Landscape Logics.</p>
-        <div className="signin-busy" role="status">
-          <span className="signin-spinner" />
+        <div className="signin-busy" role="status" aria-live="polite">
+          <span className="signin-spinner" aria-hidden="true" />
           Waiting for Google…
         </div>
-        <button className="btn btn-lg" onClick={cancelSignIn}>
+        <button type="button" className="btn btn-lg" onClick={cancelSignIn}>
           Cancel
         </button>
       </Shell>
@@ -73,13 +83,18 @@ export function SignIn({ auth }: { auth: AuthState }) {
             {auth.error}
           </div>
         )}
-        <button className="btn btn-lg signin-google" onClick={() => void signOut().then(() => signInWithGoogle())}>
-          <GoogleMark /> Use a different account
+        <button
+          type="button"
+          className="btn btn-lg signin-google"
+          disabled={busy}
+          onClick={() => runAuth(() => signOut().then(() => signInWithGoogle()))}
+        >
+          {busy ? <Loader2 size={16} className="spin" /> : <GoogleMark />} Use a different account
         </button>
-        <button className="btn btn-lg" onClick={recheckAccess}>
+        <button type="button" className="btn btn-lg" disabled={busy} onClick={recheckAccess}>
           Check again
         </button>
-        <button className="link-btn subtle signin-out" onClick={() => void signOut()}>
+        <button type="button" className="link-btn subtle signin-out" disabled={busy} onClick={() => runAuth(signOut)}>
           <LogOut size={12} /> Sign out
         </button>
       </Shell>
@@ -88,9 +103,9 @@ export function SignIn({ auth }: { auth: AuthState }) {
   return (
     <Shell>
       <h1>Sign in to continue</h1>
-      <p>Your projects are saved to your account, so they’re there on any computer you sign in from.</p>
-      <button className="btn btn-lg signin-google" onClick={() => void signInWithGoogle()}>
-        <GoogleMark /> Continue with Google
+      <p>Your designs, clients, and proposals sync automatically to your account across every device.</p>
+      <button type="button" className="btn btn-lg signin-google" disabled={busy} onClick={() => runAuth(signInWithGoogle)}>
+        {busy ? <Loader2 size={16} className="spin" /> : <GoogleMark />} Continue with Google
       </button>
       {auth.error && (
         <div className="signin-error" role="alert">

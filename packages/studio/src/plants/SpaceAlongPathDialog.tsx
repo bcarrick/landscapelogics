@@ -9,7 +9,7 @@ import { PLANTS, getPlantDef } from './catalog';
 import { ITEMS, getItemDef } from '../items/catalog';
 import { newItem, newPlant } from '../model/defaults';
 import { tessellate, dist } from '../geom/path';
-import { Button, LengthInput, NumberInput, Segmented, Slider, Toggle, cx } from '../ui/kit';
+import { Button, Dialog, LengthInput, NumberInput, Segmented, Slider, Toggle, cx } from '../ui/kit';
 import { FT, fmtLen, fmtMoney } from '../lib/units';
 import { estimatePlantPrice } from './autoPopulate';
 import { unitPriceFor } from '../data/smartData';
@@ -319,43 +319,46 @@ export function SpaceAlongPathDialog({ objectId, onClose }: { objectId?: string;
 
   if (!eligiblePaths.length) {
     return (
-      <div className="modal-back" onClick={onClose}>
-        <div className="modal" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
-          <div className="modal-head">
-            <Route size={16} />
-            <span>Space Along Path</span>
-            <button className="icon-btn" onClick={onClose}><X size={15} /></button>
-          </div>
-          <div className="modal-body" style={{ padding: 20 }}>
-            <div className="empty">Select or draw a walkway, wall, fence, planting bed, deck, or property line first.</div>
-          </div>
-          <div className="modal-foot">
-            <Button variant="primary" onClick={onClose}>OK</Button>
-          </div>
-        </div>
-      </div>
+      <Dialog
+        title="Space Along Path"
+        icon={<Route size={16} />}
+        size="sm"
+        onClose={onClose}
+        foot={<Button variant="primary" onClick={onClose}>OK</Button>}
+      >
+        <div className="empty">Select or draw a walkway, wall, fence, planting bed, deck, or property line first.</div>
+      </Dialog>
     );
   }
 
   const activePlant = getPlantDef(speciesId);
 
   return (
-    <div className="modal-back" onClick={onClose}>
-      <div className="modal ap-modal" style={{ maxWidth: 820 }} onClick={(e) => e.stopPropagation()}>
-        <div className="modal-head">
-          <Route size={16} color="var(--accent-bright)" />
-          <span>Space Plants &amp; Lights Along Path</span>
+    <Dialog
+      title="Space Plants & Lights Along Path"
+      icon={<Route size={16} color="var(--accent-bright)" />}
+      className="ap-modal ap-modal-narrow"
+      bodyClassName="ap-modal-body"
+      headerRight={
+        <select className="input" aria-label="Target path" style={{ width: 210 }} value={pathId} onChange={(e) => setPathId(e.target.value)}>
+          {eligiblePaths.map((p) => (
+            <option key={p.id} value={p.id}>
+              {objectDisplayName(p)}
+            </option>
+          ))}
+        </select>
+      }
+      onClose={onClose}
+      foot={
+        <>
           <div className="grow" />
-          <select className="input" style={{ width: 210 }} value={pathId} onChange={(e) => setPathId(e.target.value)}>
-            {eligiblePaths.map((p) => (
-              <option key={p.id} value={p.id}>
-                {objectDisplayName(p)}
-              </option>
-            ))}
-          </select>
-          <button className="icon-btn" onClick={onClose}><X size={15} /></button>
-        </div>
-
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" icon={<Check size={14} />} disabled={generated.objects.length === 0} onClick={apply}>
+            Place {generated.objects.length} {kind === 'plant' ? 'Plants' : 'Objects'}
+          </Button>
+        </>
+      }
+    >
         <div className="ap-body" style={{ gridTemplateColumns: '1.05fr 0.95fr' }}>
           <div className="ap-controls">
             {/* Quick presets */}
@@ -527,15 +530,6 @@ export function SpaceAlongPathDialog({ objectId, onClose }: { objectId?: string;
             </div>
           </div>
         </div>
-
-        <div className="modal-foot">
-          <div className="grow" />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" icon={<Check size={14} />} disabled={generated.objects.length === 0} onClick={apply}>
-            Place {generated.objects.length} {kind === 'plant' ? 'Plants' : 'Objects'}
-          </Button>
-        </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }

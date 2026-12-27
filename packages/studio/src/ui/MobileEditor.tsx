@@ -21,13 +21,14 @@ import {
   CloudOff,
 } from 'lucide-react';
 import { store, useStore } from '../app/store';
-import { goHomeFlow } from '../app/commands';
+import { goHomeFlow, saveNow } from '../app/commands';
 import { PlanCanvas } from '../plan/PlanCanvas';
 import { Viewport3D, setViewport, viewport } from '../three/Viewport3D';
 import { setThumbnailProvider } from '../app/persistence';
 import { computeEstimate } from '../data/smartData';
-import { fmtArea, fmtMoney } from '../lib/units';
-import { pathArea } from '../geom/path';
+import { fmtArea, fmtLen, fmtMoney } from '../lib/units';
+import { pathArea, pathLength } from '../geom/path';
+import { isClosedShape } from '../model/transform';
 import { TYPE_LABELS } from '../model/defaults';
 import { getPlantDef } from '../plants/catalog';
 import { getItemDef } from '../items/catalog';
@@ -36,21 +37,47 @@ import { fmtTime } from './Editor';
 import { cx } from './kit';
 import { setLayoutOverride } from './device';
 import { edition } from '@landscapelogics/edition';
+import { useFeature } from '../app/featureState';
 import type { AnyObject } from '../model/types';
 
 type SheetTab = 'details' | 'views' | 'estimate';
+
+function useLandscapeTablet(): boolean {
+  const [land, setLand] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(orientation: landscape) and (min-width: 900px)').matches
+      : false,
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(orientation: landscape) and (min-width: 900px)');
+    const onChange = () => setLand(mq.matches);
+    onChange();
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  return land;
+}
 
 export function MobileEditor() {
   const project = useStore((s) => s.project);
   const dirty = useStore((s) => s.dirty);
   const saveState = useStore((s) => s.saveState);
   const selection = useStore((s) => s.selection);
+  const estimatesOn = useFeature('estimates');
+  const landscape = useLandscapeTablet();
   const [view, setView] = useState<'3d' | 'plan'>('3d');
-  const [tab, setTab] = useState<SheetTab>('details');
-  const [open, setOpen] = useState(false);
+  const [chosenTab, setTab] = useState<SheetTab>('details');
+  const tab: SheetTab = chosenTab === 'estimate' && !estimatesOn ? 'details' : chosenTab;
+  const [sheetOpen, setOpen] = useState(false);
+  const open = landscape || sheetOpen;
   const planRef = useRef<HTMLCanvasElement>(null);
   const vpHost = useRef<HTMLDivElement>(null);
   const plan = useRef<PlanCanvas | null>(null);
+  const framed3d = useRef(false);
+  const fittedPlan = useRef(false);
+  const skipNextFrame = useRef(false);
+  const dragStartY = useRef<number | null>(null);
 
   useEffect(() => {
     store.set({ tool: 'select', create: null, placing: null, materialBrush: null, walk: null, presentation: false, selection: [] });
@@ -66,13 +93,20 @@ export function MobileEditor() {
     };
   }, []);
 
+  // Resize canvases when view or sheet layout changes without destroying the user's camera angle.
   useEffect(() => {
     viewport?.setVisible(view === '3d');
     requestAnimationFrame(() => {
       plan.current?.resize();
       viewport?.resize();
-      if (view === 'plan') plan.current?.fit();
-      else viewport?.frameSite();
+      if (view === 'plan' && !fittedPlan.current) {
+        fittedPlan.current = true;
+        plan.current?.fit();
+      } else if (view === '3d' && !framed3d.current) {
+        framed3d.current = true;
+        if (!skipNextFrame.current) viewport?.frameSite();
+      }
+      skipNextFrame.current = false;
     });
   }, [view, open]);
 
@@ -82,6 +116,10 @@ export function MobileEditor() {
   }, [selected?.id]);
 
   const pickTab = (t: SheetTab) => {
+    if (landscape) {
+      setTab(t);
+      return;
+    }
     if (t === tab) setOpen((v) => !v);
     else {
       setTab(t);
@@ -89,11 +127,22 @@ export function MobileEditor() {
     }
   };
 
+  const tabs: [SheetTab, string][] = estimatesOn
+    ? [
+        ['details', 'Details'],
+        ['views', 'Views'],
+        ['estimate', 'Estimate'],
+      ]
+    : [
+        ['details', 'Details'],
+        ['views', 'Views'],
+      ];
+
   const busy = dirty || saveState === 'saving';
   return (
     <div className={cx('m-editor', open && 'sheet-open')}>
       <header className="m-top">
-        <button className="m-icon" aria-label="All projects" onClick={goHomeFlow}>
+        <button type="button" className="m-icon" aria-label="All projects" onClick={goHomeFlow}>
           <ChevronLeft size={22} />
         </button>
         <input
@@ -102,9 +151,15 @@ export function MobileEditor() {
           aria-label="Project name"
           onChange={(e) => store.update((d) => void (d.name = e.target.value), { history: false })}
         />
-        <span className={cx('m-save', saveState === 'error' && 'error')} aria-live="polite" title={busy ? 'Saving…' : saveState === 'error' ? 'Not saved' : 'Saved'}>
-          {saveState === 'error' ? <CloudOff size={16} /> : busy ? <Loader2 size={16} className="spin" /> : <Check size={16} />}
-        </span>
+        {saveState === 'error' ? (
+          <button type="button" className="m-icon m-save error" aria-label="Save failed. Tap to retry" onClick={() => void saveNow()}>
+            <CloudOff size={18} />
+          </button>
+        ) : (
+          <span className="m-save" aria-live="polite" title={busy ? 'Saving…' : 'Saved'}>
+            {busy ? <Loader2 size={16} className="spin" /> : <Check size={16} />}
+          </span>
+        )}
       </header>
 
       <div className="m-stage">
@@ -114,14 +169,15 @@ export function MobileEditor() {
         <div ref={vpHost} className={cx('m-canvas', view !== '3d' && 'hidden')} />
         <div className="m-float">
           <div className="m-seg" role="tablist" aria-label="View">
-            <button role="tab" aria-selected={view === '3d'} className={cx(view === '3d' && 'active')} onClick={() => setView('3d')}>
+            <button type="button" role="tab" aria-selected={view === '3d'} className={cx(view === '3d' && 'active')} onClick={() => setView('3d')}>
               <Box size={15} /> 3D
             </button>
-            <button role="tab" aria-selected={view === 'plan'} className={cx(view === 'plan' && 'active')} onClick={() => setView('plan')}>
+            <button type="button" role="tab" aria-selected={view === 'plan'} className={cx(view === 'plan' && 'active')} onClick={() => setView('plan')}>
               <MapIcon size={15} /> Plan
             </button>
           </div>
           <button
+            type="button"
             className="m-icon m-fab"
             aria-label="Show the whole site"
             onClick={() => (view === 'plan' ? plan.current?.fit() : viewport?.frameSite())}
@@ -129,23 +185,34 @@ export function MobileEditor() {
             <Maximize2 size={17} />
           </button>
         </div>
-        <div className="m-hint">{view === '3d' ? 'Drag to orbit · pinch to zoom · tap to inspect' : 'Drag to move · pinch to zoom · tap to inspect'}</div>
+        <div key={view} className="m-hint">{view === '3d' ? 'Drag to orbit · pinch to zoom · tap to inspect' : 'Drag to move · pinch to zoom · tap to inspect'}</div>
       </div>
 
       <section className="m-sheet" aria-label="Project panel">
-        <button className="m-handle" aria-label={open ? 'Collapse panel' : 'Expand panel'} onClick={() => setOpen((v) => !v)}>
-          <span />
-        </button>
+        {!landscape && (
+          <button
+            type="button"
+            className="m-handle"
+            aria-label={open ? 'Collapse panel' : 'Expand panel'}
+            onClick={() => setOpen((v) => !v)}
+            onPointerDown={(e) => {
+              dragStartY.current = e.clientY;
+            }}
+            onPointerUp={(e) => {
+              if (dragStartY.current === null) return;
+              const dy = e.clientY - dragStartY.current;
+              dragStartY.current = null;
+              if (dy < -24) setOpen(true);
+              else if (dy > 24) setOpen(false);
+            }}
+          >
+            <span />
+          </button>
+        )}
         {selected && <SelectedCard o={selected} />}
         <nav className="m-tabs" role="tablist">
-          {(
-            [
-              ['details', 'Details'],
-              ['views', 'Views'],
-              ['estimate', 'Estimate'],
-            ] as [SheetTab, string][]
-          ).map(([id, label]) => (
-            <button key={id} role="tab" aria-selected={tab === id && open} className={cx(tab === id && 'active')} onClick={() => pickTab(id)}>
+          {tabs.map(([id, label]) => (
+            <button type="button" key={id} role="tab" aria-selected={tab === id && open} className={cx(tab === id && 'active')} onClick={() => pickTab(id)}>
               {label}
             </button>
           ))}
@@ -153,7 +220,14 @@ export function MobileEditor() {
         {open && (
           <div className="m-sheet-body">
             {tab === 'details' && <DetailsTab />}
-            {tab === 'views' && <ViewsTab onPick={() => setView('3d')} />}
+            {tab === 'views' && (
+              <ViewsTab
+                onPick={() => {
+                  skipNextFrame.current = true;
+                  setView('3d');
+                }}
+              />
+            )}
             {tab === 'estimate' && <EstimateTab />}
           </div>
         )}
@@ -165,21 +239,24 @@ export function MobileEditor() {
 function SelectedCard({ o }: { o: AnyObject }) {
   const pts = (o as { points?: { x: number; y: number }[] }).points;
   const kind = (o as { kind?: string }).kind;
-  const area = pts && pts.length > 2 ? pathArea(pts as never, ((o as { holes?: never[] }).holes ?? []) as never) : 0;
-  const catalogName =
-    o.type === 'plant' ? getPlantDef((o as { species: string }).species)?.common : o.type === 'item' ? getItemDef((o as { item: string }).item)?.name : undefined;
+  const closed = isClosedShape(o);
+  const area = closed && pts && pts.length > 2 ? pathArea(pts as never, ((o as { holes?: never[] }).holes ?? []) as never) : 0;
+  const len = !closed && pts && pts.length >= 2 ? pathLength(pts as never, false) : 0;
+  const plantDef = o.type === 'plant' ? getPlantDef((o as { species: string }).species) : undefined;
+  const catalogName = plantDef?.common ?? (o.type === 'item' ? getItemDef((o as { item: string }).item)?.name : undefined);
   const name = (o as { name?: string }).name || catalogName;
   const label = TYPE_LABELS[o.type] ?? o.type;
+  const extra = area > 0.5 ? ` · ${fmtArea(area)}` : len > 0.1 ? ` · ${fmtLen(len)}` : plantDef?.botanical ? ` · ${plantDef.botanical}` : '';
   return (
     <div className="m-selected">
       <div>
         <b>{name || (kind ? kind[0].toUpperCase() + kind.slice(1) : label)}</b>
         <span>
           {label}
-          {area > 0.5 ? ` · ${fmtArea(area)}` : ''}
+          {extra}
         </span>
       </div>
-      <button className="m-icon" aria-label="Clear selection" onClick={() => store.set({ selection: [], sub: null })}>
+      <button type="button" className="m-icon" aria-label="Clear selection" onClick={() => store.set({ selection: [], sub: null })}>
         <X size={17} />
       </button>
     </div>

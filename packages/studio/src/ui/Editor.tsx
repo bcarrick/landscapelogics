@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Mountain,
-  Save,
   Loader2,
   Smartphone,
   AlertCircle,
@@ -18,7 +16,6 @@ import {
   Minus,
   Plus,
   Download,
-  Upload,
   FolderOpen,
   HelpCircle,
   PanelLeft,
@@ -39,6 +36,7 @@ import {
   Sunrise,
   Copy,
   RotateCw,
+  FlipHorizontal,
   Trash2,
   Check,
   X,
@@ -51,6 +49,7 @@ import {
   Route,
   History,
   Hand,
+  MoreHorizontal,
 } from 'lucide-react';
 import { store, useStore, setStage, select, getObj, selectedObjects, type ViewMode } from '../app/store';
 import type { StageId } from '../model/types';
@@ -75,6 +74,7 @@ import {
   goHomeFlow,
   duplicateSelection,
   rotateSelection,
+  mirrorSelection,
   deleteSelection,
   setHidden,
   setLocked,
@@ -90,6 +90,8 @@ import { DEFAULT_FINANCING, monthlyPayment, parseBudgetRangeTarget } from '../cr
 import { computeSunMap, computeDrainage } from '../analysis/siteAnalysis';
 import { computeSiteCompliance } from '../analysis/siteMetrics';
 import { IconButton, cx, Kbd } from './kit';
+import { BrandMark } from './BrandMark';
+import { AnchoredMenu } from './AnchoredMenu';
 import { Library } from './Library';
 import { Panel } from './Panel';
 import { ContextMenu, type CtxState } from './ContextMenu';
@@ -97,6 +99,19 @@ import { PageEditor } from '../construction/PageEditor';
 import { PresentationOverlay } from '../presentation/PresentationOverlay';
 import { AssistantsButton } from '../agent/AssistantsMenu';
 import { useFeature } from '../app/featureState';
+
+const LEFT_W_KEY = 'll.leftWidth.v1';
+const RIGHT_W_KEY = 'll.rightWidth.v1';
+
+function readSavedWidth(key: string, fallback: number, min: number, max: number): number {
+  try {
+    const n = Number(localStorage.getItem(key));
+    if (Number.isFinite(n) && n >= min && n <= max) return n;
+  } catch {
+    /* ignore */
+  }
+  return fallback;
+}
 
 export function Editor() {
   const camera = useFeature('camera');
@@ -109,12 +124,47 @@ export function Editor() {
   const panTool = useStore((s) => s.tool === 'pan');
   const leftOpen = useStore((s) => s.panel.left);
   const rightOpen = useStore((s) => s.panel.right);
+  const [leftWidth, setLeftWidth] = useState(() => readSavedWidth(LEFT_W_KEY, 264, 220, 360));
+  const [rightWidth, setRightWidth] = useState(() => readSavedWidth(RIGHT_W_KEY, 308, 270, 460));
+  const [resizing, setResizing] = useState<'left' | 'right' | null>(null);
 
   const planHost = useRef<HTMLDivElement>(null);
   const planRef = useRef<HTMLCanvasElement>(null);
   const vpHost = useRef<HTMLDivElement>(null);
   const plan = useRef<PlanCanvas | null>(null);
   const [ctx, setCtx] = useState<CtxState | null>(null);
+
+  const startResize = (side: 'left' | 'right', e: React.PointerEvent) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = side === 'left' ? leftWidth : rightWidth;
+    setResizing(side);
+    let latest = startW;
+    const onMove = (ev: PointerEvent) => {
+      const dx = ev.clientX - startX;
+      latest = side === 'left' ? Math.max(220, Math.min(360, startW + dx)) : Math.max(270, Math.min(460, startW - dx));
+      if (side === 'left') setLeftWidth(latest);
+      else setRightWidth(latest);
+      plan.current?.resize();
+      viewport?.resize();
+    };
+    const onUp = () => {
+      setResizing(null);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      try {
+        localStorage.setItem(side === 'left' ? LEFT_W_KEY : RIGHT_W_KEY, String(Math.round(latest)));
+      } catch {
+        /* ignore */
+      }
+      requestAnimationFrame(() => {
+        plan.current?.resize();
+        viewport?.resize();
+      });
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
 
   useEffect(() => {
     const pc = new PlanCanvas(planRef.current!);
@@ -152,7 +202,7 @@ export function Editor() {
       plan.current?.resize();
       viewport?.resize();
     });
-  }, [show3d, showPlan, stage, presentation, leftOpen, rightOpen]);
+  }, [show3d, showPlan, stage, presentation, leftOpen, rightOpen, leftWidth, rightWidth]);
 
   const prevWalk = useRef<typeof walk>(null);
   useEffect(() => {
@@ -171,8 +221,20 @@ export function Editor() {
       style={presentation ? { gridTemplateRows: '0 1fr 0', gridTemplateColumns: '0 1fr 0' } : undefined}
     >
       {!presentation && <AppBar />}
-      <div className={cx('library', (presentation || !leftOpen) && 'hidden')}>
+      <div
+        className={cx('library', (presentation || !leftOpen) && 'hidden')}
+        style={!presentation && leftOpen ? { width: leftWidth } : undefined}
+      >
         <Library />
+        {!presentation && leftOpen && (
+          <div
+            className={cx('pane-resizer right-edge', resizing === 'left' && 'dragging')}
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize library sidebar"
+            onPointerDown={(e) => startResize('left', e)}
+          />
+        )}
       </div>
 
       <div className="main">
@@ -216,7 +278,6 @@ export function Editor() {
                 {camera && <QuickLightingBar />}
                 <div className="grow" />
                 {camera && (
-                <>
                 <div className="pane-seg">
                   <button
                     className={cx(!walk && 'active')}
@@ -240,6 +301,7 @@ export function Editor() {
                     Fly
                   </button>
                 </div>
+                )}
                 <button
                   className="pane-pill"
                   onClick={() => {
@@ -260,8 +322,6 @@ export function Editor() {
                 >
                   <Maximize size={13} />
                 </IconButton>
-                </>
-                )}
               </div>
             )}
             <div ref={vpHost} className="pane-canvas">
@@ -271,14 +331,26 @@ export function Editor() {
         </div>
 
         {pages && <PageEditor />}
-        <HintBar />
+        {!presentation && !pages && <HintBar />}
         {!pages && <TipCoach />}
-        {!presentation && !pages && <SelectionActionBar />}
+        {!presentation && !pages && !walk && <SelectionActionBar />}
         {ctx && <ContextMenu state={ctx} onClose={() => setCtx(null)} />}
       </div>
 
       {!presentation && (
-        <div className={cx('panel', widePanel && 'wide', !rightOpen && 'hidden')}>
+        <div
+          className={cx('panel', widePanel && 'wide', !rightOpen && 'hidden')}
+          style={rightOpen ? { width: widePanel ? Math.max(rightWidth, 420) : rightWidth } : undefined}
+        >
+          {rightOpen && (
+            <div
+              className={cx('pane-resizer left-edge', resizing === 'right' && 'dragging')}
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize inspector sidebar"
+              onPointerDown={(e) => startResize('right', e)}
+            />
+          )}
           <Panel />
         </div>
       )}
@@ -318,17 +390,18 @@ function AppBar() {
     }
   };
 
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLButtonElement>(null);
+
   return (
     <div className="appbar">
       <button
-        className="icon-btn"
+        className="icon-btn brand-home-btn"
         onClick={goHomeFlow}
-        title={`All projects (${platformKeys('Mod+O')})`} aria-label="All projects"
-        style={{ padding: 0 }}
+        title={`All projects (${platformKeys('Mod+O')})`}
+        aria-label="All projects"
       >
-        <div className="brand-logo">
-          <Mountain size={14} color="var(--on-accent, #e8f5e9)" />
-        </div>
+        <BrandMark size={26} />
       </button>
 
       <IconButton
@@ -341,18 +414,122 @@ function AppBar() {
 
       <div className="sep" />
 
-      {assistants && <AssistantsButton dark align="left" />}
-      {isTouchDevice() && (
-        <button className="toolbar-pill" title="Back to the touch-friendly viewer" onClick={() => setLayoutOverride(null)}>
-          <Smartphone size={13} /> Mobile view
-        </button>
-      )}
-
       <input
         className="project-name"
+        aria-label="Project name"
         value={name}
         onChange={(e) => store.update((p) => void (p.name = e.target.value), { history: false })}
       />
+
+      <button
+        ref={moreRef}
+        type="button"
+        className={cx('icon-btn', moreOpen && 'active')}
+        aria-label="Project menu"
+        aria-expanded={moreOpen}
+        aria-haspopup="menu"
+        title="Project file, history, and tools"
+        onClick={() => setMoreOpen((v) => !v)}
+      >
+        <MoreHorizontal size={16} />
+      </button>
+      {moreOpen && (
+        <AnchoredMenu anchorRef={moreRef} align="left" className="assistants-menu" role="menu" ariaLabel="Project menu" onClose={() => setMoreOpen(false)}>
+          <button
+            type="button"
+            role="menuitem"
+            className="assistants-menu-item"
+            onClick={() => {
+              setMoreOpen(false);
+              void importFlow();
+            }}
+          >
+            <FolderOpen size={14} />
+            <span>Open a project file…</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="assistants-menu-item"
+            onClick={() => {
+              setMoreOpen(false);
+              void exportFlow();
+            }}
+          >
+            <Download size={14} />
+            <span>Download a copy (.landscapelogics)</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="assistants-menu-item"
+            onClick={() => {
+              setMoreOpen(false);
+              store.set({ dialog: { kind: 'versions' } });
+            }}
+          >
+            <History size={14} />
+            <span>Version history</span>
+          </button>
+          {present && (
+            <button
+              type="button"
+              role="menuitem"
+              className="assistants-menu-item"
+              onClick={() => {
+                setMoreOpen(false);
+                store.set({ dialog: { kind: 'media' } });
+              }}
+            >
+              <Images size={14} />
+              <span>Media viewer</span>
+            </button>
+          )}
+          {fieldVisits && edition.fieldApp && (
+            <button
+              type="button"
+              role="menuitem"
+              className="assistants-menu-item"
+              onClick={() => {
+                setMoreOpen(false);
+                window.open(edition.fieldApp!.inboxUrl(store.get().project.id), '_blank', 'noopener');
+              }}
+            >
+              <Route size={14} />
+              <span>Field visit inbox</span>
+            </button>
+          )}
+          <div className="ctx-sep" />
+          {camera && (
+            <button
+              type="button"
+              role="menuitemcheckbox"
+              aria-checked={fast}
+              className="assistants-menu-item"
+              onClick={() => {
+                setMoreOpen(false);
+                store.set({ fastEdit: !fast });
+              }}
+            >
+              <Zap size={14} />
+              <span>Fast edit mode (no shadows)</span>
+              {fast && <Check size={13} style={{ marginLeft: 'auto', color: 'var(--accent-bright)' }} />}
+            </button>
+          )}
+          <button
+            type="button"
+            role="menuitem"
+            className="assistants-menu-item"
+            onClick={() => {
+              setMoreOpen(false);
+              store.set({ dialog: { kind: 'help' } });
+            }}
+          >
+            <HelpCircle size={14} />
+            <span>Keyboard shortcuts</span>
+          </button>
+        </AnchoredMenu>
+      )}
 
       <div className="sep" />
 
@@ -363,18 +540,12 @@ function AppBar() {
         <Redo2 size={15} />
       </IconButton>
       <SaveStatus dirty={dirty} state={saveState} lastSaved={lastSaved} notSaved={notSaved} />
-      <IconButton label="Open a project file (.landscapelogics or .landscapelogics.json)" onClick={importFlow}>
-        <FolderOpen size={15} />
-      </IconButton>
-      <IconButton label="Download a copy (.landscapelogics — opens in Landscape Logics on the web, Mac and Windows)" onClick={exportFlow}>
-        <Download size={15} />
-      </IconButton>
-      {fieldVisits && edition.fieldApp && (
-        <IconButton label="Field visit inbox for this project" onClick={() => {
-          window.open(edition.fieldApp!.inboxUrl(store.get().project.id), '_blank', 'noopener');
-        }}>
-          <Route size={15} />
-        </IconButton>
+
+      {assistants && <AssistantsButton dark align="left" />}
+      {isTouchDevice() && (
+        <button className="toolbar-pill" title="Back to the touch-friendly viewer" onClick={() => setLayoutOverride(null)}>
+          <Smartphone size={13} /> Mobile view
+        </button>
       )}
 
       <div className="grow" />
@@ -392,7 +563,7 @@ function AppBar() {
             key={v}
             className={cx(view === v && 'active')}
             onClick={() => store.set({ view: v, walk: null })}
-            title={v === 'split' ? 'Side by side' : label + ' view (Tab toggles)'}
+            title={v === 'split' ? 'Side by side (Tab cycles views)' : label + ' view (Tab cycles views)'}
           >
             {label}
           </button>
@@ -401,7 +572,7 @@ function AppBar() {
 
       <div className="grow" />
 
-      {/* Right Mac-style studio actions */}
+      {/* Right studio actions */}
       {estimates && <LiveBudgetGauge onOpenData={() => toggleDrawer('data')} />}
 
       {capture && (
@@ -452,28 +623,12 @@ function AppBar() {
       <div className="sep" />
 
       {present && (
-        <>
-          <IconButton label="Client full-screen walkthrough" onClick={() => store.set({ presentation: true, view: '3d', selection: [] })}>
-            <Play size={15} />
-          </IconButton>
-          <IconButton label="Media viewer" onClick={() => store.set({ dialog: { kind: 'media' } })}>
-            <Images size={15} />
-          </IconButton>
-        </>
-      )}
-      {camera && (
-        <IconButton label="Fast edit mode (disables shadows)" active={fast} onClick={() => store.set({ fastEdit: !fast })}>
-          <Zap size={15} />
+        <IconButton label="Client full-screen walkthrough" onClick={() => store.set({ presentation: true, view: '3d', selection: [] })}>
+          <Play size={15} />
         </IconButton>
       )}
-      <IconButton label="Version history" onClick={() => store.set({ dialog: { kind: 'versions' } })}>
-        <History size={15} />
-      </IconButton>
       <IconButton label="Settings (F7)" onClick={() => store.set({ dialog: { kind: 'config' } })}>
         <Settings size={15} />
-      </IconButton>
-      <IconButton label="Keyboard shortcuts" onClick={() => store.set({ dialog: { kind: 'help' } })}>
-        <HelpCircle size={15} />
       </IconButton>
       <IconButton
         label="Toggle Inspector sidebar"
@@ -502,16 +657,7 @@ function fmtCompactMoney(n: number): string {
 function LiveBudgetGauge({ onOpenData }: { onOpenData: () => void }) {
   const project = useStore((s) => s.project);
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: PointerEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    window.addEventListener('pointerdown', onDown);
-    return () => window.removeEventListener('pointerdown', onDown);
-  }, [open]);
+  const btnRef = useRef<HTMLButtonElement>(null);
 
   const total = useMemo(() => {
     const lines = computeEstimate(project, store.site());
@@ -525,9 +671,12 @@ function LiveBudgetGauge({ onOpenData }: { onOpenData: () => void }) {
   const estMonthly = monthlyPayment(total, fin.apr, fin.termMonths);
 
   return (
-    <div ref={ref} style={{ position: 'relative' }}>
+    <div style={{ position: 'relative' }}>
       <button
+        ref={btnRef}
         className={cx('budget-gauge', status)}
+        aria-expanded={open}
+        aria-haspopup="dialog"
         onClick={() => setOpen((v) => !v)}
         title={target > 0 ? `Live Estimate ${fmtMoney(total)} vs Target ${fmtMoney(target)} (${Math.round((total / target) * 100)}%)` : `Live Estimate ${fmtMoney(total)} · Click to set client budget target`}
       >
@@ -544,7 +693,7 @@ function LiveBudgetGauge({ onOpenData }: { onOpenData: () => void }) {
         )}
       </button>
       {open && (
-        <div className="budget-popover" onPointerDown={(e) => e.stopPropagation()}>
+        <AnchoredMenu anchorRef={btnRef} align="right" className="budget-popover" role="dialog" ariaLabel="Live budget gauge" onClose={() => setOpen(false)}>
           <div className="bp-head">
             <span>Live Budget Gauge</span>
             <button className="layer-reset" onClick={() => { setOpen(false); onOpenData(); }}>
@@ -609,7 +758,7 @@ function LiveBudgetGauge({ onOpenData }: { onOpenData: () => void }) {
               Proposal PDF…
             </button>
           </div>
-        </div>
+        </AnchoredMenu>
       )}
     </div>
   );
@@ -617,22 +766,20 @@ function LiveBudgetGauge({ onOpenData }: { onOpenData: () => void }) {
 
 function PlanOverlay(p: { plan: React.MutableRefObject<PlanCanvas | null> }) {
   const north = useStore((s) => s.project.site.north);
-  const [, force] = useState(0);
+  const units = useStore((s) => s.config.units);
+  const [zoom, setZoom] = useState(() => p.plan.current?.view.zoom ?? 12);
   useEffect(() => {
-    const unsub = store.subscribe(() => force((n) => n + 1));
-    return () => {
-      unsub();
-    };
-  }, []);
-  const v = p.plan.current?.view;
-  let bar = { px: 80, label: '' };
-  if (v) {
-    const metric = store.get().config.units === 'metric';
-    const unit = metric ? 1 : 0.3048;
-    const target = 90 / v.zoom / unit;
-    const nice = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500].find((n) => n >= target) ?? 1000;
-    bar = { px: nice * unit * v.zoom, label: fmtLen(nice * unit, { short: true }) };
-  }
+    const onZoom = (e: Event) => setZoom((e as CustomEvent<number>).detail);
+    cursorEvents.addEventListener('zoom', onZoom);
+    if (p.plan.current) setZoom(p.plan.current.view.zoom);
+    return () => cursorEvents.removeEventListener('zoom', onZoom);
+  }, [p.plan]);
+
+  const metric = units === 'metric';
+  const unit = metric ? 1 : 0.3048;
+  const target = 90 / Math.max(0.01, zoom) / unit;
+  const nice = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500].find((n) => n >= target) ?? 1000;
+  const bar = { px: nice * unit * zoom, label: fmtLen(nice * unit, { short: true }) };
   return (
     <>
       <OverlapStackHUD />
@@ -658,16 +805,7 @@ function PlanLayersButton() {
   const [open, setOpen] = useState(false);
   const hidden2d = useStore((s) => s.hidden2dTypes);
   const objects = useStore((s) => s.project.objects);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: PointerEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    window.addEventListener('pointerdown', onDown);
-    return () => window.removeEventListener('pointerdown', onDown);
-  }, [open]);
+  const btnRef = useRef<HTMLButtonElement>(null);
 
   const hiddenGroupCount = hiddenPlanGroupCount(hidden2d);
 
@@ -680,9 +818,12 @@ function PlanLayersButton() {
   };
 
   return (
-    <div ref={ref} style={{ position: 'relative' }}>
+    <div style={{ position: 'relative' }}>
       <button
+        ref={btnRef}
         className={cx('pane-pill', (open || hiddenGroupCount > 0) && 'active')}
+        aria-expanded={open}
+        aria-haspopup="dialog"
         onClick={() => setOpen((v) => !v)}
         title="Show, hide, or solo layers in 2D plan (3D stays intact)"
       >
@@ -690,7 +831,7 @@ function PlanLayersButton() {
         <span>Layers{hiddenGroupCount > 0 ? ` (${hiddenGroupCount} off)` : ''}</span>
       </button>
       {open && (
-        <div className="layer-popover" onPointerDown={(e) => e.stopPropagation()}>
+        <AnchoredMenu anchorRef={btnRef} align="right" className="layer-popover" role="dialog" ariaLabel="2D Plan Layers" onClose={() => setOpen(false)}>
           <div className="layer-pop-head">
             <span>2D Plan Layers</span>
             {hidden2d.length > 0 && (
@@ -724,7 +865,7 @@ function PlanLayersButton() {
               </div>
             );
           })}
-        </div>
+        </AnchoredMenu>
       )}
     </div>
   );
@@ -804,11 +945,11 @@ function AnalysisLegendHUD() {
   const showSetbacks = useStore((s) => s.showSetbacks);
   const project = useStore((s) => s.project);
 
-  if (!showSun && !showDrain && !showSetbacks) return null;
+  const sunRes = useMemo(() => (showSun ? computeSunMap(project, store.site(), season) : null), [showSun, project, season]);
+  const drainRes = useMemo(() => (showDrain ? computeDrainage(project, store.site()) : null), [showDrain, project]);
+  const compRes = useMemo(() => (showSetbacks ? computeSiteCompliance(project) : null), [showSetbacks, project]);
 
-  const sunRes = showSun ? computeSunMap(project, store.site(), season) : null;
-  const drainRes = showDrain ? computeDrainage(project, store.site()) : null;
-  const compRes = showSetbacks ? computeSiteCompliance(project) : null;
+  if (!showSun && !showDrain && !showSetbacks) return null;
 
   return (
     <div className="analysis-hud" onPointerDown={(e) => e.stopPropagation()}>
@@ -1053,7 +1194,7 @@ function SelectionActionBar() {
   const label = single ? objectDisplayName(single) : `${objs.length} objects`;
   const canAutoPopulate =
     single &&
-    ((single.type === 'hardscape' && !single.water && single.kind !== 'pool' && single.kind !== 'spa' && single.kind !== 'pond') ||
+    ((single.type === 'hardscape' && !single.water && single.kind !== 'pool' && single.kind !== 'spa' && single.kind !== 'pond' && single.kind !== 'stream') ||
       single.type === 'planter');
   const canSpaceAlong =
     single &&
@@ -1092,19 +1233,22 @@ function SelectionActionBar() {
           <span>Next layer</span>
         </button>
       )}
-      <button className="sel-bar-btn" disabled={allLocked} onClick={() => rotateSelection(90)} title="Rotate 90° (R for 15°)">
+      <button className="sel-bar-btn" disabled={allLocked} onClick={() => rotateSelection(90)} title="Rotate 90° (R for 15°)" aria-label="Rotate 90 degrees">
         <RotateCw size={13} />
       </button>
-      <button className="sel-bar-btn" onClick={duplicateSelection} title={`Duplicate (${platformKeys('Mod+D')})`}>
+      <button className="sel-bar-btn" disabled={allLocked} onClick={() => mirrorSelection('x')} title="Flip horizontally" aria-label="Flip horizontally">
+        <FlipHorizontal size={13} />
+      </button>
+      <button className="sel-bar-btn" onClick={duplicateSelection} title={`Duplicate (${platformKeys('Mod+D')})`} aria-label="Duplicate">
         <Copy size={13} />
       </button>
-      <button className="sel-bar-btn" onClick={() => setLocked(selection, !allLocked)} title={allLocked ? 'Unlock' : 'Lock'}>
+      <button className="sel-bar-btn" onClick={() => setLocked(selection, !allLocked)} title={allLocked ? 'Unlock' : 'Lock'} aria-label={allLocked ? 'Unlock' : 'Lock'}>
         {allLocked ? <Unlock size={13} /> : <Lock size={13} />}
       </button>
-      <button className="sel-bar-btn" onClick={() => setHidden(selection, true)} title="Hide (H)">
+      <button className="sel-bar-btn" onClick={() => setHidden(selection, true)} title="Hide (H)" aria-label="Hide">
         <EyeOff size={13} />
       </button>
-      <button className="sel-bar-btn danger" disabled={allLocked} onClick={deleteSelection} title="Delete (Del)">
+      <button className="sel-bar-btn danger" disabled={allLocked} onClick={deleteSelection} title="Delete (Del)" aria-label="Delete">
         <Trash2 size={13} />
       </button>
     </div>
@@ -1165,44 +1309,69 @@ function StatusBar() {
   }, []);
   const toggle = (k: keyof typeof snaps) => store.set({ snaps: { ...snaps, [k]: !snaps[k] } });
   const h = cur ? store.site().terrain.heightAt(cur.x, cur.y) : 0;
+  const toggleUnits = () => {
+    const next = units === 'imperial' ? 'metric' : 'imperial';
+    store.update((d) => void (d.units = next), { history: false });
+    store.set((s) => ({ config: { ...s.config, units: next } }));
+    store.toast(`Units switched to ${next === 'imperial' ? 'Feet & inches' : 'Meters'}`, 'info');
+  };
   return (
     <div className="statusbar">
-      <span style={{ minWidth: 215, color: 'var(--text-2)' }}>
+      <span style={{ minWidth: 215, color: 'var(--text-2)', fontVariantNumeric: 'tabular-nums' }}>
         {cur ? `X ${fmtLen(cur.x)}  ·  Y ${fmtLen(cur.y)}  ·  Elev ${fmtLen(h)}` : 'Select a shape in the library to start drawing.'}
       </span>
-      {precision && (['grid', 'endpoint', 'midpoint', 'edge', 'angle'] as const).map((k) => (
-        <button key={k} className={cx('snap', snaps[k] && 'on')} onClick={() => toggle(k)}>
-          {k}
-        </button>
-      ))}
-      <span className="grow" />
-      <button className={cx('snap', grid && 'on')} onClick={() => store.set({ showGrid: !grid })}>
-        grid
-      </button>
-      <button className={cx('snap', contours && 'on')} onClick={() => store.set({ showContours: !contours })}>
-        contours
-      </button>
-      {analysis && (
-      <>
-      <button className={cx('snap', slope && 'on')} onClick={() => store.set({ slopeMap: !slope })}>
-        slope map
-      </button>
-      <button className={cx('snap', setbacks && 'on')} onClick={() => store.set({ showSetbacks: !setbacks })} title="Toggle property setback envelope & violation check">
-        setbacks
-      </button>
-      <button className={cx('snap', drainage && 'on')} onClick={() => store.set({ showDrainage: !drainage })} title="Toggle stormwater drainage flow arrows & low-spot check">
-        drainage
-      </button>
-      <button className={cx('snap', sunMap && 'on')} onClick={() => store.set({ showSunMap: !sunMap })} title="Toggle solar sun-hours heatmap & plant sun validation">
-        sun map
-      </button>
-      </>
+      {precision && (
+        <div className="statusbar-group" role="group" aria-label="Snapping">
+          <span className="statusbar-label">Snap</span>
+          {(
+            [
+              ['grid', 'grid', 'Snap to grid'],
+              ['endpoint', 'end', 'Snap to endpoints'],
+              ['midpoint', 'mid', 'Snap to midpoints'],
+              ['edge', 'edge', 'Snap to edges'],
+              ['angle', 'angle', 'Snap to 15° angles'],
+            ] as const
+          ).map(([k, label, tip]) => (
+            <button key={k} className={cx('snap', snaps[k] && 'on')} onClick={() => toggle(k)} title={tip} aria-pressed={snaps[k]}>
+              {label}
+            </button>
+          ))}
+        </div>
       )}
-      <span style={{ color: 'var(--text-2)' }}>
+      <span className="grow" />
+      <div className="statusbar-group" role="group" aria-label="Plan overlays">
+        <span className="statusbar-label">Show</span>
+        <button className={cx('snap', grid && 'on')} onClick={() => store.set({ showGrid: !grid })} title="Toggle 2D plan grid lines (G)" aria-pressed={grid}>
+          grid lines
+        </button>
+        <button className={cx('snap', contours && 'on')} onClick={() => store.set({ showContours: !contours })} title="Toggle terrain elevation contour lines" aria-pressed={contours}>
+          contours
+        </button>
+        {analysis && (
+          <>
+            <button className={cx('snap', slope && 'on')} onClick={() => store.set({ slopeMap: !slope })} title="Toggle terrain slope heatmap" aria-pressed={slope}>
+              slope
+            </button>
+            <button className={cx('snap', setbacks && 'on')} onClick={() => store.set({ showSetbacks: !setbacks })} title="Toggle property setback envelope & violation check" aria-pressed={setbacks}>
+              setbacks
+            </button>
+            <button className={cx('snap', drainage && 'on')} onClick={() => store.set({ showDrainage: !drainage })} title="Toggle stormwater drainage flow arrows & low-spot check" aria-pressed={drainage}>
+              drainage
+            </button>
+            <button className={cx('snap', sunMap && 'on')} onClick={() => store.set({ showSunMap: !sunMap })} title="Toggle solar sun-hours heatmap & plant sun validation" aria-pressed={sunMap}>
+              sun map
+            </button>
+          </>
+        )}
+      </div>
+      <span className="statusbar-sep" aria-hidden="true" />
+      <span style={{ color: 'var(--text-2)', fontVariantNumeric: 'tabular-nums' }}>
         {sel ? `${sel} selected · ` : ''}
         {count} objects
       </span>
-      <span>{units === 'imperial' ? 'Feet & inches' : 'Meters'}</span>
+      <button type="button" className="statusbar-unit-btn" onClick={toggleUnits} title="Click to switch between Feet & inches and Meters">
+        {units === 'imperial' ? 'Feet & inches' : 'Meters'}
+      </button>
     </div>
   );
 }

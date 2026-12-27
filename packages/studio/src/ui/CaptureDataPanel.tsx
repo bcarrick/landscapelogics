@@ -18,7 +18,7 @@ import {
 } from '../cloud/captureArchive';
 import { formatBytes, groupImages, isImagePath, type CaptureManifest, type CaptureRecord, type ManifestFile } from '../cloud/captureArchiveModel';
 import { BUILD_PROMPT_FILE, CAPTURE_PROMPT_FILE } from '../gis/captureReport';
-import { Button, Section } from './kit';
+import { Button, Dialog, Section, requestConfirm } from './kit';
 
 function jobLine(job: CaptureUploadJob): string {
   const { done, failed, total, bytesDone, bytesTotal } = job.progress;
@@ -209,7 +209,13 @@ function CaptureViewer({
   };
 
   const remove = async () => {
-    if (!window.confirm(`Delete this saved capture of ${record.address || 'the property'}? Its ${record.fileCount} files are removed from your account.`)) return;
+    const ok = await requestConfirm({
+      title: 'Delete saved capture?',
+      message: `Delete this saved capture of ${record.address || 'the property'}? Its ${record.fileCount} files will be removed from your account.`,
+      confirmLabel: 'Delete capture',
+      danger: true,
+    });
+    if (!ok) return;
     setDeleting(true);
     try {
       await deleteCapture(record);
@@ -222,75 +228,14 @@ function CaptureViewer({
   };
 
   return (
-    <div className="modal-back" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal wide capture-data-viewer" role="dialog" aria-label="Capture data">
-        <div className="modal-head">
-          <Images size={16} />
-          <span className="grow">Capture data · {record.address || 'Property'} · {captureDate(record.createdAt)}</span>
-          <button className="icon-btn" onClick={onClose} aria-label="Close" title="Close">
-            <X size={14} />
-          </button>
-        </div>
-        <div className="modal-body">
-          {error && <div className="tip">{error}</div>}
-          {!manifest && !error && <div className="tip">Loading the capture…</div>}
-          {manifest && (
-            <>
-              <div className="capture-data-context">
-                <div className="capture-data-heading">
-                  <FileText size={14} /> <span className="grow">context.md (the AI prompt)</span>
-                </div>
-                <pre>{context === null ? 'Loading…' : context || 'This capture has no context.md.'}</pre>
-                <div className="capture-data-actions">
-                  <Button small icon={copied === 'context.md' ? <Check size={13} /> : <Copy size={13} />} disabled={!context} onClick={() => void copyText('context.md', async () => context ?? '')}>
-                    Copy context.md
-                  </Button>
-                  {manifest.files.some((f) => f.path === CAPTURE_PROMPT_FILE) ? (
-                    <Button small icon={copied === 'the capture prompt' ? <Check size={13} /> : <Copy size={13} />} onClick={() => void copyText('the capture prompt', fileText(CAPTURE_PROMPT_FILE))}>
-                      Copy prompt
-                    </Button>
-                  ) : manifest.files.some((f) => f.path === BUILD_PROMPT_FILE) ? (
-                    <Button small icon={copied === 'the capture prompt' ? <Check size={13} /> : <Copy size={13} />} onClick={() => void copyText('the capture prompt', fileText(BUILD_PROMPT_FILE))}>
-                      Copy prompt
-                    </Button>
-                  ) : null}
-                </div>
-              </div>
-
-              {groups.map((g) => (
-                <div key={g.label} className="capture-data-group">
-                  <div className="capture-data-heading">{g.label} <span className="muted">({g.files.length})</span></div>
-                  <div className="capture-data-grid">
-                    {g.files.map((f) => (
-                      <a key={f.storageName} href={urls[f.storageName]} target="_blank" rel="noopener noreferrer" title={`${f.path} · open full size`}
-                        className="capture-data-thumb" onClick={(e) => !urls[f.storageName] && e.preventDefault()}>
-                        {urls[f.storageName] ? <img src={urls[f.storageName]} alt={f.path} loading="lazy" /> : <span className="muted">…</span>}
-                        <span className="capture-data-name">{f.path.split('/').pop()}</span>
-                      </a>
-                    ))}
-                  </div>
-                </div>
-              ))}
-
-              {otherFiles.length > 0 && (
-                <div className="capture-data-group">
-                  <div className="capture-data-heading">Other files <span className="muted">({otherFiles.length})</span></div>
-                  <ul className="capture-data-files">
-                    {otherFiles.map((f) => (
-                      <li key={f.storageName}>
-                        {urls[f.storageName] ? (
-                          <a href={urls[f.storageName]} target="_blank" rel="noopener noreferrer">{f.path} <ExternalLink size={11} /></a>
-                        ) : f.path}
-                        <span className="muted"> · {formatBytes(f.size)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </>
-          )}
-        </div>
-        <div className="modal-foot">
+    <Dialog
+      title={`Capture data · ${record.address || 'Property'} · ${captureDate(record.createdAt)}`}
+      icon={<Images size={16} />}
+      wide
+      className="capture-data-viewer"
+      onClose={onClose}
+      foot={
+        <>
           <Button variant="danger" icon={<Trash2 size={14} />} disabled={deleting} onClick={() => void remove()}>
             {deleting ? 'Deleting…' : 'Delete'}
           </Button>
@@ -299,8 +244,66 @@ function CaptureViewer({
             {zipping ? `Zipping ${zipping.done}/${zipping.total}` : 'Download all (ZIP)'}
           </Button>
           <Button variant="primary" onClick={onClose}>Done</Button>
-        </div>
-      </div>
-    </div>
+        </>
+      }
+    >
+      {error && <div className="tip">{error}</div>}
+      {!manifest && !error && <div className="tip">Loading the capture…</div>}
+      {manifest && (
+        <>
+          <div className="capture-data-context">
+            <div className="capture-data-heading">
+              <FileText size={14} /> <span className="grow">context.md (the AI prompt)</span>
+            </div>
+            <pre>{context === null ? 'Loading…' : context || 'This capture has no context.md.'}</pre>
+            <div className="capture-data-actions">
+              <Button small icon={copied === 'context.md' ? <Check size={13} /> : <Copy size={13} />} disabled={!context} onClick={() => void copyText('context.md', async () => context ?? '')}>
+                Copy context.md
+              </Button>
+              {manifest.files.some((f) => f.path === CAPTURE_PROMPT_FILE) ? (
+                <Button small icon={copied === 'the capture prompt' ? <Check size={13} /> : <Copy size={13} />} onClick={() => void copyText('the capture prompt', fileText(CAPTURE_PROMPT_FILE))}>
+                  Copy prompt
+                </Button>
+              ) : manifest.files.some((f) => f.path === BUILD_PROMPT_FILE) ? (
+                <Button small icon={copied === 'the capture prompt' ? <Check size={13} /> : <Copy size={13} />} onClick={() => void copyText('the capture prompt', fileText(BUILD_PROMPT_FILE))}>
+                  Copy prompt
+                </Button>
+              ) : null}
+            </div>
+          </div>
+
+          {groups.map((g) => (
+            <div key={g.label} className="capture-data-group">
+              <div className="capture-data-heading">{g.label} <span className="muted">({g.files.length})</span></div>
+              <div className="capture-data-grid">
+                {g.files.map((f) => (
+                  <a key={f.storageName} href={urls[f.storageName]} target="_blank" rel="noopener noreferrer" title={`${f.path} · open full size`}
+                    className="capture-data-thumb" onClick={(e) => !urls[f.storageName] && e.preventDefault()}>
+                    {urls[f.storageName] ? <img src={urls[f.storageName]} alt={f.path} loading="lazy" /> : <span className="muted">…</span>}
+                    <span className="capture-data-name">{f.path.split('/').pop()}</span>
+                  </a>
+                ))}
+              </div>
+            </div>
+          ))}
+
+          {otherFiles.length > 0 && (
+            <div className="capture-data-group">
+              <div className="capture-data-heading">Other files <span className="muted">({otherFiles.length})</span></div>
+              <ul className="capture-data-files">
+                {otherFiles.map((f) => (
+                  <li key={f.storageName}>
+                    {urls[f.storageName] ? (
+                      <a href={urls[f.storageName]} target="_blank" rel="noopener noreferrer">{f.path} <ExternalLink size={11} /></a>
+                    ) : f.path}
+                    <span className="muted"> · {formatBytes(f.size)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </>
+      )}
+    </Dialog>
   );
 }

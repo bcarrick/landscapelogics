@@ -3,7 +3,7 @@ import { Eye, EyeOff, Lock, Unlock, Plus, Trash2, Type, Ruler, MessageSquare, Pe
 import { store, useStore, addObjects, type ToolId } from '../app/store';
 import { newIrrigationPipe, newSprinkler, newIrrigationValve } from '../model/defaults';
 import { startDrawing } from '../app/tools';
-import { Section, Row, Button, Segmented, Select, TextInput, ColorInput, cx, LengthInput, NumberInput, Toggle } from '../ui/kit';
+import { Section, Row, Button, Segmented, Select, TextInput, ColorInput, cx, LengthInput, NumberInput, Toggle, requestConfirm, requestPrompt } from '../ui/kit';
 import { MARKUP_SYMBOLS } from '../plan/render';
 import { PAPER, SCALES } from './pages';
 import { exportPDF, exportPagePNG, printPages } from './pdf';
@@ -65,11 +65,17 @@ function Markup() {
           small
           icon={<Plus size={14} />}
           onClick={() => {
-            const name = prompt('Layer name', 'New layer');
-            if (!name) return;
-            const id = uid('ly');
-            store.update((p) => void p.layers.push({ id, name, color: '#495057', visible: true, locked: false, dash: 'solid' }));
-            store.set({ activeLayer: id });
+            void requestPrompt({
+              title: 'New markup layer',
+              label: 'Layer name',
+              defaultValue: 'New layer',
+              confirmLabel: 'Add layer',
+            }).then((name) => {
+              if (!name?.trim()) return;
+              const id = uid('ly');
+              store.update((p) => void p.layers.push({ id, name: name.trim(), color: '#495057', visible: true, locked: false, dash: 'solid' }));
+              store.set({ activeLayer: id });
+            });
           }}
         >
           Add layer
@@ -155,6 +161,7 @@ const BLOCK_KINDS: { kind: PageBlockKind; label: string; w: number; h: number }[
 
 function Pages() {
   const pages = useStore((s) => s.project.pages);
+  const units = useStore((s) => s.config.units);
   const activeId = useStore((s) => s.activePage) ?? pages[0]?.id;
   const blockId = useStore((s) => s.toolOpts.activeBlock as string | undefined);
   const pi = Math.max(0, pages.findIndex((p) => p.id === activeId));
@@ -164,6 +171,11 @@ function Pages() {
   const bi = page.blocks.findIndex((b) => b.id === blockId);
   const block = bi >= 0 ? page.blocks[bi] : null;
   const upB = (fn: (b: PageBlock) => void) => store.update((p) => void fn(p.pages[pi].blocks[bi]));
+  const metric = units === 'metric';
+  const paperUnit = metric ? 'mm' : 'in';
+  const toPaper = (inches: number) => (metric ? Math.round(inches * 25.4 * 10) / 10 : Math.round(inches * 100) / 100);
+  const fromPaper = (val: number) => (metric ? val / 25.4 : val);
+  const paperStep = metric ? 2 : 0.1;
   return (
     <>
       <Section title="Page">
@@ -204,8 +216,16 @@ function Pages() {
               variant="danger"
               icon={<Trash2 size={14} />}
               onClick={() => {
-                store.update((p) => void p.pages.splice(pi, 1));
-                store.set({ activePage: null });
+                void requestConfirm({
+                  title: `Delete "${page.name}"?`,
+                  message: 'This removes the sheet and all blocks laid out on it.',
+                  confirmLabel: 'Delete sheet',
+                  danger: true,
+                }).then((ok) => {
+                  if (!ok) return;
+                  store.update((p) => void p.pages.splice(pi, 1));
+                  store.set({ activePage: null });
+                });
               }}
             >
               Delete
@@ -232,17 +252,17 @@ function Pages() {
       </Section>
       {block && (
         <Section title={`Selected: ${BLOCK_KINDS.find((k) => k.kind === block.kind)?.label ?? block.kind}`}>
-          <Row label="Position X (in)">
-            <NumberInput value={block.x} step={0.1} onChange={(v) => upB((b) => void (b.x = v))} />
+          <Row label={`Position X (${paperUnit})`}>
+            <NumberInput value={toPaper(block.x)} step={paperStep} onChange={(v) => upB((b) => void (b.x = fromPaper(v)))} />
           </Row>
-          <Row label="Position Y (in)">
-            <NumberInput value={block.y} step={0.1} onChange={(v) => upB((b) => void (b.y = v))} />
+          <Row label={`Position Y (${paperUnit})`}>
+            <NumberInput value={toPaper(block.y)} step={paperStep} onChange={(v) => upB((b) => void (b.y = fromPaper(v)))} />
           </Row>
-          <Row label="Width (in)">
-            <NumberInput value={block.w} step={0.1} min={0.3} onChange={(v) => upB((b) => void (b.w = v))} />
+          <Row label={`Width (${paperUnit})`}>
+            <NumberInput value={toPaper(block.w)} step={paperStep} min={toPaper(0.3)} onChange={(v) => upB((b) => void (b.w = Math.max(0.3, fromPaper(v))))} />
           </Row>
-          <Row label="Height (in)">
-            <NumberInput value={block.h} step={0.1} min={0.3} onChange={(v) => upB((b) => void (b.h = v))} />
+          <Row label={`Height (${paperUnit})`}>
+            <NumberInput value={toPaper(block.h)} step={paperStep} min={toPaper(0.3)} onChange={(v) => upB((b) => void (b.h = Math.max(0.3, fromPaper(v))))} />
           </Row>
           {block.kind === 'plan' && (
             <>

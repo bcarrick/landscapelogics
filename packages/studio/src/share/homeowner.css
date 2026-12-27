@@ -1,15 +1,23 @@
 /* The homeowner proposal page (/p/{id}). Light and plain: it's for clients, not the dark Studio workspace. */
 :root {
   color-scheme: light;
-  --ho-bg: #f6f5f1;
+  --ho-bg: #f5f4ef;
   --ho-card: #ffffff;
-  --ho-line: #e3e1d9;
-  --ho-text: #1f2a24;
-  --ho-text-2: #5d6a62;
-  --ho-accent: #325e4a;
-  --ho-accent-soft: #e4efe8;
+  --ho-line: #e2e0d7;
+  --ho-line-strong: #cbc8bc;
+  --ho-text: #1b2620;
+  --ho-text-2: #55635b;
+  --ho-accent: #275a43;
+  --ho-accent-hover: #1f4a37;
+  --ho-accent-soft: #e3f0e8;
   --ho-fav: #c2410c;
   --ho-font: Inter, 'Segoe UI', ui-sans-serif, system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+  --ho-shadow-sm: 0 2px 10px rgba(24, 34, 28, 0.08);
+  --ho-shadow-md: 0 6px 20px rgba(24, 34, 28, 0.14);
+}
+:focus-visible {
+  outline: 2px solid var(--ho-accent);
+  outline-offset: 2px;
 }
 html,
 body,
@@ -128,8 +136,10 @@ textarea {
   align-items: center;
   justify-content: center;
   gap: 10px;
-  background: rgba(246, 245, 241, 0.86);
+  background: rgba(245, 244, 239, 0.78);
+  backdrop-filter: blur(8px);
   font-size: 15px;
+  font-weight: 500;
   color: var(--ho-text-2);
 }
 .ho-vp-title {
@@ -139,14 +149,38 @@ textarea {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 12px;
+  padding: 7px 14px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.92);
-  font-weight: 600;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  font-weight: 650;
+  box-shadow: var(--ho-shadow-sm);
 }
 .ho-vp-title svg {
   color: var(--ho-fav);
+}
+.ho-fs-btn {
+  position: absolute;
+  right: 14px;
+  top: 14px;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(12px);
+  color: var(--ho-text);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: var(--ho-shadow-sm);
+  transition: transform 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+}
+.ho-fs-btn:hover {
+  background: #ffffff;
+  box-shadow: var(--ho-shadow-md);
+  transform: translateY(-1px);
 }
 .ho-chips {
   position: absolute;
@@ -161,16 +195,31 @@ textarea {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 7px 11px;
-  border: 0;
+  padding: 7px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.65);
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(12px);
+  box-shadow: var(--ho-shadow-sm);
+  font-weight: 500;
   cursor: pointer;
+  transition: transform 0.12s ease, background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+.ho-chips button:hover {
+  background: #ffffff;
+  box-shadow: var(--ho-shadow-md);
+  transform: translateY(-1px);
+}
+.ho-chips button:active {
+  transform: translateY(0);
 }
 .ho-chips button.on {
   background: var(--ho-accent);
+  border-color: var(--ho-accent);
   color: #fff;
+}
+.ho-chips button.on:hover {
+  background: var(--ho-accent-hover);
 }
 .ho-chip-sep {
   width: 6px;
@@ -228,18 +277,23 @@ textarea {
 }
 .ho-card {
   border: 1px solid var(--ho-line);
-  border-radius: 12px;
+  border-radius: 14px;
   background: var(--ho-card);
   overflow: hidden;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+.ho-card:hover {
+  border-color: var(--ho-line-strong);
+  box-shadow: var(--ho-shadow-sm);
 }
 .ho-card.active {
   border-color: var(--ho-accent);
-  box-shadow: 0 0 0 2px var(--ho-accent-soft);
+  box-shadow: 0 0 0 2px var(--ho-accent-soft), var(--ho-shadow-sm);
 }
 .ho-card-main {
   display: block;
   width: 100%;
-  padding: 12px 14px 10px;
+  padding: 14px 15px 11px;
   border: 0;
   background: none;
   text-align: left;
@@ -250,11 +304,28 @@ textarea {
   justify-content: space-between;
   align-items: baseline;
   gap: 10px;
-  font-size: 15px;
+  font-size: 15.5px;
+}
+.ho-price-group {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-shrink: 0;
 }
 .ho-price {
-  font-weight: 650;
+  font-weight: 700;
   color: var(--ho-accent);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.ho-price-delta {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--ho-accent-soft);
+  color: var(--ho-accent);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .ho-hl {
@@ -272,6 +343,7 @@ textarea {
 }
 .ho-hl li span {
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 .ho-card-view {
   display: inline-block;
@@ -286,18 +358,25 @@ textarea {
   justify-content: center;
   gap: 6px;
   width: 100%;
-  padding: 9px;
+  padding: 10px;
   border: 0;
   border-top: 1px solid var(--ho-line);
   background: #fbfaf7;
   cursor: pointer;
   color: var(--ho-accent);
   font-weight: 600;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.ho-choose:hover:not(:disabled) {
+  background: var(--ho-accent-soft);
 }
 .ho-choose.on {
   color: var(--ho-fav);
   font-weight: 600;
   background: #fff4ed;
+}
+.ho-choose.on:hover:not(:disabled) {
+  background: #ffe8d9;
 }
 .ho-choose:disabled {
   color: var(--ho-text-2);
@@ -334,13 +413,19 @@ textarea {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 14px;
+  padding: 9px 14px;
   border: 1px solid var(--ho-line);
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--ho-card);
   color: var(--ho-text);
   font-weight: 600;
   cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+}
+.ho-download-btn:hover:not(:disabled) {
+  border-color: var(--ho-line-strong);
+  background: #faf9f5;
+  box-shadow: var(--ho-shadow-sm);
 }
 .ho-download-btn:disabled {
   opacity: 0.6;
@@ -395,13 +480,18 @@ textarea {
   justify-content: center;
   gap: 6px;
   width: 100%;
-  padding: 9px 12px;
-  border: 1px solid var(--ho-line);
-  border-radius: 8px;
+  padding: 10px 12px;
+  border: 1px solid #f5cdb5;
+  border-radius: 9px;
   background: #fff4ed;
   color: var(--ho-fav);
   font-weight: 600;
   cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.ho-favorite-choice:hover:not(:disabled) {
+  background: #ffe8d9;
+  border-color: #eab392;
 }
 .ho-favorite-choice:disabled {
   opacity: 0.6;
@@ -436,6 +526,12 @@ textarea {
   background: var(--ho-card);
   color: var(--ho-text-2);
   cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.ho-cancel:hover:not(:disabled) {
+  background: #f5f4ef;
+  border-color: var(--ho-line-strong);
+  color: var(--ho-text);
 }
 .ho-feedback label {
   display: flex;
@@ -446,11 +542,30 @@ textarea {
 }
 .ho-feedback select,
 .ho-feedback textarea,
-.ho-feedback input {
+.ho-feedback input,
+.ho-decision-box input,
+.ho-decision-box textarea {
   border: 1px solid var(--ho-line);
-  border-radius: 8px;
+  border-radius: 9px;
   background: var(--ho-card);
   padding: 8px 10px;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.ho-feedback select:hover,
+.ho-feedback textarea:hover,
+.ho-feedback input:hover,
+.ho-decision-box input:hover,
+.ho-decision-box textarea:hover {
+  border-color: var(--ho-line-strong);
+}
+.ho-feedback select:focus,
+.ho-feedback textarea:focus,
+.ho-feedback input:focus,
+.ho-decision-box input:focus,
+.ho-decision-box textarea:focus {
+  border-color: var(--ho-accent);
+  box-shadow: 0 0 0 2px var(--ho-accent-soft);
+  outline: none;
 }
 .ho-feedback select {
   flex: 1;
@@ -474,11 +589,18 @@ textarea {
   gap: 6px;
   padding: 8px 16px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 9px;
   background: var(--ho-accent);
   color: #fff;
   font-weight: 600;
   cursor: pointer;
+  transition: background 0.14s ease, transform 0.12s ease;
+}
+.ho-send:hover:not(:disabled) {
+  background: var(--ho-accent-hover);
+}
+.ho-send:active:not(:disabled) {
+  transform: translateY(1px);
 }
 .ho-send:disabled {
   opacity: 0.5;
@@ -530,14 +652,14 @@ textarea {
 @media (max-width: 820px) {
   .ho-page {
     height: auto;
-    min-height: 100%;
+    min-height: 100dvh;
   }
   .ho-main {
     flex-direction: column;
   }
   .ho-stage {
     flex: none;
-    height: 58vh;
+    height: 58dvh;
   }
   .ho-side {
     width: auto;
@@ -563,6 +685,15 @@ textarea {
   }
   .ho-chips button {
     flex-shrink: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 .ho-problem p {

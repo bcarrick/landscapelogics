@@ -15,6 +15,7 @@ import {
 } from '../app/trash';
 import { onProjectListChange } from '../app/persistence';
 import { onClientListChange } from '../crm/clients';
+import { EmptyState, requestConfirm } from './kit';
 
 
 function fmtDate(ms: number) {
@@ -74,7 +75,13 @@ export function TrashView({ query, onRestored }: { query: string; onRestored?: (
 
   const deleteForever = async (item: TrashItem) => {
     const what = item.kind === 'project' ? 'project, its design and its media' : 'client';
-    if (!confirm(`Delete "${item.name}" for good? The ${what} can't be restored after this.`)) return;
+    const ok = await requestConfirm({
+      title: 'Delete forever?',
+      message: `Delete "${item.name}" for good? The ${what} can't be restored after this.`,
+      confirmLabel: 'Delete forever',
+      danger: true,
+    });
+    if (!ok) return;
     setBusy(item.key);
     try {
       await deleteTrashItemForever(item.key);
@@ -87,7 +94,13 @@ export function TrashView({ query, onRestored }: { query: string; onRestored?: (
 
   const empty = async () => {
     if (!items?.length) return;
-    if (!confirm(`Delete all ${items.length} item${items.length === 1 ? '' : 's'} in the Trash for good? This can't be undone.`)) return;
+    const ok = await requestConfirm({
+      title: 'Empty Trash?',
+      message: `Delete all ${items.length} item${items.length === 1 ? '' : 's'} in the Trash for good? This can't be undone.`,
+      confirmLabel: 'Empty Trash',
+      danger: true,
+    });
+    if (!ok) return;
     setBusy('all');
     try {
       await emptyTrash();
@@ -111,11 +124,15 @@ export function TrashView({ query, onRestored }: { query: string; onRestored?: (
         )}
       </div>
       {items === null ? null : shown.length === 0 ? (
-        <div className="empty">
-          {items.length === 0
-            ? `The Trash is empty. Deleted projects and clients stay here for ${TRASH_DAYS} days, then they're deleted for good.`
-            : 'Nothing in the Trash matches your search.'}
-        </div>
+        <EmptyState
+          icon={<Trash2 size={20} />}
+          title={items.length === 0 ? 'The Trash is empty' : 'Nothing matches your search'}
+          text={
+            items.length === 0
+              ? `Deleted projects and clients stay here for ${TRASH_DAYS} days before being permanently removed.`
+              : `No deleted items match “${query}”.`
+          }
+        />
       ) : (
         <div className="file-list">
           {shown.map((item) => (

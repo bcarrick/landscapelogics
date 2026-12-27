@@ -112,22 +112,10 @@ function CardMenu({
   onDeleteStack?: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    window.addEventListener('pointerdown', close);
-    window.addEventListener('keydown', esc);
-    return () => {
-      window.removeEventListener('pointerdown', close);
-      window.removeEventListener('keydown', esc);
-    };
-  }, [open]);
+  const btnRef = useRef<HTMLButtonElement>(null);
   const item = (icon: React.ReactNode, label: string, run: () => void, danger = false) => (
     <button
+      type="button"
       className={cx('card-menu-item', danger && 'danger')}
       role="menuitem"
       onClick={(e) => {
@@ -141,12 +129,21 @@ function CardMenu({
     </button>
   );
   return (
-    <div className={cx('card-menu-wrap', open && 'open')} ref={ref} onClick={(e) => e.stopPropagation()}>
-      <IconButton label={`More actions for ${m.name}`} className="card-menu-btn" onClick={() => setOpen((v) => !v)}>
+    <div className={cx('card-menu-wrap', open && 'open')} onClick={(e) => e.stopPropagation()}>
+      <button
+        ref={btnRef}
+        type="button"
+        title={`More actions for ${m.name}`}
+        aria-label={`More actions for ${m.name}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className={cx('icon-btn', 'card-menu-btn', open && 'active')}
+        onClick={() => setOpen((v) => !v)}
+      >
         <MoreHorizontal size={15} />
-      </IconButton>
+      </button>
       {open && (
-        <div className="card-menu" role="menu">
+        <AnchoredMenu anchorRef={btnRef} className="card-menu" role="menu" onClose={() => setOpen(false)}>
           {item(<FolderOpen size={13} />, 'Open', onOpen)}
           {item(<Pencil size={13} />, 'Rename', onRename)}
           {item(<Copy size={13} />, 'Duplicate', onDuplicate)}
@@ -160,7 +157,7 @@ function CardMenu({
           ) : (
             item(<Trash2 size={13} />, 'Delete', onDelete, true)
           )}
-        </div>
+        </AnchoredMenu>
       )}
     </div>
   );
@@ -187,7 +184,7 @@ export function PipelineView({
   onRefresh: () => void;
 }) {
   const [chosenLayout, setLayout] = useState<'grid' | 'kanban'>('grid');
-  const [chosenFilter, setStatusFilter] = useState<'all' | 'due' | ProjectStatus>('all');
+  const [chosenFilter, setStatusFilter] = useState<'all' | 'due' | 'won' | ProjectStatus>('all');
   const layout = pipeline ? chosenLayout : 'grid';
   const statusFilter = pipeline ? chosenFilter : 'all';
   const [dragId, setDragId] = useState<string | null>(null);
@@ -246,7 +243,7 @@ export function PipelineView({
   }, [live]);
 
   const dueFollowUps = useMemo(() => {
-    return projects
+    return live
       .filter((p) => {
         const st = p.status ?? 'designing';
         if (st === 'completed' || st === 'archived') return false;
@@ -254,15 +251,16 @@ export function PipelineView({
         return diff !== null && diff <= 3;
       })
       .sort((a, b) => (followUpDaysDiff(a.followUpDate) ?? 999) - (followUpDaysDiff(b.followUpDate) ?? 999));
-  }, [projects]);
+  }, [live]);
 
   const filtered = useMemo(() => {
-    const list = projects.filter((p) => {
-      if (hidden.has(p.id)) return false;
+    const list = live.filter((p) => {
       const st = p.status ?? 'designing';
       if (statusFilter === 'due') {
         const diff = followUpDaysDiff(p.followUpDate);
         if (diff === null || diff > 3 || st === 'completed' || st === 'archived') return false;
+      } else if (statusFilter === 'won') {
+        if (st !== 'approved' && st !== 'in-construction') return false;
       } else if (statusFilter !== 'all' && st !== statusFilter) {
         return false;
       }
@@ -282,14 +280,20 @@ export function PipelineView({
       value: (a, b) => (b.estimateTotal ?? 0) - (a.estimateTotal ?? 0),
     };
     return list.sort(by[sort]);
-  }, [projects, statusFilter, q, hidden, sort]);
+  }, [live, statusFilter, q, sort]);
 
   // AI options built from a design show as one stacked card with it, which fans out (crm/projectStacks.ts).
   const stacked = useMemo(() => stackProjects(filtered), [filtered]);
   const [openStacks, setOpenStacks] = useState<Set<string>>(() => readOpenStacks());
   const toggleStack = (id: string) => setOpenStacks(writeOpenStack(id, !openStacks.has(id)));
 
-  const boardStages: ProjectStatus[] = filtered.some((p) => p.status === 'archived') ? [...ACTIVE_BOARD_STAGES, 'archived'] : ACTIVE_BOARD_STAGES;
+  const baseBoardStages: ProjectStatus[] = filtered.some((p) => p.status === 'archived') ? [...ACTIVE_BOARD_STAGES, 'archived'] : ACTIVE_BOARD_STAGES;
+  const boardStages: ProjectStatus[] =
+    statusFilter === 'won'
+      ? baseBoardStages.filter((s) => s === 'approved' || s === 'in-construction')
+      : statusFilter !== 'all' && statusFilter !== 'due'
+        ? [statusFilter]
+        : baseBoardStages;
 
   const moveStage = async (id: string, nextStatus: ProjectStatus) => {
     await updateProjectCrmFromHome(id, { status: nextStatus });
@@ -453,29 +457,49 @@ export function PipelineView({
     <div className="crm-pipeline">
       {/* KPI Summary Bar */}
       {pipeline && projects.length > 0 && (
-        <div className="crm-kpi-row">
-          <div className="crm-kpi" onClick={() => setStatusFilter('all')}>
+        <div className="crm-kpi-row" role="group" aria-label="Pipeline metrics">
+          <button
+            type="button"
+            className={cx('crm-kpi', statusFilter === 'all' && 'active')}
+            aria-pressed={statusFilter === 'all'}
+            onClick={() => setStatusFilter('all')}
+          >
             <span className="crm-kpi-label">Active Pipeline</span>
             <span className="crm-kpi-val">{fmtMoney(kpis.activeTotal)}</span>
             <span className="crm-kpi-sub">{kpis.activeCount} active project{kpis.activeCount === 1 ? '' : 's'}</span>
-          </div>
-          <div className="crm-kpi" onClick={() => setStatusFilter('proposal-sent')}>
+          </button>
+          <button
+            type="button"
+            className={cx('crm-kpi', statusFilter === 'proposal-sent' && 'active')}
+            aria-pressed={statusFilter === 'proposal-sent'}
+            onClick={() => setStatusFilter(statusFilter === 'proposal-sent' ? 'all' : 'proposal-sent')}
+          >
             <span className="crm-kpi-label">Proposals Sent</span>
-            <span className="crm-kpi-val" style={{ color: 'var(--warning-text, #ffd43b)' }}>{fmtMoney(kpis.proposalTotal)}</span>
+            <span className="crm-kpi-val tone-warn">{fmtMoney(kpis.proposalTotal)}</span>
             <span className="crm-kpi-sub">{kpis.proposalCount} awaiting approval</span>
-          </div>
-          <div className="crm-kpi" onClick={() => setStatusFilter('approved')}>
+          </button>
+          <button
+            type="button"
+            className={cx('crm-kpi', statusFilter === 'won' && 'active')}
+            aria-pressed={statusFilter === 'won'}
+            onClick={() => setStatusFilter(statusFilter === 'won' ? 'all' : 'won')}
+          >
             <span className="crm-kpi-label">Approved &amp; Building</span>
-            <span className="crm-kpi-val" style={{ color: 'var(--success-text, #63e6be)' }}>{fmtMoney(kpis.wonTotal)}</span>
+            <span className="crm-kpi-val tone-success">{fmtMoney(kpis.wonTotal)}</span>
             <span className="crm-kpi-sub">{kpis.wonCount} won project{kpis.wonCount === 1 ? '' : 's'}</span>
-          </div>
-          <div className={cx('crm-kpi', kpis.dueCount > 0 && 'alert')} onClick={() => setStatusFilter(kpis.dueCount > 0 ? 'due' : 'all')}>
+          </button>
+          <button
+            type="button"
+            className={cx('crm-kpi', kpis.dueCount > 0 && 'alert', statusFilter === 'due' && 'active')}
+            aria-pressed={statusFilter === 'due'}
+            onClick={() => setStatusFilter(statusFilter === 'due' || kpis.dueCount === 0 ? 'all' : 'due')}
+          >
             <span className="crm-kpi-label">Follow-Ups Due</span>
-            <span className="crm-kpi-val" style={{ color: kpis.dueCount > 0 ? 'var(--warning-text, #ffa94d)' : 'var(--text-2)' }}>
+            <span className={cx('crm-kpi-val', kpis.dueCount > 0 ? 'tone-warn' : 'tone-muted')}>
               {kpis.dueCount}
             </span>
             <span className="crm-kpi-sub">{kpis.dueCount > 0 ? 'Click to filter due' : 'All caught up'}</span>
-          </div>
+          </button>
         </div>
       )}
 
@@ -651,11 +675,21 @@ export function PipelineView({
            so a project set to Archived / Lost never vanishes from the board. */
         <>
         {filtered.length === 0 && (q || statusFilter !== 'all') && <div className="empty">No projects match this filter or search.</div>}
-        <div className="kanban-board" style={{ gridTemplateColumns: `repeat(${boardStages.length}, minmax(195px, 1fr))` }}>
+        <div className="kanban-board" style={{ gridTemplateColumns: `repeat(${boardStages.length}, minmax(210px, 1fr))` }}>
           {boardStages.map((stageId) => {
             const st = stageMeta(stageId);
-            const colItems = filtered.filter((p) => (p.status ?? 'designing') === stageId);
-            const colTotal = colItems.reduce((s, p) => s + (p.estimateTotal ?? 0), 0);
+            const colStacked = stackProjects(filtered.filter((p) => (p.status ?? 'designing') === stageId));
+            const colItems = colStacked.flatMap((entry) =>
+              entry.kind === 'single'
+                ? [{ meta: entry.meta, stackCount: 0, open: false, inStack: false }]
+                : openStacks.has(entry.root.id)
+                  ? [
+                      { meta: entry.root, stackCount: entry.options.length, open: true, inStack: false },
+                      ...entry.options.map((o) => ({ meta: o, stackCount: 0, open: false, inStack: true })),
+                    ]
+                  : [{ meta: entry.root, stackCount: entry.options.length, open: false, inStack: false }],
+            );
+            const colTotal = colItems.reduce((s, item) => s + (item.meta.estimateTotal ?? 0), 0);
             return (
               <div
                 key={stageId}
@@ -680,13 +714,13 @@ export function PipelineView({
                 </div>
                 <div className="kanban-col-sum">{colTotal > 0 ? fmtMoney(colTotal) : '$0'}</div>
                 <div className="kanban-col-body">
-                  {colItems.map((m) => {
+                  {colItems.map(({ meta: m, stackCount, open: stackOpen, inStack }) => {
                     const fu = formatFollowUpBadge(m.followUpDate);
                     const opt = optionTierLabel(m.optionTier, m.optionLabel);
                     return (
                       <div
                         key={m.id}
-                        className="kanban-card"
+                        className={cx('kanban-card', stackCount > 0 && !stackOpen && 'is-stack', inStack && 'in-stack')}
                         draggable
                         onDragStart={(e) => {
                           setDragId(m.id);
@@ -702,7 +736,10 @@ export function PipelineView({
                           <div className="kanban-thumb" style={{ backgroundImage: `url(${m.thumb})` }} />
                         )}
                         <div className="kanban-card-head">
-                          <div className="kanban-card-title">{unread?.has(m.id) && <span className="unread-dot" role="img" aria-label="New" title="New from Field" />}{m.name}</div>
+                          <div className="kanban-card-title">
+                            {unread?.has(m.id) && <span className="unread-dot" role="img" aria-label="New" title="New from Field" />}
+                            <EditableTitle m={m} editing={renaming === m.id} onDone={finishRename} className="kanban-card-title-text" />
+                          </div>
                           {menuFor(m)}
                         </div>
                         <div className="kanban-card-client">
@@ -714,6 +751,20 @@ export function PipelineView({
                             {(m.estimateTotal ?? 0) > 0 ? fmtMoney(m.estimateTotal!) : '—'}
                           </span>
                           <div className="grow" />
+                          {stackCount > 0 && (
+                            <button
+                              type="button"
+                              className="card-mini-chip kanban-stack-chip"
+                              title={stackOpen ? 'Collapse options' : `Show ${optionCountLabel(stackCount)}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleStack(m.id);
+                              }}
+                            >
+                              {stackOpen ? <ChevronsDownUp size={10} /> : <Layers size={10} />}
+                              {stackOpen ? 'Stack' : stackCount}
+                            </button>
+                          )}
                           {(m.pendingRevisions ?? 0) > 0 && (
                             <span className="card-mini-chip">
                               <ListChecks size={10} /> {m.pendingRevisions}

@@ -7,6 +7,7 @@
 //   MoreIdeas     ideas not used yet, added to the set as one more option with one tap
 import { useState } from 'react';
 import { Check, ChevronDown, ChevronUp, Eye, EyeOff, Loader2, Plus, RefreshCw, Shuffle, Sparkles, TrendingDown, TrendingUp, X } from 'lucide-react';
+import { MAX_OPTIONS } from '../crm/aiHistory';
 import { Button, cx } from '../ui/kit';
 import { REMIX_LABEL, VIBES, hasVibe, toggleVibe, type DesignIdea, type RemixKind } from './ideas';
 import type { PlanStyle, ProposalOption, ProposalPlan, Tier } from './designPrompts';
@@ -370,7 +371,7 @@ export function MoreIdeas(p: { ideas: DesignIdea[]; onAdd: (idea: DesignIdea) =>
       <div className="ai-section-head">
         <Sparkles size={15} className="ai-spark" />
         <b>Also worth a look</b>
-        <span className="muted ai-hint">{p.full ? 'The set is full (8 options).' : 'Tap one to add it to the set as an extra option.'}</span>
+        <span className="muted ai-hint">{p.full ? `The set is full (${MAX_OPTIONS} options).` : 'Tap one to add it to the set as an extra option.'}</span>
         <span className="grow" />
         {p.onMore && (
           <Button small icon={p.loading ? <Loader2 size={13} className="spin" /> : <Shuffle size={13} />} onClick={p.onMore} disabled={p.loading}>

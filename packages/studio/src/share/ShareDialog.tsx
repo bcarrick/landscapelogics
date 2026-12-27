@@ -9,7 +9,7 @@ import { SiteModel } from '../model/site';
 import { optionTierLabel, type ClientRecord } from '../crm/types';
 import { currentUser } from '../cloud/auth';
 import { edition } from '@landscapelogics/edition';
-import { Toggle, cx } from '../ui/kit';
+import { Button, Dialog, Toggle, cx } from '../ui/kit';
 import { keepVersion } from '../cloud/versions';
 import { loadSavedDocument, useSavedDocuments } from '../cloud/savedDocuments';
 import {
@@ -216,170 +216,177 @@ export function ShareDialog({ client, options, onClose, onRefresh }: { client: C
     : '';
 
   return (
-    <div className="modal-back" onPointerDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
-      <div className="modal wide">
-        <div className="modal-head">
-          <Link2 size={15} color="var(--accent-bright)" />
-          <span className="grow">Share with {client.name}</span>
-          <button className="icon-btn" disabled={!!busy} onClick={onClose} aria-label="Close">
-            <X size={16} />
-          </button>
+    <Dialog
+      title={`Share with ${client.name}`}
+      icon={<Link2 size={15} color="var(--accent-bright)" />}
+      wide
+      canClose={!busy}
+      onClose={onClose}
+      foot={
+        uid ? (
+          <>
+            {share && (
+              <Button disabled={!!busy} onClick={() => void toggleRevoked()} icon={share.revoked ? <Eye size={13} /> : <EyeOff size={13} />}>
+                {share.revoked ? 'Turn link back on' : 'Turn link off'}
+              </Button>
+            )}
+            <span className="grow share-muted">{busy}</span>
+            <Button disabled={!!busy} onClick={onClose}>
+              Close
+            </Button>
+            <Button
+              variant="primary"
+              disabled={!!busy || loading || !chosen.length}
+              onClick={() => void publish()}
+              icon={busy ? <Loader2 size={13} className="spin" /> : <Link2 size={13} />}
+            >
+              {share ? 'Update link' : 'Create link'}
+            </Button>
+          </>
+        ) : (
+          <Button onClick={onClose}>Close</Button>
+        )
+      }
+    >
+      {!uid ? (
+        <div className="share-muted">Sign in to share designs with homeowners.</div>
+      ) : loading && !share ? (
+        <div className="share-muted">
+          <Loader2 size={13} className="spin" /> Checking for an existing link…
         </div>
-        <div className="modal-body" style={{ gap: 12 }}>
-          {!uid ? (
-            <div className="share-muted">Sign in to share designs with homeowners.</div>
-          ) : loading && !share ? (
-            <div className="share-muted">
-              <Loader2 size={13} className="spin" /> Checking for an existing link…
-            </div>
-          ) : (
-            <>
-              {share && (
-                <div className="share-link-box">
-                  <div className="share-link-row">
-                    <input readOnly value={url} onFocus={(e) => e.currentTarget.select()} className={cx(share.revoked && 'revoked')} />
-                    <button className="btn btn-sm" onClick={() => void navigator.clipboard?.writeText(url).then(() => store.toast('Link copied', 'success'))}>
-                      <Copy size={12} /> Copy
-                    </button>
-                    {!share.revoked && (
-                      <a className="btn btn-sm" href={url} target="_blank" rel="noreferrer">
-                        <ExternalLink size={12} /> Open
-                      </a>
-                    )}
-                    {!share.revoked && client.email && (
-                      <a className="btn btn-sm" href={mailto}>
-                        <Mail size={12} /> Email
-                      </a>
-                    )}
-                  </div>
-                  <div className="share-muted" style={{ fontSize: 11.5 }}>
-                    {share.revoked
-                      ? 'This link is turned off. The homeowner sees “no longer available”.'
-                      : `Anyone with this link can view ${share.options.length} option${share.options.length === 1 ? '' : 's'} and choose one${share.pdf ? ', and download the proposal PDF' : ''}. No account needed. Last updated ${new Date(share.updatedAt).toLocaleString()}.`}
-                  </div>
-                </div>
-              )}
-
-              {share && (
-                <div className="share-feedback">
-                  <div className="home-section-label">
-                    <Heart size={12} /> Homeowner feedback
-                    <button className="icon-btn" style={{ marginLeft: 'auto' }} title="Check for new feedback" disabled={loading || !!busy} onClick={() => void refresh()}>
-                      <RefreshCw size={13} className={cx(loading && 'spin')} />
-                    </button>
-                  </div>
-                  {approval && (
-                    <div className="share-approved">
-                      <BadgeCheck size={14} /> {approval.name} approved <b>{labelOf(approval.optionId)}</b>{' '}
-                      <span className="share-muted">{new Date(approval.createdAt).toLocaleString()}</span>
-                      {approval.text && <div className="share-approved-note">“{approval.text}”</div>}
-                    </div>
-                  )}
-                  {fav ? (
-                    <div className="share-fav">
-                      <Heart size={13} fill="currentColor" /> {fav.name || 'The homeowner'} picked <b>{labelOf(fav.optionId)}</b>{' '}
-                      <span className="share-muted">{new Date(fav.createdAt).toLocaleDateString()}</span>
-                    </div>
-                  ) : !approval ? (
-                    <div className="share-muted">No favorite picked yet.</div>
-                  ) : null}
-                  {comments.length === 0 ? (
-                    <div className="share-muted">No comments yet.</div>
-                  ) : (
-                    <div className="share-comments">
-                      {comments.map((c) => (
-                        <div key={c.id} className="share-comment">
-                          <div className="share-comment-meta">
-                            <MessageSquare size={11} /> {c.name || 'Homeowner'} · {c.optionId ? labelOf(c.optionId) : 'Whole proposal'} ·{' '}
-                            {new Date(c.createdAt).toLocaleString()}
-                          </div>
-                          {c.text}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  <div className="share-muted" style={{ fontSize: 11.5 }}>
-                    Feedback is also added to each option’s activity log.
-                  </div>
-                </div>
-              )}
-
-              <div className="home-section-label">
-                {share ? 'Update what the link shows' : 'What the link shows'}
-                <span className="share-muted" style={{ marginLeft: 'auto' }}>{chosen.length} of {MAX_OPTIONS} selected</span>
+      ) : (
+        <>
+          {share && (
+            <div className="share-link-box">
+              <div className="share-link-row">
+                <input readOnly value={url} onFocus={(e) => e.currentTarget.select()} className={cx(share.revoked && 'revoked')} />
+                <button type="button" className="btn btn-sm" onClick={() => void navigator.clipboard?.writeText(url).then(() => store.toast('Link copied', 'success'))}>
+                  <Copy size={12} /> Copy
+                </button>
+                {!share.revoked && (
+                  <a className="btn btn-sm" href={url} target="_blank" rel="noreferrer">
+                    <ExternalLink size={12} /> Open
+                  </a>
+                )}
+                {!share.revoked && client.email && (
+                  <a className="btn btn-sm" href={mailto}>
+                    <Mail size={12} /> Email
+                  </a>
+                )}
               </div>
-              {options.length === 0 ? (
-                <div className="share-muted">This client has no designs yet.</div>
+              <div className="share-muted" style={{ fontSize: 11.5 }}>
+                {share.revoked
+                  ? 'This link is turned off. The homeowner sees “no longer available”.'
+                  : `Anyone with this link can view ${share.options.length} option${share.options.length === 1 ? '' : 's'} and choose one${share.pdf ? ', and download the proposal PDF' : ''}. No account needed. Last updated ${new Date(share.updatedAt).toLocaleString()}.`}
+              </div>
+            </div>
+          )}
+
+          {share && (
+            <div className="share-feedback">
+              <div className="home-section-label">
+                <Heart size={12} /> Homeowner feedback
+                <button type="button" className="icon-btn" style={{ marginLeft: 'auto' }} aria-label="Check for new feedback" title="Check for new feedback" disabled={loading || !!busy} onClick={() => void refresh()}>
+                  <RefreshCw size={13} className={cx(loading && 'spin')} />
+                </button>
+              </div>
+              {approval && (
+                <div className="share-approved">
+                  <BadgeCheck size={14} /> {approval.name || 'The homeowner'} approved <b>{labelOf(approval.optionId)}</b>{' '}
+                  <span className="share-muted">{new Date(approval.createdAt).toLocaleString()}</span>
+                  {approval.text && <div className="share-approved-note">“{approval.text}”</div>}
+                </div>
+              )}
+              {fav ? (
+                <div className="share-fav">
+                  <Heart size={13} fill="currentColor" /> {fav.name || 'The homeowner'} picked <b>{labelOf(fav.optionId)}</b>{' '}
+                  <span className="share-muted">{new Date(fav.createdAt).toLocaleDateString()}</span>
+                </div>
+              ) : !approval ? (
+                <div className="share-muted">No favorite picked yet.</div>
+              ) : null}
+              {comments.length === 0 ? (
+                <div className="share-muted">No comments yet.</div>
               ) : (
-                <div className="share-options">
-                  {options.map((o) => (
-                    <label key={o.id} className="share-option">
-                      <input
-                        type="checkbox"
-                        checked={!!picked[o.id]}
-                        disabled={!!busy || (!picked[o.id] && chosen.length >= MAX_OPTIONS)}
-                        onChange={(e) => setPicked((p) => ({ ...p, [o.id]: e.target.checked }))}
-                      />
-                      <input
-                        className="share-option-label"
-                        value={labels[o.id] ?? ''}
-                        disabled={!!busy || !picked[o.id]}
-                        onChange={(e) => setLabels((l) => ({ ...l, [o.id]: e.target.value }))}
-                        aria-label={`Name shown for ${o.name}`}
-                      />
-                      <span className="share-muted share-option-src">{o.name}</span>
-                    </label>
+                <div className="share-comments">
+                  {comments.map((c) => (
+                    <div key={c.id} className="share-comment">
+                      <div className="share-comment-meta">
+                        <MessageSquare size={11} /> {c.name || 'Homeowner'} · {c.optionId ? labelOf(c.optionId) : 'Whole proposal'} ·{' '}
+                        {new Date(c.createdAt).toLocaleString()}
+                      </div>
+                      {c.text}
+                    </div>
                   ))}
                 </div>
               )}
-              <label className="share-field">
-                Message to the homeowner
-                <textarea rows={3} value={message} disabled={!!busy} onChange={(e) => setMessage(e.target.value)} />
-              </label>
-              <Toggle value={showPrices} onChange={setShowPrices} label="Show each option’s estimated price" disabled={!!busy} />
-              <Toggle value={attachPdf} onChange={setAttachPdf} label="Let the homeowner download the proposal PDF" disabled={!!busy} />
-              {attachPdf && (
-                <div className="share-muted" style={{ fontSize: 11.5 }}>
-                  {saved.loading && !newestProposal
-                    ? 'Looking for a saved proposal…'
-                    : newestProposal
-                      ? `${share?.pdf?.sourceId === newestProposal.id ? 'Attached' : 'Attaches'}: ${newestProposal.fileName}, made ${new Date(newestProposal.createdAt).toLocaleDateString()} (the newest client proposal for ${client.name}).${showPrices ? '' : ' It shows the prices it was made with.'}`
-                      : share?.pdf
-                        ? `Attached: ${share.pdf.fileName}.`
-                        : 'No saved proposal yet. Make one with Client proposal, then press Update.'}
-                </div>
-              )}
               <div className="share-muted" style={{ fontSize: 11.5 }}>
-                The link gets a copy of each design for the 3D view. Your notes, activity log, unit prices and construction pages stay
-                private. Edits you make later show up after you press Update.
+                Feedback is also added to each option’s activity log.
               </div>
-              <Toggle
-                value={emailMe ?? true}
-                onChange={(on) => void changeEmailMe(on)}
-                label="Email me when a homeowner sends feedback"
-                disabled={!!busy}
-              />
-              <div className="share-muted" style={{ fontSize: 11.5 }}>
-                Goes to {currentUser()?.email || 'your sign-in email'}, for every link you share.
-              </div>
-            </>
+            </div>
           )}
-          {error && <div className="share-error">{error}</div>}
-        </div>
-        {uid && (
-          <div className="modal-foot">
-            {share && (
-              <button className="btn" disabled={!!busy} onClick={() => void toggleRevoked()}>
-                {share.revoked ? <Eye size={13} /> : <EyeOff size={13} />} {share.revoked ? 'Turn link back on' : 'Turn link off'}
-              </button>
-            )}
-            <span className="grow share-muted">{busy}</span>
-            <button className="btn btn-primary" disabled={!!busy || loading || !chosen.length} onClick={() => void publish()}>
-              {busy ? <Loader2 size={13} className="spin" /> : <Link2 size={13} />} {share ? 'Update link' : 'Create link'}
-            </button>
+
+          <div className="home-section-label">
+            {share ? 'Update what the link shows' : 'What the link shows'}
+            <span className="share-muted" style={{ marginLeft: 'auto' }}>{chosen.length} of {MAX_OPTIONS} selected</span>
           </div>
-        )}
-      </div>
-    </div>
+          {options.length === 0 ? (
+            <div className="share-muted">This client has no designs yet.</div>
+          ) : (
+            <div className="share-options">
+              {options.map((o) => (
+                <label key={o.id} className="share-option">
+                  <input
+                    type="checkbox"
+                    checked={!!picked[o.id]}
+                    disabled={!!busy || (!picked[o.id] && chosen.length >= MAX_OPTIONS)}
+                    onChange={(e) => setPicked((p) => ({ ...p, [o.id]: e.target.checked }))}
+                  />
+                  <input
+                    className="share-option-label"
+                    value={labels[o.id] ?? ''}
+                    disabled={!!busy || !picked[o.id]}
+                    onChange={(e) => setLabels((l) => ({ ...l, [o.id]: e.target.value }))}
+                    aria-label={`Name shown for ${o.name}`}
+                  />
+                  <span className="share-muted share-option-src">{o.name}</span>
+                </label>
+              ))}
+            </div>
+          )}
+          <label className="share-field">
+            Message to the homeowner
+            <textarea rows={3} value={message} disabled={!!busy} onChange={(e) => setMessage(e.target.value)} />
+          </label>
+          <Toggle value={showPrices} onChange={setShowPrices} label="Show each option’s estimated price" disabled={!!busy} />
+          <Toggle value={attachPdf} onChange={setAttachPdf} label="Let the homeowner download the proposal PDF" disabled={!!busy} />
+          {attachPdf && (
+            <div className="share-muted" style={{ fontSize: 11.5 }}>
+              {saved.loading && !newestProposal
+                ? 'Looking for a saved proposal…'
+                : newestProposal
+                  ? `${share?.pdf?.sourceId === newestProposal.id ? 'Attached' : 'Attaches'}: ${newestProposal.fileName}, made ${new Date(newestProposal.createdAt).toLocaleDateString()} (the newest client proposal for ${client.name}).${showPrices ? '' : ' It shows the prices it was made with.'}`
+                  : share?.pdf
+                    ? `Attached: ${share.pdf.fileName}.`
+                    : 'No saved proposal yet. Make one with Client proposal, then press Update.'}
+            </div>
+          )}
+          <div className="share-muted" style={{ fontSize: 11.5 }}>
+            The link gets a copy of each design for the 3D view. Your notes, activity log, unit prices and construction pages stay
+            private. Edits you make later show up after you press Update.
+          </div>
+          <Toggle
+            value={emailMe ?? true}
+            onChange={(on) => void changeEmailMe(on)}
+            label="Email me when a homeowner sends feedback"
+            disabled={!!busy}
+          />
+          <div className="share-muted" style={{ fontSize: 11.5 }}>
+            Goes to {currentUser()?.email || 'your sign-in email'}, for every link you share.
+          </div>
+        </>
+      )}
+      {error && <div className="share-error">{error}</div>}
+    </Dialog>
   );
 }

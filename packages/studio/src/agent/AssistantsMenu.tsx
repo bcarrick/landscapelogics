@@ -15,7 +15,8 @@ import { describeAssistant, TONE_COLORS, type AssistantStatus, type AssistantTon
 import { store, useStore } from '../app/store';
 import { addClaudeDesktopConnectorNative, canAddClaudeDesktopConnector, getMcpHelperPathNative, isTauri } from '@landscapelogics/platform';
 import { edition } from '@landscapelogics/edition';
-import { Button, TextInput } from '../ui/kit';
+import { Button, Dialog, StatusDot, TextInput } from '../ui/kit';
+import { AnchoredMenu } from '../ui/AnchoredMenu';
 import { ASSISTANT_IDS, ASSISTANT_NAMES as NAMES, setupApps, type AssistantId, type ConnectorLaunch } from './assistantSetup';
 
 function statusContext() {
@@ -84,16 +85,7 @@ export function AssistantsButton(p: { dark?: boolean; align?: 'left' | 'right'; 
   const all = useAssistants();
   const inEditor = useStore((s) => s.screen === 'editor' && !s.viewOnly);
   const [open, setOpen] = useState(false);
-  const wrapRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    window.addEventListener('mousedown', onDown);
-    return () => window.removeEventListener('mousedown', onDown);
-  }, [open]);
+  const btnRef = useRef<HTMLButtonElement>(null);
 
   const enabled = ASSISTANT_IDS.filter((k) => all[k].enabled);
   const anyConnected = ASSISTANT_IDS.some((k) => all[k].status === 'connected');
@@ -110,83 +102,70 @@ export function AssistantsButton(p: { dark?: boolean; align?: 'left' | 'right'; 
   };
 
   return (
-    <div ref={wrapRef} style={{ position: 'relative' }}>
+    <div className="assistants-wrap">
       <button
-        className={'btn btn-sm ' + (p.dark ? 'btn-ghost' : '')}
-        style={
-          p.dark
-            ? {
-                color: 'var(--text)',
-                borderColor: 'var(--border-strong)',
-                background: anyConnected ? 'rgba(81,207,102,0.18)' : 'var(--panel-2)',
-              }
-            : undefined
-        }
+        ref={btnRef}
+        type="button"
+        className={'toolbar-pill assistants-btn' + (anyConnected ? ' connected' : '') + (open ? ' active' : '')}
         onClick={() => setOpen((v) => !v)}
+        aria-haspopup="menu"
+        aria-expanded={open}
         title={lead ? `${lead.d.title}. ${lead.d.detail}` : 'Design with Claude, ChatGPT, Gemini, Grok or GitHub Copilot'}
         aria-label={lead ? `Assistants: ${lead.d.title}` : 'Assistants'}
       >
         <MessageSquare size={14} />
-        <span style={{ width: 8, height: 8, borderRadius: 4, background: dotColor, display: 'inline-block' }} />
-        {label}
+        <StatusDot color={dotColor} size={7} />
+        <span>{label}</span>
       </button>
 
       {open && (
-        <div
-          style={{
-            position: 'absolute',
-            ...(p.align === 'left' ? { left: 0 } : { right: 0 }),
-            ...(p.dropUp ? { bottom: 'calc(100% + 6px)' } : { top: 'calc(100% + 6px)' }),
-            minWidth: 230,
-            maxWidth: 340,
-            background: 'var(--panel)',
-            color: 'var(--text)',
-            border: '1px solid var(--border-strong)',
-            borderRadius: 8,
-            boxShadow: '0 10px 30px rgba(0,0,0,0.4)',
-            padding: 6,
-            zIndex: 200,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 4,
-          }}
+        <AnchoredMenu
+          anchorRef={btnRef}
+          align={p.align ?? 'left'}
+          className="assistants-menu"
+          role="menu"
+          ariaLabel="AI Assistants"
+          onClose={() => setOpen(false)}
         >
           {inEditor && edition.AiDesignDialog && (
             <>
               <button
-                className="btn btn-sm btn-ghost"
-                style={{ justifyContent: 'flex-start', color: 'var(--text)' }}
+                type="button"
+                role="menuitem"
+                className="assistants-menu-item"
                 onClick={() => {
                   setOpen(false);
                   store.set({ dialog: { kind: 'ai-design', data: { mode: 'proposals' } } });
                 }}
               >
                 <Wand2 size={14} />
-                AI Proposal Options…
+                <span>AI Proposal Options…</span>
               </button>
               <button
-                className="btn btn-sm btn-ghost"
-                style={{ justifyContent: 'flex-start', color: 'var(--text)' }}
+                type="button"
+                role="menuitem"
+                className="assistants-menu-item"
                 onClick={() => {
                   setOpen(false);
                   store.set({ dialog: { kind: 'ai-design', data: { mode: 'edit' } } });
                 }}
               >
                 <Wand2 size={14} />
-                Edit Design with AI…
+                <span>Edit Design with AI…</span>
               </button>
               <button
-                className="btn btn-sm btn-ghost"
-                style={{ justifyContent: 'flex-start', color: 'var(--text)' }}
+                type="button"
+                role="menuitem"
+                className="assistants-menu-item"
                 onClick={() => {
                   setOpen(false);
                   store.set({ dialog: { kind: 'ai-design', data: { mode: 'history' } } });
                 }}
               >
                 <History size={14} />
-                Saved AI Options &amp; Edits…
+                <span>Saved AI Options &amp; Edits…</span>
               </button>
-              <div style={{ height: 1, background: 'var(--border)', margin: '2px 4px' }} />
+              <div className="ctx-sep" role="separator" />
             </>
           )}
 
@@ -194,12 +173,12 @@ export function AssistantsButton(p: { dark?: boolean; align?: 'left' | 'right'; 
             <AssistantStatusBlock key={k} which={k} st={all[k]} onSetUp={() => openSetup(k)} compact />
           ))}
 
-          <button className="btn btn-sm btn-ghost" style={{ justifyContent: 'flex-start', color: 'var(--text)' }} onClick={() => openSetup()}>
+          <button type="button" role="menuitem" className="assistants-menu-item" onClick={() => openSetup()}>
             <Settings2 size={14} />
-            Set Up AI Assistants…
-            {enabled.length > 0 && <span style={{ marginLeft: 'auto', fontSize: 11, opacity: 0.7 }}>{enabled.length} on</span>}
+            <span>Set Up AI Assistants…</span>
+            {enabled.length > 0 && <span className="assistants-count">{enabled.length} on</span>}
           </button>
-        </div>
+        </AnchoredMenu>
       )}
     </div>
   );
@@ -312,8 +291,18 @@ function AssistantSetupDialog({ onClose, initial }: { onClose: () => void; initi
   };
   const oneClickClaude = desktop && app.id === 'claude-desktop' && canAddClaudeDesktopConnector();
 
-  const note = { fontSize: 12, opacity: 0.85, lineHeight: 1.4 };
-  const codeStyle = { margin: 0, padding: 8, borderRadius: 6, background: '#14171c', color: '#dbe4ee', fontSize: 11, overflowX: 'auto' as const, whiteSpace: 'pre' as const };
+  const note = { fontSize: 12, color: 'var(--text-2)', lineHeight: 1.45 };
+  const codeStyle = {
+    margin: 0,
+    padding: 10,
+    borderRadius: 8,
+    background: 'var(--bg)',
+    color: 'var(--text)',
+    border: '1px solid var(--border)',
+    fontSize: 11.5,
+    overflowX: 'auto' as const,
+    whiteSpace: 'pre' as const,
+  };
 
   const toggle =
     which === 'chatgpt' ? (
@@ -333,127 +322,119 @@ function AssistantSetupDialog({ onClose, initial }: { onClose: () => void; initi
     );
 
   return (
-    <div className="modal-back" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal wide" style={{ maxWidth: 660 }}>
-        <div className="modal-head">
-          <MessageSquare size={16} />
-          <span className="grow">Set Up AI Assistants</span>
-          <button className="icon-btn" onClick={onClose} aria-label="Close">
-            <X size={16} />
-          </button>
-        </div>
-
-        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={note}>
-            Pick your assistant and add the Landscape Logics connector to it once. Every change it makes shows up live in your design and can be undone.
-          </div>
-
-          <div role="tablist" aria-label="Assistant" style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-            {ASSISTANT_IDS.map((k) => {
-              const d = describe(all[k], k);
-              return (
-                <Button key={k} small active={k === which} role="tab" aria-selected={k === which} onClick={() => setWhich(k)} title={d.title}>
-                  <span style={{ width: 8, height: 8, borderRadius: 4, background: TONE_COLORS[d.tone], display: 'inline-block' }} />
-                  {NAMES[k]}
-                </Button>
-              );
-            })}
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              {which === 'chatgpt' && !st.enabled ? (
-                <div style={{ ...note, padding: '8px 10px' }}>
-                  {projectName ? <>Share This Project lets ChatGPT read and edit &quot;{projectName}&quot;.</> : 'Open a project to share it with ChatGPT.'}
-                </div>
-              ) : (
-                <AssistantStatusBlock which={which} st={st} />
-              )}
-            </div>
-            <div style={{ paddingTop: 4 }}>{toggle}</div>
-          </div>
-
-          {!desktop && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <strong style={{ fontSize: 12 }}>Connector on this computer</strong>
-              <div style={note}>
-                One-time: install Node.js 18 or newer, run <code>npm install</code> in the project&apos;s <code>mcp</code> folder, and enter where{' '}
-                <code>server.mjs</code> is. The steps below fill it in.
-              </div>
-              <TextInput value={path} onChange={setPath} placeholder="/Users/you/Developer/landscapelogics/mcp/server.mjs" />
-            </div>
-          )}
-
-          {apps.length > 1 && (
-            <div role="tablist" aria-label={`${name} app`} style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              {apps.map((a) => (
-                <Button key={a.id} small variant="ghost" active={a.id === app.id} role="tab" aria-selected={a.id === app.id} onClick={() => setAppByAssistant((m) => ({ ...m, [which]: a.id }))}>
-                  {a.label}
-                </Button>
-              ))}
-            </div>
-          )}
-
-          <div style={{ border: '1px solid var(--border)', borderRadius: 8, padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <strong style={{ fontSize: 13 }}>{app.label}</strong>
-            {app.note && <div style={note}>{app.note}</div>}
-
-            {oneClickClaude && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <div style={note}>Press the button once, then quit and reopen Claude Desktop. Your other Claude settings are kept, and the old file is backed up.</div>
-                <div className="btn-row">
-                  <Button small variant="primary" disabled={claudeDesktop.busy} onClick={() => void addToClaudeDesktop()}>
-                    {claudeDesktop.busy ? 'Adding…' : claudeDesktop.ok ? 'Added to Claude Desktop' : 'Add to Claude Desktop'}
-                  </Button>
-                </div>
-                {claudeDesktop.message && <div style={{ fontSize: 12, color: claudeDesktop.ok ? undefined : 'var(--danger, #e5484d)' }}>{claudeDesktop.message}</div>}
-                <div style={{ ...note, opacity: 0.65 }}>Or set it up by hand:</div>
-              </div>
-            )}
-
-            <ol style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {app.steps.map((step, i) => {
-                const key = `${app.id}-${i}`;
-                return (
-                  <li key={key} style={{ fontSize: 12 }}>
-                    <div style={{ ...note, marginBottom: step.code ? 6 : 0 }}>{step.text}</div>
-                    {step.code && (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                        <pre style={codeStyle}>{step.code}</pre>
-                        <div className="btn-row">
-                          <Button small icon={copied === key ? <Check size={13} /> : <Copy size={13} />} onClick={() => void copyText(step.code!, key)}>
-                            {copied === key ? 'Copied' : (step.copyLabel ?? 'Copy')}
-                          </Button>
-                        </div>
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-            </ol>
-
-            <a href={app.docs.url} target="_blank" rel="noreferrer" style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4, color: 'var(--accent, inherit)' }}>
-              <ExternalLink size={12} /> {app.docs.label}
-            </a>
-          </div>
-
-          {which !== 'chatgpt' && (
-            <div style={{ ...note, opacity: 0.7 }}>Copying a config turns {name} on here, so Landscape Logics connects as soon as {name} starts the connector.</div>
-          )}
-          {!desktop && (
-            <div className="tip" style={{ marginTop: 0 }}>
-              The connector also serves Landscape Logics at <code>http://localhost:7520</code>, which connects most reliably. On the hosted site, allow the
-              browser&apos;s prompt to access apps on your device if it asks.
-            </div>
-          )}
-        </div>
-
-        <div className="modal-foot">
-          <Button variant="primary" onClick={onClose}>
-            Done
-          </Button>
-        </div>
+    <Dialog
+      title="Set Up AI Assistants"
+      icon={<MessageSquare size={16} />}
+      size="lg"
+      onClose={onClose}
+      foot={
+        <Button variant="primary" onClick={onClose}>
+          Done
+        </Button>
+      }
+    >
+      <div style={note}>
+        Pick your assistant and add the Landscape Logics connector to it once. Every change it makes shows up live in your design and can be undone.
       </div>
-    </div>
+
+      <div role="tablist" aria-label="Assistant" style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+        {ASSISTANT_IDS.map((k) => {
+          const d = describe(all[k], k);
+          return (
+            <Button key={k} small active={k === which} role="tab" aria-selected={k === which} onClick={() => setWhich(k)} title={d.title}>
+              <StatusDot color={TONE_COLORS[d.tone]} size={7} />
+              {NAMES[k]}
+            </Button>
+          );
+        })}
+      </div>
+
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          {which === 'chatgpt' && !st.enabled ? (
+            <div style={{ ...note, padding: '8px 10px' }}>
+              {projectName ? <>Share This Project lets ChatGPT read and edit &quot;{projectName}&quot;.</> : 'Open a project to share it with ChatGPT.'}
+            </div>
+          ) : (
+            <AssistantStatusBlock which={which} st={st} />
+          )}
+        </div>
+        <div style={{ paddingTop: 4 }}>{toggle}</div>
+      </div>
+
+      {!desktop && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <strong style={{ fontSize: 12 }}>Connector on this computer</strong>
+          <div style={note}>
+            One-time: install Node.js 18 or newer, run <code>npm install</code> in the project&apos;s <code>mcp</code> folder, and enter where{' '}
+            <code>server.mjs</code> is. The steps below fill it in.
+          </div>
+          <TextInput value={path} onChange={setPath} placeholder="/Users/you/Developer/landscapelogics/mcp/server.mjs" />
+        </div>
+      )}
+
+      {apps.length > 1 && (
+        <div role="tablist" aria-label={`${name} app`} style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {apps.map((a) => (
+            <Button key={a.id} small variant="ghost" active={a.id === app.id} role="tab" aria-selected={a.id === app.id} onClick={() => setAppByAssistant((m) => ({ ...m, [which]: a.id }))}>
+              {a.label}
+            </Button>
+          ))}
+        </div>
+      )}
+
+      <div style={{ border: '1px solid var(--border)', borderRadius: 10, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <strong style={{ fontSize: 13 }}>{app.label}</strong>
+        {app.note && <div style={note}>{app.note}</div>}
+
+        {oneClickClaude && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div style={note}>Press the button once, then quit and reopen Claude Desktop. Your other Claude settings are kept, and the old file is backed up.</div>
+            <div className="btn-row">
+              <Button small variant="primary" disabled={claudeDesktop.busy} onClick={() => void addToClaudeDesktop()}>
+                {claudeDesktop.busy ? 'Adding…' : claudeDesktop.ok ? 'Added to Claude Desktop' : 'Add to Claude Desktop'}
+              </Button>
+            </div>
+            {claudeDesktop.message && <div style={{ fontSize: 12, color: claudeDesktop.ok ? undefined : 'var(--error-text, var(--danger))' }}>{claudeDesktop.message}</div>}
+            <div style={{ ...note, opacity: 0.7 }}>Or set it up by hand:</div>
+          </div>
+        )}
+
+        <ol style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {app.steps.map((step, i) => {
+            const key = `${app.id}-${i}`;
+            return (
+              <li key={key} style={{ fontSize: 12 }}>
+                <div style={{ ...note, marginBottom: step.code ? 6 : 0 }}>{step.text}</div>
+                {step.code && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <pre style={codeStyle}>{step.code}</pre>
+                    <div className="btn-row">
+                      <Button small icon={copied === key ? <Check size={13} /> : <Copy size={13} />} onClick={() => void copyText(step.code!, key)}>
+                        {copied === key ? 'Copied' : (step.copyLabel ?? 'Copy')}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+
+        <a href={app.docs.url} target="_blank" rel="noreferrer" style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4, color: 'var(--accent-bright)' }}>
+          <ExternalLink size={12} /> {app.docs.label}
+        </a>
+      </div>
+
+      {which !== 'chatgpt' && (
+        <div style={{ ...note, opacity: 0.75 }}>Copying a config turns {name} on here, so Landscape Logics connects as soon as {name} starts the connector.</div>
+      )}
+      {!desktop && (
+        <div className="tip" style={{ marginTop: 0 }}>
+          The connector also serves Landscape Logics at <code>http://localhost:7520</code>, which connects most reliably. On the hosted site, allow the
+          browser&apos;s prompt to access apps on your device if it asks.
+        </div>
+      )}
+    </Dialog>
   );
 }

@@ -1,10 +1,12 @@
 // Modal dialogs.
 import React, { Fragment, useEffect, useState } from 'react';
+import { Check, Palette, SlidersHorizontal, Building2, Layers, Plug, ShieldCheck, Trash2 } from 'lucide-react';
 import { DesignLibraryDialog } from './DesignLibraryDialog';
-import { X } from 'lucide-react';
+import { studioThemes } from '../app/themes';
+import { useSelectedStudioTheme } from './useStudioTheme';
 import { store, useStore, addObjects } from '../app/store';
 import { startNewProject, saveNow, type UnsavedActionKind } from '../app/commands';
-import { Row, Button, LengthInput, Segmented, TextInput, Select, Toggle, Kbd } from './kit';
+import { Dialog, Row, Button, LengthInput, Segmented, TextInput, Select, Toggle, Kbd, cx } from './kit';
 import { FT, fmtLen, parseLength, getUnits } from '../lib/units';
 import { geocode, loadGis, IMAGERY_SOURCES, type GeoResult } from '../gis/gis';
 import { MediaViewer } from '../presentation/MediaViewer';
@@ -23,25 +25,23 @@ import { SyncClashDialog } from './SyncClashDialog';
 import { PriceListSettings } from './PriceListSettings';
 import { bearingsFileName } from '../cloud/siteFilesModel';
 import { pickFile, readFileAsDataURL, startAutosave } from '../app/persistence';
-import { tipsEnabled, setTipsEnabled, resetTips } from './tips';
+import { tipsEnabled, setTipsEnabled, resetTips, platformKeys, isMacKeys } from './tips';
 import { invalidateSnapCache } from '../app/hittest';
 import { FEATURES, allFeaturesOn } from '../app/features';
 import { featureOn, resetFeatures, setFeature, setFeatures, useFeature } from '../app/featureState';
 
-export function Modal(p: { title: string; children: React.ReactNode; foot?: React.ReactNode; wide?: boolean; onClose: () => void }) {
+export function Modal(p: {
+  title: string;
+  children: React.ReactNode;
+  foot?: React.ReactNode;
+  wide?: boolean;
+  canClose?: boolean;
+  onClose: () => void;
+}) {
   return (
-    <div className="modal-back" onPointerDown={(e) => e.target === e.currentTarget && p.onClose()}>
-      <div className={'modal' + (p.wide ? ' wide' : '')}>
-        <div className="modal-head">
-          <span className="grow">{p.title}</span>
-          <button className="icon-btn" onClick={p.onClose} aria-label="Close">
-            <X size={16} />
-          </button>
-        </div>
-        <div className="modal-body">{p.children}</div>
-        {p.foot && <div className="modal-foot">{p.foot}</div>}
-      </div>
-    </div>
+    <Dialog title={p.title} wide={p.wide} canClose={p.canClose} onClose={p.onClose} foot={p.foot}>
+      {p.children}
+    </Dialog>
   );
 }
 
@@ -190,108 +190,255 @@ function NewProject({ onClose }: { onClose: () => void }) {
   );
 }
 
+type SettingsTabId = 'appearance' | 'general' | 'company' | 'features' | 'integrations';
+
+function LocalAppearanceSettings() {
+  const selected = useSelectedStudioTheme();
+  return (
+    <fieldset className="appearance-settings" aria-describedby="appearance-save-hint">
+      <legend>Appearance</legend>
+      <p id="appearance-save-hint">Choose a color scheme for this device.</p>
+      <div className="theme-grid">
+        {studioThemes.map(({ id, name, description }) => (
+          <label key={id} className="theme-choice">
+            <input
+              type="radio"
+              name="studio-theme"
+              value={id}
+              checked={selected === id}
+              onChange={() =>
+                store.set((state) => ({
+                  config: {
+                    ...state.config,
+                    webTheme: id,
+                    webThemeModified: Math.max(Date.now(), state.config.webThemeModified + 1),
+                  },
+                }))
+              }
+            />
+            <span className="theme-card">
+              <span className="theme-preview" data-studio-theme={id} aria-hidden="true">
+                <span className="theme-preview-rail"><i /><i /><i /></span>
+                <span className="theme-preview-page"><b>Aa</b><i /></span>
+              </span>
+              <span className="theme-caption">
+                <span><strong>{name}</strong><small>{description}</small></span>
+                <span className="theme-mark" aria-hidden="true">{selected === id && <Check size={10} strokeWidth={3} />}</span>
+              </span>
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 function Config({ onClose }: { onClose: () => void }) {
   const c = useStore((s) => s.config);
   const estimatesOn = useFeature('estimates');
   const set = (patch: Partial<typeof c>) => store.set((s) => ({ config: { ...s.config, ...patch } }));
+  const hasIntegrations = Boolean(edition.MapsKeySettings || (edition.LeadIntakeSettings && estimatesOn) || edition.AIRoutingSettings);
+
+  const tabs: { id: SettingsTabId; label: string; icon: React.ReactNode }[] = [
+    { id: 'appearance', label: 'Appearance', icon: <Palette size={15} /> },
+    { id: 'general', label: 'Workspace', icon: <SlidersHorizontal size={15} /> },
+    { id: 'company', label: 'Company & Pricing', icon: <Building2 size={15} /> },
+    { id: 'features', label: 'Features', icon: <Layers size={15} /> },
+    ...(hasIntegrations ? [{ id: 'integrations' as const, label: 'Integrations & AI', icon: <Plug size={15} /> }] : []),
+  ];
+  const [chosenTab, setTab] = useState<SettingsTabId>(tabs[0]?.id ?? 'general');
+  const tab = tabs.some((t) => t.id === chosenTab) ? chosenTab : tabs[0].id;
+
   return (
-    <Modal title="Settings" onClose={onClose} foot={<Button variant="primary" onClick={onClose}>Done</Button>}>
-      {edition.AppearanceSettings && <edition.AppearanceSettings />}
-      {edition.MapsKeySettings && <edition.MapsKeySettings />}
-      {edition.LeadIntakeSettings && estimatesOn && <edition.LeadIntakeSettings />}
-      {edition.AIRoutingSettings && <edition.AIRoutingSettings />}
-      {estimatesOn && <PriceListSettings />}
-      <FeatureSettings />
-      <div className="settings-group">General</div>
-      <Row label="Units">
-        <Segmented
-          value={c.units}
-          onChange={(v) => {
-            set({ units: v });
-            store.update((p) => void (p.units = v), { history: false });
-          }}
-          options={[
-            { value: 'imperial', label: 'Feet & inches' },
-            { value: 'metric', label: 'Meters' },
-          ]}
-        />
-      </Row>
-      <Row label="Grid snap">
-        <Select value={String(c.gridSize)} onChange={(v) => set({ gridSize: Number(v) })} options={[{ value: String(FT / 2), label: '6 in / 0.15 m' }, { value: String(FT), label: '1 ft / 0.3 m' }, { value: String(FT * 2), label: '2 ft / 0.6 m' }]} />
-      </Row>
-      <Row label="Graphics quality">
-        <Segmented value={c.quality} onChange={(v) => set({ quality: v })} options={[{ value: 'low', label: 'Low' }, { value: 'medium', label: 'Medium' }, { value: 'high', label: 'High' }, { value: 'ultra', label: 'Ultra' }]} />
-      </Row>
-      <TipSettings />
-      <Row label="Backup snapshot every">
-        <Select
-          value={String(c.autosaveMinutes)}
-          onChange={(v) => {
-            set({ autosaveMinutes: Number(v) });
-            setTimeout(startAutosave, 0);
-          }}
-          options={[1, 5, 10, 15, 30, 60].map((n) => ({ value: String(n), label: `${n} min` }))}
-        />
-      </Row>
-      <Row label="Walk speed">
-        <Select value={String(c.walkSpeed)} onChange={(v) => set({ walkSpeed: Number(v) })} options={[{ value: '0.8', label: 'Slow' }, { value: '1.4', label: 'Normal' }, { value: '2.4', label: 'Fast' }]} />
-      </Row>
-      <Row label="Invert zoom">
-        <Toggle value={c.invertZoom} onChange={(v) => set({ invertZoom: v })} />
-      </Row>
-      <Row label="Drag to pan the plan">
-        <Toggle value={c.dragPans !== false} onChange={(v) => set({ dragPans: v })} />
-      </Row>
-      <Row label="Show tips">
-        <Toggle value={c.showTips} onChange={(v) => set({ showTips: v })} />
-      </Row>
-      <Row label="Company">
-        <TextInput value={c.company} onChange={(v) => set({ company: v })} />
-      </Row>
-      <Row label="Designer">
-        <TextInput value={c.designer} onChange={(v) => set({ designer: v })} />
-      </Row>
-      <Row label="Company logo">
-        <span className="btn-row">
-          {c.logo && <img src={c.logo} height={28} />}
-          <Button
-            small
-            onClick={async () => {
-              const f = await pickFile('image/*');
-              if (f) set({ logo: await readFileAsDataURL(f) });
-            }}
-          >
-            Choose image
-          </Button>
-        </span>
-      </Row>
-    </Modal>
+    <Dialog
+      title="Settings"
+      icon={<SlidersHorizontal size={15} color="var(--accent-bright)" />}
+      size="lg"
+      className="settings-modal"
+      bodyClassName="settings-modal-body"
+      onClose={onClose}
+      foot={<Button variant="primary" onClick={onClose}>Done</Button>}
+    >
+      <div className="settings-shell">
+        <nav className="settings-nav" role="tablist" aria-label="Settings categories" aria-orientation="vertical">
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.id}
+              className={cx('settings-nav-item', tab === t.id && 'active')}
+              onClick={() => setTab(t.id)}
+            >
+              {t.icon}
+              <span>{t.label}</span>
+            </button>
+          ))}
+          {edition.AccessDialog && (
+            <>
+              <div className="settings-nav-sep" />
+              <button
+                type="button"
+                className="settings-nav-item"
+                onClick={() => store.set({ dialog: { kind: 'access' } })}
+              >
+                <ShieldCheck size={15} />
+                <span>Team access…</span>
+              </button>
+            </>
+          )}
+        </nav>
+
+        <div className="settings-pane" role="tabpanel">
+          {tab === 'appearance' && (edition.AppearanceSettings ? <edition.AppearanceSettings /> : <LocalAppearanceSettings />)}
+
+          {tab === 'general' && (
+            <>
+              <div className="settings-group">Drawing &amp; Units</div>
+              <Row label="Units">
+                <Segmented
+                  value={c.units}
+                  onChange={(v) => {
+                    set({ units: v });
+                    store.update((p) => void (p.units = v), { history: false });
+                  }}
+                  options={[
+                    { value: 'imperial', label: 'Feet & inches' },
+                    { value: 'metric', label: 'Meters' },
+                  ]}
+                />
+              </Row>
+              <Row label="Grid snap">
+                <Select
+                  value={String(c.gridSize)}
+                  onChange={(v) => set({ gridSize: Number(v) })}
+                  options={[
+                    { value: String(FT / 2), label: '6 in / 0.15 m' },
+                    { value: String(FT), label: '1 ft / 0.3 m' },
+                    { value: String(FT * 2), label: '2 ft / 0.6 m' },
+                  ]}
+                />
+              </Row>
+              <Row label="Graphics quality">
+                <Segmented
+                  value={c.quality}
+                  onChange={(v) => set({ quality: v })}
+                  options={[
+                    { value: 'low', label: 'Low' },
+                    { value: 'medium', label: 'Medium' },
+                    { value: 'high', label: 'High' },
+                    { value: 'ultra', label: 'Ultra' },
+                  ]}
+                />
+              </Row>
+
+              <div className="settings-group">Navigation &amp; Guidance</div>
+              <Row label="Walk speed">
+                <Select
+                  value={String(c.walkSpeed)}
+                  onChange={(v) => set({ walkSpeed: Number(v) })}
+                  options={[
+                    { value: '0.8', label: 'Slow' },
+                    { value: '1.4', label: 'Normal' },
+                    { value: '2.4', label: 'Fast' },
+                  ]}
+                />
+              </Row>
+              <Row label="Invert zoom">
+                <Toggle value={c.invertZoom} onChange={(v) => set({ invertZoom: v })} />
+              </Row>
+              <Row label="Drag to pan the plan">
+                <Toggle value={c.dragPans !== false} onChange={(v) => set({ dragPans: v })} />
+              </Row>
+              <TipSettings />
+              <Row label="Backup snapshot every">
+                <Select
+                  value={String(c.autosaveMinutes)}
+                  onChange={(v) => {
+                    set({ autosaveMinutes: Number(v) });
+                    setTimeout(startAutosave, 0);
+                  }}
+                  options={[1, 5, 10, 15, 30, 60].map((n) => ({ value: String(n), label: `${n} min` }))}
+                />
+              </Row>
+            </>
+          )}
+
+          {tab === 'company' && (
+            <>
+              <div className="settings-group">Company &amp; Proposals</div>
+              <div className="settings-hint">Shown on branded client proposal PDFs, construction title blocks, and homeowner share links.</div>
+              <Row label="Company">
+                <TextInput value={c.company} onChange={(v) => set({ company: v })} placeholder="Your landscaping company" />
+              </Row>
+              <Row label="Designer">
+                <TextInput value={c.designer} onChange={(v) => set({ designer: v })} placeholder="Your name" />
+              </Row>
+              <Row label="Company logo">
+                <span className="btn-row" style={{ alignItems: 'center' }}>
+                  {c.logo && <img src={c.logo} alt="Company logo preview" height={28} style={{ borderRadius: 4, maxWidth: 110, objectFit: 'contain' }} />}
+                  <Button
+                    small
+                    onClick={async () => {
+                      const f = await pickFile('image/*');
+                      if (f) set({ logo: await readFileAsDataURL(f) });
+                    }}
+                  >
+                    {c.logo ? 'Replace logo' : 'Choose image'}
+                  </Button>
+                  {c.logo && (
+                    <Button small variant="ghost" icon={<Trash2 size={12} />} onClick={() => set({ logo: undefined })}>
+                      Remove
+                    </Button>
+                  )}
+                </span>
+              </Row>
+              {estimatesOn && <PriceListSettings />}
+            </>
+          )}
+
+          {tab === 'features' && <FeatureSettings />}
+
+          {tab === 'integrations' && (
+            <>
+              {edition.MapsKeySettings && <edition.MapsKeySettings />}
+              {edition.LeadIntakeSettings && estimatesOn && <edition.LeadIntakeSettings />}
+              {edition.AIRoutingSettings && <edition.AIRoutingSettings />}
+            </>
+          )}
+        </div>
+      </div>
+    </Dialog>
   );
 }
 
 function Help({ onClose }: { onClose: () => void }) {
   const rows: [string, string][] = [
-    ['Tab', 'Switch 2D / 3D'],
+    ['Tab', 'Cycle Plan / Split / 3D views'],
+    ['V', 'Select and move'],
     ['C / Shift+C', 'Cycle overlapping layers in 2D'],
     ['Alt + Click', 'Cycle layer under cursor immediately'],
-    ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
-    ['Ctrl+S', 'Save'],
-    ['Ctrl+C / V / D', 'Copy / paste / duplicate'],
+    [`${platformKeys('Mod+Z')} / ${platformKeys(isMacKeys ? 'Mod+Shift+Z' : 'Mod+Y')}`, 'Undo / redo'],
+    [platformKeys('Mod+S'), 'Save now'],
+    [platformKeys('Mod+N'), 'New project'],
+    [platformKeys('Mod+O'), 'All projects (Home)'],
+    [`${platformKeys('Mod+C')} / ${platformKeys('Mod+V')} / ${platformKeys('Mod+D')}`, 'Copy / paste / duplicate'],
     ['Delete', 'Delete selection or selected point'],
     ['R / Shift+R', 'Rotate 15°'],
+    ['[ / ]', 'Rotate while placing plants or objects'],
     ['Arrows', 'Nudge (Shift = 10×, Alt = 1")'],
-    ['Ctrl+G', 'Group (Shift = ungroup)'],
+    [platformKeys('Mod+G'), 'Group (Shift = ungroup)'],
     ['H', 'Hide selection'],
     ['F', 'Fit plan to site'],
-    ['M', 'Measure'],
+    ['M', 'Measure distance & elevation'],
     ['G', 'Toggle grid snap'],
-    ['Ctrl+W / Ctrl+F', 'Walk / fly in 3D'],
+    [`${platformKeys('Mod+W')} / ${platformKeys('Mod+F')}`, 'Walk / fly in 3D'],
     ['Drag', 'Pan the plan (on empty space or an unselected object)'],
     ['Drag a selected object', 'Move it'],
     ['Shift + drag', 'Box select in 2D'],
     ['Space / middle / right drag', 'Pan, even over a selected object'],
     ['Two-finger scroll', 'Pan (trackpad); mouse wheel zooms'],
-    ['Enter', 'Finish drawing or apply typed length'],
+    ['Enter / Esc', 'Finish drawing / cancel active tool or dialog'],
     ['Shift while drawing', 'Lock to 15° angles'],
     ['Alt while drawing', 'Turn snapping off'],
     ['F7', 'Settings'],
@@ -303,7 +450,7 @@ function Help({ onClose }: { onClose: () => void }) {
           <Kbd>{k}</Kbd>
         </Row>
       ))}
-      <div className="tip">While drawing, type a length such as 12'6" or 3.5m and press Enter to place the next point exactly. Add an angle with &lt;, for example 10'&lt;45.</div>
+      <div className="tip">While drawing, type a length such as 12&apos;6&quot; or 3.5m and press Enter to place the next point exactly. Add an angle with &lt;, for example 10&apos;&lt;45.</div>
     </Modal>
   );
 }

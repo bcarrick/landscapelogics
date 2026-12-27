@@ -677,8 +677,7 @@ export class Viewport3D {
     if (moved || (this.transform as any).dragging) return;
     const hit = this.pick(ev, true);
     if (pd.button === 2) {
-      const r = this.renderer.domElement.getBoundingClientRect();
-      this.onContextMenu?.(ev.clientX - r.left, ev.clientY - r.top, hit.id);
+      this.onContextMenu?.(ev.clientX, ev.clientY, hit.id);
       return;
     }
     if (pd.button === 0) {

@@ -1,12 +1,12 @@
 // The Leads inbox on Home: estimate requests from the designer's own website form, each with what AI read from the
 // message and photos, and Accept / Not a lead. Purely presentational (no Firebase or storage imports), so tests/unit
 // renders it directly. Container: LeadsInbox.tsx. Data: cloud/leads.ts and cloud/leadModel.ts.
-import { AlertTriangle, Camera, CheckCircle2, CloudOff, Copy, Image as ImageIcon, Inbox, Loader2, Lock, Mail, RefreshCw, RotateCcw, Sparkles, Trash2, UserPlus, XCircle } from 'lucide-react';
+import { AlertTriangle, Camera, CheckCircle2, ChevronDown, ChevronRight, CloudOff, Copy, Image as ImageIcon, Inbox, Loader2, Lock, Mail, RefreshCw, RotateCcw, Sparkles, Trash2, UserPlus, XCircle } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ClientRecord } from '../crm/types';
 import type { LeadsState } from '../cloud/leads';
 import { costRangeText, leadAddress, leadIsUnread, matchClient, replyMailto, type Lead, type LeadStatus } from '../cloud/leadModel';
-import { cx } from './kit';
+import { EmptyState, cx } from './kit';
 
 const dateFmt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const KIND_LABEL: Record<string, string> = { yard: 'Their yard', inspiration: 'Inspiration', plan: 'Plan or sketch', other: 'Photo' };
@@ -52,11 +52,7 @@ export function LeadsView(p: LeadsViewProps) {
   const [tab, setTab] = useState<Tab>('new');
   const s = p.state;
   const note = (icon: ReactNode, title: string, text: string, tone: 'muted' | 'error' = 'muted') => (
-    <div className={`fv-empty${tone === 'error' ? ' fv-empty-error' : ''}`} role={tone === 'error' ? 'alert' : 'status'}>
-      <div className="fv-empty-ic">{icon}</div>
-      <h3>{title}</h3>
-      <p>{text}</p>
-    </div>
+    <EmptyState icon={icon} title={title} text={text} tone={tone} />
   );
 
   if (s.status === 'loading') return note(<Loader2 size={20} className="spin" />, 'Loading leads…', 'Checking for estimate requests from your website.');
@@ -95,9 +91,15 @@ export function LeadsView(p: LeadsViewProps) {
         ))}
       </div>
       {s.items.length === 0 && !s.offline
-        ? note(<Inbox size={20} />, 'No leads yet', 'Estimate requests from your website form land here. Set the form up in Settings → Website leads.')
+        ? note(<Inbox size={20} />, 'No leads yet', 'Estimate requests from your website form land here. Set the form up in Settings → Integrations & AI.')
         : rows.length === 0
-          ? <div className="empty" style={{ padding: 24 }}>{q ? `No leads match “${p.query}”.` : tab === 'new' ? 'No new leads. You’re all caught up.' : tab === 'accepted' ? 'No accepted leads yet.' : 'Nothing set aside as not a lead.'}</div>
+          ? (
+            <EmptyState
+              icon={<Inbox size={18} />}
+              title={q ? `No leads match “${p.query}”` : tab === 'new' ? 'No new leads' : tab === 'accepted' ? 'No accepted leads yet' : 'Nothing set aside'}
+              text={q ? 'Try a different name, email, address, or service keyword.' : tab === 'new' ? 'No new leads. You’re all caught up.' : tab === 'accepted' ? 'Accepted leads move into your Clients directory.' : 'Nothing set aside as not a lead.'}
+            />
+          )
           : (
             <ul className="fv-list">
               {rows.map((lead) => (
@@ -250,6 +252,7 @@ const TIER_LABEL = { good: 'Good', better: 'Better', best: 'Best' } as const;
 /** Phase 2: the quick look and the three concept drafts. */
 function LeadConcepts({ lead, fileUrls = {}, working = {}, offline, onRedraft }: LeadsViewProps & { lead: Lead; offline: boolean }) {
   const [openScope, setOpenScope] = useState<number | null>(null);
+  const [expanded, setExpanded] = useState(true);
   const d = lead.draft;
   if (!d) return null;
   const other = d.style === 'ideas' ? 'sizes' : 'ideas';
@@ -259,9 +262,20 @@ function LeadConcepts({ lead, fileUrls = {}, working = {}, offline, onRedraft }:
   return (
     <div className="lead-concepts">
       <div className="lead-concepts-head">
-        <span><Sparkles size={12} /> Concepts</span>
+        <button
+          type="button"
+          className="lead-collapse-btn"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((v) => !v)}
+        >
+          {expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+          <Sparkles size={12} /> Concepts
+          {d.status === 'done' && d.options.length > 0 && <span className="lead-concepts-count">{d.options.length}</span>}
+        </button>
         <span className="lead-draft-tag">Draft, not reviewed</span>
       </div>
+      {expanded && (
+        <>
       {d.status === 'pending' && <div className="lead-ai lead-ai-muted"><Loader2 size={12} className="spin" /> Looking at the property and drafting three concepts…</div>}
       {(d.status === 'failed' || d.status === 'skipped') && <div className="lead-ai lead-ai-muted"><AlertTriangle size={12} /> {d.error || 'No concepts were drafted.'}</div>}
       {(d.look.aerialPath || d.look.streetPath || d.look.note) && (
@@ -301,7 +315,7 @@ function LeadConcepts({ lead, fileUrls = {}, working = {}, offline, onRedraft }:
             ))}
           </ol>
           <div className="fv-meta">
-            Drafted as {STYLE_LABEL[d.style]}, priced from {d.ownPrices ? 'your price list' : 'the built-in prices (set yours in Settings → Price list)'}, before any site visit.
+            Drafted as {STYLE_LABEL[d.style]}, priced from {d.ownPrices ? 'your price list' : 'the built-in prices (set yours in Settings → Company & Pricing)'}, before any site visit.
           </div>
         </>
       )}
@@ -321,6 +335,8 @@ function LeadConcepts({ lead, fileUrls = {}, working = {}, offline, onRedraft }:
             Draft as {STYLE_LABEL[other]}
           </button>
         </div>
+      )}
+        </>
       )}
     </div>
   );

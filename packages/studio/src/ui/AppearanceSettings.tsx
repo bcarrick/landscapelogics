@@ -1,24 +1,14 @@
-import { useLayoutEffect } from 'react';
 import { Check, Cloud, CloudOff, LoaderCircle, TriangleAlert } from 'lucide-react';
-import { store, useStore } from '@landscapelogics/studio/app/store';
-import { readStudioTheme, studioThemes, type StudioTheme } from '@landscapelogics/studio/app/themes';
+import { store } from '@landscapelogics/studio/app/store';
+import { studioThemes, type StudioTheme } from '@landscapelogics/studio/app/themes';
 import { useAuth } from '../cloud/auth';
 import type { StudioPreferenceStatus } from '../cloud/studioPreferences';
+import { useSelectedStudioTheme, useStudioTheme } from './useStudioTheme';
 import './appearance.css';
 
-function useSelectedTheme() {
-  return useStore((s) => readStudioTheme(s.config.webTheme ?? s.config.theme));
-}
+export { useStudioTheme };
 
-export function useStudioTheme() {
-  const theme = useSelectedTheme();
-  useLayoutEffect(() => {
-    const root = document.documentElement;
-    root.dataset.studioTheme = theme;
-    const color = getComputedStyle(root).getPropertyValue('--bg').trim();
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color);
-  }, [theme]);
-}
+const useSelectedTheme = useSelectedStudioTheme;
 
 export function AppearanceSettings(props: {
   status: StudioPreferenceStatus;

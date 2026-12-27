@@ -10,7 +10,7 @@ import { useAuth } from '../cloud/auth';
 import { deleteSiteFile, keepReplacedOverlay, loadSiteFile, saveSiteFileToAccount, siteFileUrl, useSiteFiles } from '../cloud/siteFiles';
 import { formatBytes } from '../cloud/captureArchiveModel';
 import { canUseAsOverlay, siteFileLabel, type SiteFile, type SiteFileKind } from '../cloud/siteFilesModel';
-import { Button, IconButton, Section } from './kit';
+import { Button, IconButton, Section, requestConfirm } from './kit';
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -120,7 +120,13 @@ export function SiteFilesSection() {
     setBusy(null);
   };
   const remove = async (f: SiteFile) => {
-    if (!window.confirm(`Delete ${f.fileName} from this design's site files? It's removed from your account on every device. What it was imported as stays in the design.`)) return;
+    const ok = await requestConfirm({
+      title: 'Delete site file?',
+      message: `Delete ${f.fileName} from this design's site files? It will be removed from your account on every device. What was imported stays in the design.`,
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await deleteSiteFile(f);
       store.toast(`Deleted ${f.fileName}`, 'success');

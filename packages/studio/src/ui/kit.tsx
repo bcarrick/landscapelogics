@@ -1,5 +1,7 @@
-// Small UI kit used by all panels.
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+// Small UI kit used by all panels and dialogs.
+// Note: apps/winui/inspectorKit.tsx wraps the inspector primitives exported here for the native Windows inspector,
+// so keep existing component names and prop signatures backwards-compatible.
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Search, X } from 'lucide-react';
 import { fmtLen, fmtSmall, parseLength, getUnits } from '../lib/units';
 import type { MatRef } from '../model/types';
@@ -13,10 +15,17 @@ export function cx(...a: (string | false | null | undefined)[]) {
   return a.filter(Boolean).join(' ');
 }
 
-export function Button(p: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost' | 'danger' | 'default'; small?: boolean; active?: boolean; icon?: React.ReactNode }) {
-  const { variant = 'default', small, active, icon, className, children, ...rest } = p;
+export function Button(
+  p: React.ButtonHTMLAttributes<HTMLButtonElement> & {
+    variant?: 'primary' | 'ghost' | 'danger' | 'default';
+    small?: boolean;
+    active?: boolean;
+    icon?: React.ReactNode;
+  },
+) {
+  const { variant = 'default', small, active, icon, className, children, type = 'button', ...rest } = p;
   return (
-    <button {...rest} className={cx('btn', `btn-${variant}`, small && 'btn-sm', active && 'active', className)}>
+    <button type={type} {...rest} className={cx('btn', `btn-${variant}`, small && 'btn-sm', active && 'active', className)}>
       {icon}
       {children && <span>{children}</span>}
     </button>
@@ -24,11 +33,293 @@ export function Button(p: React.ButtonHTMLAttributes<HTMLButtonElement> & { vari
 }
 
 export function IconButton(p: React.ButtonHTMLAttributes<HTMLButtonElement> & { active?: boolean; label: string }) {
-  const { active, label, className, children, ...rest } = p;
+  const { active, label, className, children, type = 'button', ...rest } = p;
   return (
-    <button {...rest} title={label} aria-label={label} className={cx('icon-btn', active && 'active', className)}>
+    <button type={type} {...rest} title={label} aria-label={label} className={cx('icon-btn', active && 'active', className)}>
       {children}
     </button>
+  );
+}
+
+// ------------------------------------------------------------------ Native <dialog> primitive & Confirm/Prompt host
+
+export function Dialog(p: {
+  title: React.ReactNode;
+  icon?: React.ReactNode;
+  headerRight?: React.ReactNode;
+  children: React.ReactNode;
+  foot?: React.ReactNode;
+  wide?: boolean;
+  size?: 'sm' | 'md' | 'lg' | 'xl';
+  className?: string;
+  bodyClassName?: string;
+  canClose?: boolean;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const canClose = p.canClose !== false;
+  const closeRef = useRef(p.onClose);
+  closeRef.current = p.onClose;
+  const canCloseRef = useRef(canClose);
+  canCloseRef.current = canClose;
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const prevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (typeof el.showModal === 'function') {
+      if (!el.open) {
+        try {
+          el.showModal();
+        } catch {
+          el.setAttribute('open', '');
+        }
+      }
+    } else {
+      el.setAttribute('open', '');
+    }
+    const onCancel = (e: Event) => {
+      e.preventDefault();
+      if (canCloseRef.current) closeRef.current();
+    };
+    el.addEventListener('cancel', onCancel);
+    return () => {
+      el.removeEventListener('cancel', onCancel);
+      if (el.open && typeof el.close === 'function') el.close();
+      if (prevFocus && document.contains(prevFocus)) prevFocus.focus();
+    };
+  }, []);
+
+  const sizeClass = p.size ? `modal-${p.size}` : p.wide ? 'wide' : '';
+
+  return (
+    <dialog
+      ref={ref}
+      className={cx('modal-dialog', 'modal', sizeClass, p.className)}
+      aria-labelledby={titleId}
+      onPointerDown={(e) => {
+        if (e.target === ref.current && canClose) p.onClose();
+      }}
+    >
+      <div className="modal-surface" onPointerDown={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          {p.icon}
+          <span id={titleId} className="grow modal-title-text">
+            {p.title}
+          </span>
+          {p.headerRight}
+          <button
+            type="button"
+            className="icon-btn"
+            disabled={!canClose}
+            onClick={() => canClose && p.onClose()}
+            aria-label="Close"
+            title="Close (Esc)"
+          >
+            <X size={16} />
+          </button>
+        </div>
+        <div className={cx('modal-body', p.bodyClassName)}>{p.children}</div>
+        {p.foot && <div className="modal-foot">{p.foot}</div>}
+      </div>
+    </dialog>
+  );
+}
+
+type ConfirmReq = {
+  kind: 'confirm';
+  title: string;
+  message: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  danger?: boolean;
+  resolve: (ok: boolean) => void;
+};
+
+type PromptReq = {
+  kind: 'prompt';
+  title: string;
+  label?: string;
+  message?: string;
+  defaultValue?: string;
+  placeholder?: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  resolve: (value: string | null) => void;
+};
+
+type ActiveRequest = ConfirmReq | PromptReq;
+const promptListeners = new Set<(req: ActiveRequest | null) => void>();
+let activePromptRequest: ActiveRequest | null = null;
+
+function setPromptRequest(req: ActiveRequest | null) {
+  activePromptRequest = req;
+  for (const fn of promptListeners) fn(req);
+}
+
+/** In-app themed replacement for window.confirm(). */
+export function requestConfirm(opts: {
+  title: string;
+  message: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  danger?: boolean;
+}): Promise<boolean> {
+  if (typeof document === 'undefined' || promptListeners.size === 0) {
+    return Promise.resolve(typeof window !== 'undefined' && typeof window.confirm === 'function' ? window.confirm(opts.message) : false);
+  }
+  return new Promise<boolean>((resolve) => {
+    setPromptRequest({ kind: 'confirm', ...opts, resolve });
+  });
+}
+
+/** In-app themed replacement for window.prompt(). Returns null when canceled. */
+export function requestPrompt(opts: {
+  title: string;
+  label?: string;
+  message?: string;
+  defaultValue?: string;
+  placeholder?: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+}): Promise<string | null> {
+  if (typeof document === 'undefined' || promptListeners.size === 0) {
+    return Promise.resolve(
+      typeof window !== 'undefined' && typeof window.prompt === 'function' ? window.prompt(opts.label || opts.title, opts.defaultValue ?? '') : null,
+    );
+  }
+  return new Promise<string | null>((resolve) => {
+    setPromptRequest({ kind: 'prompt', ...opts, resolve });
+  });
+}
+
+/** Mounted once in App.tsx to serve requestConfirm() and requestPrompt() via native top-layer <dialog>. */
+export function PromptHost() {
+  const [req, setReq] = useState<ActiveRequest | null>(activePromptRequest);
+  const [value, setValue] = useState('');
+
+  useEffect(() => {
+    promptListeners.add(setReq);
+    return () => {
+      promptListeners.delete(setReq);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (req?.kind === 'prompt') setValue(req.defaultValue ?? '');
+  }, [req]);
+
+  if (!req) return null;
+
+  if (req.kind === 'confirm') {
+    const finish = (ok: boolean) => {
+      setPromptRequest(null);
+      req.resolve(ok);
+    };
+    return (
+      <Dialog
+        title={req.title}
+        size="sm"
+        onClose={() => finish(false)}
+        foot={
+          <>
+            <Button onClick={() => finish(false)}>{req.cancelLabel ?? 'Cancel'}</Button>
+            <Button variant={req.danger ? 'danger' : 'primary'} onClick={() => finish(true)} autoFocus>
+              {req.confirmLabel ?? 'Continue'}
+            </Button>
+          </>
+        }
+      >
+        <p className="confirm-message">{req.message}</p>
+      </Dialog>
+    );
+  }
+
+  const finishPrompt = (out: string | null) => {
+    setPromptRequest(null);
+    req.resolve(out);
+  };
+  return (
+    <Dialog
+      title={req.title}
+      size="sm"
+      onClose={() => finishPrompt(null)}
+      foot={
+        <>
+          <Button onClick={() => finishPrompt(null)}>{req.cancelLabel ?? 'Cancel'}</Button>
+          <Button variant="primary" onClick={() => finishPrompt(value)}>
+            {req.confirmLabel ?? 'Save'}
+          </Button>
+        </>
+      }
+    >
+      {req.message && <p className="confirm-message">{req.message}</p>}
+      <Row label={req.label ?? 'Value'}>
+        <TextInput value={value} placeholder={req.placeholder} autoFocus onChange={setValue} onEnter={() => finishPrompt(value)} />
+      </Row>
+    </Dialog>
+  );
+}
+
+// ------------------------------------------------------------------ Shared UI primitives
+
+export function SearchInput(p: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+  ariaLabel?: string;
+  className?: string;
+  autoFocus?: boolean;
+}) {
+  return (
+    <div className={cx('search-input', p.className)}>
+      <Search size={14} className="search-input-ic" aria-hidden="true" />
+      <input
+        className="input"
+        type="search"
+        value={p.value}
+        placeholder={p.placeholder ?? 'Search…'}
+        aria-label={p.ariaLabel ?? p.placeholder ?? 'Search'}
+        autoFocus={p.autoFocus}
+        onChange={(e) => p.onChange(e.target.value)}
+      />
+      {p.value && (
+        <button
+          type="button"
+          className="search-input-clear"
+          aria-label="Clear search"
+          title="Clear search"
+          onClick={() => p.onChange('')}
+        >
+          <X size={12} />
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function EmptyState(p: { icon?: React.ReactNode; title: string; text?: React.ReactNode; action?: React.ReactNode; tone?: 'muted' | 'error' }) {
+  return (
+    <div className={cx('empty-state', p.tone === 'error' && 'error')} role={p.tone === 'error' ? 'alert' : 'status'}>
+      {p.icon && <div className="empty-state-ic" aria-hidden="true">{p.icon}</div>}
+      <h3>{p.title}</h3>
+      {p.text && <p>{p.text}</p>}
+      {p.action && <div className="empty-state-action">{p.action}</div>}
+    </div>
+  );
+}
+
+export function StatusDot(p: { color: string; size?: number; label?: string }) {
+  const s = p.size ?? 8;
+  return (
+    <span
+      className="status-dot"
+      role={p.label ? 'img' : undefined}
+      aria-label={p.label}
+      aria-hidden={p.label ? undefined : true}
+      style={{ width: s, height: s, background: p.color }}
+    />
   );
 }
 
@@ -58,18 +349,18 @@ export function Section(p: { title: string; children: React.ReactNode; defaultOp
   };
   return (
     <div className={cx('section', !open && 'collapsed')}>
-      <div
-        className="section-head"
-        role="button"
-        tabIndex={0}
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setOpen(!open))}
-      >
-        {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-        <span>{p.title}</span>
-        {!open && p.summary ? <span className="section-summary">{p.summary}</span> : <div className="grow" />}
-        <div onClick={(e) => e.stopPropagation()}>{p.right}</div>
+      <div className="section-head">
+        <button
+          type="button"
+          className="section-toggle"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          {open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
+          <span className="section-title-text">{p.title}</span>
+          {!open && p.summary ? <span className="section-summary">{p.summary}</span> : <span className="grow" />}
+        </button>
+        {p.right && <div className="section-actions">{p.right}</div>}
       </div>
       {open && <div className="section-body">{p.children}</div>}
     </div>
@@ -78,14 +369,21 @@ export function Section(p: { title: string; children: React.ReactNode; defaultOp
 
 /** "More options" disclosure inside a section, for settings people rarely change. */
 export function More(p: { children: React.ReactNode; label?: string; id: string }) {
+  const [open, setOpen] = useState(() => readSections()['more:' + p.id] ?? false);
   return (
-    <details className="more-opts" open={readSections()['more:' + p.id] ?? false} onToggle={(e) => {
-      try {
-        localStorage.setItem(SECTION_KEY, JSON.stringify({ ...readSections(), ['more:' + p.id]: (e.currentTarget as HTMLDetailsElement).open }));
-      } catch {
-        /* ignore */
-      }
-    }}>
+    <details
+      className="more-opts"
+      open={open}
+      onToggle={(e) => {
+        const next = (e.currentTarget as HTMLDetailsElement).open;
+        setOpen(next);
+        try {
+          localStorage.setItem(SECTION_KEY, JSON.stringify({ ...readSections(), ['more:' + p.id]: next }));
+        } catch {
+          /* ignore */
+        }
+      }}
+    >
       <summary>{p.label ?? 'More options'}</summary>
       <div className="more-body">{p.children}</div>
     </details>
@@ -141,8 +439,10 @@ export function LengthInput(p: { value: number; onChange: (v: number) => void; s
         if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
         if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
           e.preventDefault();
-          const v = p.value + (e.key === 'ArrowUp' ? step : -step) * (e.shiftKey ? 10 : 1);
-          p.onChange(p.min !== undefined ? Math.max(p.min, v) : v);
+          let v = p.value + (e.key === 'ArrowUp' ? step : -step) * (e.shiftKey ? 10 : 1);
+          if (p.min !== undefined) v = Math.max(p.min, v);
+          if (p.max !== undefined) v = Math.min(p.max, v);
+          p.onChange(v);
         }
       }}
     />
@@ -215,20 +515,20 @@ export function Toggle(p: { value: boolean; onChange: (v: boolean) => void; labe
     if (!p.disabled) p.onChange(!p.value);
   };
   return (
-    <span
+    <button
+      type="button"
       className={cx('toggle', p.value && 'on', p.disabled && 'disabled')}
-      onClick={(e) => (e.preventDefault(), change())}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') (e.preventDefault(), change());
+      onClick={(e) => {
+        e.preventDefault();
+        change();
       }}
       role="switch"
-      tabIndex={p.disabled ? -1 : 0}
+      disabled={p.disabled}
       aria-checked={p.value}
-      aria-disabled={p.disabled || undefined}
     >
       <span className="knob" />
       {p.label && <span className="toggle-label">{p.label}</span>}
-    </span>
+    </button>
   );
 }
 
@@ -274,6 +574,7 @@ export function Segmented<T extends string>(p: { value: T; onChange: (v: T) => v
       {p.options.map((o) => (
         <button
           key={o.value}
+          type="button"
           title={o.title}
           // Named by its own label: inside a <Row> (a <label>) the first button would otherwise take the whole row's text.
           aria-label={typeof o.label === 'string' ? o.label : o.title}
@@ -315,10 +616,12 @@ export function Swatch(p: { id: string; size?: number; tint?: string; title?: st
       }
     };
     // defer generation so lists render quickly
-    const h = (window as any).requestIdleCallback ? (window as any).requestIdleCallback(draw, { timeout: 400 }) : setTimeout(draw, 10);
+    const hasIdle = typeof (window as any).requestIdleCallback === 'function';
+    const h = hasIdle ? (window as any).requestIdleCallback(draw, { timeout: 400 }) : window.setTimeout(draw, 10);
     return () => {
       cancelled = true;
-      if ((window as any).cancelIdleCallback) (window as any).cancelIdleCallback(h);
+      if (hasIdle && typeof (window as any).cancelIdleCallback === 'function') (window as any).cancelIdleCallback(h);
+      else window.clearTimeout(h);
     };
   }, [p.id, p.tint, size]);
   return <canvas ref={ref} width={size} height={size} className="swatch" title={p.title} style={{ width: size, height: size }} />;
@@ -332,16 +635,23 @@ export function materialName(id: string): string {
 
 export function MaterialField(p: { value: MatRef; onChange: (v: MatRef) => void; categories?: MaterialCategory[]; showAdjust?: boolean }) {
   const [open, setOpen] = useState(false);
-  const currentRef = useRef<HTMLDivElement>(null);
+  const currentRef = useRef<HTMLButtonElement>(null);
   return (
     <div className="mat-field">
-      <div ref={currentRef} className="mat-current" onClick={() => setOpen(!open)}>
-        <Swatch id={p.value.id} tint={p.value.tint} size={30} />
+      <button
+        type="button"
+        ref={currentRef}
+        className="mat-current"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <Swatch id={p.value.id} tint={p.value.tint} size={28} />
         <span className="mat-name">{materialName(p.value.id)}</span>
-        <ChevronDown size={14} />
-      </div>
+        <ChevronDown size={14} aria-hidden="true" />
+      </button>
       {open && (
-        <AnchoredMenu anchorRef={currentRef} className="mat-browser-pop" role="dialog" onClose={() => setOpen(false)}>
+        <AnchoredMenu anchorRef={currentRef} className="mat-browser-pop" role="dialog" ariaLabel="Choose material" onClose={() => setOpen(false)}>
           <MaterialBrowser
             categories={p.categories}
             selected={p.value.id}
@@ -355,13 +665,18 @@ export function MaterialField(p: { value: MatRef; onChange: (v: MatRef) => void;
       )}
       {p.showAdjust !== false && (
         <div className="mat-adjust">
-          <span title="Tint color">
-            <input type="color" value={p.value.tint ?? '#ffffff'} onChange={(e) => p.onChange({ ...p.value, tint: e.target.value === '#ffffff' ? undefined : e.target.value })} />
-          </span>
-          <span className="mini-label">Rotate</span>
-          <NumberInput value={p.value.rot ?? 0} step={15} suffix="°" onChange={(v) => p.onChange({ ...p.value, rot: v })} />
-          <span className="mini-label">Scale</span>
-          <NumberInput value={p.value.scale ?? 1} step={0.1} min={0.1} max={10} onChange={(v) => p.onChange({ ...p.value, scale: v })} />
+          <label className="mat-adjust-item mat-adjust-tint" title="Tint color">
+            <span className="mini-label">Tint</span>
+            <input type="color" aria-label="Material tint color" value={p.value.tint ?? '#ffffff'} onChange={(e) => p.onChange({ ...p.value, tint: e.target.value === '#ffffff' ? undefined : e.target.value })} />
+          </label>
+          <label className="mat-adjust-item">
+            <span className="mini-label">Rot</span>
+            <NumberInput value={p.value.rot ?? 0} step={15} suffix="°" onChange={(v) => p.onChange({ ...p.value, rot: v })} />
+          </label>
+          <label className="mat-adjust-item">
+            <span className="mini-label">Scale</span>
+            <NumberInput value={p.value.scale ?? 1} step={0.1} min={0.1} max={10} onChange={(v) => p.onChange({ ...p.value, scale: v })} />
+          </label>
         </div>
       )}
     </div>
@@ -376,45 +691,61 @@ export function MaterialBrowser(p: { categories?: MaterialCategory[]; selected?:
     const all = [...new Set(MATERIALS.map((m) => m.category))];
     return p.categories ? all.filter((c) => p.categories!.includes(c)) : all;
   }, [p.categories]);
+  useEffect(() => {
+    if (cat && cat !== 'custom' && p.categories && !p.categories.includes(cat as MaterialCategory)) {
+      setCat(p.categories[0] ?? '');
+    }
+  }, [p.categories, cat]);
   const list = useMemo(() => {
-    const ql = q.toLowerCase();
-    let l = MATERIALS.filter((m) => (!p.categories || p.categories.includes(m.category)) && (!cat || m.category === cat || ql));
-    if (ql) l = MATERIALS.filter((m) => m.name.toLowerCase().includes(ql) || m.category.includes(ql) || m.tags?.some((t) => t.includes(ql)));
-    return l;
+    const ql = q.trim().toLowerCase();
+    const scoped = p.categories ? MATERIALS.filter((m) => p.categories!.includes(m.category)) : MATERIALS;
+    if (ql) return scoped.filter((m) => m.name.toLowerCase().includes(ql) || m.category.includes(ql) || m.tags?.some((t) => t.includes(ql)));
+    return cat ? scoped.filter((m) => m.category === cat) : scoped;
   }, [q, cat, p.categories]);
+  const shown = cat === 'custom' ? custom.filter((c) => !q.trim() || c.name.toLowerCase().includes(q.trim().toLowerCase())).map((c) => ({ id: c.id, name: c.name })) : list;
+
   return (
     <div className={cx('mat-browser', p.inline && 'inline')}>
       <div className="mat-browser-head">
-        <Search size={14} />
-        <input className="input" autoFocus={!p.inline} placeholder="Search materials" value={q} onChange={(e) => setQ(e.target.value)} />
+        <SearchInput value={q} onChange={setQ} placeholder="Search materials" autoFocus={!p.inline} className="grow" />
         {p.onClose && (
-          <button className="icon-btn" onClick={p.onClose} aria-label="Close">
+          <IconButton label="Close" onClick={p.onClose}>
             <X size={14} />
-          </button>
+          </IconButton>
         )}
       </div>
       <div className="chips">
-        <button className={cx('chip', !cat && 'active')} onClick={() => setCat('')}>
+        <button type="button" className={cx('chip', !cat && 'active')} onClick={() => setCat('')}>
           All
         </button>
         {custom.length > 0 && (
-          <button className={cx('chip', cat === 'custom' && 'active')} onClick={() => setCat('custom')}>
+          <button type="button" className={cx('chip', cat === 'custom' && 'active')} onClick={() => setCat('custom')}>
             My Materials
           </button>
         )}
         {cats.map((c) => (
-          <button key={c} className={cx('chip', cat === c && 'active')} onClick={() => setCat(c)}>
+          <button type="button" key={c} className={cx('chip', cat === c && 'active')} onClick={() => setCat(c)}>
             {MATERIAL_CATEGORY_LABELS[c] ?? c}
           </button>
         ))}
       </div>
       <div className="mat-grid">
-        {(cat === 'custom' ? custom.map((c) => ({ id: c.id, name: c.name })) : list).map((m) => (
-          <div key={m.id} className={cx('mat-cell', p.selected === m.id && 'selected')} onClick={() => p.onPick(m.id)} title={m.name}>
-            <Swatch id={m.id} size={52} />
-            <span>{m.name}</span>
-          </div>
-        ))}
+        {shown.length === 0 ? (
+          <div className="empty mat-empty">No materials match &ldquo;{q}&rdquo;.</div>
+        ) : (
+          shown.map((m) => (
+            <button
+              type="button"
+              key={m.id}
+              className={cx('mat-cell', p.selected === m.id && 'selected')}
+              onClick={() => p.onPick(m.id)}
+              title={m.name}
+            >
+              <Swatch id={m.id} size={52} />
+              <span>{m.name}</span>
+            </button>
+          ))
+        )}
       </div>
     </div>
   );

@@ -603,7 +603,6 @@ function BlenderExport() {
       </div>
       <Button
         small
-        variant="primary"
         icon={<Box size={14} />}
         disabled={busy}
         onClick={async () => {

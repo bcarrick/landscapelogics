@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { store, getObj, select } from '../app/store';
 import {
   copySelection,
@@ -17,9 +18,11 @@ import {
 import { tools } from '../app/tools';
 import { objectDisplayName } from '../app/hittest';
 import { saveSelectionAsTemplate } from '../app/templates';
-import { stageOf, TYPE_LABELS } from '../model/defaults';
+import { TYPE_LABELS } from '../model/defaults';
 import { closestOnPath } from '../geom/path';
 import { hasPath, isClosedShape } from '../model/transform';
+import { platformKeys } from './tips';
+import { requestPrompt } from './kit';
 
 export interface CtxState {
   x: number;
@@ -31,24 +34,71 @@ export interface CtxState {
 }
 
 export function ContextMenu({ state, onClose }: { state: CtxState; onClose: () => void }) {
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; maxHeight?: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const el = menuRef.current;
+    if (!el) return;
+    const margin = 8;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    const left = Math.max(margin, Math.min(state.x, vw - w - margin));
+    const maxHeight = h > vh - margin * 2 ? vh - margin * 2 : undefined;
+    const clampedH = maxHeight ?? h;
+    const top = Math.max(margin, Math.min(state.y, vh - clampedH - margin));
+    setPos({ left, top, maxHeight });
+  }, [state.x, state.y]);
+
   useEffect(() => {
-    const close = () => onClose();
-    window.addEventListener('pointerdown', close);
-    window.addEventListener('keydown', close);
+    const onPointerDown = (e: PointerEvent) => {
+      if (menuRef.current && menuRef.current.contains(e.target as Node)) return;
+      onClose();
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+        return;
+      }
+      if (!menuRef.current) return;
+      const buttons = Array.from(menuRef.current.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]:not(:disabled)'));
+      if (!buttons.length) return;
+      const idx = buttons.indexOf(document.activeElement as HTMLButtonElement);
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        buttons[(idx + 1 + buttons.length) % buttons.length].focus();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        buttons[(idx - 1 + buttons.length) % buttons.length].focus();
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        buttons[0].focus();
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        buttons[buttons.length - 1].focus();
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('keydown', onKeyDown, true);
     return () => {
-      window.removeEventListener('pointerdown', close);
-      window.removeEventListener('keydown', close);
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('keydown', onKeyDown, true);
     };
   }, [onClose]);
+
   const s = store.get();
   const activeId = state.id && s.selection.includes(state.id) ? state.id : s.selection.length === 1 && state.hits?.includes(s.selection[0]) ? s.selection[0] : state.id;
   const o = activeId ? getObj(activeId) : null;
   const overlapHits = (state.hits ?? []).filter((id) => !!getObj(id));
-  const items: ({ label: string; key?: string; run: () => void } | 'sep')[] = [];
+  const items: ({ label: string; key?: string; danger?: boolean; run: () => void } | 'sep')[] = [];
   if (o) {
-    items.push({ label: 'Copy', key: 'Ctrl+C', run: copySelection });
-    items.push({ label: 'Duplicate', key: 'Ctrl+D', run: duplicateSelection });
-    items.push({ label: 'Delete', key: 'Del', run: deleteSelection });
+    items.push({ label: 'Copy', key: platformKeys('Mod+C'), run: copySelection });
+    items.push({ label: 'Duplicate', key: platformKeys('Mod+D'), run: duplicateSelection });
+    items.push({ label: 'Delete', key: 'Del', danger: true, run: deleteSelection });
     items.push('sep');
     items.push({ label: 'Rotate 90°', run: () => rotateSelection(90) });
     items.push({ label: 'Flip horizontal', run: () => mirrorSelection('x') });
@@ -71,21 +121,46 @@ export function ContextMenu({ state, onClose }: { state: CtxState; onClose: () =
     }
     items.push('sep');
     items.push({ label: 'Select matching', run: selectMatching });
-    items.push({ label: 'Group', key: 'Ctrl+G', run: groupSelection });
+    items.push({ label: 'Group', key: platformKeys('Mod+G'), run: groupSelection });
     items.push({ label: 'Ungroup', run: ungroupSelection });
     items.push({ label: o.locked ? 'Unlock' : 'Lock', run: () => setLocked(store.get().selection, !o.locked) });
     items.push({ label: 'Hide', key: 'H', run: () => setHidden(store.get().selection, true) });
-    items.push({ label: 'Save to library as template', run: () => saveSelectionAsTemplate(prompt('Template name', o.name || 'My template') || 'Template') });
-    items.push({ label: 'Go to its stage', run: () => store.set({ stage: stageOf(o.type) }) });
+    items.push({
+      label: 'Save to library as template…',
+      run: () => {
+        void requestPrompt({
+          title: 'Save as template',
+          label: 'Template name',
+          defaultValue: o.name || 'My template',
+          confirmLabel: 'Save template',
+        }).then((name) => {
+          if (name && name.trim()) {
+            saveSelectionAsTemplate(name.trim());
+            store.toast(`Saved template "${name.trim()}"`, 'success');
+          }
+        });
+      },
+    });
   } else {
-    items.push({ label: 'Paste', key: 'Ctrl+V', run: paste });
+    items.push({ label: 'Paste', key: platformKeys('Mod+V'), run: paste });
     items.push({ label: 'Unhide all', run: unhideAll });
-    items.push({ label: 'Select all', key: 'Ctrl+A', run: () => select(s.project.objects.filter((x) => !x.hidden && !x.locked).map((x) => x.id)) });
+    items.push({ label: 'Select all', key: platformKeys('Mod+A'), run: () => select(s.project.objects.filter((x) => !x.hidden && !x.locked).map((x) => x.id)) });
   }
-  return (
+
+  return createPortal(
     <div
+      ref={menuRef}
       className="ctx-menu"
-      style={{ left: state.x, top: state.y }}
+      role="menu"
+      aria-label="Canvas actions"
+      style={{
+        position: 'fixed',
+        left: pos?.left ?? state.x,
+        top: pos?.top ?? state.y,
+        maxHeight: pos?.maxHeight,
+        overflowY: pos?.maxHeight !== undefined ? 'auto' : undefined,
+        visibility: pos ? 'visible' : 'hidden',
+      }}
       onPointerDown={(e) => e.stopPropagation()}
       onMouseLeave={() => store.set({ hover: null })}
     >
@@ -96,8 +171,10 @@ export function ContextMenu({ state, onClose }: { state: CtxState; onClose: () =
             const obj = getObj(hid)!;
             const isSel = s.selection.includes(hid);
             return (
-              <div
+              <button
                 key={hid}
+                type="button"
+                role="menuitem"
                 className={'ctx-item' + (isSel ? ' active' : '')}
                 onMouseEnter={() => store.set({ hover: hid })}
                 onClick={() => {
@@ -110,30 +187,33 @@ export function ContextMenu({ state, onClose }: { state: CtxState; onClose: () =
                   {isSel ? '✓ ' : ''}
                   {objectDisplayName(obj)}
                 </span>
-                <span>{obj.locked ? 'Locked · ' : ''}{TYPE_LABELS[obj.type] ?? obj.type}</span>
-              </div>
+                <span className="ctx-meta">{obj.locked ? 'Locked · ' : ''}{TYPE_LABELS[obj.type] ?? obj.type}</span>
+              </button>
             );
           })}
-          <div className="ctx-sep" />
+          <div className="ctx-sep" role="separator" />
         </>
       )}
       {items.map((it, i) =>
         it === 'sep' ? (
-          <div key={i} className="ctx-sep" />
+          <div key={i} className="ctx-sep" role="separator" />
         ) : (
-          <div
+          <button
             key={i}
-            className="ctx-item"
+            type="button"
+            role="menuitem"
+            className={'ctx-item' + (it.danger ? ' danger' : '')}
             onClick={() => {
               it.run();
               onClose();
             }}
           >
             <span className="grow">{it.label}</span>
-            {it.key && <span>{it.key}</span>}
-          </div>
+            {it.key && <span className="ctx-meta">{it.key}</span>}
+          </button>
         ),
       )}
-    </div>
+    </div>,
+    document.body,
   );
 }

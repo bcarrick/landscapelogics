@@ -1,6 +1,6 @@
-// Where a dropdown menu opens next to the button that opened it. The menu lines up with the button's right edge,
-// opens below it (or above when there is no room below), and is kept inside the window, so a narrow panel or a
-// narrow window never cuts it off.
+// Where a dropdown menu opens next to the button that opened it. By default the menu lines up with the button's
+// right edge (pass align: 'left' for left-aligned triggers), opens below it (or above when there is no room below),
+// and stays inside the window, so a narrow panel or narrow window never cuts it off.
 
 export interface Box {
   left: number;
@@ -22,9 +22,11 @@ export function placeAnchoredMenu(
   viewport: { width: number; height: number },
   gap = 5,
   margin = 8,
+  align: 'left' | 'right' = 'right',
 ): MenuPlacement {
   const maxLeft = Math.max(margin, viewport.width - margin - menu.width);
-  const left = Math.min(Math.max(anchor.right - menu.width, margin), maxLeft);
+  const preferredLeft = align === 'left' ? anchor.left : anchor.right - menu.width;
+  const left = Math.min(Math.max(preferredLeft, margin), maxLeft);
 
   const below = viewport.height - margin - (anchor.bottom + gap);
   const above = anchor.top - gap - margin;

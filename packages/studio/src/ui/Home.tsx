@@ -7,11 +7,9 @@ import {
   Sparkles,
   Upload,
   Settings,
-  Mountain,
   Camera,
   Monitor,
   Download,
-  Search,
   ChevronLeft,
   ChevronRight,
   ArrowUp,
@@ -19,7 +17,7 @@ import {
   RefreshCw,
   Image as ImageIcon,
   Users,
-  Kanban,
+  LayoutGrid,
   Smartphone,
   Inbox,
   Trash2,
@@ -39,7 +37,7 @@ import type { ClientRecord } from '../crm/types';
 import { PipelineView } from '../crm/PipelineView';
 import { ClientDirectory } from '../crm/ClientDirectory';
 import { TrashView } from './TrashView';
-import { purgeExpiredTrash } from '../app/trash';
+import { listTrash, onTrashChange, purgeExpiredTrash } from '../app/trash';
 import { importFlow, newProjectFlow } from '../app/commands';
 import {
   isTauri,
@@ -51,7 +49,8 @@ import {
   type DirEntryInfo,
 } from '@landscapelogics/platform';
 import { buildDemoProject } from '../demo/demo';
-import { IconButton, cx } from './kit';
+import { IconButton, SearchInput, EmptyState, cx } from './kit';
+import { BrandMark } from './BrandMark';
 import { useFeature } from '../app/featureState';
 import { AssistantsButton } from '../agent/AssistantsMenu';
 import { edition } from '@landscapelogics/edition';
@@ -168,6 +167,7 @@ export function Home() {
   const [dragging, setDragging] = useState(false);
   const dragDepth = useRef(0);
   const [clients, setClients] = useState<ClientRecord[]>([]);
+  const [trashCount, setTrashCount] = useState(0);
   const [quickFolders, setQuickFolders] = useState<QuickFolder[]>([]);
   const [chosenNav, setActiveNav] = useState<'recents' | 'clients' | 'leads' | 'field-visits' | 'trash' | string>('recents');
   const capture = useFeature('propertyCapture');
@@ -197,6 +197,7 @@ export function Home() {
       setLoaded(true);
     });
     void listClients().then(setClients);
+    void listTrash().then((list) => setTrashCount(list.length)).catch(() => undefined);
   };
 
   useEffect(() => {
@@ -208,6 +209,7 @@ export function Home() {
     refreshAll();
     const unsubscribeProjects = onProjectListChange(refreshAll);
     const unsubscribeClients = onClientListChange(refreshAll);
+    const unsubscribeTrash = onTrashChange(refreshAll);
     if (isTauri()) {
       listQuickFoldersNative()
         .then(setQuickFolders)
@@ -216,6 +218,7 @@ export function Home() {
     return () => {
       unsubscribeProjects();
       unsubscribeClients();
+      unsubscribeTrash();
     };
   }, []);
 
@@ -354,9 +357,7 @@ export function Home() {
       {/* Left sidebar */}
       <aside className="home-side">
         <div className="home-brand">
-          <div className="brand-logo" style={{ width: 32, height: 32, borderRadius: 9 }}>
-            <Mountain color="var(--on-accent, #e8f5e9)" size={18} />
-          </div>
+          <BrandMark size={32} />
           <div>
             <div className="home-brand-title">Landscape Logics</div>
             <div className="home-brand-sub">Landscape Studio</div>
@@ -372,7 +373,7 @@ export function Home() {
             setQuery('');
           }}
         >
-          <Kanban size={15} />
+          <LayoutGrid size={15} />
           <span className="grow" style={{ textAlign: 'left' }}>Projects</span>
           {recents.length > 0 && <span className="nav-count">{recents.length}</span>}
         </button>
@@ -436,6 +437,7 @@ export function Home() {
         >
           <Trash2 size={15} />
           <span className="grow" style={{ textAlign: 'left' }}>Trash</span>
+          {trashCount > 0 && <span className="nav-count">{trashCount}</span>}
         </button>
 
         {quickFolders.length > 0 && (
@@ -454,24 +456,6 @@ export function Home() {
             ))}
           </>
         )}
-
-        <div className="home-side-tools">
-        <div className="home-side-group">Tools</div>
-        {capture && (
-          <button className="home-nav-item" onClick={() => store.set({ dialog: { kind: 'property-capture' } })}>
-            <Camera size={15} />
-            Start from an address…
-          </button>
-        )}
-        <button className="home-nav-item" onClick={() => store.loadProject(buildDemoProject(), { notSaved: true })}>
-          <Sparkles size={15} />
-          Explore the sample
-        </button>
-        <button className="home-nav-item" onClick={() => void importFlow()}>
-          <Upload size={15} />
-          Open a file…
-        </button>
-        </div>
 
         <div className="home-side-foot">
           {AccountChip && <AccountChip />}
@@ -499,7 +483,7 @@ export function Home() {
           )}
           <div className="home-crumb" title={dirPath ?? navTitle}>
             {activeNav === 'recents' ? (
-              <Kanban size={14} color="var(--accent-bright)" />
+              <LayoutGrid size={14} color="var(--accent-bright)" />
             ) : activeNav === 'clients' ? (
               <Users size={14} color="var(--accent-bright)" />
             ) : activeNav === 'leads' ? (
@@ -524,74 +508,60 @@ export function Home() {
             </>
           )}
           <div className="grow" />
-          <div className="home-search">
-            <Search size={14} color="var(--text-3)" />
-            <input
-              placeholder={dirPath ? 'Filter folder…' : activeNav === 'clients' ? 'Search clients…' : activeNav === 'leads' ? 'Search leads…' : activeNav === 'field-visits' ? 'Search visits…' : activeNav === 'trash' ? 'Search the Trash…' : 'Search projects, clients, addresses…'}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </div>
+          <SearchInput
+            className="home-search-modern"
+            ariaLabel={dirPath ? 'Filter folder' : `Search ${navTitle.toLowerCase()}`}
+            placeholder={dirPath ? 'Filter folder…' : activeNav === 'clients' ? 'Search clients…' : activeNav === 'leads' ? 'Search leads…' : activeNav === 'field-visits' ? 'Search visits…' : activeNav === 'trash' ? 'Search the Trash…' : 'Search projects, clients, addresses…'}
+            value={query}
+            onChange={setQuery}
+          />
         </header>
 
         <div className="home-content">
-          {activeNav === 'recents' && !loaded ? null : activeNav === 'recents' && recents.length === 0 ? (
+          {activeNav === 'recents' && !loaded ? (
+            <div className="home-skeleton-grid" aria-label="Loading projects" role="status">
+              <div className="home-skeleton-card" />
+              <div className="home-skeleton-card" />
+              <div className="home-skeleton-card" />
+              <div className="home-skeleton-card" />
+            </div>
+          ) : activeNav === 'recents' && recents.length === 0 ? (
             <Welcome />
           ) : activeNav === 'recents' ? (
             <>
-              <div className="home-section-label">Start something new</div>
-              <div className="home-quick-row">
+              <div className="home-action-strip" role="toolbar" aria-label="Create or open a project">
                 {!mobile && (
-                <button className="home-quick-card" onClick={newProjectFlow}>
-                  <div className="home-quick-ic">
-                    <FilePlus2 size={18} />
-                  </div>
-                  <div>
-                    <h3>New project</h3>
-                    <p>A blank lot you size yourself, optionally loaded from an address.</p>
-                  </div>
-                </button>
+                  <button className="btn btn-primary" onClick={newProjectFlow}>
+                    <FilePlus2 size={15} /> New project
+                  </button>
                 )}
                 {capture && (
-                <button
-                  className="home-quick-card"
-                  onClick={() => store.set({ dialog: { kind: 'property-capture' } })}
-                >
-                  <div className="home-quick-ic">
-                    <Camera size={18} />
-                  </div>
-                  <div>
-                    <h3>Start from an address</h3>
-                    <p>Aerials, the house outline, terrain and Street View, ready to design on.</p>
-                  </div>
-                </button>
+                  <button
+                    className="btn"
+                    onClick={() => store.set({ dialog: { kind: 'property-capture' } })}
+                    title="Pull in aerials, house outline, terrain and Street View from an address"
+                  >
+                    <Camera size={15} /> Start from an address
+                  </button>
                 )}
                 {fieldVisitsOn && edition.fieldApp && (
-                  <a className="home-quick-card" href={edition.fieldApp.url} style={{ textDecoration: 'none' }}>
-                    <div className="home-quick-ic"><Camera size={18} /></div>
-                    <div><h3>Field Visits</h3><p>Map and document a site visit, or open a synced visit ZIP.</p></div>
+                  <a className="btn" href={edition.fieldApp.url} title="Map and document a site visit">
+                    <Smartphone size={15} /> Field Visits
                   </a>
                 )}
                 <button
-                  className="home-quick-card"
+                  className="btn"
                   onClick={() => store.loadProject(buildDemoProject(), { notSaved: true })}
+                  title="Open the built-in finished backyard sample"
                 >
-                  <div className="home-quick-ic">
-                    <Sparkles size={18} />
-                  </div>
-                  <div>
-                    <h3>Explore the sample</h3>
-                    <p>A finished backyard with patio, pergola, pool and plantings.</p>
-                  </div>
+                  <Sparkles size={15} /> Explore the sample
                 </button>
-                <button className="home-quick-card" onClick={importFlow}>
-                  <div className="home-quick-ic">
-                    <Upload size={18} />
-                  </div>
-                  <div>
-                    <h3>Open a file</h3>
-                    <p>A Landscape Logics project file (.landscapelogics or .landscapelogics.json), or drop one on this page.</p>
-                  </div>
+                <button
+                  className="btn btn-ghost"
+                  onClick={importFlow}
+                  title="Open a .landscapelogics or .landscapelogics.json file (or drop one anywhere on this page)"
+                >
+                  <Upload size={15} /> Open a file
                 </button>
               </div>
 
@@ -628,11 +598,13 @@ export function Home() {
                 <Folder size={12} /> {activeFolderMeta?.name ?? 'Folder'} · {dirPath}
               </div>
               {loadingDir ? (
-                <div className="empty">Loading folder…</div>
+                <EmptyState icon={<RefreshCw size={18} className="spin" />} title="Loading folder…" />
               ) : filteredEntries.length === 0 ? (
-                <div className="empty">
-                  No subfolders, pictures or Landscape Logics project files (.landscapelogics, .landscapelogics.json) found here.
-                </div>
+                <EmptyState
+                  icon={<FolderOpen size={18} />}
+                  title="Nothing here yet"
+                  text="No subfolders, pictures, or Landscape Logics project files (.landscapelogics, .landscapelogics.json) were found in this folder."
+                />
               ) : (
                 <>
                 <div className="file-list">

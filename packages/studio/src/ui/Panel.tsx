@@ -2,7 +2,7 @@
 // Only the most-used section of each tab starts open; the rest collapse to a one-line summary and remember
 // whether you opened them, so the panel stays short.
 import { useFeature } from '../app/featureState';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   SlidersHorizontal,
   MapPin,
@@ -30,10 +30,10 @@ import {
 } from 'lucide-react';
 import { store, useStore, addObjects, select, setStage } from '../app/store';
 import { startDrawing } from '../app/tools';
-import { Section, More, Row, Button, Toggle, Select, Slider, LengthInput, NumberInput, TextInput, Segmented, MaterialField, cx } from './kit';
+import { Section, More, Row, Button, Toggle, Select, Slider, LengthInput, NumberInput, TextInput, Segmented, MaterialField, Empty, cx } from './kit';
 import { Properties } from './Properties';
 import { TYPE_LABELS } from '../model/defaults';
-import { IN, fmtLen, fmtArea, fmtVolume } from '../lib/units';
+import { fmtLen, fmtArea, fmtVolume } from '../lib/units';
 import { computeSiteCompliance } from '../analysis/siteMetrics';
 import { computeSunMap, computeDrainage } from '../analysis/siteAnalysis';
 import { DEFAULT_SETBACKS } from '../crm/types';
@@ -57,11 +57,17 @@ const TAB_KEY = 'groundwork.inspectorTab.v1';
 
 export function Panel() {
   const stage = useStore((s) => s.stage);
-  const selCount = useStore((s) => s.selection.length);
+  const selection = useStore((s) => s.selection);
+  const selCount = selection.length;
   const tool = useStore((s) => s.tool);
   const [savedTab, setTabState] = useState<InspectorTab>(() => (localStorage.getItem(TAB_KEY) as InspectorTab) || 'site');
+  const [viewMode, setViewMode] = useState<'selected' | 'project'>('selected');
   const analysis = useFeature('analysis');
   const tab: InspectorTab = savedTab === 'analysis' && !analysis ? 'site' : savedTab;
+  const selKey = selection.join(',');
+  useEffect(() => {
+    if (selCount > 0) setViewMode('selected');
+  }, [selKey, selCount]);
   const setTab = (t: InspectorTab) => {
     setTabState(t);
     try {
@@ -78,7 +84,7 @@ export function Panel() {
         <div className="panel-title">
           <Sparkles size={15} />
           <span className="grow">Present &amp; Render</span>
-          <button className="icon-btn" title="Back to Inspector" onClick={() => setStage('project')}>
+          <button className="icon-btn" aria-label="Back to Inspector" title="Back to Inspector" onClick={() => setStage('project')}>
             <X size={15} />
           </button>
         </div>
@@ -95,7 +101,7 @@ export function Panel() {
         <div className="panel-title">
           <FileText size={15} />
           <span className="grow">Construction &amp; Sheets</span>
-          <button className="icon-btn" title="Back to Inspector" onClick={() => setStage('project')}>
+          <button className="icon-btn" aria-label="Back to Inspector" title="Back to Inspector" onClick={() => setStage('project')}>
             <X size={15} />
           </button>
         </div>
@@ -113,7 +119,7 @@ export function Panel() {
         <div className="panel-title">
           <Calculator size={15} />
           <span className="grow">Smart Data &amp; Estimates</span>
-          <button className="icon-btn" title="Back to Inspector" onClick={() => setStage('project')}>
+          <button className="icon-btn" aria-label="Back to Inspector" title="Back to Inspector" onClick={() => setStage('project')}>
             <X size={15} />
           </button>
         </div>
@@ -132,18 +138,36 @@ export function Panel() {
     tool === 'terrain-paint' ||
     tool === 'terrain-point';
 
+  const showingSelected = selCount > 0 && viewMode === 'selected';
+
   return (
     <>
-      {selCount > 0 ? (
+      {selCount > 0 && (
+        <div className="inspector-mode-bar">
+          <button
+            className="icon-btn"
+            aria-label="Clear selection"
+            title="Clear selection"
+            onClick={() => store.set({ selection: [], sub: null })}
+          >
+            <ArrowLeft size={14} />
+          </button>
+          <div className="grow">
+            <Segmented
+              value={viewMode}
+              onChange={setViewMode}
+              options={[
+                { value: 'selected', label: `Selected (${selCount})` },
+                { value: 'project', label: 'Project' },
+              ]}
+            />
+          </div>
+        </div>
+      )}
+      {showingSelected ? (
         <>
           <div className="panel-title">
-            <button
-              className="icon-btn"
-              title="Back to Project Settings"
-              onClick={() => store.set({ selection: [], sub: null })}
-            >
-              <ArrowLeft size={15} />
-            </button>
+            <SlidersHorizontal size={15} />
             <span className="grow">Inspector ({selCount} selected)</span>
           </div>
           <div className="panel-scroll">
@@ -265,6 +289,7 @@ function OpeningToolOptions() {
 // ------------------------------------------------------------------ Site Tab (Matches Mac Screenshot)
 function SiteTab() {
   const p = useStore((s) => s.project);
+  const capture = useFeature('propertyCapture');
   const bg = p.background;
   const t = p.terrain;
   const outline = useMemo(() => projectPropertyOutline(p), [p]);
@@ -332,10 +357,12 @@ function SiteTab() {
           <MapPin size={16} />
           <span>Load lot</span>
         </button>
-        <button className="tile" title="Full Property Capture: aerials, Street View, house outline and terrain, as a new design" onClick={() => store.set({ dialog: { kind: 'property-capture' } })}>
-          <Camera size={16} />
-          <span>Capture</span>
-        </button>
+        {capture && (
+          <button className="tile" title="Full Property Capture: aerials, Street View, house outline and terrain, as a new design" onClick={() => store.set({ dialog: { kind: 'property-capture' } })}>
+            <Camera size={16} />
+            <span>Capture</span>
+          </button>
+        )}
         <button
           className="tile"
           title="Trace over a scanned plot plan or survey image"
@@ -683,13 +710,17 @@ function DetailsTab() {
             return (
               <div
                 key={o.id}
+                role="button"
+                tabIndex={0}
                 className={cx('list-item', active && 'active')}
                 style={{ opacity: o.hidden ? 0.45 : 1 }}
                 onClick={() => select([o.id])}
+                onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), select([o.id]))}
               >
                 <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
                 <button
                   className="icon-btn"
+                  aria-label={o.hidden ? `Show ${label}` : `Hide ${label}`}
                   title={o.hidden ? 'Show object' : 'Hide object'}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -703,6 +734,7 @@ function DetailsTab() {
                 </button>
                 <button
                   className="icon-btn"
+                  aria-label={o.locked ? `Unlock ${label}` : `Lock ${label}`}
                   title={o.locked ? 'Unlock object' : 'Lock object'}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -717,7 +749,13 @@ function DetailsTab() {
               </div>
             );
           })}
-          {filtered.length === 0 && <div className="empty">No objects yet. Draw a shape or place a plant from the left sidebar.</div>}
+          {filtered.length === 0 && (
+            <Empty>
+              {objects.length === 0
+                ? 'No objects yet. Draw a shape or place a plant from the left sidebar.'
+                : `No objects match “${query.trim()}”.`}
+            </Empty>
+          )}
         </div>
       </Section>
     </>
@@ -891,5 +929,3 @@ function SunDrainageSection() {
     </Section>
   );
 }
-
-export { IN };

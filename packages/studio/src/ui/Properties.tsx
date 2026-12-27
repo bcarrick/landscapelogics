@@ -1,12 +1,12 @@
 // Property editors for the selected object(s).
 import React from 'react';
-import { Trash2, Copy, Lock, Unlock, EyeOff, RotateCw, FlipHorizontal, Sparkles, Route } from 'lucide-react';
+import { Trash2, Lock, Unlock, Sparkles, Route } from 'lucide-react';
 import type { Draft } from 'immer';
-import { store, useStore, updateObj, getObj } from '../app/store';
-import type { RoadSpec, AnyObject, FenceStyle, ObjOf, ObjectType } from '../model/types';
+import { store, useStore, updateObj } from '../app/store';
+import type { RoadSpec, AnyObject, FenceStyle, ObjOf } from '../model/types';
 import { Section, Row, Toggle, Select, Slider, LengthInput, NumberInput, TextInput, Segmented, MaterialField, ColorInput, InfoGrid, IconButton, Button } from './kit';
 import { TYPE_LABELS } from '../model/defaults';
-import { deleteSelection, duplicateSelection, rotateSelection, mirrorSelection, setHidden, setLocked, alignSelection } from '../app/commands';
+import { deleteSelection, duplicateSelection, rotateSelection, setLocked, alignSelection } from '../app/commands';
 import { pathArea, pathLength, segAt, segLength, segCount } from '../geom/path';
 import { isClosedShape } from '../model/transform';
 import { fmtArea, fmtLen, fmtVolume, fmtLinear, FT, IN } from '../lib/units';
@@ -46,23 +46,12 @@ export function Properties() {
   return (
     <div>
       <Section
+        id="prop-object"
         title={TYPE_LABELS[o.type] ?? o.type}
         right={
-          <span style={{ display: 'flex' }}>
-            <IconButton label="Rotate 15°" onClick={() => rotateSelection(15)}>
-              <RotateCw size={14} />
-            </IconButton>
-            <IconButton label="Flip" onClick={() => mirrorSelection('x')}>
-              <FlipHorizontal size={14} />
-            </IconButton>
-            <IconButton label="Duplicate" onClick={duplicateSelection}>
-              <Copy size={14} />
-            </IconButton>
+          <span style={{ display: 'flex', gap: 2 }}>
             <IconButton label={o.locked ? 'Unlock' : 'Lock'} onClick={() => setLocked([o.id], !o.locked)}>
               {o.locked ? <Lock size={14} /> : <Unlock size={14} />}
-            </IconButton>
-            <IconButton label="Hide" onClick={() => setHidden([o.id], true)}>
-              <EyeOff size={14} />
             </IconButton>
             <IconButton label="Delete" onClick={deleteSelection}>
               <Trash2 size={14} />
@@ -91,26 +80,26 @@ function ContextualPopulateActions({ o }: { o: AnyObject }) {
 
   if (!canAutoPopulate && !canSpaceAlong) return null;
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
+    <div className="btn-row" style={{ marginTop: 6 }}>
       {canAutoPopulate && (
         <Button
           small
           variant="primary"
-          className="btn-block"
+          className="grow"
           icon={<Sparkles size={13} />}
           onClick={() => store.set({ dialog: { kind: 'auto-populate', data: { objectId: o.id } } })}
         >
-          Smart Auto-Populate Planting Bed…
+          Auto-Fill Plants
         </Button>
       )}
       {canSpaceAlong && (
         <Button
           small
-          className="btn-block"
+          className="grow"
           icon={<Route size={13} />}
           onClick={() => store.set({ dialog: { kind: 'space-along-path', data: { objectId: o.id } } })}
         >
-          Space Plants / Lights Along Edge…
+          Space Along
         </Button>
       )}
     </div>
@@ -1341,8 +1330,4 @@ function MarkupProps({ o, up }: { o: ObjOf<'markup'>; up: Up<ObjOf<'markup'>> })
       )}
     </Section>
   );
-}
-
-export function _unused(t: ObjectType) {
-  return getObj(t) ?? store;
 }

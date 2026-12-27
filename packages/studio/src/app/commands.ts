@@ -352,7 +352,8 @@ export function installShortcuts() {
       deleteSelection();
     } else if (k === 'tab') {
       ev.preventDefault();
-      store.set({ view: s.view === '2d' ? '3d' : '2d' });
+      const next = s.view === '2d' ? 'split' : s.view === 'split' ? '3d' : '2d';
+      store.set({ view: next, walk: null });
     } else if (k === 'f7') {
       ev.preventDefault();
       store.set({ dialog: { kind: 'config' } });

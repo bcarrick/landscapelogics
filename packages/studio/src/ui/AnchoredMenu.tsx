@@ -1,6 +1,5 @@
-// A dropdown menu drawn over the whole page, next to the button that opened it. It is rendered at the end of the
-// page (a portal), so a panel that hides its overflow can't clip it, and it is placed by placeAnchoredMenu so it
-// stays inside the window.
+// A dropdown menu or popover drawn over the whole page, anchored to the button that opened it. Rendered in a portal
+// (top-layer safe even inside overflow-hidden panels), positioned by placeAnchoredMenu, and keyboard accessible.
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { placeAnchoredMenu, type MenuPlacement } from './menuPlacement';
@@ -10,7 +9,9 @@ export function AnchoredMenu({
   onClose,
   className,
   closeOnMouseLeave = false,
+  align = 'right',
   role,
+  ariaLabel,
   children,
 }: {
   anchorRef: RefObject<HTMLElement | null>;
@@ -18,7 +19,9 @@ export function AnchoredMenu({
   className?: string;
   /** Close when the pointer leaves the menu (the CRM export menus work this way). */
   closeOnMouseLeave?: boolean;
+  align?: 'left' | 'right';
   role?: string;
+  ariaLabel?: string;
   children: ReactNode;
 }) {
   const menuRef = useRef<HTMLDivElement>(null);
@@ -40,6 +43,9 @@ export function AnchoredMenu({
           r,
           { width: menu.offsetWidth, height: menu.offsetHeight },
           { width: window.innerWidth, height: window.innerHeight },
+          5,
+          8,
+          align,
         ),
       );
     };
@@ -50,7 +56,12 @@ export function AnchoredMenu({
       closeRef.current();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeRef.current();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeRef.current();
+        anchorRef.current?.focus();
+      }
     };
     // Follow the button when the page or a panel scrolls, but not when the menu's own list scrolls.
     const onScroll = (e: Event) => {
@@ -60,22 +71,24 @@ export function AnchoredMenu({
     };
     window.addEventListener('resize', update);
     window.addEventListener('scroll', onScroll, true);
-    window.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('keydown', onKey, true);
     return () => {
       window.removeEventListener('resize', update);
       window.removeEventListener('scroll', onScroll, true);
-      window.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('keydown', onKey, true);
     };
-  }, [anchorRef]);
+  }, [anchorRef, align]);
 
   return createPortal(
     <div
       ref={menuRef}
       role={role}
+      aria-label={ariaLabel}
       className={className}
       onMouseLeave={closeOnMouseLeave ? onClose : undefined}
+      onPointerDown={(e) => e.stopPropagation()}
       style={{
         position: 'fixed',
         right: 'auto',

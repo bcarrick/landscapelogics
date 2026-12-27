@@ -37,10 +37,10 @@ internal static class NativeThemes
     {
         ["dark"] = new(
             "dark", "Landscape Logics", ElementTheme.Dark,
-            Hex("#151619"), Hex("#1a1c20"), Hex("#1d1f23"), Hex("#25282e"), Hex("#2e323a"),
-            Hex("#30343b"), Hex("#3a3f48"),
-            Hex("#eef1f5"), Hex("#a5aeb9"), Hex("#6e7785"),
-            Hex("#325e4a"), Hex("#3f755c"), Hex("#a6cbb0"), Hex("#ffffff"), 8),
+            Hex("#131715"), Hex("#171c19"), Hex("#1b201d"), Hex("#232a26"), Hex("#2d3631"),
+            Hex("#2e3732"), Hex("#3d4942"),
+            Hex("#f0f4f1"), Hex("#aebbb3"), Hex("#89988f"),
+            Hex("#2e6b4f"), Hex("#3b8262"), Hex("#a4d9b6"), Hex("#ffffff"), 10),
         ["light"] = new(
             "light", "Daylight", ElementTheme.Light,
             Hex("#edf1f7"), Hex("#f9fbff"), Hex("#ffffff"), Hex("#f3f6fa"), Hex("#dee6f1"),

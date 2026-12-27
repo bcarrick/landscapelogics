@@ -31,7 +31,7 @@ import { copiedProjectCrm } from '../crm/types';
 import type { Project } from '../model/types';
 import { uid } from '../lib/random';
 import { Modal } from './Dialogs';
-import { Button, IconButton, TextInput } from './kit';
+import { Button, IconButton, TextInput, requestConfirm } from './kit';
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const when = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -118,9 +118,14 @@ export function VersionHistoryDialog({ onClose }: { onClose: () => void }) {
     }
   });
 
-  const restore = (v: DesignVersion, day?: HistoryDay) => {
+  const restore = async (v: DesignVersion, day?: HistoryDay) => {
     const what = day ? `how it was at the end of ${dayTitle(day.key).replace(/^(Today|Yesterday)$/, (t) => t.toLowerCase())} (last saved ${time(v.createdAt)})` : `the version from ${when(v.createdAt)}`;
-    if (!window.confirm(`Restore the design to ${what}?\n\nThe drawing, plants and settings go back to that point. The name, client, stage and activity log stay as they are. What's there now is kept as a version first, and Undo takes the restore back.`)) return;
+    const ok = await requestConfirm({
+      title: 'Restore design version?',
+      message: `Restore the design to ${what}? The drawing, plants and settings go back to that point while the name, client, stage and activity log stay as they are. What's there now is kept as a version first, and Undo reverses the restore.`,
+      confirmLabel: 'Restore version',
+    });
+    if (!ok) return;
     void run(day ? 'day' + day.key : v.id, async () => {
       await restoreInto(await loadVersionProject(v), v.createdAt);
       store.toast('Restored the design. Undo takes it back.', 'success');
@@ -128,8 +133,13 @@ export function VersionHistoryDialog({ onClose }: { onClose: () => void }) {
     });
   };
 
-  const restoreBackup = (b: { t: number; p: Project }) => {
-    if (!window.confirm(`Restore the design to this browser's backup from ${when(b.t)}?\n\nThe name, client, stage and activity log stay as they are, and Undo takes it back.`)) return;
+  const restoreBackup = async (b: { t: number; p: Project }) => {
+    const ok = await requestConfirm({
+      title: 'Restore browser backup?',
+      message: `Restore the design to this browser's backup from ${when(b.t)}? The name, client, stage and activity log stay as they are, and Undo reverses it.`,
+      confirmLabel: 'Restore backup',
+    });
+    if (!ok) return;
     void run('b' + b.t, async () => {
       await restoreInto({ ...b.p, id: project.id }, b.t);
       store.toast('Restored the backup. Undo takes it back.', 'success');
@@ -148,8 +158,14 @@ export function VersionHistoryDialog({ onClose }: { onClose: () => void }) {
     exportProjectFile({ ...p, name: `${p.name} ${new Date(v.createdAt).toISOString().slice(0, 10)}` });
   });
 
-  const remove = (v: DesignVersion) => {
-    if (!window.confirm(`Delete ${v.reason === 'change' ? 'the change' : 'the version'} from ${when(v.createdAt)}? It's removed from your account on every device.`)) return;
+  const remove = async (v: DesignVersion) => {
+    const ok = await requestConfirm({
+      title: v.reason === 'change' ? 'Delete change?' : 'Delete version?',
+      message: `Delete ${v.reason === 'change' ? 'the change' : 'the version'} from ${when(v.createdAt)}? It will be removed from your account on every device.`,
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
     void run(v.id + 'x', async () => {
       await deleteVersion(v);
       store.toast(v.reason === 'change' ? 'Deleted the change from the history' : 'Deleted the version', 'success');

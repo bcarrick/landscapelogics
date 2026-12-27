@@ -8,8 +8,12 @@ import { Editor } from './Editor';
 import { MobileEditor } from './MobileEditor';
 import { EditorBoundary, NoWebGL2, hasWebGL2 } from './EditorBoundary';
 import { useMobileLayout } from './device';
+import './appearance.css';
+import './modern.css';
 import './mobile.css';
+import { useStudioTheme } from './useStudioTheme';
 import { Dialogs } from './Dialogs';
+import { PromptHost } from './kit';
 import { PropertyCaptureHost } from '../gis/PropertyCaptureDialog';
 import { edition } from '@landscapelogics/edition';
 import { setAccountPrices } from '../data/smartData';
@@ -20,6 +24,7 @@ export function App() {
   const dirty = useStore((s) => s.dirty);
   const toasts = useStore((s) => s.toasts);
   const mobile = useMobileLayout();
+  useStudioTheme();
   useEffect(() => {
     store.set({ viewOnly: mobile });
     document.documentElement.classList.toggle('mobile', mobile);
@@ -82,6 +87,7 @@ export function App() {
           <PropertyCaptureHost />
         </>
       )}
+      <PromptHost />
       <div className="toasts">
         {toasts.map((t) => (
           <div key={t.id} className={'toast ' + t.kind} role="status">

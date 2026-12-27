@@ -4,12 +4,13 @@
 // built in memory and downloaded as a ZIP; the captured design can be opened straight into the editor.
 
 import { useEffect, useRef, useState } from 'react';
-import { Camera, Download, FileText, FolderOpen, MapPin, Search, X, CheckCircle2, Layers, AlertTriangle, Minus, Maximize2, Copy, Check } from 'lucide-react';
+import { Camera, Download, FileText, FolderOpen, MapPin, Search, X, CheckCircle2, Layers, AlertTriangle, Minus, Maximize2, Copy, Check, MoreHorizontal } from 'lucide-react';
 import { store, addObjects, useStore } from '../app/store';
 import { listProjects, openAndKeep, type ProjectMeta } from '../app/persistence';
 import { applyCaptureHandoff, type CaptureHandoff } from '../app/captureHandoff';
 import { edition } from '@landscapelogics/edition';
-import { Button, Row, Segmented, Toggle } from '../ui/kit';
+import { Button, Dialog, Row, Segmented, Toggle } from '../ui/kit';
+import { AnchoredMenu } from '../ui/AnchoredMenu';
 import {
   captureFolderFileCount,
   captureFolderFiles,
@@ -133,6 +134,8 @@ export function PropertyCaptureDialog({
   const [loadingLot, setLoadingLot] = useState(false);
   const [zipping, setZipping] = useState(false);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreBtnRef = useRef<HTMLButtonElement>(null);
   /** The finished capture being saved to the account (Site tab → Capture data lists it). */
   const [savedCaptureId, setSavedCaptureId] = useState<string | null>(null);
   // Landscape Logics for Windows saves captures into a folder on disk; the web keeps them in memory for a ZIP download.
@@ -488,56 +491,197 @@ export function PropertyCaptureDialog({
   }
 
   return (
-    <div className="modal-back" onPointerDown={(e) => e.target === e.currentTarget && phase !== 'running' && onClose()}>
-      <div className={'modal wide' + (phase === 'setup' ? '' : ' capture-modal')} style={{ maxWidth: phase === 'setup' ? 680 : 900 }}>
-        <div className="modal-head">
-          <Camera size={16} />
-          <span className="grow">Capture Property from Address</span>
-          {/* Which build is capturing: also written at the top of each capture's context.md. */}
+    <Dialog
+      title="Capture Property from Address"
+      icon={<Camera size={16} />}
+      size={phase === 'setup' ? 'lg' : 'xl'}
+      className={phase === 'setup' ? undefined : 'capture-modal'}
+      canClose={phase !== 'running'}
+      headerRight={
+        <>
           <span className="muted" style={{ fontSize: 11 }} title={generatorLabel(appBuild())}>
-            {appBuild()?.commit ?? 'dev build'}
+            {appBuild()?.commit ?? 'dev'}
           </span>
           {canMinimize && (
-            <button className="icon-btn" onClick={() => onMinimize(true)} aria-label="Minimize" title="Minimize: keep capturing in the corner while you work">
+            <button type="button" className="icon-btn" onClick={() => onMinimize(true)} aria-label="Minimize" title="Minimize: keep capturing in the corner while you work">
               <Minus size={16} />
             </button>
           )}
-          <button className="icon-btn" onClick={() => (phase === 'running' ? abortRef.current?.abort() : onClose())} aria-label="Close">
-            <X size={16} />
-          </button>
-        </div>
-
-        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {phase === 'setup' ? (
-            <>
-              <div className="tip" style={{ marginTop: 0 }}>
-                Collects top-down aerials (Esri &amp; USGS), building outlines &amp; addresses (USA Structures with OpenStreetMap fallback), county tax parcels &amp; assessor details, 1 m USGS 3DEP bare-earth terrain (with Terrarium fallback), a street map, optional Google Street View photos and 3D views, contact sheets, and a <code>context.md</code> with a prompt that builds the property in Landscape Logics through its MCP tools, plus a Landscape Logics design you can open right away. Everything downloads as one ZIP named after the address.
+        </>
+      }
+      onClose={() => (phase === 'running' ? abortRef.current?.abort() : onClose())}
+      foot={
+        phase === 'setup' ? (
+          <>
+            <Button onClick={onClose}>Cancel</Button>
+            <Button variant="primary" icon={<Camera size={14} />} disabled={!selectedMatch} onClick={startCapture}>
+              Start Capture
+            </Button>
+          </>
+        ) : phase === 'running' ? (
+          <>
+            {canMinimize && (
+              <Button icon={<Minus size={14} />} onClick={() => onMinimize(true)}>
+                Run in background
+              </Button>
+            )}
+            <span className="grow" />
+            <Button variant="danger" onClick={() => abortRef.current?.abort()}>
+              Cancel Capture
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button onClick={() => setPhase('setup')}>New Capture</Button>
+            {(lastReport || (outputFolder && isTauri()) || (design && selectedMatch)) && (
+              <div style={{ position: 'relative' }}>
+                <button
+                  ref={moreBtnRef}
+                  type="button"
+                  className="btn btn-default"
+                  aria-haspopup="menu"
+                  aria-expanded={moreOpen}
+                  onClick={() => setMoreOpen((v) => !v)}
+                >
+                  <MoreHorizontal size={14} />
+                  <span>More</span>
+                </button>
+                {moreOpen && (
+                  <AnchoredMenu anchorRef={moreBtnRef} align="left" className="assistants-menu" role="menu" onClose={() => setMoreOpen(false)}>
+                    {lastReport && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="assistants-menu-item"
+                        onClick={async () => {
+                          setMoreOpen(false);
+                          try {
+                            await navigator.clipboard.writeText(capturePrompt(lastReport));
+                            setCopiedPrompt(true);
+                            store.toast('Copied the AI build prompt to the clipboard', 'success');
+                            setTimeout(() => setCopiedPrompt(false), 2000);
+                          } catch {
+                            store.toast('Could not copy the prompt: open context.md in the capture folder', 'info');
+                          }
+                        }}
+                      >
+                        {copiedPrompt ? <Check size={14} /> : <Copy size={14} />}
+                        <span>{copiedPrompt ? 'Copied AI prompt' : 'Copy AI build prompt'}</span>
+                      </button>
+                    )}
+                    {design && selectedMatch && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="assistants-menu-item"
+                        disabled={loadingLot}
+                        onClick={() => {
+                          setMoreOpen(false);
+                          void loadIntoEditor();
+                        }}
+                      >
+                        <Layers size={14} />
+                        <span>{loadingLot ? 'Loading lot…' : 'Load aerial & lot into current design'}</span>
+                      </button>
+                    )}
+                    {outputFolder && isTauri() && (
+                      <>
+                        <div className="ctx-sep" role="separator" />
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="assistants-menu-item"
+                          onClick={() => {
+                            setMoreOpen(false);
+                            void openInExplorerNative(`${outputFolder}\\context.md`);
+                          }}
+                        >
+                          <FolderOpen size={14} />
+                          <span>Open capture folder</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="assistants-menu-item"
+                          onClick={() => {
+                            setMoreOpen(false);
+                            void openPathDefaultNative(`${outputFolder}\\context.md`);
+                          }}
+                        >
+                          <FileText size={14} />
+                          <span>Open context.md</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="assistants-menu-item"
+                          onClick={() => {
+                            setMoreOpen(false);
+                            void openPathDefaultNative(`${outputFolder}\\${CAPTURE_LOG_MD}`);
+                          }}
+                        >
+                          <FileText size={14} />
+                          <span>Open capture log</span>
+                        </button>
+                      </>
+                    )}
+                  </AnchoredMenu>
+                )}
               </div>
+            )}
+            <span className="grow" />
+            {outputFolder && captureFolderFileCount(outputFolder) > 0 && (
+              <Button icon={<Download size={14} />} disabled={zipping} onClick={downloadZip}>
+                {zipping ? 'Zipping…' : 'Download ZIP'}
+              </Button>
+            )}
+            {design ? (
+              <Button variant="primary" icon={<Layers size={14} />} onClick={openDesign}>
+                Open in Landscape Logics
+              </Button>
+            ) : selectedMatch ? (
+              <Button variant="primary" icon={<Layers size={14} />} disabled={loadingLot} onClick={loadIntoEditor}>
+                {loadingLot ? 'Loading…' : 'Load Lot into Editor'}
+              </Button>
+            ) : (
+              <Button variant="primary" onClick={onClose}>
+                Done
+              </Button>
+            )}
+          </>
+        )
+      }
+    >
+      {phase === 'setup' ? (
+        <>
+          <div className="tip" style={{ marginTop: 0 }}>
+            Search a client&apos;s address and confirm the house on the aerial to build a ready-to-edit 3D property with terrain, lot lines, aerials, Street View, and an AI build prompt.
+          </div>
 
-              <form
-                style={{ display: 'flex', gap: 8 }}
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void doSearch();
+          <form
+            style={{ display: 'flex', gap: 8 }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              void doSearch();
+            }}
+          >
+            <div style={{ flex: 1 }}>
+              <input
+                className="input"
+                aria-label="Property address or coordinates"
+                value={address}
+                onFocus={() => {
+                  if (!selectedMatch && !searching && addressMode === 'paused') setAddressMode('typing');
                 }}
-              >
-                <div style={{ flex: 1 }}>
-                  <input
-                    className="input"
-                    aria-label="Property address or coordinates"
-                    value={address}
-                    onFocus={() => {
-                      if (!selectedMatch && !searching && addressMode === 'paused') setAddressMode('typing');
-                    }}
-                    onChange={(event) => changeAddress(event.target.value)}
-                    placeholder="Street address, city, state or ZIP"
-                    autoComplete="off"
-                  />
-                </div>
-                <Button type="submit" variant="primary" icon={<Search size={14} />} disabled={searching || !address.trim()}>
-                  {searching ? 'Searching…' : 'Search'}
-                </Button>
-              </form>
+                onChange={(event) => changeAddress(event.target.value)}
+                placeholder="Street address, city, state or ZIP"
+                autoComplete="off"
+              />
+            </div>
+            <Button type="submit" variant="primary" icon={<Search size={14} />} disabled={searching || !address.trim()}>
+              {searching ? 'Searching…' : 'Search'}
+            </Button>
+          </form>
 
               {(savedMatches.length > 0 || publicSuggestions.length > 0) && (
                 <div role="group" aria-label="Address suggestions" style={{ display: 'grid', gap: 4, maxHeight: 220, overflowY: 'auto' }}>
@@ -617,7 +761,7 @@ export function PropertyCaptureDialog({
                 />
               )}
 
-              <Row label="Coverage">
+              <Row label="Detail level">
                 <Segmented<CoverageLevel>
                   value={options.coverage}
                   onChange={(v) => setOptions({ ...options, coverage: v })}
@@ -629,57 +773,65 @@ export function PropertyCaptureDialog({
                 />
               </Row>
 
-              <Row label="Site & records">
-                <Toggle
-                  value={options.siteInfo}
-                  onChange={(v) => setOptions({ ...options, siteInfo: v })}
-                  label="USA Structures & OSM outline, county parcel & 3DEP 1 m slope"
-                />
-              </Row>
-              {isTauri() && (
-                <Row label="USGS LiDAR (US)">
-                  <Toggle
-                    value={Boolean(options.lidar)}
-                    onChange={(v) => setOptions({ ...options, lidar: v })}
-                    label="Roof heights/planes, trees, .ply point cloud & 1 m .obj mesh (sets up Python once)"
-                  />
-                </Row>
-              )}
-              <Row label="Esri aerials">
-                <Toggle value={options.aerial} onChange={(v) => setOptions({ ...options, aerial: v })} label="Top-down, annotated (outlines/lot/scale), close-up" />
-              </Row>
-              <Row label="USGS aerial">
-                <Toggle value={options.usgsAerial} onChange={(v) => setOptions({ ...options, usgsAerial: v })} label="Public-domain US orthoimagery" />
-              </Row>
-              <Row label="Street map">
-                <Toggle value={options.osmMap} onChange={(v) => setOptions({ ...options, osmMap: v })} label="300 m OpenStreetMap context map" />
-              </Row>
-              <Row label="Street View">
-                <Toggle
-                  value={options.streetView}
-                  onChange={(v) => setOptions({ ...options, streetView: v })}
-                  label={signedIn ? 'Google Street View' : 'Google Street View (sign in with Google to use)'}
-                />
-              </Row>
-              <Row label="Google Satellite">
-                <Toggle
-                  value={options.googleSatellite}
-                  onChange={(v) => setOptions({ ...options, googleSatellite: v })}
-                  label={signedIn ? 'Google Static Satellite zoom 19' : 'Google Static Satellite zoom 19 (sign in with Google to use)'}
-                />
-              </Row>
-
-              <Row label="Google 3D views">
-                <Toggle
-                  value={Boolean(options.google3d)}
-                  onChange={(v) => setOptions({ ...options, google3d: v })}
-                  label={
-                    signedIn
-                      ? 'Photorealistic 3D around the lot: landscape, yard, then house'
-                      : 'Photorealistic 3D around the lot: landscape, yard, then house (sign in with Google to use)'
-                  }
-                />
-              </Row>
+              <details className="more-opts capture-sources-details">
+                <summary>
+                  Data sources ({[
+                    options.siteInfo && 'Parcels & 3DEP',
+                    options.aerial && 'Aerials',
+                    options.streetView && signedIn && 'Street View',
+                    options.google3d && signedIn && '3D views',
+                    options.lidar && isTauri() && 'LiDAR',
+                  ].filter(Boolean).join(' · ') || 'Custom'})
+                </summary>
+                <div className="more-body">
+                  <Row label="Site & records">
+                    <Toggle
+                      value={options.siteInfo}
+                      onChange={(v) => setOptions({ ...options, siteInfo: v })}
+                      label="Building outline, county parcel & 1 m elevation"
+                    />
+                  </Row>
+                  {isTauri() && (
+                    <Row label="USGS LiDAR (US)">
+                      <Toggle
+                        value={Boolean(options.lidar)}
+                        onChange={(v) => setOptions({ ...options, lidar: v })}
+                        label="Roof heights/planes, trees & 1 m mesh (desktop)"
+                      />
+                    </Row>
+                  )}
+                  <Row label="Esri aerials">
+                    <Toggle value={options.aerial} onChange={(v) => setOptions({ ...options, aerial: v })} label="Top-down, annotated & close-up" />
+                  </Row>
+                  <Row label="USGS aerial">
+                    <Toggle value={options.usgsAerial} onChange={(v) => setOptions({ ...options, usgsAerial: v })} label="Public-domain US orthoimagery" />
+                  </Row>
+                  <Row label="Street map">
+                    <Toggle value={options.osmMap} onChange={(v) => setOptions({ ...options, osmMap: v })} label="300 m OpenStreetMap context map" />
+                  </Row>
+                  <Row label="Street View">
+                    <Toggle
+                      value={options.streetView}
+                      onChange={(v) => setOptions({ ...options, streetView: v })}
+                      label={signedIn ? 'Google Street View' : 'Google Street View (sign in required)'}
+                    />
+                  </Row>
+                  <Row label="Google Satellite">
+                    <Toggle
+                      value={options.googleSatellite}
+                      onChange={(v) => setOptions({ ...options, googleSatellite: v })}
+                      label={signedIn ? 'High-zoom Google satellite' : 'High-zoom Google satellite (sign in required)'}
+                    />
+                  </Row>
+                  <Row label="Google 3D views">
+                    <Toggle
+                      value={Boolean(options.google3d)}
+                      onChange={(v) => setOptions({ ...options, google3d: v })}
+                      label={signedIn ? 'Photorealistic 3D orbit views' : 'Photorealistic 3D views (sign in required)'}
+                    />
+                  </Row>
+                </div>
+              </details>
 
               {!signedIn && (options.streetView || options.googleSatellite || options.google3d) && (
                 <div className="tip" style={{ marginTop: -4 }}>
@@ -809,72 +961,6 @@ export function PropertyCaptureDialog({
 
             </CaptureProgressView>
           )}
-        </div>
-
-        <div className="modal-foot">
-          {phase === 'setup' ? (
-            <>
-              <Button onClick={onClose}>Close</Button>
-              <Button variant="primary" icon={<Camera size={14} />} disabled={!selectedMatch} onClick={startCapture}>
-                Start Capture
-              </Button>
-            </>
-          ) : phase === 'running' ? (
-            <Button onClick={() => abortRef.current?.abort()}>Cancel Capture</Button>
-          ) : (
-            <>
-              <Button onClick={() => setPhase('setup')}>New Capture</Button>
-              {lastReport && (
-                <Button
-                  icon={copiedPrompt ? <Check size={14} /> : <Copy size={14} />}
-                  title="The prompt that builds this property in Landscape Logics from the capture"
-                  onClick={async () => {
-                    try {
-                      await navigator.clipboard.writeText(capturePrompt(lastReport));
-                      setCopiedPrompt(true);
-                      store.toast('Copied the capture prompt to the clipboard', 'success');
-                      setTimeout(() => setCopiedPrompt(false), 2000);
-                    } catch {
-                      store.toast('Could not copy the prompt: open context.md in the capture folder', 'info');
-                    }
-                  }}
-                >
-                  {copiedPrompt ? 'Copied' : 'Copy Prompt'}
-                </Button>
-              )}
-              {outputFolder && isTauri() && (
-                <>
-                  <Button icon={<FolderOpen size={14} />} onClick={() => void openInExplorerNative(`${outputFolder}\\context.md`)}>
-                    Open Folder
-                  </Button>
-                  <Button icon={<FileText size={14} />} onClick={() => void openPathDefaultNative(`${outputFolder}\\context.md`)}>
-                    Open context.md
-                  </Button>
-                  <Button icon={<FileText size={14} />} onClick={() => void openPathDefaultNative(`${outputFolder}\\${CAPTURE_LOG_MD}`)}>
-                    Open capture log
-                  </Button>
-                </>
-              )}
-              {outputFolder && captureFolderFileCount(outputFolder) > 0 && (
-                <Button icon={<Download size={14} />} disabled={zipping} onClick={downloadZip}>
-                  {zipping ? 'Zipping…' : 'Download ZIP'}
-                </Button>
-              )}
-              {design && (
-                <Button variant="primary" icon={<Layers size={14} />} onClick={openDesign}>
-                  Open in Landscape Logics
-                </Button>
-              )}
-              {selectedMatch && (
-                <Button variant={design ? undefined : 'primary'} icon={<Layers size={14} />} disabled={loadingLot} onClick={loadIntoEditor}>
-                  {loadingLot ? 'Loading…' : 'Load Lot into Editor'}
-                </Button>
-              )}
-              <Button onClick={onClose}>Done</Button>
-            </>
-          )}
-        </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }

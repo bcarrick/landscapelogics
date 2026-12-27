@@ -1,7 +1,6 @@
 // Left Mac-style Library sidebar: Draw palette, Plants, Objects, and Materials.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Search,
   Trash2,
   MousePointer2,
   Check,
@@ -39,6 +38,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Route,
+  Filter,
 } from 'lucide-react';
 import { store, useStore, addObjects, type ToolId, type CreateSpec } from '../app/store';
 import { startDrawing, startPlacing } from '../app/tools';
@@ -49,7 +49,8 @@ import { listTemplates, deleteTemplate, onTemplatesChange } from '../app/templat
 import { newIrrigationPipe, newSprinkler, newIrrigationValve } from '../model/defaults';
 import { pickFile, readFileAsDataURL } from '../app/persistence';
 import { uid } from '../lib/random';
-import { MaterialBrowser, cx, Select, Toggle, Slider, Button } from './kit';
+import { MaterialBrowser, cx, Select, Toggle, Slider, Button, Section, SearchInput, EmptyState, requestConfirm, requestPrompt } from './kit';
+import { useFeature } from '../app/featureState';
 import { fmtLen } from '../lib/units';
 
 export function Thumb(p: { kind: 'item' | 'plant'; id: string; size?: number }) {
@@ -97,14 +98,21 @@ function useVisible<T extends HTMLElement>(): [React.RefObject<T | null>, boolea
 }
 
 function Card(p: { kind: 'item' | 'plant'; id: string; title: string; sub?: string; badge?: string; active: boolean; onClick: () => void }) {
-  const [ref, vis] = useVisible<HTMLDivElement>();
+  const [ref, vis] = useVisible<HTMLButtonElement>();
   return (
-    <div ref={ref} className={cx('lib-card', p.active && 'active')} onClick={p.onClick} title={p.title + (p.sub ? ` (${p.sub})` : '')}>
+    <button
+      ref={ref}
+      type="button"
+      className={cx('lib-card lib-card-btn', p.active && 'active')}
+      aria-pressed={p.active}
+      onClick={p.onClick}
+      title={p.title + (p.sub ? ` (${p.sub})` : '')}
+    >
       <div className="lib-thumb">{vis && <Thumb kind={p.kind} id={p.id} />}</div>
       <span>{p.title}</span>
       {p.sub && <span className="lib-sub">{p.sub}</span>}
       {p.badge && <span className="zone-badge">{p.badge}</span>}
-    </div>
+    </button>
   );
 }
 
@@ -190,6 +198,7 @@ function DrawPalette() {
   const tool = useStore((s) => s.tool);
   const create = useStore((s) => s.create);
   const brush = useStore((s) => s.materialBrush);
+  const construction = useFeature('construction');
 
   const isSelect = tool === 'select' && !brush;
   const sameCreate = (spec: CreateSpec) =>
@@ -236,203 +245,203 @@ function DrawPalette() {
   };
 
   return (
-    <div className="draw-scroll">
-      <button
-        className={cx('select-pill', isSelect && 'active')}
-        onClick={() => {
-          store.set({ tool: 'select', create: null, placing: null, materialBrush: null });
-        }}
-      >
-        <MousePointer2 size={15} />
-        <span>Select and Move</span>
-        {isSelect && (
-          <span className="check-dot">
-            <Check size={11} strokeWidth={3} />
-          </span>
-        )}
-      </button>
+    <>
+      <div className="draw-pinned">
+        <button
+          className={cx('select-pill', isSelect && 'active')}
+          onClick={() => {
+            store.set({ tool: 'select', create: null, placing: null, materialBrush: null });
+          }}
+        >
+          <MousePointer2 size={15} />
+          <span>Select and Move</span>
+          {isSelect && (
+            <span className="check-dot">
+              <Check size={11} strokeWidth={3} />
+            </span>
+          )}
+        </button>
 
-      {create && (
-        <div className="draw-mode-strip" title="Shape drawing mode">
-          {DRAW_MODES.filter((m) => create.closed || !m.closedOnly).map((m) => (
-            <button
-              key={m.tool}
-              className={cx(tool === m.tool && 'active')}
-              onClick={() => startDrawing(m.tool, create)}
-            >
-              {m.label}
-            </button>
-          ))}
-        </div>
-      )}
-
-      <div>
-        <div className="palette-group-label">Shapes</div>
-        <div className="shape-grid">
-          {SHAPE_CARDS.map((s) => (
-            <button
-              key={s.id}
-              className={cx('shape-card', sameCreate(s.create) && tool !== 'select' && 'active')}
-              onClick={() => pickShape(s)}
-            >
-              {s.icon}
-              <span>{s.label}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div>
-        <div className="palette-group-label">Transportation</div>
-        <div className="tool-list">
-          <button className={cx('tool-row', tool === 'road' && 'active')} title="Click along the road's centerline; double-click or press Enter to finish" onClick={() => pickTool('road')}>
-            <Route size={15} />
-            <span>Road Centerline</span>
-          </button>
-        </div>
-      </div>
-      <div>
-        <div className="palette-group-label">Boundaries</div>
-        <div className="tool-list">
-          {(
-            [
-              ['wall', 'Wall', <BrickWall size={15} />],
-              ['retaining', 'Retaining Wall', <Shield size={15} />],
-              ['fence', 'Fence', <Fence size={15} />],
-              ['hedge', 'Hedge', <Trees size={15} />],
-              ['railing', 'Railing', <Layers size={15} />],
-            ] as [string, string, React.ReactNode][]
-          ).map(([kind, label, icon]) => {
-            const spec: CreateSpec = { type: 'wall', kind, closed: false };
-            return (
+        {create && (
+          <div className="draw-mode-strip" title="Shape drawing mode">
+            {DRAW_MODES.filter((m) => create.closed || !m.closedOnly).map((m) => (
               <button
-                key={kind}
-                className={cx('tool-row', sameCreate(spec) && tool !== 'select' && 'active')}
-                onClick={() => pickTool('line', spec, { wallKind: kind })}
+                key={m.tool}
+                className={cx(tool === m.tool && 'active')}
+                onClick={() => startDrawing(m.tool, create)}
               >
-                {icon}
-                <span>{label}</span>
+                {m.label}
               </button>
-            );
-          })}
-          <button
-            className={cx('tool-row', create?.type === 'propertyLine' && tool !== 'select' && 'active')}
-            onClick={() => pickTool('line', { type: 'propertyLine', closed: true })}
-          >
-            <PenLine size={15} />
-            <span>Property Line</span>
-          </button>
-        </div>
+            ))}
+          </div>
+        )}
       </div>
 
-      <div>
-        <div className="palette-group-label">Openings &amp; Details</div>
-        <div className="tool-list">
-          <button className={cx('tool-row', tool === 'opening' && 'active')} onClick={() => pickTool('opening')}>
-            <DoorOpen size={15} />
-            <span>Door / Window on House</span>
-          </button>
-          <button className={cx('tool-row', tool === 'gate' && 'active')} onClick={() => pickTool('gate')}>
-            <Fence size={15} />
-            <span>Gate on Wall / Fence</span>
-          </button>
-          <button className={cx('tool-row', tool === 'stairs' && 'active')} onClick={() => pickTool('stairs')}>
-            <Footprints size={15} />
-            <span>Steps / Stairs</span>
-          </button>
-          <button className={cx('tool-row', tool === 'deck-stair' && 'active')} onClick={() => pickTool('deck-stair')}>
-            <Layers size={15} />
-            <span>Deck Stairs</span>
-          </button>
-          <button className={cx('tool-row', tool === 'carve' && 'active')} onClick={() => pickTool('carve')}>
-            <Scissors size={15} />
-            <span>Carve Cutout</span>
-          </button>
-        </div>
-      </div>
+      <div className="draw-scroll draw-sections">
+        <Section id="draw-shapes" title="Shapes" defaultOpen={true}>
+          <div className="shape-grid">
+            {SHAPE_CARDS.map((s) => (
+              <button
+                key={s.id}
+                className={cx('shape-card', sameCreate(s.create) && tool !== 'select' && 'active')}
+                onClick={() => pickShape(s)}
+              >
+                {s.icon}
+                <span>{s.label}</span>
+              </button>
+            ))}
+          </div>
+        </Section>
 
-      <div>
-        <div className="palette-group-label">Terrain</div>
-        <div className="tool-list">
-          <button className={cx('tool-row', tool === 'terrain-raise' && 'active')} onClick={() => pickTool('terrain-raise')}>
-            <ArrowUpCircle size={15} />
-            <span>Raise</span>
-          </button>
-          <button className={cx('tool-row', tool === 'terrain-lower' && 'active')} onClick={() => pickTool('terrain-lower')}>
-            <ArrowDownCircle size={15} />
-            <span>Lower</span>
-          </button>
-          <button className={cx('tool-row', tool === 'terrain-smooth' && 'active')} onClick={() => pickTool('terrain-smooth')}>
-            <Waves size={15} />
-            <span>Smooth</span>
-          </button>
-          <button className={cx('tool-row', tool === 'terrain-flatten' && 'active')} onClick={() => pickTool('terrain-flatten')}>
-            <MinusCircle size={15} />
-            <span>Flatten</span>
-          </button>
-          <button
-            className={cx('tool-row', tool === 'terrain-paint' && 'active')}
-            onClick={() => pickTool('terrain-paint', null, { paintErase: false })}
-          >
-            <Paintbrush size={15} />
-            <span>Paint Ground Cover</span>
-          </button>
-          <button className={cx('tool-row', tool === 'terrain-point' && 'active')} onClick={() => pickTool('terrain-point')}>
-            <MapPin size={15} />
-            <span>Elevation Point</span>
-          </button>
-          <button
-            className={cx('tool-row', create?.type === 'terrainLine' && tool !== 'select' && 'active')}
-            onClick={() => pickTool('line', { type: 'terrainLine', closed: false })}
-          >
-            <Spline size={15} />
-            <span>Terrain Line</span>
-          </button>
-        </div>
-      </div>
+        <Section id="draw-boundaries" title="Boundaries & Roads" defaultOpen={true}>
+          <div className="tool-list">
+            {(
+              [
+                ['wall', 'Wall', <BrickWall size={15} />],
+                ['retaining', 'Retaining Wall', <Shield size={15} />],
+                ['fence', 'Fence', <Fence size={15} />],
+                ['hedge', 'Hedge', <Trees size={15} />],
+                ['railing', 'Railing', <Layers size={15} />],
+              ] as [string, string, React.ReactNode][]
+            ).map(([kind, label, icon]) => {
+              const spec: CreateSpec = { type: 'wall', kind, closed: false };
+              return (
+                <button
+                  key={kind}
+                  className={cx('tool-row', sameCreate(spec) && tool !== 'select' && 'active')}
+                  onClick={() => pickTool('line', spec, { wallKind: kind })}
+                >
+                  {icon}
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+            <button
+              className={cx('tool-row', create?.type === 'propertyLine' && tool !== 'select' && 'active')}
+              onClick={() => pickTool('line', { type: 'propertyLine', closed: true })}
+            >
+              <PenLine size={15} />
+              <span>Property Line</span>
+            </button>
+            <button
+              className={cx('tool-row', tool === 'road' && 'active')}
+              title="Click along the road's centerline; double-click or press Enter to finish"
+              onClick={() => pickTool('road')}
+            >
+              <Route size={15} />
+              <span>Road Centerline</span>
+            </button>
+          </div>
+        </Section>
 
-      <div>
-        <div className="palette-group-label">Construction &amp; Irrigation</div>
-        <div className="tool-list">
-          <button className={cx('tool-row', tool === 'markup-line' && 'active')} onClick={() => pickTool('markup-line')}>
-            <Cable size={15} />
-            <span>Utility Line</span>
-          </button>
-          <button className={cx('tool-row', tool === 'dimension' && 'active')} onClick={() => pickTool('dimension')}>
-            <Ruler size={15} />
-            <span>Dimension</span>
-          </button>
-          <button className={cx('tool-row', tool === 'text' && 'active')} onClick={() => pickTool('text')}>
-            <Type size={15} />
-            <span>Text</span>
-          </button>
-          <button className={cx('tool-row', tool === 'callout' && 'active')} onClick={() => pickTool('callout')}>
-            <MessageSquare size={15} />
-            <span>Callout</span>
-          </button>
-          <button className={cx('tool-row', tool === 'section' && 'active')} onClick={() => pickTool('section')}>
-            <Scissors size={15} />
-            <span>Cross Section</span>
-          </button>
-          <button className={cx('tool-row', tool === 'measure' && 'active')} onClick={() => pickTool('measure')}>
-            <Ruler size={15} />
-            <span>Measure Distance</span>
-          </button>
-          <button className="tool-row" onClick={() => addQuickIrrigation('pipe')}>
-            <Spline size={15} />
-            <span>+ Irrigation Pipe</span>
-          </button>
-          <button className="tool-row" onClick={() => addQuickIrrigation('sprinkler')}>
-            <Droplets size={15} />
-            <span>+ Sprinkler Head</span>
-          </button>
-          <button className="tool-row" onClick={() => addQuickIrrigation('valve')}>
-            <SlidersHorizontal size={15} />
-            <span>+ Irrigation Valve</span>
-          </button>
-        </div>
+        <Section id="draw-openings" title="Openings & Details" defaultOpen={false}>
+          <div className="tool-list">
+            <button className={cx('tool-row', tool === 'opening' && 'active')} onClick={() => pickTool('opening')}>
+              <DoorOpen size={15} />
+              <span>Door / Window on House</span>
+            </button>
+            <button className={cx('tool-row', tool === 'gate' && 'active')} onClick={() => pickTool('gate')}>
+              <Fence size={15} />
+              <span>Gate on Wall / Fence</span>
+            </button>
+            <button className={cx('tool-row', tool === 'stairs' && 'active')} onClick={() => pickTool('stairs')}>
+              <Footprints size={15} />
+              <span>Steps / Stairs</span>
+            </button>
+            <button className={cx('tool-row', tool === 'deck-stair' && 'active')} onClick={() => pickTool('deck-stair')}>
+              <Layers size={15} />
+              <span>Deck Stairs</span>
+            </button>
+            <button className={cx('tool-row', tool === 'carve' && 'active')} onClick={() => pickTool('carve')}>
+              <Scissors size={15} />
+              <span>Carve Cutout</span>
+            </button>
+          </div>
+        </Section>
+
+        <Section id="draw-terrain" title="Terrain" defaultOpen={false}>
+          <div className="tool-list">
+            <button className={cx('tool-row', tool === 'terrain-raise' && 'active')} onClick={() => pickTool('terrain-raise')}>
+              <ArrowUpCircle size={15} />
+              <span>Raise</span>
+            </button>
+            <button className={cx('tool-row', tool === 'terrain-lower' && 'active')} onClick={() => pickTool('terrain-lower')}>
+              <ArrowDownCircle size={15} />
+              <span>Lower</span>
+            </button>
+            <button className={cx('tool-row', tool === 'terrain-smooth' && 'active')} onClick={() => pickTool('terrain-smooth')}>
+              <Waves size={15} />
+              <span>Smooth</span>
+            </button>
+            <button className={cx('tool-row', tool === 'terrain-flatten' && 'active')} onClick={() => pickTool('terrain-flatten')}>
+              <MinusCircle size={15} />
+              <span>Flatten</span>
+            </button>
+            <button
+              className={cx('tool-row', tool === 'terrain-paint' && 'active')}
+              onClick={() => pickTool('terrain-paint', null, { paintErase: false })}
+            >
+              <Paintbrush size={15} />
+              <span>Paint Ground Cover</span>
+            </button>
+            <button className={cx('tool-row', tool === 'terrain-point' && 'active')} onClick={() => pickTool('terrain-point')}>
+              <MapPin size={15} />
+              <span>Elevation Point</span>
+            </button>
+            <button
+              className={cx('tool-row', create?.type === 'terrainLine' && tool !== 'select' && 'active')}
+              onClick={() => pickTool('line', { type: 'terrainLine', closed: false })}
+            >
+              <Spline size={15} />
+              <span>Terrain Line</span>
+            </button>
+          </div>
+        </Section>
+
+        {construction && (
+          <Section id="draw-construction" title="Construction & Irrigation" defaultOpen={false}>
+            <div className="tool-list">
+              <button className={cx('tool-row', tool === 'markup-line' && 'active')} onClick={() => pickTool('markup-line')}>
+                <Cable size={15} />
+                <span>Utility Line</span>
+              </button>
+              <button className={cx('tool-row', tool === 'dimension' && 'active')} onClick={() => pickTool('dimension')}>
+                <Ruler size={15} />
+                <span>Dimension</span>
+              </button>
+              <button className={cx('tool-row', tool === 'text' && 'active')} onClick={() => pickTool('text')}>
+                <Type size={15} />
+                <span>Text</span>
+              </button>
+              <button className={cx('tool-row', tool === 'callout' && 'active')} onClick={() => pickTool('callout')}>
+                <MessageSquare size={15} />
+                <span>Callout</span>
+              </button>
+              <button className={cx('tool-row', tool === 'section' && 'active')} onClick={() => pickTool('section')}>
+                <Scissors size={15} />
+                <span>Cross Section</span>
+              </button>
+              <button className={cx('tool-row', tool === 'measure' && 'active')} onClick={() => pickTool('measure')}>
+                <Ruler size={15} />
+                <span>Measure Distance</span>
+              </button>
+              <button className="tool-row" onClick={() => addQuickIrrigation('pipe')}>
+                <Spline size={15} />
+                <span>+ Irrigation Pipe</span>
+              </button>
+              <button className="tool-row" onClick={() => addQuickIrrigation('sprinkler')}>
+                <Droplets size={15} />
+                <span>+ Sprinkler Head</span>
+              </button>
+              <button className="tool-row" onClick={() => addQuickIrrigation('valve')}>
+                <SlidersHorizontal size={15} />
+                <span>+ Irrigation Valve</span>
+              </button>
+            </div>
+          </Section>
+        )}
       </div>
-    </div>
+    </>
   );
 }
 
@@ -441,6 +450,7 @@ function PlantsLibrary() {
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
   const [onlyUsed, setOnlyUsed] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
   const placing = useStore((s) => s.placing);
   const zone = useStore((s) => s.project.site.zone);
   const zoneFilter = useStore((s) => s.project.plantZoneFilter);
@@ -463,56 +473,72 @@ function PlantsLibrary() {
     );
   }, [q, cat, zone, zoneFilter, onlyUsed, usedSpecies]);
   const cats = [...new Set(PLANTS.map((p) => p.category))];
+  const activeFilterCount = (cat ? 1 : 0) + (zoneFilter && zone ? 1 : 0) + (onlyUsed ? 1 : 0);
   return (
     <>
-      <div className="lib-search">
-        <Search size={14} color="#6e7785" />
-        <input className="input" placeholder={`Search ${PLANTS.length} plants & trees…`} value={q} onChange={(e) => setQ(e.target.value)} />
-      </div>
-      <div className="lib-quick-tools">
-        <Button
-          small
-          variant="primary"
-          className="grow"
-          icon={<Sparkles size={12} />}
-          onClick={() => store.set({ dialog: { kind: 'auto-populate', data: { objectId: store.get().selection[0] } } })}
-        >
-          Auto-Fill Bed…
-        </Button>
-        <Button
-          small
-          icon={<Route size={12} />}
-          onClick={() => store.set({ dialog: { kind: 'space-along-path', data: { objectId: store.get().selection[0] } } })}
-          title="Space plants or lights evenly along a path or edge"
-        >
-          Along Path…
-        </Button>
-      </div>
-      <div className="section-body" style={{ paddingTop: 8, paddingBottom: 8, borderBottom: '1px solid var(--border)' }}>
-        <div className="row">
-          <span className="row-label">Category</span>
-          <Select value={cat} onChange={setCat} options={[{ value: '', label: 'All plants' }, ...cats.map((c) => ({ value: c, label: PLANT_CATEGORY_LABELS[c] }))]} />
+      <div className="plants-toolbar">
+        <SearchInput
+          ariaLabel="Search plants"
+          placeholder={`Search ${PLANTS.length} plants & trees…`}
+          value={q}
+          onChange={setQ}
+        />
+        <div className="plants-quick-row">
+          <Button
+            small
+            variant="primary"
+            className="grow"
+            icon={<Sparkles size={12} />}
+            onClick={() => store.set({ dialog: { kind: 'auto-populate', data: { objectId: store.get().selection[0] } } })}
+          >
+            Auto-Fill
+          </Button>
+          <Button
+            small
+            icon={<Route size={12} />}
+            onClick={() => store.set({ dialog: { kind: 'space-along-path', data: { objectId: store.get().selection[0] } } })}
+            title="Space plants or lights evenly along a path or edge"
+          >
+            Along Path
+          </Button>
+          <Button
+            small
+            active={showFilters || activeFilterCount > 0}
+            icon={<Filter size={12} />}
+            onClick={() => setShowFilters((v) => !v)}
+            title="Plant category, USDA zone, and container size options"
+          >
+            {activeFilterCount > 0 ? activeFilterCount : ''}
+          </Button>
         </div>
-        <div className="row">
-          <span className="row-label">Zone filter</span>
-          <span className="row-ctl">
-            <Toggle value={zoneFilter} onChange={(v) => store.update((p) => void (p.plantZoneFilter = v))} label={zone ? `USDA ${zone}` : 'Set in Site'} />
-          </span>
-        </div>
-        <div className="row">
-          <span className="row-label">Used only</span>
-          <span className="row-ctl">
-            <Toggle value={onlyUsed} onChange={setOnlyUsed} label={`In plan (${usedSpecies.size})`} />
-          </span>
-        </div>
-        <div className="row">
-          <span className="row-label">Container</span>
-          <Select value={container} onChange={(v) => store.set((s) => ({ toolOpts: { ...s.toolOpts, container: v } }))} options={CONTAINER_SIZES.map((c) => ({ value: c.id, label: c.label }))} />
-        </div>
-        <div className="row">
-          <span className="row-label">Size</span>
-          <Slider value={scale} min={0.15} max={1.5} step={0.05} format={(v) => (v >= 0.99 && v <= 1.01 ? 'mature' : Math.round(v * 100) + '%')} onChange={(v) => store.set((s) => ({ toolOpts: { ...s.toolOpts, plantScale: v } }))} />
-        </div>
+        {showFilters && (
+          <div className="plants-filter-panel">
+            <div className="row">
+              <span className="row-label">Category</span>
+              <Select value={cat} onChange={setCat} options={[{ value: '', label: 'All plants' }, ...cats.map((c) => ({ value: c, label: PLANT_CATEGORY_LABELS[c] }))]} />
+            </div>
+            <div className="row">
+              <span className="row-label">Zone filter</span>
+              <span className="row-ctl">
+                <Toggle value={zoneFilter} onChange={(v) => store.update((p) => void (p.plantZoneFilter = v))} label={zone ? `USDA ${zone}` : 'Set in Site'} />
+              </span>
+            </div>
+            <div className="row">
+              <span className="row-label">Used only</span>
+              <span className="row-ctl">
+                <Toggle value={onlyUsed} onChange={setOnlyUsed} label={`In plan (${usedSpecies.size})`} />
+              </span>
+            </div>
+            <div className="row">
+              <span className="row-label">Container</span>
+              <Select value={container} onChange={(v) => store.set((s) => ({ toolOpts: { ...s.toolOpts, container: v } }))} options={CONTAINER_SIZES.map((c) => ({ value: c.id, label: c.label }))} />
+            </div>
+            <div className="row">
+              <span className="row-label">Size</span>
+              <Slider value={scale} min={0.15} max={1.5} step={0.05} format={(v) => (v >= 0.99 && v <= 1.01 ? 'mature' : Math.round(v * 100) + '%')} onChange={(v) => store.set((s) => ({ toolOpts: { ...s.toolOpts, plantScale: v } }))} />
+            </div>
+          </div>
+        )}
       </div>
       <div className="lib-body">
         <div className="lib-grid">
@@ -520,7 +546,13 @@ function PlantsLibrary() {
             <Card key={p.id} kind="plant" id={p.id} title={p.common} sub={`${fmtLen(p.height, { short: true })} tall`} badge={`Z${p.zones[0]}-${p.zones[1]}`} active={placing?.id === p.id} onClick={() => startPlacing('plant', p.id)} />
           ))}
         </div>
-        {!list.length && <div className="empty">No plants match. Turn off the zone filter or clear the search.</div>}
+        {!list.length && (
+          <EmptyState
+            icon={<Sprout size={18} />}
+            title="No matching plants"
+            text="Try clearing the search or loosening your category and USDA zone filters."
+          />
+        )}
       </div>
     </>
   );
@@ -557,9 +589,8 @@ function ItemsLibrary() {
       </div>
       {tab === 'objects' ? (
         <>
-          <div className="lib-search">
-            <Search size={14} color="#6e7785" />
-            <input className="input" placeholder="Search furniture, lights, decor…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <div style={{ padding: '8px 10px 4px' }}>
+            <SearchInput ariaLabel="Search objects" placeholder="Search furniture, lights, decor…" value={q} onChange={setQ} />
           </div>
           <div className="chips">
             <button className={cx('chip', !cat && 'active')} onClick={() => setCat('')}>
@@ -577,32 +608,57 @@ function ItemsLibrary() {
                 <Card key={i.id} kind="item" id={i.id} title={i.name} active={placing?.id === i.id} onClick={() => startPlacing('item', i.id)} />
               ))}
             </div>
+            {!list.length && (
+              <EmptyState
+                icon={<Box size={18} />}
+                title="No matching objects"
+                text="Try a different keyword or select All categories."
+              />
+            )}
           </div>
         </>
       ) : (
         <div className="lib-body">
-          <div className="panel-sub" style={{ paddingTop: 10 }}>
-            Select objects, right-click, and choose &quot;Save to library as template&quot;. Click a template, then click in the plan to insert it.
-          </div>
-          {tpls.map((t) => (
-            <div key={t.id} className={cx('list-item', placing?.id === t.id && 'active')} onClick={() => startPlacing('template', t.id)}>
-              <span className="grow">
-                <b>{t.name}</b>
-                <br />
-                <span className="lib-sub">{t.count} objects</span>
-              </span>
-              <button
-                className="icon-btn"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  deleteTemplate(t.id);
-                  setTpls(listTemplates());
-                }}
-              >
-                <Trash2 size={14} />
-              </button>
-            </div>
-          ))}
+      <div className="panel-sub" style={{ paddingTop: 10 }}>
+        Select objects, right-click, and choose &quot;Save to library as template&quot;. Click a template, then click in the plan to insert it.
+      </div>
+      {tpls.map((t) => (
+        <div
+          key={t.id}
+          role="button"
+          tabIndex={0}
+          className={cx('list-item', placing?.id === t.id && 'active')}
+          onClick={() => startPlacing('template', t.id)}
+          onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), startPlacing('template', t.id))}
+        >
+          <span className="grow">
+            <b>{t.name}</b>
+            <br />
+            <span className="lib-sub">{t.count} objects</span>
+          </span>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label={`Delete template ${t.name}`}
+            title="Delete template"
+            onClick={(e) => {
+              e.stopPropagation();
+              void requestConfirm({
+                title: 'Delete template?',
+                message: `Delete "${t.name}" from your saved templates?`,
+                confirmLabel: 'Delete',
+                danger: true,
+              }).then((ok) => {
+                if (!ok) return;
+                deleteTemplate(t.id);
+                setTpls(listTemplates());
+              });
+            }}
+          >
+            <Trash2 size={14} />
+          </button>
+        </div>
+      ))}
           {!tpls.length && <div className="empty">No templates yet.</div>}
         </div>
       )}
@@ -627,9 +683,15 @@ function MaterialsLibrary() {
               const f = await pickFile('image/*');
               if (!f) return;
               const url = await readFileAsDataURL(f);
-              const w = prompt("Real-world width of this image (e.g. 4' or 1.2m)", "4'");
+              const w = await requestPrompt({
+                title: 'Import texture',
+                label: "Real-world width (e.g. 4' or 1.2m)",
+                defaultValue: "4'",
+                confirmLabel: 'Import texture',
+              });
+              if (w === null) return;
               const { parseLength } = await import('../lib/units');
-              const size = parseLength(w ?? "4'") ?? 1.2;
+              const size = parseLength(w || "4'") ?? 1.2;
               const id = 'custom:' + uid('m');
               store.update((p) => void p.customMaterials.push({ id, name: f.name.replace(/\.[^.]+$/, ''), image: url, size, roughness: 0.8, color: '#9a9a9a' }));
               store.set({ materialBrush: id, tool: 'select' });

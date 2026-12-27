@@ -1,0 +1,191 @@
+/* Landscape Logics shared design tokens & six-theme palette system.
+   Imported by Studio (web, WinUI, Field Studio) and by Field mobile without pulling in desktop editor CSS.
+   Keep palette hexes synced with apps/winui/LandscapeLogics.WinUI/NativeThemes.cs. */
+
+:root,
+.theme-preview[data-studio-theme='dark'] {
+  color-scheme: dark;
+  /* Core surfaces — refined forest-charcoal */
+  --bg: #131715;
+  --bar: #171c19;
+  --bar-2: #202723;
+  --panel: #1b201d;
+  --panel-2: #232a26;
+  --panel-3: #2d3631;
+  --overlay-rgb: 255 255 255;
+
+  /* Borders & Hairlines */
+  --border: rgb(255 255 255 / 0.09);
+  --border-strong: rgb(255 255 255 / 0.16);
+
+  /* Typography hierarchy (all >= WCAG AA 4.5:1 on --panel and --panel-2) */
+  --text: #f0f4f1;
+  --text-2: #aebbb3;
+  --text-3: #89988f;
+  --bar-text: #f0f4f1;
+
+  /* Brand & Accent */
+  --accent: #2e6b4f;
+  --accent-2: #3b8262;
+  --accent-bright: #a4d9b6;
+  --on-accent: #ffffff;
+  --accent-soft: color-mix(in srgb, var(--accent) 34%, transparent);
+  --accent-line: color-mix(in srgb, var(--accent-bright) 38%, transparent);
+
+  /* Semantic status */
+  --blue: #5cb5ff;
+  --danger: #f06565;
+  --error-text: #ffb0b0;
+  --warning-text: #ffd080;
+  --success-text: #8ce9a8;
+  --info-text: #8cc8ff;
+
+  /* Floating surfaces, Radii, Elevation & Motion */
+  --floating-panel: color-mix(in srgb, var(--panel) 92%, transparent);
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-pill: 999px;
+  --radius: var(--radius-md);
+  --card-radius: 10px;
+  --shadow-sm: 0 2px 8px rgb(0 0 0 / 0.28);
+  --shadow-md: 0 12px 32px rgb(0 0 0 / 0.44);
+  --shadow-lg: 0 24px 64px rgb(0 0 0 / 0.56);
+  --shadow: var(--shadow-md);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --font: 'Inter', 'Segoe UI Variable', 'Segoe UI', ui-sans-serif, system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+}
+
+/* Daylight — White & cobalt */
+:is(html, .theme-preview)[data-studio-theme='light'] {
+  color-scheme: light;
+  --bg: #edf1f7;
+  --bar: #f9fbff;
+  --panel: #ffffff;
+  --panel-2: #f3f6fa;
+  --panel-3: #dee6f1;
+  --text: #11223d;
+  --text-2: #354866;
+  --text-3: #4b607a;
+  --accent: #174fc1;
+  --accent-2: #103f9e;
+  --accent-bright: #143f9e;
+  --on-accent: #ffffff;
+  --card-radius: 12px;
+}
+
+/* Blueprint — Navy & cyan */
+:is(html, .theme-preview)[data-studio-theme='blueprint'] {
+  color-scheme: dark;
+  --bg: #081529;
+  --bar: #0b1b30;
+  --panel: #10223a;
+  --panel-2: #182f4a;
+  --panel-3: #233f5b;
+  --text: #f1f8ff;
+  --text-2: #c5dcee;
+  --text-3: #a4c2d9;
+  --accent: #72dbfa;
+  --accent-2: #a7eaff;
+  --accent-bright: #8de5ff;
+  --on-accent: #09253e;
+  --card-radius: 4px;
+  --heading-font: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+}
+
+/* Terracotta — Parchment & clay */
+:is(html, .theme-preview)[data-studio-theme='terracotta'] {
+  color-scheme: light;
+  --bg: #f4eadc;
+  --bar: #faf2e6;
+  --panel: #fffbf3;
+  --panel-2: #f5eade;
+  --panel-3: #ead8c7;
+  --text: #35251f;
+  --text-2: #584237;
+  --text-3: #695043;
+  --accent: #973f27;
+  --accent-2: #78311e;
+  --accent-bright: #84351f;
+  --on-accent: #fffaf2;
+  --card-radius: 6px;
+  --heading-font: Georgia, 'Times New Roman', serif;
+}
+
+/* Dusk — Plum & orchid */
+:is(html, .theme-preview)[data-studio-theme='dusk'] {
+  color-scheme: dark;
+  --bg: #1a1225;
+  --bar: #21172e;
+  --panel: #291d37;
+  --panel-2: #342542;
+  --panel-3: #493554;
+  --text: #fff4ff;
+  --text-2: #e2cde8;
+  --text-3: #cdb4d4;
+  --accent: #edabdf;
+  --accent-2: #f7c7ed;
+  --accent-bright: #f8bce9;
+  --on-accent: #36152f;
+  --card-radius: 16px;
+}
+
+/* Signal — High contrast */
+:is(html, .theme-preview)[data-studio-theme='signal'] {
+  color-scheme: dark;
+  --bg: #080808;
+  --bar: #000000;
+  --panel: #121212;
+  --panel-2: #1d1d1d;
+  --panel-3: #303030;
+  --text: #ffffff;
+  --text-2: #f4f4f4;
+  --text-3: #dedede;
+  --accent: #ffe24a;
+  --accent-2: #fff09b;
+  --accent-bright: #ffea70;
+  --on-accent: #101010;
+  --card-radius: 2px;
+  --danger: #ff6b6b;
+  --error-text: #ff9e9e;
+  --warning-text: #ffea70;
+  --success-text: #7ef2a6;
+  --info-text: #8ad4ff;
+  --blue: #8ad4ff;
+}
+
+/* Derived tokens for non-dark palettes so theme previews never leak the active workspace palette. */
+:is(html, .theme-preview)[data-studio-theme]:where(:not([data-studio-theme='dark'])) {
+  --bar-text: var(--text);
+  --bar-2: var(--panel-2);
+  --border: color-mix(in srgb, var(--text) 16%, var(--panel));
+  --border-strong: color-mix(in srgb, var(--text) 32%, var(--panel));
+  --accent-soft: color-mix(in srgb, var(--accent-bright) 14%, var(--panel));
+  --accent-line: color-mix(in srgb, var(--accent-bright) 48%, var(--panel));
+  --floating-panel: color-mix(in srgb, var(--panel) 94%, transparent);
+  --shadow-sm: 0 2px 8px rgb(0 0 0 / 0.16);
+  --shadow-md: 0 12px 30px rgb(0 0 0 / 0.24);
+  --shadow-lg: 0 22px 54px rgb(0 0 0 / 0.34);
+  --shadow: var(--shadow-md);
+}
+
+:is(html, .theme-preview)[data-studio-theme='signal'] {
+  --border: #838383;
+  --border-strong: #c9c9c9;
+}
+
+:is(html, .theme-preview)[data-studio-theme='light'],
+:is(html, .theme-preview)[data-studio-theme='terracotta'] {
+  --overlay-rgb: 24 32 40;
+  --danger: #a62632;
+  --error-text: #982b35;
+  --warning-text: #854600;
+  --success-text: #146443;
+  --info-text: #185a89;
+  --blue: #185a89;
+  --shadow-sm: 0 1px 4px rgb(16 32 24 / 0.08);
+  --shadow-md: 0 10px 28px rgb(16 32 24 / 0.12);
+  --shadow-lg: 0 22px 54px rgb(16 32 24 / 0.18);
+  --shadow: var(--shadow-md);
+}

@@ -11,36 +11,45 @@
     var(--bg);
 }
 .signin-card {
-  width: min(400px, 100%);
-  background: var(--floating-panel, rgba(29, 31, 35, 0.92));
+  width: min(412px, 100%);
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  backdrop-filter: blur(16px);
   border: 1px solid var(--border-strong);
-  border-radius: 16px;
-  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
-  padding: 28px 28px 24px;
+  border-radius: 18px;
+  box-shadow: var(--shadow-lg, var(--shadow));
+  padding: 32px 30px 28px;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  animation: toast-in 0.3s ease-out;
+  animation: toast-in 0.25s ease-out;
+}
+.signin-mark {
+  border-radius: 11px;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.22);
 }
 .signin-brand {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin-bottom: 8px;
+  gap: 14px;
+  margin-bottom: 10px;
 }
 .signin-title {
   font-size: 18px;
   font-weight: 700;
+  letter-spacing: -0.02em;
   color: var(--text);
 }
 .signin-sub {
   font-size: 12px;
-  color: var(--text-3);
+  color: var(--text-2);
+  margin-top: 1px;
 }
 .signin-card h1 {
   margin: 4px 0 0;
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 700;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
   color: var(--text);
 }
 .signin-card p {
@@ -50,18 +59,23 @@
   line-height: 1.55;
 }
 .signin-google {
-  margin-top: 8px;
+  margin-top: 10px;
   width: 100%;
-  height: 42px;
-  background: #fff;
-  color: #1f1f1f;
-  border-color: #fff;
+  height: 44px;
+  background: #ffffff;
+  color: #1a1f1c;
+  border: 1px solid light-dark(color-mix(in srgb, var(--text) 24%, transparent), rgb(255 255 255 / 0.16));
+  box-shadow: light-dark(0 1px 3px rgb(0 0 0 / 0.08), 0 2px 10px rgb(0 0 0 / 0.35));
   font-size: 14px;
+  font-weight: 600;
   gap: 10px;
 }
-.signin-google:hover {
-  background: #f1f3f4;
-  border-color: #f1f3f4;
+.signin-google:hover:not(:disabled) {
+  background: #f4f6f5;
+  border-color: light-dark(color-mix(in srgb, var(--text) 38%, transparent), rgb(255 255 255 / 0.28));
+}
+.signin-google:active:not(:disabled) {
+  transform: translateY(1px);
 }
 .signin-error {
   font-size: 12.5px;

@@ -5,7 +5,7 @@ import { store, useStore, select, selectedObjects } from '../app/store';
 import { uid } from '../lib/random';
 import { computeSmartData, computeEstimate, DEFAULT_PRICES } from './smartData';
 import type { DataCategory, DataValue } from './types';
-import { Section, Segmented, Select, Button, Swatch } from '../ui/kit';
+import { Section, Segmented, Select, Button, Swatch, requestConfirm } from '../ui/kit';
 import { fmtArea, fmtLen, fmtVolume, fmtMoney, getUnits } from '../lib/units';
 import { downloadBlob, safeName } from '../app/persistence';
 import { getMaterialDef } from '../materials/catalog';
@@ -159,6 +159,7 @@ export function DataPanel() {
         ))}
       {tab === 'estimate' && (
         <Section title="Estimate">
+          <div style={{ overflowX: 'auto' }}>
           <table className="data">
             <thead>
               <tr>
@@ -232,6 +233,7 @@ export function DataPanel() {
                         {isCustom && (
                           <button
                             className="icon-btn"
+                            aria-label={`Delete ${l.label}`}
                             title="Delete custom line"
                             onClick={() =>
                               store.update((p) => {
@@ -254,6 +256,7 @@ export function DataPanel() {
               </tr>
             </tbody>
           </table>
+          </div>
           <div className="tip">Unit prices are editable placeholders (installed cost, US averages). Imperial units are used for pricing. Edits are saved with the project.</div>
           <div className="btn-row">
             <Button
@@ -268,7 +271,19 @@ export function DataPanel() {
             >
               Add custom line
             </Button>
-            <Button small onClick={() => store.update((p) => void (p.prices = {}))}>
+            <Button
+              small
+              onClick={() => {
+                void requestConfirm({
+                  title: 'Reset project prices?',
+                  message: `Restore all ${Object.keys(DEFAULT_PRICES).length} unit prices on this project back to your default price list?`,
+                  confirmLabel: 'Reset prices',
+                  danger: true,
+                }).then((ok) => {
+                  if (ok) store.update((p) => void (p.prices = {}));
+                });
+              }}
+            >
               Reset prices ({Object.keys(DEFAULT_PRICES).length} items)
             </Button>
           </div>

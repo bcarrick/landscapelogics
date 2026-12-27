@@ -45,7 +45,7 @@ import { defaultProjectCrm } from '../crm/types';
 import { uid } from '../lib/random';
 import { Modal } from '../ui/Dialogs';
 import { Markdown } from './Markdown';
-import { Button, Segmented } from '../ui/kit';
+import { Button, Segmented, requestConfirm } from '../ui/kit';
 import { planProposals, runDesignAgent, optionInstructions, explainAiError, isBillingError, lastModelUsed, modelOrder, suggestIdeas, remixOption, BUILD_MODEL, DEFAULT_PLAN_STYLE, type ProposalPlan, type PlanStyle, type Tier, type AgentEvent } from './gemini';
 import { wantedCount } from './designPrompts';
 import { IDEAS_FRESH_MS, ideaToOption, readSavedIdeas, starterIdeas, writeSavedIdeas, type DesignIdea, type RemixKind } from './ideas';
@@ -398,8 +398,14 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
   const renameSet = (s: AiOptionSet, title: string) =>
     store.update((d) => d.crm && renameOptionSet(d.crm, s.id, title), { history: false });
 
-  const removeSet = (s: AiOptionSet) => {
-    if (!window.confirm(`Remove "${setTitle(s)}" from this design's saved options?\n\nAny designs built from it stay in your projects.`)) return;
+  const removeSet = async (s: AiOptionSet) => {
+    const ok = await requestConfirm({
+      title: 'Remove saved option set?',
+      message: `Remove "${setTitle(s)}" from this design's saved options? Any designs already built from it stay in your projects.`,
+      confirmLabel: 'Remove',
+      danger: true,
+    });
+    if (!ok) return;
     store.update((d) => d.crm && removeOptionSet(d.crm, s.id), { history: false });
     if (setId === s.id) setSetId(null);
   };
@@ -408,7 +414,12 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
 
   const goBackBefore = async (e: AiEditRecord) => {
     if (!e.versionId) return;
-    if (!window.confirm(`Put the design back the way it was just before this AI edit?\n\n"${e.request.slice(0, 160)}"\n\nEverything changed since then goes back too. What's there now is kept in Version history first, and Undo takes it back.`)) return;
+    const ok = await requestConfirm({
+      title: 'Restore before AI edit?',
+      message: `Put the design back the way it was just before "${e.request.slice(0, 140)}"? Everything changed since then goes back too. Your current state is kept in Version history first, and Undo reverses it.`,
+      confirmLabel: 'Restore design',
+    });
+    if (!ok) return;
     try {
       setStatus('Loading the design from before the edit…');
       const version = await loadVersionProject({ id: e.versionId, projectId: project.id } as DesignVersion);
@@ -698,7 +709,7 @@ export function AiDesignDialog({ onClose, initialMode }: { onClose: () => void; 
         onClose={() => setShowing(null)}
       />
     )}
-    <Modal title="Design with AI" wide onClose={busy ? () => undefined : onClose} foot={foot}>
+    <Modal title="Design with AI" wide canClose={!busy} onClose={onClose} foot={foot}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         {phase === 'input' && (
           <>

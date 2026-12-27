@@ -1,115 +1,5 @@
-/* A preview uses the same palette and heading face as the full workspace. */
-:is(html, .theme-preview)[data-studio-theme='light'] {
-  color-scheme: light;
-  --bg: #edf1f7;
-  --panel: #ffffff;
-  --panel-2: #f3f6fa;
-  --panel-3: #dee6f1;
-  --bar: #f9fbff;
-  --text: #11223d;
-  --text-2: #354866;
-  --text-3: #4b607a;
-  --accent: #174fc1;
-  --accent-2: #103f9e;
-  --accent-bright: #143f9e;
-  --on-accent: #ffffff;
-  --card-radius: 12px;
-}
-
-:is(html, .theme-preview)[data-studio-theme='blueprint'] {
-  color-scheme: dark;
-  --bg: #081529;
-  --panel: #10223a;
-  --panel-2: #182f4a;
-  --panel-3: #233f5b;
-  --bar: #0b1b30;
-  --text: #f1f8ff;
-  --text-2: #c5dcee;
-  --text-3: #a4c2d9;
-  --accent: #72dbfa;
-  --accent-2: #a7eaff;
-  --accent-bright: #8de5ff;
-  --on-accent: #09253e;
-  --card-radius: 4px;
-  --heading-font: ui-monospace, 'SFMono-Regular', Consolas, monospace;
-}
-
-:is(html, .theme-preview)[data-studio-theme='terracotta'] {
-  color-scheme: light;
-  --bg: #f4eadc;
-  --panel: #fffbf3;
-  --panel-2: #f5eade;
-  --panel-3: #ead8c7;
-  --bar: #faf2e6;
-  --text: #35251f;
-  --text-2: #584237;
-  --text-3: #695043;
-  --accent: #973f27;
-  --accent-2: #78311e;
-  --accent-bright: #84351f;
-  --on-accent: #fffaf2;
-  --card-radius: 6px;
-  --heading-font: Georgia, 'Times New Roman', serif;
-}
-
-:is(html, .theme-preview)[data-studio-theme='dusk'] {
-  color-scheme: dark;
-  --bg: #1a1225;
-  --panel: #291d37;
-  --panel-2: #342542;
-  --panel-3: #493554;
-  --bar: #21172e;
-  --text: #fff4ff;
-  --text-2: #e2cde8;
-  --text-3: #cdb4d4;
-  --accent: #edabdf;
-  --accent-2: #f7c7ed;
-  --accent-bright: #f8bce9;
-  --on-accent: #36152f;
-  --card-radius: 16px;
-}
-
-:is(html, .theme-preview)[data-studio-theme='signal'] {
-  color-scheme: dark;
-  --bg: #080808;
-  --panel: #121212;
-  --panel-2: #1d1d1d;
-  --panel-3: #303030;
-  --bar: #000000;
-  --text: #ffffff;
-  --text-2: #f4f4f4;
-  --text-3: #dedede;
-  --accent: #ffe24a;
-  --accent-2: #fff09b;
-  --accent-bright: #ffea70;
-  --on-accent: #101010;
-  --card-radius: 2px;
-}
-
-/* Resolve derived colors locally so previews never inherit the selected palette. */
-:is(html, .theme-preview)[data-studio-theme]:where(:not([data-studio-theme='dark'])) {
-  --bar-text: var(--text);
-  --bar-2: var(--panel-2);
-  --border: color-mix(in srgb, var(--text) 22%, var(--panel));
-  --border-strong: color-mix(in srgb, var(--text) 45%, var(--panel));
-  --accent-soft: color-mix(in srgb, var(--accent-bright) 13%, var(--panel));
-  --accent-line: color-mix(in srgb, var(--accent-bright) 55%, var(--panel));
-  --floating-panel: var(--panel);
-  --shadow: 0 14px 40px #0004;
-}
-:is(html, .theme-preview)[data-studio-theme='signal'] {
-  --border: #838383;
-  --border-strong: #c9c9c9;
-}
-:is(html[data-studio-theme='light'], html[data-studio-theme='terracotta']) {
-  --overlay-rgb: 24 32 40;
-  --danger: #982b35;
-  --error-text: var(--danger);
-  --warning-text: #804400;
-  --success-text: #146443;
-  --info-text: #185a89;
-  --blue: #185a89;
-}
+/* Theme picker cards and subtle per-theme visual accents. Core palette tokens live in tokens.css. */
+@import './tokens.css';
 
 html[data-studio-theme='blueprint'] .home-content {
   background-image: linear-gradient(rgb(141 229 255 / 0.06) 1px, transparent 1px),
@@ -119,10 +9,12 @@ html[data-studio-theme='blueprint'] .home-content {
 html[data-studio-theme='dusk'] .home-content {
   background-image: radial-gradient(ellipse at top right, #412747, transparent 70%);
 }
-html[data-studio-theme]:not([data-studio-theme='dark']) :is(.home-quick-card, .recent-card, .crm-kpi, .shape-card, .btn, .signin-card, .modal) {
+html[data-studio-theme]:not([data-studio-theme='dark'])
+  :is(.home-quick-card, .recent-card, .crm-kpi, .shape-card, .btn, .signin-card, .modal, .modal-dialog, .lib-card, .option-card, .kanban-col, .fv-item, .ai-idea, .ai-option) {
   border-radius: var(--card-radius);
 }
-html[data-studio-theme] :is(.welcome h2, .home-brand-title, .home-quick-card h3, .modal-head, .panel-title, .signin-title, .signin-card h1) {
+html[data-studio-theme]
+  :is(.welcome h2, .home-brand-title, .home-quick-card h3, .modal-head, .panel-title, .signin-title, .signin-card h1, .fv-title, .client-detail-head h3, .crm-kpi-val) {
   font-family: var(--heading-font, var(--font));
 }
 html[data-studio-theme] :focus-visible {
@@ -139,11 +31,13 @@ html[data-studio-theme] :focus-visible {
 .appearance-settings legend {
   padding: 0;
   font-weight: 700;
-  font-size: 15px;
+  font-size: 14px;
+  color: var(--text);
 }
 .appearance-settings p {
   margin: 4px 0 12px;
   color: var(--text-2);
+  font-size: 12.5px;
   line-height: 1.45;
 }
 .theme-grid {
@@ -166,15 +60,17 @@ html[data-studio-theme] :focus-visible {
   display: block;
   height: 100%;
   border: 1px solid var(--border-strong);
-  border-radius: 9px;
+  border-radius: 10px;
   overflow: hidden;
   background: var(--panel-2);
+  transition: border-color 0.14s var(--ease-out), transform 0.14s var(--ease-out), box-shadow 0.14s var(--ease-out);
 }
-.theme-choice:hover .theme-card,
+.theme-choice:hover .theme-card {
+  border-color: var(--accent-bright);
+  transform: translateY(-1px);
+}
 .theme-choice input:checked + .theme-card {
   border-color: var(--accent-bright);
-}
-.theme-choice input:checked + .theme-card {
   box-shadow: 0 0 0 1px var(--accent-bright);
 }
 .theme-choice input:focus-visible + .theme-card {
@@ -208,7 +104,7 @@ html[data-studio-theme] :focus-visible {
 }
 .theme-preview-rail i {
   background: var(--text-3);
-  opacity: .48;
+  opacity: 0.48;
 }
 .theme-preview-rail i:first-child {
   background: var(--accent-bright);
@@ -242,7 +138,8 @@ html[data-studio-theme] :focus-visible {
   gap: 4px;
   padding: 7px 9px 9px;
 }
-.theme-caption strong, .theme-caption small {
+.theme-caption strong,
+.theme-caption small {
   display: block;
 }
 .theme-caption strong {
@@ -277,7 +174,7 @@ html[data-studio-theme] :focus-visible {
   border-radius: var(--radius);
   color: var(--text-2);
   background: var(--panel);
-  font-size: 11px;
+  font-size: 11.5px;
   line-height: 1.4;
 }
 .appearance-save-state svg {
@@ -295,8 +192,12 @@ html[data-studio-theme] :focus-visible {
   animation: appearance-spin 1s linear infinite;
 }
 @keyframes appearance-spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 @media (max-width: 520px) {
-  .theme-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .theme-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

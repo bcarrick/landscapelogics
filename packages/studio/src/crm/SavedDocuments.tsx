@@ -13,7 +13,7 @@ import { formatBytes } from '../cloud/captureArchiveModel';
 import { savedDocumentTitle, type SavedDocument, type SavedDocumentKind } from '../cloud/savedDocumentsModel';
 import type { Project } from '../model/types';
 import { fmtMoney } from '../lib/units';
-import { Button, IconButton, Section } from '../ui/kit';
+import { Button, IconButton, Section, requestConfirm } from '../ui/kit';
 
 /** A made PDF: what the generators hand back after downloading it. */
 export interface MadePdf {
@@ -64,7 +64,13 @@ export function SavedDocumentsList({ documents, showProject }: { documents: Save
     setBusy(null);
   };
   const remove = async (d: SavedDocument) => {
-    if (!window.confirm(`Delete the saved ${savedDocumentTitle(d)} from ${docDate(d.createdAt)}? It's removed from your account on every device.`)) return;
+    const ok = await requestConfirm({
+      title: 'Delete saved PDF?',
+      message: `Delete the saved ${savedDocumentTitle(d)} from ${docDate(d.createdAt)}? It will be removed from your account on every device.`,
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await deleteSavedDocument(d);
       store.toast('Deleted the saved PDF', 'success');

@@ -30,7 +30,7 @@ import {
   type ContainerTier,
   type PlantLayerRole,
 } from './autoPopulate';
-import { Button, Select, Segmented, Slider, Toggle, cx } from '../ui/kit';
+import { Button, Dialog, Select, Segmented, Slider, Toggle, cx } from '../ui/kit';
 import { fmtArea, fmtLen, fmtMoney } from '../lib/units';
 
 const LAYER_META: Record<PlantLayerRole, { label: string; color: string }> = {
@@ -283,54 +283,62 @@ export function AutoPopulateDialog({ objectId, onClose }: { objectId?: string; o
 
   if (eligibleBeds.length === 0) {
     return (
-      <div className="modal-back" onClick={onClose}>
-        <div className="modal" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
-          <div className="modal-head">
-            <Sparkles size={16} color="var(--accent-bright)" />
-            <span>Smart Auto-Populate Planting Bed</span>
-            <button className="icon-btn" onClick={onClose}>
-              <X size={15} />
-            </button>
-          </div>
-          <div className="modal-body" style={{ padding: 20 }}>
-            <div className="empty">
-              Draw a <strong>Planting Bed</strong>, <strong>Planter</strong>, or closed ground shape first, then run Smart Auto-Populate to fill it with layered, zone-aware plants.
-            </div>
-          </div>
-          <div className="modal-foot">
-            <Button variant="primary" onClick={onClose}>
-              Got it
-            </Button>
-          </div>
+      <Dialog
+        title="Smart Auto-Populate Planting Bed"
+        icon={<Sparkles size={16} color="var(--accent-bright)" />}
+        size="sm"
+        onClose={onClose}
+        foot={<Button variant="primary" onClick={onClose}>Got it</Button>}
+      >
+        <div className="empty">
+          Draw a <strong>Planting Bed</strong>, <strong>Planter</strong>, or closed ground shape first, then run Smart Auto-Populate to fill it with layered, zone-aware plants.
         </div>
-      </div>
+      </Dialog>
     );
   }
 
   return (
-    <div className="modal-back" onClick={onClose}>
-      <div className="modal ap-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-head">
-          <Sparkles size={16} color="var(--accent-bright)" />
-          <span>Smart Auto-Populate Planting Studio</span>
+    <Dialog
+      title="Smart Auto-Populate Planting Studio"
+      icon={<Sparkles size={16} color="var(--accent-bright)" />}
+      className="ap-modal"
+      bodyClassName="ap-modal-body"
+      headerRight={
+        eligibleBeds.length > 1 ? (
+          <div style={{ width: 220 }}>
+            <Select
+              value={bedId}
+              onChange={setBedId}
+              options={eligibleBeds.map((b) => ({
+                value: b.id,
+                label: objectDisplayName(b),
+              }))}
+            />
+          </div>
+        ) : undefined
+      }
+      onClose={onClose}
+      foot={
+        <>
+          <Button icon={<RotateCcw size={13} />} onClick={() => setOpts(defaultAutoPopulateOptions(project))}>
+            Reset
+          </Button>
+          <Button icon={<Shuffle size={13} />} onClick={() => setOpt('seed', opts.seed + 17)}>
+            Shuffle
+          </Button>
           <div className="grow" />
-          {eligibleBeds.length > 1 && (
-            <div style={{ width: 220 }}>
-              <Select
-                value={bedId}
-                onChange={setBedId}
-                options={eligibleBeds.map((b) => ({
-                  value: b.id,
-                  label: objectDisplayName(b),
-                }))}
-              />
-            </div>
-          )}
-          <button className="icon-btn" onClick={onClose}>
-            <X size={15} />
-          </button>
-        </div>
-
+          <Button onClick={onClose}>Cancel</Button>
+          <Button
+            variant="primary"
+            icon={<Check size={14} />}
+            disabled={!result || result.totalCount === 0}
+            onClick={applyToBed}
+          >
+            Apply to Bed ({result?.totalCount ?? 0} plants)
+          </Button>
+        </>
+      }
+    >
         <div className="ap-body">
           {/* LEFT: Rich Dynamic Controls */}
           <div className="ap-controls">
@@ -717,32 +725,6 @@ export function AutoPopulateDialog({ objectId, onClose }: { objectId?: string; o
             )}
           </div>
         </div>
-
-        <div className="modal-foot">
-          <Button
-            icon={<RotateCcw size={13} />}
-            onClick={() => setOpts(defaultAutoPopulateOptions(project))}
-          >
-            Reset
-          </Button>
-          <Button
-            icon={<Shuffle size={13} />}
-            onClick={() => setOpt('seed', opts.seed + 17)}
-          >
-            Shuffle
-          </Button>
-          <div className="grow" />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button
-            variant="primary"
-            icon={<Check size={14} />}
-            disabled={!result || result.totalCount === 0}
-            onClick={applyToBed}
-          >
-            Apply to Bed ({result?.totalCount ?? 0} plants)
-          </Button>
-        </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }

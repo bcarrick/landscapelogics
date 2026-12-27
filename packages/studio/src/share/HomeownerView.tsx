@@ -6,6 +6,7 @@ import { Component, Fragment, lazy, Suspense, useEffect, useMemo, useRef, useSta
 import { Heart, Send, Check, Loader2, MessageSquare, Download, BadgeCheck } from 'lucide-react';
 import { fmtMoney } from '../lib/units';
 import { hasWebGL2 } from '../ui/webgl';
+import { BrandMark } from '../ui/BrandMark';
 import { downloadSharePdf, submitFeedback, watchShare } from './shareCloud';
 import { FEEDBACK_NAME_MAX, FEEDBACK_TEXT_MAX, newShareId, optionCardViewLabel, type ShareDoc, type ShareOption } from './shareModel';
 import './homeowner.css';
@@ -143,16 +144,20 @@ function Proposal({ shareId, share }: { shareId: string; share: ShareDoc }) {
   const [no3d, setNo3d] = useState(() => !hasWebGL2());
   useEffect(() => {
     document.title = `${share.title || 'Your landscape proposal'}${share.company ? ` · ${share.company}` : ''}`;
-  }, []);
+  }, [share.title, share.company]);
   useEffect(() => {
     const decision = share.decision;
     if (!decision) return;
     setChoiceError(false);
     if (decision.kind === 'approve') {
       setFavorite('');
-      setApproval({ optionId: decision.optionId, name: '', at: decision.updatedAt });
+      setApproval((prev) => {
+        const preservedName = prev?.optionId === decision.optionId && prev.name ? prev.name : '';
+        const next = { optionId: decision.optionId, name: preservedName, at: decision.updatedAt };
+        writeLocal(localKey(shareId, 'approval'), JSON.stringify(next));
+        return next;
+      });
       writeLocal(localKey(shareId, 'favorite'), '');
-      writeLocal(localKey(shareId, 'approval'), JSON.stringify({ optionId: decision.optionId, name: '', at: decision.updatedAt }));
     } else {
       setFavorite(decision.optionId);
       setApproval(null);
@@ -160,7 +165,7 @@ function Proposal({ shareId, share }: { shareId: string; share: ShareDoc }) {
       writeLocal(localKey(shareId, 'approval'), '');
     }
     setChoosing(null);
-  }, [share.decision?.kind, share.decision?.optionId, share.decision?.updatedAt]);
+  }, [shareId, share.decision?.kind, share.decision?.optionId, share.decision?.updatedAt]);
 
   const pickFavorite = async (o: ShareOption, requestId: string): Promise<boolean> => {
     const before = favorite;
@@ -188,11 +193,16 @@ function Proposal({ shareId, share }: { shareId: string; share: ShareDoc }) {
     }
   };
   const approvedOption = approval ? share.options.find((o) => o.id === approval.optionId) ?? null : null;
+  const lowestTotal = useMemo(() => {
+    if (!share.showPrices || share.options.length < 2) return 0;
+    const priced = share.options.map((o) => o.total ?? 0).filter((n) => n > 0);
+    return priced.length >= 2 ? Math.min(...priced) : 0;
+  }, [share.showPrices, share.options]);
 
   return (
     <div className="ho-page">
       <header className="ho-head">
-        {share.logo && <img className="ho-logo" src={share.logo} alt="" />}
+        {share.logo ? <img className="ho-logo" src={share.logo} alt="" /> : <BrandMark size={30} />}
         <div className="ho-head-text">
           <div className="ho-kicker">{share.company || 'Landscape proposal'}</div>
           <h1>{share.title || `Landscape design${share.clientName ? ` for ${share.clientName}` : ''}`}</h1>
@@ -249,6 +259,7 @@ function Proposal({ shareId, share }: { shareId: string; share: ShareDoc }) {
                   favorite={o.id === favorite}
                   decision={approval ? (approval.optionId === o.id ? 'approved' : null) : o.id === favorite ? 'favorite' : null}
                   showPrice={share.showPrices}
+                  baseTotal={lowestTotal}
                   onView={() => setActiveId(o.id)}
                   locked={approval !== null}
                   onChoose={() => {
@@ -298,6 +309,7 @@ function OptionCard(p: {
   favorite: boolean;
   decision: 'favorite' | 'approved' | null;
   showPrice: boolean;
+  baseTotal?: number;
   /** This device can't show the 3D view, so the card selects the option instead of showing it in 3D. */
   no3d?: boolean;
   locked: boolean;
@@ -305,12 +317,18 @@ function OptionCard(p: {
   onChoose: () => void;
 }) {
   const o = p.option;
+  const priceDelta = p.showPrice && p.baseTotal && o.total && o.total > p.baseTotal ? o.total - p.baseTotal : 0;
   return (
     <div className={'ho-card' + (p.active ? ' active' : '') + (p.favorite ? ' fav' : '') + (p.decision === 'approved' ? ' approved' : '')}>
       <button className="ho-card-main" onClick={p.onView} aria-pressed={p.active}>
         <div className="ho-card-top">
           <b>{o.label}</b>
-          {p.showPrice && o.total != null && o.total > 0 && <span className="ho-price">{fmtMoney(o.total)}</span>}
+          {p.showPrice && o.total != null && o.total > 0 && (
+            <span className="ho-price-group">
+              <span className="ho-price">{fmtMoney(o.total)}</span>
+              {priceDelta > 0 && <span className="ho-price-delta">+{fmtMoney(priceDelta)}</span>}
+            </span>
+          )}
         </div>
         {o.highlights.length > 0 && (
           <ul className="ho-hl">
@@ -500,7 +518,7 @@ function FeedbackBox({ shareId, share, activeId }: { shareId: string; share: Sha
       </label>
       <textarea
         value={text}
-        maxLength={2000}
+        maxLength={FEEDBACK_TEXT_MAX}
         rows={4}
         placeholder="e.g. Could the patio be a little bigger? We love the maple by the gate."
         onChange={(e) => {
@@ -509,7 +527,7 @@ function FeedbackBox({ shareId, share, activeId }: { shareId: string; share: Sha
         }}
       />
       <div className="ho-send-row">
-        <input value={name} maxLength={80} placeholder="Your name (optional)" onChange={(e) => setName(e.target.value)} />
+        <input value={name} maxLength={FEEDBACK_NAME_MAX} placeholder="Your name (optional)" onChange={(e) => setName(e.target.value)} />
         <button type="submit" className="ho-send" disabled={!text.trim() || state === 'sending'}>
           {state === 'sending' ? <Loader2 className="ho-spin" size={14} /> : <Send size={14} />} Send
         </button>

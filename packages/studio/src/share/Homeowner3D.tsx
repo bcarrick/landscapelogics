@@ -1,6 +1,6 @@
 // The heavy 3D half of the homeowner proposal. Kept in a lazy chunk so comparison-only devices never load the editor runtime.
 import { useEffect, useRef, useState } from 'react';
-import { Box, Camera, Eye, Heart, Loader2, Moon, RotateCw, Sun, Sunset } from 'lucide-react';
+import { Box, Camera, Eye, Heart, Loader2, Maximize2, Minimize2, Moon, RotateCw, Sun, Sunset } from 'lucide-react';
 import { store, useStore } from '../app/store';
 import { Viewport3D, setViewport } from '../three/Viewport3D';
 import { loadShareDesign } from './shareCloud';
@@ -13,19 +13,44 @@ export function Homeowner3D(p: {
   favorite: boolean;
   onUnavailable: () => void;
 }) {
+  const stageRef = useRef<HTMLElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const onUnavailable = useRef(p.onUnavailable);
   onUnavailable.current = p.onUnavailable;
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [viewer, setViewer] = useState<Viewport3D | null>(null);
+  const [hintDismissed, setHintDismissed] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
+  // Create a single persistent WebGL viewport for the whole session so switching options never tears down the GPU context.
   useEffect(() => {
     store.set({ viewOnly: true, tool: 'select', presentation: false, walk: null });
+    const el = host.current;
+    if (!el) return;
+    let vp: Viewport3D;
+    try {
+      vp = new Viewport3D(el);
+      setViewport(vp);
+      setViewer(vp);
+    } catch {
+      onUnavailable.current();
+      return;
+    }
+    return () => {
+      vp.dispose();
+      setViewport(null);
+      setViewer(null);
+    };
+  }, []);
+
+  useEffect(() => {
+    const onFs = () => setIsFullscreen(document.fullscreenElement === stageRef.current);
+    document.addEventListener('fullscreenchange', onFs);
+    return () => document.removeEventListener('fullscreenchange', onFs);
   }, []);
 
   useEffect(() => {
     let live = true;
-    setViewer(null);
     setState('loading');
     loadShareDesign(p.shareId, p.active)
       .then((project) => {
@@ -41,32 +66,27 @@ export function Homeowner3D(p: {
   }, [p.shareId, p.active.id, p.active.version]);
 
   useEffect(() => {
-    if (state !== 'ready' || !host.current) return;
-    let vp: Viewport3D;
-    try {
-      vp = new Viewport3D(host.current);
-      setViewport(vp);
-      setViewer(vp);
-    } catch {
-      onUnavailable.current();
-      return;
-    }
-    return () => {
-      vp.dispose();
-      setViewport(null);
-    };
-  }, [state]);
-
-  useEffect(() => {
     if (state !== 'ready') return;
     for (const option of p.options) {
       if (option.id !== p.active.id) void loadShareDesign(p.shareId, option).catch(() => undefined);
     }
   }, [state, p.shareId, p.options, p.active.id]);
 
+  const toggleFullscreen = () => {
+    const el = stageRef.current;
+    if (!el) return;
+    if (document.fullscreenElement === el) {
+      void document.exitFullscreen?.();
+    } else {
+      void el.requestFullscreen?.();
+    }
+  };
+
+  const canFullscreen = typeof document !== 'undefined' && !!document.fullscreenEnabled;
+
   return (
-    <section className="ho-stage" aria-label="3D view">
-      <div className="ho-vp" ref={host} />
+    <section ref={stageRef} className="ho-stage" aria-label="3D view">
+      <div className="ho-vp" ref={host} onPointerDown={() => !hintDismissed && setHintDismissed(true)} />
       {state !== 'ready' && (
         <div className="ho-vp-cover">
           {state === 'loading' ? (
@@ -82,8 +102,19 @@ export function Homeowner3D(p: {
         {p.active.label}
         {p.favorite && <Heart size={14} fill="currentColor" />}
       </div>
-      {viewer && <ViewChips viewer={viewer} />}
-      {viewer && (
+      {canFullscreen && viewer && (
+        <button
+          type="button"
+          className="ho-fs-btn"
+          aria-label={isFullscreen ? 'Exit full screen' : 'Full screen 3D view'}
+          title={isFullscreen ? 'Exit full screen' : 'Full screen'}
+          onClick={toggleFullscreen}
+        >
+          {isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+        </button>
+      )}
+      {viewer && state === 'ready' && <ViewChips viewer={viewer} />}
+      {viewer && state === 'ready' && !hintDismissed && (
         <div className="ho-hint">
           <RotateCw size={13} /> Drag to spin · scroll or pinch to zoom
         </div>

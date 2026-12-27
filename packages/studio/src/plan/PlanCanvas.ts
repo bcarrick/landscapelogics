@@ -40,6 +40,7 @@ export class PlanCanvas {
   private pinchedSinceDown = false;
   private spaceDown = false;
   private ro: ResizeObserver;
+  private lastEmittedZoom = 0;
   onContextMenu: ((x: number, y: number, id: string | null, p: { x: number; y: number }, hits?: string[]) => void) | null = null;
   private lastClick = 0;
 
@@ -254,8 +255,7 @@ export class PlanCanvas {
         import('../app/hittest').then(({ hitTestAll }) => {
           const hits = hitTestAll(s.project.objects, e.p, e.tol, s.stage, [...s.hiddenTypes, ...s.hidden2dTypes]);
           const id = hits[0] ?? null;
-          const r = this.canvas.getBoundingClientRect();
-          this.onContextMenu?.(ev.clientX - r.left, ev.clientY - r.top, id, e.p, hits);
+          this.onContextMenu?.(ev.clientX, ev.clientY, id, e.p, hits);
         });
       }
       return;
@@ -321,6 +321,10 @@ export class PlanCanvas {
   }
 
   draw() {
+    if (Math.abs(this.view.zoom - this.lastEmittedZoom) > 1e-4) {
+      this.lastEmittedZoom = this.view.zoom;
+      cursorEvents.dispatchEvent(new CustomEvent('zoom', { detail: this.view.zoom }));
+    }
     const ctx = this.canvas.getContext('2d')!;
     const s = store.get();
     const site = store.site();

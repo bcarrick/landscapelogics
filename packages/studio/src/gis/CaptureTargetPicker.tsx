@@ -146,7 +146,14 @@ export function CaptureTargetPicker(props: {
       <div style={{ position: 'relative', width: '100%', height: VIEW_H, overflow: 'hidden', borderRadius: 8, border: '1px solid var(--border)', background: '#7a8a6a' }}>
         <div
           role="button"
+          tabIndex={0}
           aria-label="Aerial map: click the house to capture"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              onPick(chosen ? { lat: chosen.lat, lon: chosen.lon } : { lat, lon });
+            }
+          }}
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
             const ll = unproject(x0 + (e.clientX - r.left), y0 + (e.clientY - r.top), ZOOM);

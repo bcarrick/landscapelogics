@@ -32,7 +32,7 @@ import { duplicateProjectAsOption, type ProjectMeta, openAndKeep } from '../app/
 import { store } from '../app/store';
 import { newProject } from '../model/defaults';
 import { fmtMoney } from '../lib/units';
-import { cx } from '../ui/kit';
+import { EmptyState, cx, requestConfirm } from '../ui/kit';
 import { edition } from '@landscapelogics/edition';
 import { currentUser } from '../cloud/auth';
 import { findShareForClient, setShareRevoked } from '../share/shareCloud';
@@ -165,7 +165,13 @@ export function ClientDirectory({
   };
 
   const handleDeleteClient = async (c: ClientRecord) => {
-    if (!confirm(`Move "${c.name}" to the Trash? You can restore the client from Home → Trash for ${TRASH_DAYS} days. Saved project designs stay as they are, and the client's homeowner link, if there is one, will be turned off.`)) return;
+    const ok = await requestConfirm({
+      title: `Move ${c.name} to the Trash?`,
+      message: `You can restore the client from Home → Trash for ${TRASH_DAYS} days. Saved project designs stay as they are, and any homeowner link for this client will be turned off.`,
+      confirmLabel: 'Move to Trash',
+      danger: true,
+    });
+    if (!ok) return;
     // The link is reached only from the client's page, so turn it off now or nobody could later.
     const uid = currentUser()?.uid;
     if (uid) {
@@ -240,20 +246,26 @@ export function ClientDirectory({
 
         <div className="clients-list-scroll">
           {filtered.length === 0 ? (
-            <div className="empty" style={{ padding: '24px 12px' }}>
-              {clients.length === 0
-                ? 'No clients yet. Add a client here or save any project with a client name to populate your directory automatically.'
-                : 'No clients match your search.'}
-            </div>
+            <EmptyState
+              icon={<Users size={18} />}
+              title={clients.length === 0 ? 'No clients yet' : 'No matching clients'}
+              text={
+                clients.length === 0
+                  ? 'Add a client here or save any project with a client name to populate your directory automatically.'
+                  : 'Try searching by client name, email, phone, address, or lead source.'
+              }
+            />
           ) : (
             filtered.map((c) => {
               const opts = clientProjects(c, projects);
               const maxEst = opts.reduce((mx, o) => Math.max(mx, o.estimateTotal ?? 0), 0);
               const isSel = activeClient?.id === c.id;
               return (
-                <div
+                <button
+                  type="button"
                   key={c.id}
                   className={cx('client-row', isSel && 'active')}
+                  aria-pressed={isSel}
                   onClick={() => {
                     setSelectedId(c.id);
                     setEditing(null);
@@ -268,7 +280,7 @@ export function ClientDirectory({
                     <span className="client-opt-count">{opts.length} opt{opts.length === 1 ? '' : 's'}</span>
                     {maxEst > 0 && <span className="client-est">{fmtMoney(maxEst)}</span>}
                   </div>
-                </div>
+                </button>
               );
             })
           )}
@@ -433,9 +445,16 @@ export function ClientDirectory({
             </div>
 
             {linkedOptions.length === 0 ? (
-              <div className="empty" style={{ padding: 24 }}>
-                No designs linked to {activeClient.name} yet. Click <b>New Design</b> above to start Option A with their contact &amp; property details pre-filled.
-              </div>
+              <EmptyState
+                icon={<Layers size={18} />}
+                title={`No designs linked to ${activeClient.name}`}
+                text="Start Option A with their contact and property details pre-filled, or link an existing design from the project pipeline."
+                action={
+                  <button className="btn btn-sm btn-primary" onClick={() => startNewProjectForClient(activeClient, 'good')}>
+                    <FilePlus2 size={13} /> New Design
+                  </button>
+                }
+              />
             ) : (
               <>
                 <div className="options-compare-grid">
@@ -491,9 +510,21 @@ export function ClientDirectory({
             <ClientSavedDocuments clientId={activeClient.id} projectIds={linkedOptions.map((o) => o.id)} />
           </div>
         ) : (
-          <div className="empty" style={{ padding: 40 }}>
-            Select a client from the directory or click <b>New Client</b> to track contacts, property info, and Good / Better / Best design options.
-          </div>
+          <EmptyState
+            icon={<Users size={20} />}
+            title="Select or add a client"
+            text="Track homeowner contact details, project requirements, and Good / Better / Best design comparisons in one place."
+            action={
+              <button
+                className="btn btn-sm btn-primary"
+                onClick={() =>
+                  setEditing({ name: '', phone: '', email: '', address: '', leadSource: 'Referral', budgetRange: '$30k – $60k', notes: '' })
+                }
+              >
+                <UserPlus size={13} /> New Client
+              </button>
+            }
+          />
         )}
       </div>
     </div>

@@ -348,7 +348,8 @@ export function AIRoutingSettings() {
                   </span>
                   <span role="cell">
                     <input
-                      type="checkbox"
+                      type="radio"
+                      name={`ai-route-${f.id}`}
                       aria-label={`${f.label} on Gemini`}
                       checked={!local}
                       onChange={() => local && update(withFeature(prefs, f.id, { route: 'gemini' }))}
@@ -356,7 +357,8 @@ export function AIRoutingSettings() {
                   </span>
                   <span role="cell" title={configured ? undefined : 'Save a local endpoint above first'}>
                     <input
-                      type="checkbox"
+                      type="radio"
+                      name={`ai-route-${f.id}`}
                       aria-label={`${f.label} on your local endpoint`}
                       checked={local}
                       disabled={!configured && !local}
@@ -384,7 +386,7 @@ export function AIRoutingSettings() {
               );
             })}
           </div>
-          {!configured && endpoint && <div className="settings-hint">Save a local endpoint above to turn on the Local boxes.</div>}
+          {!configured && endpoint && <div className="settings-hint">Save a local endpoint above to enable the Local option.</div>}
           {localInUse > 0 && !prefs.fallbackToGemini && (
             <div className="settings-hint ai-route-warn">Fallback is off: if your server is unreachable, {localInUse === 1 ? 'that feature' : 'those features'} will show an error instead of using Gemini.</div>
           )}
