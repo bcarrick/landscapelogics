@@ -19,6 +19,7 @@ rules_version = '2';
 //                                                    users/{uid}/versions/{versionId} (cloud/versions.ts).
 //   users/{uid}/leads/{leadId}/{fileName}           a photo sent with a website lead, saved by the leadIntake Cloud Function
 //                                                    and listed by the Firestore document users/{uid}/leads/{leadId}.
+//   users/{uid}/mcpRelay/{fileName}                 a JPEG or JSON tool result too large for a Firestore relay document.
 //   shares/{shareId}/proposal.pdf                   the proposal PDF a homeowner can download from a proposal link
 //                                                    (packages/studio src/share/). Anyone with the link reads it while the
 //                                                    Firestore share shares/{shareId} isn't turned off; only its owner writes.
@@ -38,6 +39,11 @@ service firebase.storage {
     }
     function isMe(userId) {
       return isMember() && request.auth.uid == userId;
+    }
+    function isRelayFor(userId) {
+      return request.auth != null
+        && request.auth.token.get('mcpRelay', false) == true
+        && request.auth.token.get('ownerUid', '') == userId;
     }
 
     match /users/{userId}/fieldVisits/{visitId}/{packageId} {
@@ -110,6 +116,16 @@ service firebase.storage {
         && request.resource.contentType == 'application/json'
         && request.resource.size <= 50 * 1024 * 1024;
       allow delete: if isMe(userId);
+    }
+
+    match /users/{userId}/mcpRelay/{fileName} {
+      allow read: if isMe(userId) || isRelayFor(userId);
+      allow create, update: if isMe(userId)
+        && fileName.matches('^[A-Za-z0-9._-]{1,200}$')
+        && fileName != '.' && fileName != '..'
+        && request.resource.size <= 8 * 1024 * 1024
+        && request.resource.contentType.matches('^(image/jpeg|application/json)$');
+      allow delete: if isMe(userId) || isRelayFor(userId);
     }
 
     match /users/{userId}/leads/{leadId}/{fileName} {

@@ -17,6 +17,9 @@ rules_version = '2';
 // Design versions (users/{uid}/versions) list each saved copy of a design for Version history; copies in Storage.
 // Website leads (users/{uid}/leads) are written only by the leadIntake Cloud Function; the person may mark them
 // accepted or not a lead, and delete them. Their photos are in Storage. Intake keys (leadIntakeKeys) are closed.
+// MCP cloud relay (users/{uid}/mcpRelay, mcpRelayConnectors, mcpRelayCalls): the signed-in person and that
+// person's paired connector (custom token with mcpRelay + ownerUid) share presence and tool calls. Pairing
+// key hashes (mcpRelayKeys) are closed.
 // Homeowner proposal links (shares/{shareId}) are where people without an account can read and write; see below.
 // The landing page's launch list (waitlist/{email}) is create-only for anyone; see below.
 service cloud.firestore {
@@ -54,6 +57,16 @@ service cloud.firestore {
 
     function isMe(userId) {
       return isMember() && request.auth.uid == userId;
+    }
+    // The local MCP connector signs in with a custom token minted by mcpRelaySignIn. Its uid is not the person's,
+    // so it cannot pass isMe; these claims let it reach only that person's relay documents.
+    function isRelayFor(userId) {
+      return request.auth != null
+        && request.auth.token.get('mcpRelay', false) == true
+        && request.auth.token.get('ownerUid', '') == userId;
+    }
+    function relayChannel(ch) {
+      return ch in ['claude', 'chatgpt', 'gemini', 'grok', 'copilot'];
     }
 
     // Each path under users/{uid} is listed on its own (no recursive users/** grant): Firestore allows a request
@@ -412,6 +425,110 @@ service cloud.firestore {
         allow delete: if isMe(userId);
       }
 
+      // Browser-tab presence and pairing status for the MCP cloud relay. Pairing is written only by Cloud Functions.
+      match /mcpRelay/{docId} {
+        function validApp(d) {
+          return docId == 'app'
+            && d.keys().hasOnly(['schemaVersion', 'sessionId', 'heartbeat', 'project', 'tools', 'channels'])
+            && d.keys().hasAll(['schemaVersion', 'sessionId', 'heartbeat', 'project', 'tools', 'channels'])
+            && d.schemaVersion is int && d.schemaVersion == 1
+            && d.sessionId is string && d.sessionId.matches('^[A-Za-z0-9_-]{8,80}$')
+            && d.heartbeat is number && d.heartbeat >= 0 && d.heartbeat <= 8640000000000000
+            && (d.project == null || (d.project is string && d.project.size() <= 1000))
+            && d.tools is list && d.tools.size() <= 80
+            && d.channels is map
+            && d.channels.keys().hasOnly(['claude', 'chatgpt', 'gemini', 'grok', 'copilot'])
+            && d.channels.keys().hasAll(['claude', 'chatgpt', 'gemini', 'grok', 'copilot'])
+            && d.channels.claude is bool && d.channels.chatgpt is bool && d.channels.gemini is bool
+            && d.channels.grok is bool && d.channels.copilot is bool;
+        }
+        function validPairing(d) {
+          return docId == 'pairing'
+            && d.keys().hasOnly(['schemaVersion', 'last4', 'createdAt', 'lastUsedAt', 'revoked'])
+            && d.schemaVersion is int && d.schemaVersion == 1
+            && d.last4 is string && d.last4.size() <= 8
+            && d.revoked is bool;
+        }
+        allow read: if (isMe(userId) || isRelayFor(userId)) && (docId == 'app' || docId == 'pairing');
+        allow create, update: if isMe(userId) && validApp(request.resource.data);
+        allow delete: if isMe(userId) && docId == 'app';
+      }
+
+      match /mcpRelayConnectors/{channel} {
+        function validConnector(d) {
+          return relayChannel(channel)
+            && d.keys().hasOnly(['schemaVersion', 'channel', 'sessionId', 'heartbeat', 'version', 'mcpClient'])
+            && d.keys().hasAll(['schemaVersion', 'channel', 'sessionId', 'heartbeat', 'version', 'mcpClient'])
+            && d.schemaVersion is int && d.schemaVersion == 1
+            && d.channel == channel
+            && d.sessionId is string && d.sessionId.matches('^[A-Za-z0-9_-]{8,80}$')
+            && d.heartbeat is number && d.heartbeat >= 0 && d.heartbeat <= 8640000000000000
+            && (d.version == null || (d.version is string && d.version.size() <= 40))
+            && (d.mcpClient == null || (d.mcpClient is string && d.mcpClient.size() <= 200));
+        }
+        allow read: if isMe(userId) || isRelayFor(userId);
+        allow create, update: if isRelayFor(userId) && validConnector(request.resource.data);
+        allow delete: if isRelayFor(userId) || isMe(userId);
+      }
+
+      match /mcpRelayCalls/{callId} {
+        function validCallCreate(d) {
+          return callId.matches('^[A-Za-z0-9_-]{8,80}$')
+            && d.keys().hasOnly([
+              'schemaVersion', 'id', 'channel', 'tool', 'argsJson', 'status', 'timeoutMs', 'createdAt',
+              'connectorSessionId', 'appSessionId', 'resultJson', 'resultPath', 'imagePath', 'imageMimeType',
+              'error', 'finishedAt'
+            ])
+            && d.keys().hasAll([
+              'schemaVersion', 'id', 'channel', 'tool', 'argsJson', 'status', 'timeoutMs', 'createdAt',
+              'connectorSessionId'
+            ])
+            && d.schemaVersion is int && d.schemaVersion == 1
+            && d.id == callId
+            && relayChannel(d.channel)
+            && d.tool is string && d.tool.size() >= 1 && d.tool.size() <= 80
+            && d.argsJson is string && d.argsJson.size() <= 100000
+            && d.status == 'pending'
+            && d.timeoutMs is int && d.timeoutMs >= 5000 && d.timeoutMs <= 180000
+            && d.createdAt is number && d.createdAt >= 0 && d.createdAt <= 8640000000000000
+            && d.connectorSessionId is string && d.connectorSessionId.matches('^[A-Za-z0-9_-]{8,80}$')
+            && (!d.keys().hasAny(['appSessionId']) || d.appSessionId == null)
+            && (!d.keys().hasAny(['resultJson']) || d.resultJson == null)
+            && (!d.keys().hasAny(['resultPath']) || d.resultPath == null)
+            && (!d.keys().hasAny(['imagePath']) || d.imagePath == null)
+            && (!d.keys().hasAny(['imageMimeType']) || d.imageMimeType == null)
+            && (!d.keys().hasAny(['error']) || d.error == null)
+            && (!d.keys().hasAny(['finishedAt']) || d.finishedAt == null);
+        }
+        function validCallFinish(d) {
+          return d.keys().hasOnly([
+              'schemaVersion', 'id', 'channel', 'tool', 'argsJson', 'status', 'timeoutMs', 'createdAt',
+              'connectorSessionId', 'appSessionId', 'resultJson', 'resultPath', 'imagePath', 'imageMimeType',
+              'error', 'finishedAt'
+            ])
+            && d.schemaVersion == resource.data.schemaVersion
+            && d.id == resource.data.id
+            && d.channel == resource.data.channel
+            && d.tool == resource.data.tool
+            && d.argsJson == resource.data.argsJson
+            && d.timeoutMs == resource.data.timeoutMs
+            && d.createdAt == resource.data.createdAt
+            && d.connectorSessionId == resource.data.connectorSessionId
+            && d.status in ['running', 'done', 'error']
+            && (d.appSessionId == null || (d.appSessionId is string && d.appSessionId.matches('^[A-Za-z0-9_-]{8,80}$')))
+            && (d.resultJson == null || (d.resultJson is string && d.resultJson.size() <= 700000))
+            && (d.resultPath == null || (d.resultPath is string && d.resultPath.size() <= 300))
+            && (d.imagePath == null || (d.imagePath is string && d.imagePath.size() <= 300))
+            && (d.imageMimeType == null || (d.imageMimeType is string && d.imageMimeType.size() <= 80))
+            && (d.error == null || (d.error is string && d.error.size() <= 4000))
+            && (d.finishedAt == null || (d.finishedAt is number && d.finishedAt >= 0));
+        }
+        allow read: if isMe(userId) || isRelayFor(userId);
+        allow create: if isRelayFor(userId) && validCallCreate(request.resource.data);
+        allow update: if isMe(userId) && validCallFinish(request.resource.data);
+        allow delete: if isMe(userId) || isRelayFor(userId);
+      }
+
       match /projects/{projectId} {
         function validProjectMeta(m, projectModified, tombstone) {
           return m.keys().hasOnly([
@@ -567,6 +684,11 @@ service cloud.firestore {
     // refused, and the landing page tells the person they're already on the list.
     // Website lead intake keys: SHA-256 of each designer's key -> their uid. Only the Cloud Functions use them.
     match /leadIntakeKeys/{keyHash} {
+      allow read, write: if false;
+    }
+
+    // MCP cloud relay pairing tokens: SHA-256 of each token -> the account uid. Only the Cloud Functions use them.
+    match /mcpRelayKeys/{keyHash} {
       allow read, write: if false;
     }
 

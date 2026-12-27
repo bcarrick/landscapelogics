@@ -22,9 +22,18 @@ If a port is taken (for example by Landscape Logics for Mac's helper), the conne
 
 **Set Up Assistants…** in the Assistants menu shows each snippet below with your connector path filled in, ready to copy.
 
-The server listens only on your own computer (127.0.0.1). It accepts app connections only from Landscape Logics addresses: the connectors' own `http://localhost` ports, the dev server at `http://localhost:5178`, and the hosted sites `https://groundwork-apc.web.app` and `https://groundwork-3d.web.app`.
+The server listens only on your own computer (127.0.0.1). It accepts local app connections only from Landscape Logics addresses: the connectors' own `http://localhost` ports, the dev server at `http://localhost:5178`, and the hosted sites.
 
-Use http://localhost:7520. The hosted sites also work in Chrome if you allow their request to access apps on your device, but browsers increasingly block secure public sites from reaching local addresses. That hosted path hasn't been tested.
+**On this computer:** open http://localhost:7520 (the connector serves the app there). The local WebSocket stays the path for localhost and for Landscape Logics for Windows.
+
+**On https://app.landscapelogics.com (any browser, including Safari):** the page cannot open `ws://127.0.0.1` (Safari blocks it as mixed content; Chrome asks for Local Network Access and often fails with "not found"). Use the Firebase cloud relay instead:
+
+1. Sign in at https://app.landscapelogics.com.
+2. Open **Assistants → Set Up AI Assistants…**, press **Create Pairing Token**, and copy the token (shown once).
+3. Run the pairing command once, for example `node /absolute/path/to/landscapelogics/mcp/server.mjs --pair llr_…`. That stores the token in `~/.landscapelogics/relay.json`. You can also set `LANDSCAPELOGICS_RELAY_TOKEN`.
+4. Add the connector to your assistant as below, turn the assistant on in the app, and keep the tab open.
+
+The pairing is scoped to your signed-in account, stored hashed on the server, and revocable from the same dialog. Tool calls and JPEG renders travel through Firestore (and Storage when a render would exceed Firestore's document size).
 
 ## Install
 
@@ -90,7 +99,7 @@ Add this to Antigravity's `mcp_config.json`, then turn Gemini on in Landscape Lo
 ## Use it
 
 1. Open a chat in your assistant (this starts the connector).
-2. Open http://localhost:7520 in your browser.
+2. Open Landscape Logics: http://localhost:7520 on this computer, or https://app.landscapelogics.com after pairing the cloud relay.
 3. Turn the assistant on in the **Assistants** menu. The dot turns green when connected.
 4. Ask, for example:
    - "Start a new 80 by 120 foot lot and design a backyard with a paver patio, a pergola, a fire pit area and privacy plantings along the back fence."
@@ -149,3 +158,5 @@ This connector's tool list is the reference for Landscape Logics' other assistan
 
 - `LANDSCAPELOGICS_PORT`: WebSocket port (default `7520`). If you change it, set the same port in the app with `localStorage['groundwork.claudeBridge.v1'] = '{"enabled":true,"port":7600}'` and reload.
 - `LANDSCAPELOGICS_ALLOWED_ORIGINS`: extra comma-separated origins allowed to connect, for example another hosting address.
+- `LANDSCAPELOGICS_RELAY_TOKEN`: pairing token for the cloud relay (`llr_…`). `--pair` writes the same token to `~/.landscapelogics/relay.json`.
+- `LANDSCAPELOGICS_RELAY_SIGNIN`: override the `mcpRelaySignIn` URL (tests and emulators).

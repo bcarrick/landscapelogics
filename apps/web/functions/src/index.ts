@@ -27,6 +27,9 @@
 //                   Settings → AI Routing: the designer's own OpenAI-compatible endpoint and its key (aiLocalConfig.ts),
 //                   kept in Secret Manager; the apps see the address and the key's last 4 characters only.
 //   testAiRouting   Settings → AI Routing: reach the local endpoint, list its models, and time it against Gemini.
+//   mcpRelayPair    Assistants → Set Up AI Assistants: make, check or revoke the pairing token for the cloud relay.
+//   mcpRelaySignIn  HTTPS: the local MCP connector exchanges its pairing token for a custom Firebase token that
+//                   can only read and write that account's relay documents.
 //
 // Every AI call goes through aiRouter.ts, which runs it on Gemini or on the designer's local endpoint per
 // Settings → AI Routing (users/{uid}/preferences/aiRouting), falling back to Gemini when the local one fails.
@@ -54,6 +57,7 @@ import { canConfigureAiRouting, parseAiRouting } from './aiRoutingPrefs.js';
 import { validateDesignRequest } from './validate.js';
 import { parseMapsKeyPurpose } from './mapsKey.js';
 import { canApplyDecision, parseShareDecision, type ShareDecision } from './shareDecision.js';
+import { bearerRelayToken, generateRelayToken, hashRelayToken, pairingIdFromHash, relayAuthUid } from './mcpRelay.js';
 import {
   OWNER_EMAIL_LIMITS,
   SHARE_EMAIL_LIMITS,
@@ -1090,3 +1094,109 @@ export const leadReplyDraft = onCall(leadCallOptions, async (req) => {
     throw geminiError('leadReplyDraft', member.uid, error);
   }
 });
+
+// ------------------------------------------------------------------ MCP cloud relay pairing
+
+async function memberEmailAllowed(email: string): Promise<boolean> {
+  if (email === OWNER_EMAIL) return true;
+  const entry = await getFirestore().doc(`access/${email}`).get();
+  return entry.exists;
+}
+
+async function pairingStatus(uid: string) {
+  const snap = await getFirestore().doc(`users/${uid}/mcpRelay/pairing`).get();
+  const d = snap.data();
+  return {
+    set: !!d && d.revoked !== true,
+    last4: d && d.revoked !== true ? String(d.last4 ?? '') : null,
+    createdAt: typeof d?.createdAt === 'number' ? d.createdAt : null,
+    lastUsedAt: typeof d?.lastUsedAt === 'number' ? d.lastUsedAt : null,
+  };
+}
+
+/** Assistants → Set Up AI Assistants: { action: 'status' | 'create' | 'revoke' }. A new token is returned once. */
+export const mcpRelayPair = onCall(keySettings, async (req) => {
+  const member = await requireMember(req, 'mcpRelayPair');
+  const data = req.data as { action?: unknown } | null;
+  const action = data && typeof data === 'object' ? data.action : undefined;
+  if (action !== 'status' && action !== 'create' && action !== 'revoke') throw new HttpsError('invalid-argument', 'Unknown action.');
+  await takeQuota(member.uid, 'keySettings', [{ name: 'per hour', windowSeconds: 3_600, max: 60 }]);
+
+  const db = getFirestore();
+  if (action === 'status') return pairingStatus(member.uid);
+
+  const mine = await db.collection('mcpRelayKeys').where('uid', '==', member.uid).get();
+  const batch = db.batch();
+  for (const d of mine.docs) batch.delete(d.ref);
+  const pairingRef = db.doc(`users/${member.uid}/mcpRelay/pairing`);
+  if (action === 'revoke') {
+    batch.set(pairingRef, { schemaVersion: 1, last4: '', createdAt: Date.now(), lastUsedAt: null, revoked: true });
+    await batch.commit();
+    logger.info('mcpRelayPair revoked', { uid: member.uid });
+    return pairingStatus(member.uid);
+  }
+  const token = generateRelayToken();
+  const hash = hashRelayToken(token);
+  const now = Date.now();
+  batch.create(db.doc(`mcpRelayKeys/${hash}`), {
+    uid: member.uid,
+    last4: token.slice(-4),
+    pairingId: pairingIdFromHash(hash),
+    createdAt: now,
+    lastUsedAt: null,
+    revoked: false,
+  });
+  batch.set(pairingRef, { schemaVersion: 1, last4: token.slice(-4), createdAt: now, lastUsedAt: null, revoked: false });
+  await batch.commit();
+  logger.info('mcpRelayPair created', { uid: member.uid });
+  return { ...(await pairingStatus(member.uid)), token };
+});
+
+/**
+ * The local MCP connector presents its pairing token and receives a custom Firebase token. The custom token's uid
+ * is relay_<pairingId>, with claims { mcpRelay, ownerUid }, so Firestore rules can allow only that account's relay
+ * documents. The token is never logged.
+ */
+export const mcpRelaySignIn = onRequest(
+  { invoker: 'public', timeoutSeconds: 20, maxInstances: 5, cors: false },
+  async (req, res) => {
+    const send = (code: number, body: Record<string, unknown>) => {
+      res.status(code).json(body);
+    };
+    if (req.method !== 'POST') return send(405, { ok: false, error: 'POST only.' });
+    const token = bearerRelayToken(req.get('authorization'));
+    if (!token) return send(401, { ok: false, error: 'Pairing token missing or not accepted.' });
+
+    const db = getFirestore();
+    const hash = hashRelayToken(token);
+    const keySnap = await db.doc(`mcpRelayKeys/${hash}`).get();
+    const uid = keySnap.get('uid');
+    if (!keySnap.exists || keySnap.get('revoked') === true || typeof uid !== 'string' || !/^[A-Za-z0-9]{1,128}$/.test(uid)) {
+      logger.warn('mcpRelaySignIn: token not accepted');
+      return send(401, { ok: false, error: 'Pairing token missing or not accepted.' });
+    }
+
+    let email: string | null = null;
+    try {
+      const user = await getAuth().getUser(uid);
+      if (user.emailVerified && user.email) email = user.email.toLowerCase();
+    } catch {
+      email = null;
+    }
+    if (!email || !(await memberEmailAllowed(email))) {
+      logger.warn('mcpRelaySignIn: account not allowed', { uid });
+      return send(403, { ok: false, error: 'This Landscape Logics account cannot use the cloud relay.' });
+    }
+
+    const customToken = await getAuth().createCustomToken(relayAuthUid(hash), {
+      mcpRelay: true,
+      ownerUid: uid,
+      pairingId: pairingIdFromHash(hash),
+    });
+    const now = Date.now();
+    await keySnap.ref.update({ lastUsedAt: now }).catch(() => undefined);
+    await db.doc(`users/${uid}/mcpRelay/pairing`).set({ lastUsedAt: now }, { merge: true }).catch(() => undefined);
+    logger.info('mcpRelaySignIn', { uid });
+    return send(200, { ok: true, customToken, ownerUid: uid, expiresIn: 3600 });
+  },
+);

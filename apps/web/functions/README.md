@@ -17,11 +17,21 @@ Gemini or Maps key.
 | `leadDraft` | Firestore trigger on `users/{uid}/leads/{id}` (once read) | Quick look (Census geocoder, Esri aerial, Street View with the designer's own key) and three concept options with cost ranges | 60 a day per designer (team 600 a day), shared with `leadRedraft` |
 | `leadRedraft` | Web, Windows, Mac (Leads) | Drafts a lead's concepts again, as three ideas or one plan at three sizes | as `leadDraft` |
 | `leadReplyDraft` | Web, Windows, Mac (Leads) | Drafts a reply to the homeowner, saved on the lead; nothing is sent | 100 a day |
+| `mcpRelayPair` | Web (Set Up AI Assistants) | Makes (shown once), checks or revokes the MCP cloud-relay pairing token | 60 an hour, shared with the key settings |
+| `mcpRelaySignIn` | Local `mcp/server.mjs` (HTTPS, pairing token) | Exchanges the pairing token for a custom Firebase token that can only use that account's relay documents | — |
 
 Each call must come from a verified Google account that is the owner or on the `access` list (the same list the
 Firestore rules use). Gemini runs on Vertex AI in `landscape-logics` with the functions' service
 account, so there is no Gemini key, and the paid Vertex terms apply (Google does not train on the prompts).
 Counters live in Firestore under `rateLimits/`, which the rules close to every client.
+
+## MCP cloud relay
+
+The hosted app at https://app.landscapelogics.com cannot open `ws://127.0.0.1`. The browser and the local connector meet in Firestore (`users/{uid}/mcpRelay`, `mcpRelayConnectors`, `mcpRelayCalls`). Large JPEG results go to Storage at `users/{uid}/mcpRelay/{callId}.jpg`.
+
+- **Pairing.** `mcpRelayPair` stores only the SHA-256 of the token at `mcpRelayKeys/{hash}` (closed to every client). The token is shown once.
+- **Connector sign-in.** `mcpRelaySignIn` checks the Bearer token, confirms the account is still on the access list, and returns a custom token whose uid is `relay_<pairingId>` with claims `mcpRelay` and `ownerUid`. That identity cannot read projects or clients.
+- **Deploy.** From `apps/web`: `firebase deploy --only functions:mcpRelayPair,functions:mcpRelaySignIn,firestore:rules,storage,hosting:web`. If custom-token minting fails, grant the functions service account **Service Account Token Creator** on itself.
 
 ## Homeowner feedback email
 
