@@ -3,8 +3,10 @@
 // Landscape Logics app.
 //
 // The assistant launches this over stdio. It also listens on ws://127.0.0.1:<port> for the Landscape Logics
-// app, which connects when you turn that assistant on in the app's Assistants menu. Every tool call is
-// forwarded to the app and runs in the live editor.
+// app, which connects when you turn that assistant on in the app's Assistants menu. When a pairing token is
+// saved (`--pair`, LANDSCAPELOGICS_RELAY_TOKEN, or ~/.landscapelogics/relay.json), tool calls can also travel
+// through the Firebase cloud relay so https://app.landscapelogics.com works in Safari and other browsers.
+// Every tool call is forwarded to the app and runs in the live editor.
 //
 //   node server.mjs                    Claude  (port 7520)
 //   node server.mjs --client chatgpt   ChatGPT (port 7531)
@@ -22,6 +24,7 @@ import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { dirname, extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { startRelay } from './relay.mjs';
 
 const CLIENTS = {
   claude: { label: 'Claude', port: 7520, menu: 'Set Up AI Assistants…, pick Claude and press "Turn On"' },
@@ -224,7 +227,29 @@ async function waitForApp(ms) {
   return !!(app && app.readyState === 1);
 }
 
+let relay = null;
+
 async function callApp(tool, args, timeoutMs = 60000) {
+  if (app && app.readyState === 1) {
+    return callAppSocket(tool, args, timeoutMs);
+  }
+  if (relay) {
+    return relay.callApp(tool, args, timeoutMs, () => notConnectedRelayMessage());
+  }
+  if (!(await waitForApp(CONNECT_GRACE_MS))) throw new Error(notConnectedMessage());
+  return callAppSocket(tool, args, timeoutMs);
+}
+
+function notConnectedRelayMessage() {
+  const steps = `1) Open https://app.landscapelogics.com and sign in. 2) In Assistants → Set Up AI Assistants…, turn ${CLIENT.label} on (pair this computer if asked). The dot turns green when it is connected. Then try again.`;
+  if (lastDisconnect && Date.now() - lastDisconnect.at < 10 * 60000) {
+    return `The Landscape Logics app disconnected ${Math.round((Date.now() - lastDisconnect.at) / 1000)} s ago (${lastDisconnect.reason}) and has not come back. Ask the user to: ${steps}`;
+  }
+  if (everConnected) return `The Landscape Logics app is not connected right now. Ask the user to: ${steps}`;
+  return `The Landscape Logics app has not connected to this ${CLIENT.label} connector yet. Ask the user to: ${steps}`;
+}
+
+async function callAppSocket(tool, args, timeoutMs = 60000) {
   if (!(app && app.readyState === 1) && !(await waitForApp(CONNECT_GRACE_MS))) throw new Error(notConnectedMessage());
   return new Promise((resolve, reject) => {
     const id = randomUUID();
@@ -477,6 +502,13 @@ server.server.oninitialized = () => {
 await server.connect(transport);
 log('MCP server ready (stdio)');
 
+try {
+  relay = await startRelay({ channel: clientArg, version: VERSION, mcpClientName, log });
+  if (relay) log('cloud relay ready (https://app.landscapelogics.com)');
+} catch (e) {
+  log(`cloud relay not started: ${e.message}`);
+}
+
 const shutdown = () => {
   clearInterval(heartbeat);
   // Tell the app why it is losing the connection, so it can say "Claude closed" instead of a bare disconnect.
@@ -485,6 +517,7 @@ const shutdown = () => {
   } catch {
     /* ignore */
   }
+  void relay?.stop();
   wss.close();
   http.close();
   process.exit(0);

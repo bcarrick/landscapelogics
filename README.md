@@ -202,7 +202,7 @@ Gemini calls the same design tools as the MCP connector (`runAgentTool` in `src/
 
 ## Design with AI assistants
 
-The `mcp/` folder contains a connector that lets Claude (Desktop or Code), ChatGPT (Codex) or Gemini (Antigravity) design in Landscape Logics. The assistant adds houses, patios, pools, plants and more in the live app, and renders views to check its work. In the app, the top-bar **Assistants** menu (shown while AI assistants is on under Settings → Features, the default) turns each assistant on, and **Set Up Assistants…** shows copy-ready setup for each one. See [mcp/README.md](mcp/README.md).
+The `mcp/` folder contains a connector that lets Claude (Desktop or Code), ChatGPT (Codex) or Gemini (Antigravity) design in Landscape Logics. The assistant adds houses, patios, pools, plants and more in the live app, and renders views to check its work. In the app, the top-bar **Assistants** menu (shown while AI assistants is on under Settings → Features, the default) turns each assistant on, and **Set Up Assistants…** shows copy-ready setup for each one. On http://localhost the app talks to the connector over a local WebSocket. On https://app.landscapelogics.com it uses a Firebase cloud relay (pair the computer once in that dialog) so Safari and other browsers are not blocked from reaching 127.0.0.1. See [mcp/README.md](mcp/README.md).
 
 ## Differences from VizTerra
 

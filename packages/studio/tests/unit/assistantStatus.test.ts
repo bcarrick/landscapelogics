@@ -17,9 +17,11 @@ test('off, looking, and not found after a while with a fix', () => {
   assert.match(missing.fix ?? '', /Claude Desktop/);
 });
 
-test('a hosted https page is told to use localhost', () => {
-  const d = describeAssistant({ ...base, status: 'waiting', searchingSince: NOW - 60000 }, 'Claude', { ...ctx, hostedPage: true });
-  assert.match(d.fix ?? '', /localhost:7520/);
+test('a hosted https page is told to use the cloud relay', () => {
+  const d = describeAssistant({ ...base, status: 'waiting', searchingSince: NOW - 60000, transport: 'relay' }, 'Claude', { ...ctx, hostedPage: true });
+  assert.match(d.fix ?? '', /cloud relay/);
+  assert.match(d.detail, /cloud relay/);
+  assert.doesNotMatch(d.fix ?? '', /localhost:7520/);
 });
 
 test('connected names the assistant app and the last action', () => {

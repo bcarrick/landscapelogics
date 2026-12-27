@@ -18,6 +18,8 @@ import { edition } from '@landscapelogics/edition';
 import { Button, Dialog, StatusDot, TextInput } from '../ui/kit';
 import { AnchoredMenu } from '../ui/AnchoredMenu';
 import { ASSISTANT_IDS, ASSISTANT_NAMES as NAMES, setupApps, type AssistantId, type ConnectorLaunch } from './assistantSetup';
+import { pairCommand } from './relayProtocol';
+import type { McpRelayPairStatus } from '../cloud/functions';
 
 function statusContext() {
   const hostedPage = typeof location !== 'undefined' && location.protocol === 'https:' && !isTauri();
@@ -373,6 +375,18 @@ function AssistantSetupDialog({ onClose, initial }: { onClose: () => void; initi
         </div>
       )}
 
+      {!desktop && edition.cloud && (
+        <RelayPairingPanel
+          path={path.trim() || '/path/to/landscapelogics/mcp/server.mjs'}
+          channel={which}
+          hosted={typeof location !== 'undefined' && location.protocol === 'https:'}
+          note={note}
+          codeStyle={codeStyle}
+          copied={copied}
+          onCopy={copyText}
+        />
+      )}
+
       {apps.length > 1 && (
         <div role="tablist" aria-label={`${name} app`} style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {apps.map((a) => (
@@ -431,10 +445,99 @@ function AssistantSetupDialog({ onClose, initial }: { onClose: () => void; initi
       )}
       {!desktop && (
         <div className="tip" style={{ marginTop: 0 }}>
-          The connector also serves Landscape Logics at <code>http://localhost:7520</code>, which connects most reliably. On the hosted site, allow the
-          browser&apos;s prompt to access apps on your device if it asks.
+          On <code>https://app.landscapelogics.com</code>, pair this computer and start the connector with the pairing command. The cloud relay works in
+          Safari, Chrome and other browsers. On this computer, <code>http://localhost:7520</code> still uses the local connection.
         </div>
       )}
     </Dialog>
+  );
+}
+
+function RelayPairingPanel(p: {
+  path: string;
+  channel: AssistantId;
+  hosted: boolean;
+  note: { fontSize: number; color: string; lineHeight: number };
+  codeStyle: Record<string, unknown>;
+  copied: string | null;
+  onCopy: (text: string, key: string) => Promise<void>;
+}) {
+  const [status, setStatus] = useState<McpRelayPairStatus | null>(null);
+  const [token, setToken] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const refresh = async () => {
+    try {
+      const { mcpRelayPair } = await import('../cloud/functions');
+      setStatus(await mcpRelayPair('status'));
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+  useEffect(() => {
+    void refresh();
+  }, []);
+
+  const run = async (action: 'create' | 'revoke') => {
+    setBusy(true);
+    try {
+      const { mcpRelayPair } = await import('../cloud/functions');
+      const next = await mcpRelayPair(action);
+      setStatus(next);
+      setToken(next.token ?? null);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const command = token ? pairCommand(p.path, token, p.channel) : null;
+
+  return (
+    <div style={{ border: '1px solid var(--border)', borderRadius: 10, padding: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <strong style={{ fontSize: 13 }}>Cloud relay for https://app.landscapelogics.com</strong>
+      <div style={p.note}>
+        {p.hosted
+          ? 'This page cannot open a local WebSocket (Safari blocks it, and Chrome asks for local-network permission). Pair this computer once. The pairing stays in ~/.landscapelogics/relay.json and only this account’s connector can use it. Revoke it here at any time.'
+          : 'Optional on localhost. Use it when you want the hosted site; the local connection still works here without pairing.'}
+      </div>
+      {status?.set && !token && (
+        <div style={p.note}>
+          Paired{status.last4 ? ` (token ends in ${status.last4})` : ''}. Create a new token to pair this computer again; the old token stops working.
+        </div>
+      )}
+      {token && command && (
+        <>
+          <div style={p.note}>Copy this token now. It is shown once. Then run the command so the connector saves it.</div>
+          <pre style={p.codeStyle as never}>{token}</pre>
+          <div className="btn-row">
+            <Button small icon={p.copied === 'relay-token' ? <Check size={13} /> : <Copy size={13} />} onClick={() => void p.onCopy(token, 'relay-token')}>
+              {p.copied === 'relay-token' ? 'Copied' : 'Copy Token'}
+            </Button>
+          </div>
+          <pre style={p.codeStyle as never}>{command}</pre>
+          <div className="btn-row">
+            <Button small icon={p.copied === 'relay-cmd' ? <Check size={13} /> : <Copy size={13} />} onClick={() => void p.onCopy(command, 'relay-cmd')}>
+              {p.copied === 'relay-cmd' ? 'Copied' : 'Copy Pairing Command'}
+            </Button>
+          </div>
+        </>
+      )}
+      {error && <div style={{ fontSize: 12, color: 'var(--error-text, var(--danger))' }}>{error}</div>}
+      <div className="btn-row">
+        <Button small variant="primary" disabled={busy} onClick={() => void run('create')}>
+          {status?.set ? 'Create New Pairing Token' : 'Create Pairing Token'}
+        </Button>
+        {status?.set && (
+          <Button small disabled={busy} onClick={() => void run('revoke')}>
+            Revoke Pairing
+          </Button>
+        )}
+      </div>
+    </div>
   );
 }

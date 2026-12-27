@@ -138,6 +138,30 @@ export async function fetchMapsKey(purpose: MapsKeyPurpose = 'capture'): Promise
   }
 }
 
+export interface McpRelayPairStatus {
+  set: boolean;
+  last4: string | null;
+  createdAt: number | null;
+  lastUsedAt: number | null;
+  /** Only in the answer to 'create'. Shown once, then stored on the paired computer. */
+  token?: string;
+}
+const mcpRelayPairCall = callable<{ action: 'status' | 'create' | 'revoke' }, McpRelayPairStatus>('mcpRelayPair');
+
+/** Assistants → Set Up AI Assistants: check, make (shown once) or revoke the cloud-relay pairing token. */
+export async function mcpRelayPair(action: 'status' | 'create' | 'revoke'): Promise<McpRelayPairStatus> {
+  if (!auth.currentUser) throw new SignInRequiredError('the AI assistant cloud relay');
+  try {
+    return await keyCall(() => mcpRelayPairCall({ action }));
+  } catch (e) {
+    const message = (e as Error)?.message ?? String(e);
+    if (/^(internal|not-found|unavailable|deadline-exceeded)(\s|$|\[)/i.test(message) || /failed to fetch|cors/i.test(message)) {
+      throw new Error('Couldn’t reach the cloud relay pairing service. Try again in a moment.');
+    }
+    throw e;
+  }
+}
+
 /** Older builds kept a typed or built-in Maps key in this browser. It is no longer used, so remove it. */
 export function forgetStoredMapsKey(): void {
   try {

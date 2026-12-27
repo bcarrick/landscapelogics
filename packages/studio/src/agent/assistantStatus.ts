@@ -20,6 +20,8 @@ export interface AssistantStatusInput {
   searchingSince?: number | null;
   /** Another window or tab took the assistant over; this one waits for Retry now. */
   takenOver?: boolean;
+  /** Loopback WebSocket, or the Firebase cloud relay on https pages. */
+  transport?: 'local' | 'relay';
 }
 
 export interface AssistantStatus {
@@ -80,7 +82,9 @@ function setupHint(name: string, ctx: StatusContext): string {
   const app = ASSISTANT_APPS_SHORT[id];
   const connector = ctx.host === 'windows' ? 'the Landscape Logics connector (landscapelogics-mcp.exe)' : 'the Landscape Logics connector (mcp/server.mjs)';
   const base = `Open a chat in ${app} with ${connector} added (Set Up shows how). Landscape Logics finds it automatically.`;
-  const hosted = ctx.hostedPage ? ' This page is on the web, and browsers may block it from reaching apps on your computer: open http://localhost:7520 instead.' : '';
+  const hosted = ctx.hostedPage
+    ? ' This page is on https://app.landscapelogics.com, so Landscape Logics uses the cloud relay: pair this computer in Set Up AI Assistants, start the connector with that pairing, and keep this tab open.'
+    : '';
   return base + hosted;
 }
 
@@ -109,7 +113,8 @@ export function describeAssistant(st: AssistantStatusInput, name: string, ctx: S
       };
     }
     const last = st.lastTool && st.lastAt ? ` Last: ${toolLabel(st.lastTool)}, ${ago(now - st.lastAt)}.` : ' Ask it to design something.';
-    return { tone: 'ok', title: `${name} connected${via}`, detail: `Ready on port ${st.port}.${last}` };
+    const where = st.transport === 'relay' || ctx.hostedPage ? 'Ready through the cloud relay.' : `Ready on port ${st.port}.`;
+    return { tone: 'ok', title: `${name} connected${via}`, detail: `${where}${last}` };
   }
 
   // Enabled but not connected.
@@ -126,12 +131,18 @@ export function describeAssistant(st: AssistantStatusInput, name: string, ctx: S
   }
   const searchingFor = st.searchingSince ? now - st.searchingSince : 0;
   if (searchingFor < NOT_FOUND_AFTER_MS) {
-    return { tone: 'searching', title: `Looking for ${name}…`, detail: `Checking for ${name}'s Landscape Logics connector on this computer.` };
+    const looking = st.transport === 'relay' || ctx.hostedPage
+      ? `Waiting for ${name}'s paired Landscape Logics connector to reach the cloud relay.`
+      : `Checking for ${name}'s Landscape Logics connector on this computer.`;
+    return { tone: 'searching', title: `Looking for ${name}…`, detail: looking };
   }
+  const missing = st.transport === 'relay' || ctx.hostedPage
+    ? `No ${name} connector has reached the cloud relay for ${Math.round(searchingFor / 1000)} s. Landscape Logics keeps checking.`
+    : `No ${name} connector is running on this computer (checked ports ${st.port} and nearby for ${Math.round(searchingFor / 1000)} s). Landscape Logics keeps checking.`;
   return {
     tone: 'error',
     title: `${name} not found`,
-    detail: `No ${name} connector is running on this computer (checked ports ${st.port} and nearby for ${Math.round(searchingFor / 1000)} s). Landscape Logics keeps checking.`,
+    detail: missing,
     fix: setupHint(name, ctx),
   };
 }

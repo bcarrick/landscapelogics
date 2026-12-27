@@ -9,6 +9,7 @@ import { runAgentTool, AGENT_TOOL_NAMES } from './agentTools';
 import { edition } from '@landscapelogics/edition';
 import { store } from '../app/store';
 import { toolLabel } from './assistantStatus';
+import { isRelayChannel, type RelayChannel } from './relayProtocol';
 
 export const DEFAULT_PORT = 7521;
 const CLAUDE_PORTS = [7521, 7520, 7522, 7523, 7524, 7525];
@@ -41,6 +42,8 @@ export interface BridgeState {
   connector: { version?: string; mcpClient?: string | null } | null;
   /** When the app started looking without finding a connector. */
   searchingSince: number | null;
+  /** Loopback WebSocket (localhost / native) or the Firebase cloud relay (https pages). */
+  transport: 'local' | 'relay';
 }
 
 /** A tool call the connector gave up on still finishes in the app; this is how long the app waits by default. */
@@ -99,17 +102,32 @@ export interface AssistantsState {
   copilot: BridgeState;
 }
 
+function channelId(name: string): RelayChannel {
+  if (name === 'ChatGPT') return 'chatgpt';
+  if (name === 'Gemini') return 'gemini';
+  if (name === 'Grok') return 'grok';
+  if (name === 'GitHub Copilot') return 'copilot';
+  return 'claude';
+}
+
+function hostedHttps(): boolean {
+  return typeof location !== 'undefined' && location.protocol === 'https:';
+}
+
 class AssistantChannel {
   private readonly name: string;
+  readonly id: RelayChannel;
   private readonly ports: number[];
   private readonly persistKey: string | null;
   state: BridgeState;
   private sockets = new Map<number, WebSocket>();
   private retryTimer: number | null = null;
   private onChange: () => void;
+  private relayWatch: number | null = null;
 
   constructor(name: string, ports: number[], persistKey: string | null, onChange: () => void) {
     this.name = name;
+    this.id = channelId(name);
     this.ports = ports;
     this.persistKey = persistKey;
     this.onChange = onChange;
@@ -140,6 +158,7 @@ class AssistantChannel {
       lastError: null,
       connector: null,
       searchingSince: null,
+      transport: hostedHttps() ? 'relay' : 'local',
     };
   }
 
@@ -180,6 +199,10 @@ class AssistantChannel {
         clearTimeout(this.retryTimer);
         this.retryTimer = null;
       }
+      if (this.relayWatch) {
+        clearInterval(this.relayWatch);
+        this.relayWatch = null;
+      }
       for (const s of this.sockets.values()) {
         try {
           s.close();
@@ -188,6 +211,7 @@ class AssistantChannel {
         }
       }
       this.sockets.clear();
+      void this.setRelayEnabled(false);
       this.setState({ enabled: false, status: 'off', error: null, sharedProjectName: null, busy: null, searchingSince: null, connector: null, takenOver: false });
       return;
     }
@@ -199,6 +223,7 @@ class AssistantChannel {
       error: null,
       takenOver: false,
       sharedProjectName: sharedProjectName ?? (store.get().screen === 'editor' ? store.get().project.name : null),
+      transport: hostedHttps() && edition.cloud ? 'relay' : 'local',
     });
     this.probe();
   }
@@ -222,8 +247,55 @@ class AssistantChannel {
     this.probe();
   }
 
+  applyRelayView(view: { connected: boolean; connector: { version?: string; mcpClient?: string | null } | null; takenOver: boolean; error: string | null }) {
+    if (!this.state.enabled || this.state.transport !== 'relay') return;
+    if (view.takenOver) {
+      if (!this.state.takenOver) store.toast(`${this.name} disconnected. ${view.error}`, 'info');
+      this.setState({ status: 'waiting', busy: null, error: view.error, searchingSince: null, connector: null, takenOver: true });
+      return;
+    }
+    if (view.connected) {
+      const wasConnected = this.state.status === 'connected';
+      this.setState({ status: 'connected', error: null, searchingSince: null, connector: view.connector, takenOver: false });
+      if (!wasConnected) store.toast(`${this.name} connected to Landscape Logics`, 'success');
+      return;
+    }
+    if (this.state.status === 'connected') {
+      const reason = `${this.name}'s connector stopped (the chat may have ended or ${this.name} quit). Landscape Logics will reconnect when it comes back.`;
+      store.toast(`${this.name} disconnected. ${reason}`, 'info');
+      this.setState({ status: 'waiting', busy: null, error: reason, searchingSince: Date.now(), connector: null });
+      return;
+    }
+    this.setState({ status: 'waiting', searchingSince: this.state.searchingSince ?? Date.now(), takenOver: false });
+  }
+
+  markRelayTool(tool: string | null, error: string | null) {
+    if (tool && !error) {
+      this.setState({ lastTool: tool, lastAt: Date.now(), calls: this.state.calls + 1, busy: { tool, since: Date.now() } });
+      return;
+    }
+    if (error) this.setState({ busy: null, lastAt: Date.now(), lastError: { tool, message: error, at: Date.now() } });
+    else this.setState({ busy: null, lastAt: Date.now() });
+  }
+
+  private async setRelayEnabled(on: boolean) {
+    if (!hostedHttps() || !edition.cloud) return;
+    const relay = await import('./cloudRelay');
+    if (!relay.prefersCloudRelay()) return;
+    if (on) {
+      relay.cloudRelayApp.start();
+      relay.cloudRelayApp.setChannel(this.id, true);
+    } else {
+      relay.cloudRelayApp.setChannel(this.id, false);
+    }
+  }
+
   private probe() {
     if (!this.state.enabled || this.state.takenOver) return;
+    if (hostedHttps() && edition.cloud) {
+      void this.probeRelay();
+      return;
+    }
     const targets = Array.from(new Set([this.state.port, ...this.ports]));
     for (const port of targets) {
       const existing = this.sockets.get(port);
@@ -327,6 +399,43 @@ class AssistantChannel {
       this.probe();
     }, 3000);
   }
+
+  private async probeRelay() {
+    if (!this.state.enabled || this.state.takenOver) return;
+    const relay = await import('./cloudRelay');
+    if (!relay.cloudRelayAvailable()) {
+      this.setState({
+        status: 'waiting',
+        error: 'Sign in to Landscape Logics to use AI assistants on this site.',
+        searchingSince: this.state.searchingSince ?? Date.now(),
+        transport: 'relay',
+      });
+      this.scheduleRetry();
+      return;
+    }
+    ensureRelayBridge(relay);
+    relay.cloudRelayApp.start();
+    relay.cloudRelayApp.setChannel(this.id, true);
+    this.applyRelayView(relay.cloudRelayApp.view(this.id));
+    if (!this.relayWatch) {
+      this.relayWatch = window.setInterval(() => {
+        if (!this.state.enabled) return;
+        this.applyRelayView(relay.cloudRelayApp.view(this.id));
+      }, 2000);
+    }
+    if (isRelayChannel(this.id) && this.state.status !== 'connected') this.scheduleRetry();
+  }
+}
+
+let relayBridged = false;
+function ensureRelayBridge(relay: typeof import('./cloudRelay')) {
+  if (relayBridged) return;
+  relayBridged = true;
+  relay.cloudRelayApp.setHooks({
+    onStart: (channel, tool) => channels[channel].markRelayTool(tool, null),
+    onDone: (channel, tool, error) => channels[channel].markRelayTool(tool, error),
+  });
+  relay.cloudRelayApp.subscribe((channel, view) => channels[channel].applyRelayView(view));
 }
 
 const listeners = new Set<() => void>();
@@ -415,6 +524,9 @@ export function setAssistantEnabled(which: keyof AssistantsState, on: boolean) {
 /** Look for an assistant's connector right away (the "Retry now" button). */
 export function retryAssistant(which: keyof AssistantsState) {
   channels[which].retryNow();
+  if (hostedHttps() && edition.cloud) {
+    void import('./cloudRelay').then((relay) => relay.cloudRelayApp.retry(channels[which].id));
+  }
 }
 
 export function startBridgeIfEnabled() {
