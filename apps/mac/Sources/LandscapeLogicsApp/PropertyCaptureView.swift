@@ -126,6 +126,8 @@ final class PropertyCaptureModel: ObservableObject {
                 report = Self.loadReport(f)
                 progress = 1
                 phase = .finished
+                // The design file is already in the capture folder; refresh Home so it shows without opening it.
+                CRMStore.shared.refreshProjects()
             } catch is CancellationError {
                 phase = .cancelled
             } catch {

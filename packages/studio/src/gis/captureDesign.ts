@@ -10,7 +10,7 @@ import { ensureCCWPath, pathCentroid } from '../geom/path';
 import { decodeF32, encodeF32, sampleSiteGrid } from '../terrain/terrain';
 import { getPlantDef } from '../plants/catalog';
 import { loadGis } from './gis';
-import { fetch3DEP, type LidarTree } from './lidar';
+import { fetch3DEPDetailed, type Fetch3DEPResult, type LidarTree } from './lidar';
 import type { PropertyReport } from './propertyCapture';
 import { eaveEstimate, FLOOR_ABOVE_GROUND_M } from './captureReport';
 
@@ -348,51 +348,56 @@ export function settleCaptureProject(p: Project) {
   });
 }
 
-/** The site's bare earth from USGS 3DEP at ~1 m, lowest point 0, or null outside its coverage. */
+/** The site's bare earth from USGS 3DEP at ~1 m, lowest point 0, with the HTTP result of the fetch. */
 export async function terrain3DEP(
   lat: number,
   lon: number,
   site: Site,
-): Promise<{ nx: number; ny: number; data: string } | null> {
+): Promise<{ grid: { nx: number; ny: number; data: string } | null; fetch: Fetch3DEPResult }> {
   const side = Math.max(site.width, site.depth);
   const n = Math.max(41, Math.min(161, Math.round(side) + 1));
-  const g = await fetch3DEP(lat, lon, side, n);
-  if (!g || g.length !== n * n) return null;
+  const fetch = await fetch3DEPDetailed(lat, lon, side, n);
+  const g = fetch.grid;
+  if (!g || g.length !== n * n) return { grid: null, fetch };
   let lo = Infinity;
   for (let i = 0; i < g.length; i++) {
     if (g[i] < lo) lo = g[i];
   }
   const rel = new Float32Array(g.length);
   for (let i = 0; i < g.length; i++) rel[i] = g[i] - lo;
-  return { nx: n, ny: n, data: encodeF32(rel) };
+  return { grid: { nx: n, ny: n, data: encodeF32(rel) }, fetch };
 }
 
 /** Builds the design, adds the aerial photo and 1 m USGS 3DEP terrain (Terrarium fallback), and returns it with its file name. */
 export async function buildCaptureDesign(
   r: PropertyReport,
   progress: (s: string) => void = () => {},
-): Promise<{ project: Project; fileName: string }> {
+): Promise<{ project: Project; fileName: string; terrainFetch: Fetch3DEPResult | null; usedTerrarium: boolean }> {
   const p = projectFromReport(r);
   const geo = { lat: r.lat, lon: r.lon, label: r.resolvedAddress };
+  let terrainFetch: Fetch3DEPResult | null = null;
+  let usedTerrarium = false;
   try {
     progress('Downloading USGS 3DEP 1 m bare-earth terrain…');
     const dep = await terrain3DEP(r.lat, r.lon, p.site);
+    terrainFetch = dep.fetch;
     const gis = await loadGis(
       p,
       geo,
-      { imagery: true, source: 'esri', terrain: dep === null, buildings: false },
+      { imagery: true, source: 'esri', terrain: dep.grid === null, buildings: false },
       progress,
     );
     if (gis.site) p.site = gis.site;
     if (gis.background) p.background = { ...gis.background, show3d: false }; // kept for tracing in plan
-    if (dep) {
-      p.terrain = { ...p.terrain, gis: dep };
+    if (dep.grid) {
+      p.terrain = { ...p.terrain, gis: dep.grid };
     } else if (gis.terrain) {
       p.terrain = gis.terrain;
+      usedTerrarium = true;
     }
   } catch (e) {
     progress('Aerial or terrain unavailable for the design: ' + (e as Error).message);
   }
   settleCaptureProject(p);
-  return { project: p, fileName: designFileName(r.address) };
+  return { project: p, fileName: designFileName(r.address), terrainFetch, usedTerrarium };
 }

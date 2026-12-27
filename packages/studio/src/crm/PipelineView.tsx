@@ -38,6 +38,7 @@ import { useMobileLayout } from '../ui/device';
 import { fmtMoney } from '../lib/units';
 import { EmptyState, SpringPill, ViewTransition, cx } from '../ui/kit';
 import { optionCountLabel, readOpenStacks, stackMembersOf, stackProjects, writeOpenStack } from './projectStacks';
+import { projectCardAddress } from '../app/projectCardAddress';
 
 /** "Edited just now", "Edited 5 min ago", "Edited yesterday", "Edited Mar 3". */
 function fmtEdited(ms: number) {
@@ -418,6 +419,9 @@ export function PipelineView({
               <span className="crm-card-price">{fmtMoney(m.estimateTotal!)}</span>
             )}
           </div>
+          {projectCardAddress(m.name, m.address) && (
+            <span className="crm-card-address" title={m.address}>{projectCardAddress(m.name, m.address)}</span>
+          )}
           <span className="crm-card-sub">
             {m.client ? `${m.client} · ` : ''}
             {fmtEdited(m.modified)}
@@ -775,6 +779,9 @@ export function PipelineView({
                           {m.client || 'Unassigned client'}
                           {opt ? ` · ${opt}` : ''}
                         </div>
+                        {projectCardAddress(m.name, m.address) && (
+                          <div className="kanban-card-address" title={m.address}>{projectCardAddress(m.name, m.address)}</div>
+                        )}
                         <div className="kanban-card-meta">
                           <span className="kanban-price">
                             {(m.estimateTotal ?? 0) > 0 ? fmtMoney(m.estimateTotal!) : '—'}

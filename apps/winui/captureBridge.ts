@@ -3,7 +3,9 @@
 // shared TypeScript, so Landscape Logics for Windows captures exactly what the web and the Tauri build do; the window
 // only shows it. Progress goes to the app as 'capture-event' messages, the end as 'capture-done'.
 import { store, addObjects } from '@landscapelogics/studio/app/store';
-import { listProjects, openAndKeep, type ProjectMeta } from '@landscapelogics/studio/app/persistence';
+import { listProjects, type ProjectMeta } from '@landscapelogics/studio/app/persistence';
+import { captureLinkIds, keepCapturedProject, openCapturedProject, savedOpenProjectId } from '@landscapelogics/studio/app/captureKeep';
+import { saveCaptureToAccount } from '@landscapelogics/studio/cloud/captureArchive';
 import type { Project } from '@landscapelogics/studio/model/types';
 import {
   capturePrompt as makeCapturePrompt,
@@ -25,7 +27,7 @@ import {
   suggestNysAddresses,
   type AddressLocation,
 } from '@landscapelogics/studio/gis/addressLookup';
-import { defaultCaptureFolder } from './platform';
+import { defaultCaptureFolder, readCaptureFolderFiles } from './platform';
 import { notifyHost } from './host';
 import { healthHeadline } from '@landscapelogics/studio/gis/captureLog';
 import { auth } from '@landscapelogics/studio/cloud/firebase';
@@ -78,7 +80,8 @@ const session: {
   match: AddressMatch | null;
   address: string;
   folder: string | null;
-} = { abort: null, report: null, design: null, match: null, address: '', folder: null };
+  startProjectId: string | null;
+} = { abort: null, report: null, design: null, match: null, address: '', folder: null, startProjectId: null };
 
 /** The map for one address match: buildings and the picked one, cached so a click only re-draws. */
 const mapCache = new Map<string, { buildings: BuildingRecord[]; lots: Map<string, [number, number][] | null> }>();
@@ -247,7 +250,8 @@ export const captureMethods: Record<string, (args: any) => Promise<unknown>> = {
     const folder = String(a.folder ?? '').trim() || (await defaultCaptureFolder());
     local.set(FOLDER_KEY, folder);
     const ctrl = new AbortController();
-    Object.assign(session, { abort: ctrl, report: null, design: null, match: a.match, address: a.address.trim() || a.match.label, folder: null });
+    const startProjectId = await savedOpenProjectId();
+    Object.assign(session, { abort: ctrl, report: null, design: null, match: a.match, address: a.address.trim() || a.match.label, folder: null, startProjectId });
     void runPropertyCapture({
       match: a.match,
       address: session.address,
@@ -261,10 +265,36 @@ export const captureMethods: Record<string, (args: any) => Promise<unknown>> = {
       },
       onEvent: (ev) => notifyHost('capture-event', ev),
     })
-      .then((res) => {
+      .then(async (res) => {
         session.report = res.report;
         session.design = res.design ?? null;
         session.folder = res.folder;
+        if (res.design) {
+          try {
+            const kept = await keepCapturedProject(res.design);
+            session.design = kept.project;
+          } catch (e) {
+            store.toast('Could not save the captured project: ' + (e instanceof Error ? e.message : String(e)), 'error');
+          }
+        }
+        if (auth.currentUser && res.folder) {
+          const files = await readCaptureFolderFiles(res.folder).catch(() => null);
+          if (files?.length) {
+            const label = res.report.resolvedAddress || session.address;
+            saveCaptureToAccount({
+              files,
+              report: res.report,
+              address: label,
+              propertyId: session.design?.id,
+              linkedProjectIds: captureLinkIds(session.design?.id ?? '', session.startProjectId),
+              onFinished: (job) => {
+                if (job.state === 'complete') store.toast(`Capture saved to your account: ${label}`, 'success');
+                else if (job.state === 'partial') store.toast(`Capture saved, but ${job.progress.failed} files didn't upload: ${label}`, 'info');
+                else store.toast(`Could not save the capture to your account: ${job.error ?? 'unknown error'}`, 'error');
+              },
+            });
+          }
+        }
         const check = res.report.addressCheck;
         notifyHost('capture-done', {
           outcome: 'finished',
@@ -297,7 +327,7 @@ export const captureMethods: Record<string, (args: any) => Promise<unknown>> = {
 
   async captureOpenDesign() {
     if (!session.design) throw new Error('This capture has no design to open.');
-    await openAndKeep(structuredClone(session.design));
+    await openCapturedProject(session.design);
     store.toast(`Opened ${session.report?.designFile ?? 'the captured design'} — it's in your projects`, 'success');
   },
 

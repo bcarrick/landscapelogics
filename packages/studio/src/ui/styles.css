@@ -3002,6 +3002,16 @@ table.data input.input {
   font-size: 11.5px;
   color: var(--text-2);
 }
+.crm-card-address,
+.kanban-card-address {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--text-2);
+  max-width: 100%;
+}
 .crm-card-foot {
   display: flex;
   align-items: center;

@@ -78,6 +78,19 @@ test('Google Satellite left off with a key is a missed opportunity, but not on t
   assert.ok(!mac.some((o) => o.what.startsWith('Google Satellite')));
 });
 
+test('web captures explain that point-cloud LiDAR is desktop-only', () => {
+  const opps = findOpportunities(
+    { sources: [], imageChecks: [], googleKey: 'set', hostSources: [], app: 'Landscape Logics Web 0.1.0' },
+    facts({ lidar: false }),
+  );
+  const lidar = opps.find((o) => /LiDAR|lidar/i.test(o.what));
+  assert.ok(lidar);
+  assert.equal(lidar!.impact, 'low');
+  assert.match(lidar!.what, /desktop|Windows and Mac/i);
+  assert.doesNotMatch(lidar!.what, /was off/);
+  assert.doesNotMatch(lidar!.fix ?? '', /Tick USGS LiDAR/);
+});
+
 test('no key, lidar off and no outline are high; old Street View is flagged', () => {
   const opps = findOpportunities(
     { sources: [], imageChecks: [], googleKey: 'none', hostSources: [] },

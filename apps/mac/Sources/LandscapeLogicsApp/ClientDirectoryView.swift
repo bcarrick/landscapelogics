@@ -512,9 +512,21 @@ struct NewOptionSheet: View {
         self.client = client
         self.source = source
         self.onCreate = onCreate
-        let baseName = client?.name.isEmpty == false ? "\(client!.name) Backyard" : (source?.name ?? "New Landscape Project")
-        _name = State(initialValue: source != nil ? "\(baseName) — Option B" : baseName)
+        let baseName = client?.name.isEmpty == false ? "\(client!.name) Backyard" : (source?.name ?? "New Backyard")
+        // New projects start empty so the placeholder disappears as soon as the user types. A cloned option keeps its suggested name.
+        _name = State(initialValue: source != nil ? "\(baseName) — Option B" : "")
         _optionLabel = State(initialValue: source != nil ? "Option B — Better" : "Option A — Good")
+    }
+
+    private var defaultName: String {
+        if let source { return "\(source.name) — Option B" }
+        if let client, !client.name.isEmpty { return "\(client.name) Backyard" }
+        return "New Backyard"
+    }
+
+    private var resolvedName: String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? defaultName : trimmed
     }
 
     var body: some View {
@@ -527,7 +539,7 @@ struct NewOptionSheet: View {
             .padding(20)
             Divider()
             Form {
-                TextField("Project Name", text: $name)
+                TextField(defaultName, text: $name)
                 TextField("Option Label (optional)", text: $optionLabel, prompt: Text("e.g. Option A — Patio, Option B — Pool + Pergola"))
                 Picker("Pipeline Stage", selection: $stage) {
                     ForEach(ProjectStage.allCases) { s in Text(s.label).tag(s) }
@@ -539,11 +551,10 @@ struct NewOptionSheet: View {
                 Spacer()
                 Button("Cancel") { dismiss() }
                 Button(source != nil ? "Create Option" : "Create Project") {
-                    onCreate(name.trimmingCharacters(in: .whitespacesAndNewlines), optionLabel, stage)
+                    onCreate(resolvedName, optionLabel, stage)
                     dismiss()
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             .padding(16)
             .background(LandscapeLogicsStyle.bar)

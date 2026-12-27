@@ -29,6 +29,7 @@ import {
   CAPTURE_LOG_MD,
   CaptureLogger,
   captureGapLines,
+  captureHasPointCloudLidar,
   imageStats,
   imageVerdict,
   renderCaptureLogMarkdown,
@@ -81,7 +82,7 @@ import {
 import {
   analyzeLidar,
   assignPlantIDs,
-  fetch3DEP,
+  fetch3DEPDetailed,
   USGS_3DEP_TERRAIN_CREDIT,
   type LidarSummary,
 } from './lidar';
@@ -116,6 +117,7 @@ export {
 
 export {
   fetch3DEP,
+  fetch3DEPDetailed,
   floatTIFF,
   analyzeLidar,
   USGS_3DEP_EXPORT_URL,
@@ -725,7 +727,15 @@ export async function runPropertyCapture(params: {
   const logFacts = (): CaptureFacts => ({ report, options, views3dLowDetail, year: new Date(report.createdAt).getFullYear() });
   const offNote = 'Turned off in the capture options.';
   if (!options.siteInfo) logger.note('site', 'Building outline, parcel and terrain', 'off', offNote);
-  if (!options.lidar) logger.note('lidar', 'USGS LiDAR', 'off', offNote);
+  if (!options.lidar) {
+    const desktopLidar = captureHasPointCloudLidar(generatorLabel(report.generator));
+    logger.note(
+      'lidar',
+      'USGS LiDAR',
+      'off',
+      desktopLidar ? offNote : 'Point-cloud tree LiDAR is desktop-only (Windows and Mac). This capture estimated trees from aerials and photos.',
+    );
+  }
   if (!options.aerial) logger.note('aerial.esri', 'Esri aerials', 'off', offNote);
   if (!options.usgsAerial) logger.note('aerial.usgs', 'USGS aerial', 'off', offNote);
   if (!options.googleSatellite) {
@@ -1245,10 +1255,19 @@ export async function runPropertyCapture(params: {
 
       const parcelRun = logger.begin('site.parcel', 'County tax parcel (lot lines)');
       const terrainRun = logger.begin('site.terrain', 'Terrain elevation');
-      const [parcel, depGrid] = await Promise.all([
+      const [parcel, dep] = await Promise.all([
         fetchParcelAt(report.lat, report.lon, county, state),
-        fetch3DEP(report.lat, report.lon, elevSize, 81),
+        fetch3DEPDetailed(report.lat, report.lon, elevSize, 81),
       ]);
+      for (const a of dep.attempts) {
+        terrainRun.attempt.requests.push({
+          url: dep.url,
+          status: a.status,
+          ms: a.ms,
+          error: a.error,
+        });
+        terrainRun.attempt.requestCount = (terrainRun.attempt.requestCount ?? 0) + 1;
+      }
       checkAbort();
 
       if (parcel) {
@@ -1265,21 +1284,22 @@ export async function runPropertyCapture(params: {
         report.addressCheck = judgeAddressCheck(report.addressCheck, report.address);
       }
 
-      if (depGrid) {
-        report.slope = fitSlope(depGrid, 81, 81, elevSize);
+      if (dep.grid) {
+        report.slope = fitSlope(dep.grid, 81, 81, elevSize);
         report.terrainSource = 'USGS 3DEP lidar-derived bare earth, 1 m';
         report.sources.push(USGS_3DEP_TERRAIN_CREDIT);
         terrainRun.ok('USGS 3DEP, 1 m');
       } else {
+        const why = dep.error ?? 'USGS 3DEP 1 m terrain was unavailable';
         const elev = await fetchTerrariumGrid(report.lat, report.lon, elevSize, 17, 17);
         if (elev) {
           report.slope = fitSlope(elev, 17, 17, elevSize);
           report.terrainSource = 'coarse public elevation data, ~5 m';
           report.sources.push('Terrain elevation: Terrarium tiles (Mapzen / AWS open data, from USGS and other public sources)');
-          terrainRun.partial('USGS 3DEP 1 m terrain was unavailable; used coarse ~5 m Terrarium tiles.');
+          terrainRun.partial(`${why}; used coarse ~5 m Terrarium tiles.`, why);
         } else {
-          report.notes.push("Terrain elevation wasn't available.");
-          terrainRun.fail('Neither USGS 3DEP nor Terrarium elevation answered.');
+          report.notes.push(`Terrain elevation wasn't available: ${why}`);
+          terrainRun.fail(`Neither USGS 3DEP nor Terrarium elevation answered. ${why}`, why);
         }
       }
       step('Tax parcel & terrain elevation done');
@@ -1971,6 +1991,26 @@ export async function runPropertyCapture(params: {
     try {
       const built = await buildCaptureDesign(report, (s) => emit(s));
       design = built.project;
+      if (built.terrainFetch) {
+        const designTerrain = logger.begin('design.terrain', 'Design terrain (USGS 3DEP)');
+        for (const a of built.terrainFetch.attempts) {
+          designTerrain.attempt.requests.push({
+            url: built.terrainFetch.url,
+            status: a.status,
+            ms: a.ms,
+            error: a.error,
+          });
+          designTerrain.attempt.requestCount = (designTerrain.attempt.requestCount ?? 0) + 1;
+        }
+        if (built.project.terrain.gis && !built.usedTerrarium) {
+          designTerrain.ok('USGS 3DEP, 1 m');
+        } else if (built.usedTerrarium) {
+          const why = built.terrainFetch.error ?? 'USGS 3DEP 1 m terrain was unavailable';
+          designTerrain.partial(`${why}; the design used coarse ~5 m Terrarium tiles.`, why);
+        } else {
+          designTerrain.fail(built.terrainFetch.error ?? 'USGS 3DEP 1 m terrain was unavailable', built.terrainFetch.error);
+        }
+      }
       await writeCaptureFileNative(folder, built.fileName, { text: projectFileText(built.project) });
       report.designFile = built.fileName;
       designRun.ok(built.fileName);

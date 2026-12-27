@@ -587,7 +587,7 @@ final class CRMStore {
         // Signed in, new projects belong to the account (synced with the web app and Landscape Logics for Windows).
         let folder = AccountStore.shared.projectsFolder ?? Self.defaultProjectsFolder
         let safe = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-").trimmingCharacters(in: .whitespacesAndNewlines)
-        let baseName = safe.isEmpty ? "New Landscape Project" : safe
+        let baseName = safe.isEmpty ? "New Backyard" : safe
         var dest = folder.appendingPathComponent("\(baseName).landscapelogics")
         var n = 2
         while FileManager.default.fileExists(atPath: dest.path) {
