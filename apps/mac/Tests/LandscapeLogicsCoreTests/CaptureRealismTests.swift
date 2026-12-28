@@ -54,8 +54,8 @@ import Testing
         ]
         let md = r.contextMarkdown()
         func at(_ s: String) -> Int { md.range(of: s).map { md.distance(from: md.startIndex, to: $0.lowerBound) } ?? Int.max }
-        #expect(at("### Message") < at("## Images to attach"))
-        #expect(at("## Prompt: build this property in Landscape Logics") < at("### Message"))
+        #expect(at("## MCP instructions") < at("## How to build this property"))
+        #expect(at("## How to build this property") < at("## Images to attach"))
         #expect(at("## Images to attach") < at("## Landscape"))
         #expect(at("## Landscape") < at("## Yard"))
         #expect(at("## Yard") < at("## House"))
@@ -65,12 +65,17 @@ import Testing
         #expect(md.contains("those walls' `_ruler` photos"))
         #expect(md.contains("Walls E0 start with no windows or doors"))
         #expect(md.contains("`place_plants`") && !md.contains("Blender"))
-        // The capture prompt builds immediately with the Landscape Logics tools.
-        #expect(r.capturePrompt().contains("Build this property in Landscape Logics now"))
-        #expect(r.capturePrompt().contains("Landscape Logics tools"))
-        #expect(r.capturePrompt().contains("`place_plants`"))
-        #expect(!r.capturePrompt().contains("Don't change the design yet"))
+        #expect(md.contains("## MCP instructions"))
+        #expect(md.contains("call `get_design` and verify the project"))
+        #expect(md.contains("Never edit the project JSON"))
+        // The companion prompt is short; the build steps live in context.md.
+        #expect(r.capturePrompt() == "Follow context.md and build this property through MCP")
+        #expect(md.contains("Build this property in Landscape Logics now"))
+        #expect(md.contains("Landscape Logics tools"))
+        #expect(md.contains("`place_plants`"))
+        #expect(!md.contains("Don't change the design yet"))
         #expect(!r.capturePrompt().contains("Claude"))
+        #expect(!md.contains("Claude prompt"))
         #expect(!md.contains("## Image index") && !md.contains("Google Earth"))
         let start = r.startImages().map(\.file)
         #expect(start.prefix(3) == ["aerial/plants_numbered.jpg", "street-level/trees/T2_whole.jpg", "street-level/closeups/pano1_front_ruler.jpg"])

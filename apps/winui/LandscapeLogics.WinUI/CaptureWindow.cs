@@ -674,7 +674,7 @@ internal sealed class CaptureWindow : Window
             Clipboard.SetContent(data);
             _result.Severity = InfoBarSeverity.Success;
             _result.Title = "Prompt copied";
-            _result.Message = "Paste it into an AI assistant connected to Landscape Logics.";
+            _result.Message = "Paste it into a frontier AI model connected to Landscape Logics through MCP, with context.md attached.";
             _result.IsOpen = true;
         }
         catch (Exception e)

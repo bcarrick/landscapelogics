@@ -10,7 +10,7 @@ against the same property every time, instead of judged by eye on whatever was c
 | `metadata.json` | The capture's full report (the same file the capture writes). Everything else is generated from it. |
 | `*.landscapelogics` | The starting design the capture wrote (what `get_design` returns before the assistant builds). |
 | `aerial/`, `street-level/`, … | Only the images the prompt starts with, shrunk to keep the repo small. |
-| `snapshots/` | `context.md` and the prompt(s) as the current code writes them for this capture. |
+| `snapshots/` | `context.md` and the AI prompt as the current code writes them for this capture. |
 | `ground-truth.json` | What the property really has: trees and shrubs (with species once confirmed), the house outline, eave and ridge heights, roof style, and windows/doors per numbered wall (E0, E1…). `provenance` says where each part came from and whether a person has checked it. |
 | `scores.md` | One row per design scored with `--log`. |
 | `capture-log.json`, `capture-log.md` | The capture's own log: every source tried, its result or full error, image checks and missed opportunities, with a health score. |

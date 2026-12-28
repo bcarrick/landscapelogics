@@ -572,7 +572,7 @@ export function PropertyCaptureDialog({
                           try {
                             await navigator.clipboard.writeText(capturePrompt(lastReport));
                             setCopiedPrompt(true);
-                            store.toast('Copied the AI build prompt to the clipboard', 'success');
+                            store.toast('Copied the AI prompt to the clipboard', 'success');
                             setTimeout(() => setCopiedPrompt(false), 2000);
                           } catch {
                             store.toast('Could not copy the prompt: open context.md in the capture folder', 'info');
@@ -580,7 +580,7 @@ export function PropertyCaptureDialog({
                         }}
                       >
                         {copiedPrompt ? <Check size={14} /> : <Copy size={14} />}
-                        <span>{copiedPrompt ? 'Copied AI prompt' : 'Copy AI build prompt'}</span>
+                        <span>{copiedPrompt ? 'Copied AI prompt' : 'Copy AI prompt'}</span>
                       </button>
                     )}
                     {design && selectedMatch && (
@@ -670,7 +670,7 @@ export function PropertyCaptureDialog({
       {phase === 'setup' ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div className="tip" style={{ marginTop: 0 }}>
-            Search a client&apos;s address and confirm the house on the aerial to build a ready-to-edit 3D property with terrain, lot lines, aerials, Street View, and an AI build prompt.
+            Search a client&apos;s address and confirm the house on the aerial to build a ready-to-edit 3D property with terrain, lot lines, aerials, Street View, and a prompt for a frontier AI model.
           </div>
 
           <form

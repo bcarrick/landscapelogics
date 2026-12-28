@@ -136,11 +136,13 @@ export {
   captureSources,
   captureWalls,
   capturePrompt,
+  captureBuildInstructions,
   buildCapturePrompt,
   renderContextMarkdown,
   startImages,
   generatorLabel,
   CAPTURE_PROMPT_FILE,
+  CAPTURE_CHAT_PROMPT,
   SURVEY_PROMPT_FILE,
   BUILD_PROMPT_FILE,
   type CapturedImage,
@@ -633,7 +635,7 @@ export async function searchAddresses(query: string): Promise<AddressMatch[]> {
   }));
 }
 
-/** The plain-text copy of the capture prompt, next to context.md. */
+/** The plain-text copy of the companion AI prompt, next to context.md. */
 /** What a platform source (Apple Flyover, Look Around, Apple satellite on the Mac) adds to a capture. */
 export interface CaptureSourceResult {
   images: CapturedImage[];
@@ -803,7 +805,7 @@ export async function runPropertyCapture(params: {
     await writeCaptureFileNative(folder, CAPTURE_LOG_MD, { text: renderCaptureLogMarkdown(log) });
     await writeCaptureFileNative(folder, 'metadata.json', { text: JSON.stringify(report, null, 2) });
     await writeCaptureFileNative(folder, 'context.md', { text: renderContextMarkdown(report) });
-    // The prompt as plain text, to paste into an assistant without the quote marks.
+    // The companion AI prompt as plain text, to paste with context.md.
     await writeCaptureFileNative(folder, CAPTURE_PROMPT_FILE, { text: capturePrompt(report) });
   };
 

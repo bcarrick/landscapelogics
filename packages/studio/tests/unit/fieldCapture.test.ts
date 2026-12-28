@@ -125,8 +125,10 @@ test('on-site photos lead the images to attach and get their own context.md sect
   assert.match(md, /## On-site photos/);
   assert.match(md, /2 photos were taken at the property with Landscape Logics Field/);
   assert.match(md, /`onsite\/onsite_01_h090\.jpg`, taken 2026-12-16 21:01 UTC, from \(10\.0, 5\.0\) m ±4 m, .*facing 90° east, tilted 12° down: "Maple by the drive"/);
-  assert.match(files['prompt.txt'], /Field photos taken on site outrank everything else/);
-  assert.match(files['prompt.txt'], /Build this property in Landscape Logics now/);
+  assert.equal(files['prompt.txt'], 'Follow context.md and build this property through MCP');
+  assert.match(md, /Field photos taken on site outrank everything else/);
+  assert.match(md, /Build this property in Landscape Logics now/);
+  assert.match(md, /## MCP instructions/);
   assert.equal(JSON.parse(files['metadata.json']).images.length, 4);
   assert.ok(r.sources.some((s) => s.startsWith('On-site photos')));
 });
