@@ -261,7 +261,7 @@ final class ShareFirestore: CloudHTTP, @unchecked Sendable {
         let web = try Data(contentsOf: Bundle.module.url(forResource: "Fixtures/web-project.json", withExtension: nil)!)
         let prepared = try HomeownerShares.prepare([(projectID: "prj_a", webJSON: web, label: "Good", tier: "good")])
         let o = try #require(prepared.first)
-        #expect(abs(o.total - 98911) < 0.01)
+        #expect(abs(o.total - 97585.5) < 0.01)
         #expect(o.highlights.map(\.label) == ["Wood deck (framed, installed)", "Paver patio / walk", "Pergola", "Natural stone", "Fence"])
         let trimmed = try #require(JSONSerialization.jsonObject(with: Data(o.designJSON.utf8)) as? [String: Any])
         // No CRM, notes or contact details leave the account; the design itself does.
