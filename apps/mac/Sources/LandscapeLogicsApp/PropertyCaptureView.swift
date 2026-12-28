@@ -126,8 +126,8 @@ final class PropertyCaptureModel: ObservableObject {
                 report = Self.loadReport(f)
                 progress = 1
                 phase = .finished
-                // The design file is already in the capture folder; refresh Home so it shows without opening it.
-                CRMStore.shared.refreshProjects()
+                // The design stays in the capture folder; signed in, it is also kept in the account and uploaded.
+                CRMStore.shared.keepFinishedCapture(in: f)
             } catch is CancellationError {
                 phase = .cancelled
             } catch {
@@ -186,8 +186,11 @@ final class PropertyCaptureModel: ObservableObject {
     }
 
     func openDesign() {
-        guard let folder, let name = report?.designFile else { return }
-        NSDocumentController.shared.openDocument(withContentsOf: folder.appendingPathComponent(name), display: true) { _, _, error in
+        guard let folder else { return }
+        let url = CRMStore.shared.urlForOpeningCapture(in: folder)
+            ?? report?.designFile.map { folder.appendingPathComponent($0) }
+        guard let url else { return }
+        NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { _, _, error in
             if let error { NSAlert(error: error).runModal() }
         }
     }
