@@ -3,7 +3,7 @@
 // background, a few files at a time with retries; the paths and the pure helpers are in captureArchiveModel.ts.
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { collection, deleteDoc, doc, onSnapshot, query, setDoc, updateDoc, where, type Unsubscribe } from 'firebase/firestore';
-import { deleteObject, getDownloadURL, listAll, ref, uploadBytes } from 'firebase/storage';
+import { deleteObject, getBytes, getDownloadURL, getMetadata, listAll, ref, uploadBytes } from 'firebase/storage';
 import { zipSync, type Zippable } from 'fflate';
 import { saveBlobNative } from '@landscapelogics/platform';
 import type { PropertyReport } from '../gis/captureReport';
@@ -20,6 +20,7 @@ import {
   contentTypeFor,
   coverPath,
   isRetryableStorageError,
+  manifestFromStorageItems,
   mergeCaptureRecords,
   newCaptureId,
   newCaptureRecord,
@@ -236,18 +237,67 @@ export async function captureFileUrl(record: CaptureRecord, storageName: string)
   return getDownloadURL(ref(storage, captureFilePath(requireUid(), record.propertyId, record.id, storageName)));
 }
 
-async function fetchBytes(record: CaptureRecord, storageName: string): Promise<Uint8Array> {
+async function fetchBytes(record: CaptureRecord, storageName: string, opts: { attempts?: number; signal?: AbortSignal } = {}): Promise<Uint8Array> {
+  const path = captureFilePath(requireUid(), record.propertyId, record.id, storageName);
   return withRetry(async () => {
-    const res = await fetch(await captureFileUrl(record, storageName));
-    if (!res.ok) throw new Error(`Download failed (${res.status})`);
-    return new Uint8Array(await res.arrayBuffer());
-  }, { attempts: 3, retryable: isRetryableStorageError });
+    try {
+      const res = await fetch(await getDownloadURL(ref(storage, path)), { signal: opts.signal });
+      if (res.ok) return new Uint8Array(await res.arrayBuffer());
+      throw new Error(`Download failed (${res.status})`);
+    } catch (fetchErr) {
+      if (opts.signal?.aborted) throw fetchErr;
+      // Fallback to authenticated SDK download (handles missing/revoked download tokens).
+      try {
+        return new Uint8Array(await getBytes(ref(storage, path), MAX_CAPTURE_FILE_BYTES));
+      } catch {
+        throw fetchErr;
+      }
+    }
+  }, { attempts: opts.attempts ?? 2, retryable: isRetryableStorageError, signal: opts.signal });
+}
+
+async function listManifestFromStorage(record: CaptureRecord): Promise<CaptureManifest | null> {
+  const uid = requireUid();
+  const listing = await listAll(ref(storage, captureFolderPath(uid, record.propertyId, record.id)));
+  const fileRefs = listing.items.filter((item) => item.name !== MANIFEST_FILE);
+  if (!fileRefs.length) return null;
+  const items: { storageName: string; path?: string; size?: number }[] = new Array(fileRefs.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < fileRefs.length) {
+      const idx = next++;
+      const itemRef = fileRefs[idx];
+      const meta = await getMetadata(itemRef).catch(() => null);
+      items[idx] = {
+        storageName: itemRef.name,
+        path: meta?.customMetadata?.path,
+        size: meta?.size,
+      };
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(6, fileRefs.length) }, worker));
+  return manifestFromStorageItems(record, items);
 }
 
 export async function loadCaptureManifest(record: CaptureRecord): Promise<CaptureManifest> {
-  const bytes = await fetchBytes(record, MANIFEST_FILE).catch(() => null);
-  const manifest = bytes ? parseCaptureManifest(JSON.parse(new TextDecoder().decode(bytes))) : null;
-  if (manifest) return manifest;
+  const bytes = await fetchBytes(record, MANIFEST_FILE, { attempts: 1 }).catch(() => null);
+  let manifest: CaptureManifest | null = null;
+  if (bytes) {
+    try {
+      manifest = parseCaptureManifest(JSON.parse(new TextDecoder().decode(bytes)));
+    } catch {
+      manifest = null;
+    }
+  }
+  if (manifest && manifest.files.length > 0) return manifest;
+  // When capture-manifest.json is missing, unreadable, or blocked by bucket download CORS,
+  // list the capture folder directly via the Firebase Storage metadata API so images still display.
+  const listed = await listManifestFromStorage(record).catch(() => null);
+  if (listed) return listed;
+  if (record.coverFile) {
+    const coverOnly = manifestFromStorageItems(record, [{ storageName: record.coverFile }]);
+    if (coverOnly) return coverOnly;
+  }
   if (record.status === 'uploading') throw new Error('This capture is still saving. Try again when it finishes.');
   throw new Error('This capture has no file list.');
 }
@@ -269,17 +319,34 @@ export async function downloadCaptureZip(record: CaptureRecord, onProgress?: (do
   const folder = captureZipName(record);
   const tree: Zippable = {};
   let done = 0;
+  let failedCount = 0;
+  let firstError: unknown = null;
+  const abort = new AbortController();
+  const failFastLimit = Math.min(4, manifest.files.length);
   const { failed } = await uploadAll(
     manifest.files,
     async (f) => {
-      const bytes = await fetchBytes(record, f.storageName);
-      // Images are already compressed: store them as they are to keep zipping fast.
-      tree[`${folder}/${f.path}`] = [bytes, { level: f.contentType.startsWith('image/') ? 0 : 6 }];
-      onProgress?.(++done, manifest.files.length);
+      try {
+        const bytes = await fetchBytes(record, f.storageName, { attempts: 1, signal: abort.signal });
+        // Images are already compressed: store them as they are to keep zipping fast.
+        tree[`${folder}/${f.path}`] = [bytes, { level: f.contentType.startsWith('image/') ? 0 : 6 }];
+        onProgress?.(++done, manifest.files.length);
+      } catch (e) {
+        if (!firstError) firstError = e;
+        failedCount++;
+        // Stop immediately instead of hanging at 0/N when direct Storage downloads are blocked (e.g. CORS).
+        if (done === 0 && failedCount >= failFastLimit) abort.abort();
+        throw e;
+      }
     },
-    { concurrency: 4, attempts: 1 },
+    { concurrency: 4, attempts: 1, signal: abort.signal },
   );
-  if (failed.length === manifest.files.length) throw new Error('None of the files could be downloaded.');
+  if (done === 0) {
+    if (firstError instanceof TypeError) {
+      throw new Error('Could not download files from storage (blocked by browser CORS or network). Open individual files in View, or check the bucket CORS configuration.');
+    }
+    throw new Error('None of the files could be downloaded.');
+  }
   const zipped = zipSync(tree);
   await saveBlobNative(new Blob([zipped as BlobPart], { type: 'application/zip' }), `${folder}.zip`);
   if (failed.length) throw new Error(`${failed.length} of ${manifest.files.length} files could not be downloaded; the ZIP has the rest.`);

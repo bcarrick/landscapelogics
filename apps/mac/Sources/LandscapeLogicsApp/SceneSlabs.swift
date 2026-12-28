@@ -23,15 +23,16 @@ extension SceneBuilder {
         }
         let thick = max(0.05, h.thickness)
         let bottom: Mesh.HeightFn = { x, y in min(top(x, y) - thick, t.heightAt(x, y) - 0.04) }
-        let edge = displacement != nil ? 0.09 : follow ? 0.8 : 0
+        let edge = displacement != nil ? 0.09 : 0
+        let conform: TerrainField? = follow ? t : nil
         let shapes = WaterCutouts(site.project).subtract(from: Shape2D(outer: pr.outer, holes: pr.holes))
-        if let m = Mesh.slab(shapes, top: top, bottom: bottom, maxEdge: edge) { e.addChild(model(m, material(h.surface))) }
+        if let m = Mesh.slab(shapes, top: top, bottom: bottom, maxEdge: edge, terrain: conform) { e.addChild(model(m, material(h.surface))) }
         if h.coping.enabled, h.coping.width > 0.005 {
             let c = h.coping
             let band = Mesh.band(pr.outer, inner: c.width, outer: max(0, c.lip))
             let ctop: Mesh.HeightFn = { top($0, $1) + c.raise }
             let cbot: Mesh.HeightFn = { x, y in min(top(x, y) + c.raise - 0.05, t.heightAt(x, y) - 0.02) }
-            if let m = Mesh.slab(band, top: ctop, bottom: cbot, maxEdge: edge) { e.addChild(model(m, material(c.material))) }
+            if let m = Mesh.slab(band, top: ctop, bottom: cbot, maxEdge: edge, terrain: conform) { e.addChild(model(m, material(c.material))) }
         }
         return e
     }
@@ -47,21 +48,21 @@ extension SceneBuilder {
         let level = site.planterTop(p)
         let top: Mesh.HeightFn = follow ? { t.heightAt($0, $1) + p.height } : { _, _ in level }
         let bottom: Mesh.HeightFn = { x, y in min(top(x, y) - 0.3, t.heightAt(x, y) - 0.4) }
-        let edge = follow ? 0.8 : 0
+        let conform: TerrainField? = follow ? t : nil
         let wall = Mesh.band(pr.outer, inner: p.wallThickness)
-        if let m = Mesh.slab(wall, top: top, bottom: bottom, maxEdge: edge) { e.addChild(model(m, material(p.wall))) }
+        if let m = Mesh.slab(wall, top: top, bottom: bottom, terrain: conform) { e.addChild(model(m, material(p.wall))) }
         let inner = Polygon.group(Offset.polygon(pr.outer, by: -p.wallThickness))
         let fillTop: Mesh.HeightFn = { top($0, $1) - p.fillDepth }
-        if let m = Mesh.slab(inner, top: fillTop, bottom: { fillTop($0, $1) - 0.05 }, maxEdge: 0.8) { e.addChild(model(m, material(p.fill))) }
+        if let m = Mesh.slab(inner, top: fillTop, bottom: { fillTop($0, $1) - 0.05 }, terrain: conform) { e.addChild(model(m, material(p.fill))) }
         if p.cap.enabled {
             let cap = Mesh.band(pr.outer, inner: p.wallThickness + p.cap.overhang, outer: p.cap.overhang)
-            if let m = Mesh.slab(cap, top: { top($0, $1) + 0.05 }, bottom: top, maxEdge: edge, bottomFace: true) { e.addChild(model(m, material(p.cap.material))) }
+            if let m = Mesh.slab(cap, top: { top($0, $1) + 0.05 }, bottom: top, bottomFace: true, terrain: conform) { e.addChild(model(m, material(p.cap.material))) }
         }
         if p.curb.enabled {
             let c = p.curb
             let ring: [Shape2D] = c.inside ? Mesh.band(pr.outer, inner: c.width) : Mesh.band(Offset.polygon(pr.outer, by: c.width).max { Polygon.area($0) < Polygon.area($1) } ?? pr.outer, inner: c.width)
             let ctop: Mesh.HeightFn = { t.heightAt($0, $1) + c.height - c.sunken }
-            if let m = Mesh.slab(ring, top: ctop, bottom: { t.heightAt($0, $1) - 0.2 }, maxEdge: 0.8) { e.addChild(model(m, material(c.material))) }
+            if let m = Mesh.slab(ring, top: ctop, bottom: { t.heightAt($0, $1) - 0.2 }, terrain: t) { e.addChild(model(m, material(c.material))) }
         }
         return e
     }

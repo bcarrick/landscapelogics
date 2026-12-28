@@ -318,7 +318,7 @@ export function buildHouse(orig: HouseObj, site: SiteModel): THREE.Group {
   // foundation + subtle architectural water-table ledge
   const fg = multi.mat(o.foundation);
   const fRing = offsetShape(ring, [], 0.035)[0]?.outer ?? ring;
-  sideBand(fg, fRing, floor, (x, y) => site.terrain.heightAt(x, y) - 0.25, o.foundation);
+  sideBand(fg, fRing, floor, (x, y) => Math.min(site.terrain.heightAt(x, y) - 0.25, floor - 0.1), o.foundation, true, false, site.terrain);
   topFace(fg, fRing, [], floor, o.foundation);
   const ledgeRing = offsetShape(ring, [], 0.055)[0]?.outer ?? fRing;
   const ledgeG = multi.geo(colorMat(shade(trimColor, 0.92), 0.75), 'water-table');

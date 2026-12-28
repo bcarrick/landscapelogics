@@ -3,7 +3,9 @@
 import * as THREE from 'three';
 import type { MatRef, Vec2 } from '../../model/types';
 import { materials, uvMapper, uvScale } from '../materials';
-import { triangulateDense, triangulateFlat } from '../../geom/triangulate';
+import { triangulateDense, triangulateFlat, triangulateOnGrid, splitSegmentOnGrid } from '../../geom/triangulate';
+import { boundsOf } from '../../geom/path';
+import type { TerrainField } from '../../terrain/terrain';
 
 export class Geo {
   pos: number[] = [];
@@ -88,9 +90,15 @@ export class Multi {
 
 export type HeightFn = (x: number, y: number) => number;
 
-/** Flat (level) top face of a polygon with holes. */
-export function topFace(g: Geo, outer: Vec2[], holes: Vec2[][], h: number | HeightFn, ref: MatRef | undefined, dense = 0, flip = false) {
-  const tri = dense > 0 ? triangulateDense(outer, holes, dense) : triangulateFlat(outer, holes);
+/** Top face of a polygon with holes. Pass a TerrainField in `dense` to conform exactly to the terrain mesh. */
+export function topFace(g: Geo, outer: Vec2[], holes: Vec2[][], h: number | HeightFn, ref: MatRef | undefined, dense: number | TerrainField = 0, flip = false) {
+  let tri;
+  if (typeof dense === 'object') {
+    const b = boundsOf(outer);
+    tri = dense.isFlatInBounds(b.minX, b.minY, b.maxX, b.maxY) ? triangulateFlat(outer, holes) : triangulateOnGrid(outer, holes, dense.grid);
+  } else {
+    tri = dense > 0 ? triangulateDense(outer, holes, dense) : triangulateFlat(outer, holes);
+  }
   const map = uvMapper(ref);
   const base = g.count;
   for (const p of tri.pts) {
@@ -105,31 +113,50 @@ export function topFace(g: Geo, outer: Vec2[], holes: Vec2[][], h: number | Heig
 
 /**
  * Vertical side band around a ring from bottom(x,y) to top(x,y). For CCW outer rings (and CW holes)
- * normals face away from the solid. Set `inward` to flip.
+ * normals face away from the solid. Set `inward` to flip. Pass `terrain` to split long segments
+ * along terrain triangle crossings so sloped side walls stay sealed against the top face.
  */
-export function sideBand(g: Geo, ring: Vec2[], top: number | HeightFn, bottom: number | HeightFn, ref: MatRef | undefined, closed = true, inward = false) {
+export function sideBand(
+  g: Geo,
+  ring: Vec2[],
+  top: number | HeightFn,
+  bottom: number | HeightFn,
+  ref: MatRef | undefined,
+  closed = true,
+  inward = false,
+  terrain?: TerrainField,
+) {
   const s = uvScale(ref);
   const n = ring.length;
   const segs = closed ? n : n - 1;
   let acc = 0;
   const T = (p: Vec2) => (typeof top === 'number' ? top : top(p.x, p.y));
   const B = (p: Vec2) => (typeof bottom === 'number' ? bottom : bottom(p.x, p.y));
+  const splitTerrain = terrain && (typeof top === 'function' || typeof bottom === 'function') ? terrain : undefined;
   for (let i = 0; i < segs; i++) {
-    const a = ring[i],
-      b = ring[(i + 1) % n];
-    const l = Math.hypot(b.x - a.x, b.y - a.y);
-    if (l < 1e-6) continue;
-    const ta = T(a),
-      tb = T(b),
-      ba = B(a),
-      bb = B(b);
-    const i0 = g.vert(a.x, ta, a.y, acc * s, ta * s);
-    const i1 = g.vert(a.x, ba, a.y, acc * s, ba * s);
-    const i2 = g.vert(b.x, bb, b.y, (acc + l) * s, bb * s);
-    const i3 = g.vert(b.x, tb, b.y, (acc + l) * s, tb * s);
-    if (inward) g.quad(i0, i3, i2, i1);
-    else g.quad(i0, i1, i2, i3);
-    acc += l;
+    const ra = ring[i],
+      rb = ring[(i + 1) % n];
+    const pts =
+      splitTerrain && !splitTerrain.isFlatInBounds(Math.min(ra.x, rb.x), Math.min(ra.y, rb.y), Math.max(ra.x, rb.x), Math.max(ra.y, rb.y))
+        ? splitSegmentOnGrid(ra, rb, splitTerrain.grid)
+        : [ra, rb];
+    for (let k = 0; k < pts.length - 1; k++) {
+      const a = pts[k],
+        b = pts[k + 1];
+      const l = Math.hypot(b.x - a.x, b.y - a.y);
+      if (l < 1e-6) continue;
+      const ta = T(a),
+        tb = T(b),
+        ba = B(a),
+        bb = B(b);
+      const i0 = g.vert(a.x, ta, a.y, acc * s, ta * s);
+      const i1 = g.vert(a.x, ba, a.y, acc * s, ba * s);
+      const i2 = g.vert(b.x, bb, b.y, (acc + l) * s, bb * s);
+      const i3 = g.vert(b.x, tb, b.y, (acc + l) * s, tb * s);
+      if (inward) g.quad(i0, i3, i2, i1);
+      else g.quad(i0, i1, i2, i3);
+      acc += l;
+    }
   }
 }
 

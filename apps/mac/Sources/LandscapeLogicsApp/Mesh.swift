@@ -105,12 +105,160 @@ enum Mesh {
 
     typealias HeightFn = (Double, Double) -> Double
 
-    /// Adds a slab to `m`: a top surface over shapes with holes (subdivided to `maxEdge` when the
-    /// top isn't flat), side walls around every ring down to `bottom`, and optionally a bottom face.
-    static func addSlab(_ m: inout MeshData, _ shapes: [Shape2D], top: HeightFn, bottom: HeightFn?, maxEdge: Double = 0, bottomFace: Bool = false) {
+    private static func clipHalfPlane(_ poly: [Vec2], _ dist: (Vec2) -> Double) -> [Vec2] {
+        guard poly.count >= 3 else { return [] }
+        var out: [Vec2] = []
+        out.reserveCapacity(poly.count + 1)
+        func push(_ p: Vec2) {
+            if let last = out.last, abs(last.x - p.x) <= 1e-9, abs(last.y - p.y) <= 1e-9 { return }
+            out.append(p)
+        }
+        var prev = poly[poly.count - 1]
+        var dPrev = dist(prev)
+        for cur in poly {
+            let dCur = dist(cur)
+            let prevIn = dPrev >= 0
+            let curIn = dCur >= 0
+            if prevIn != curIn {
+                let denom = dPrev - dCur
+                let t = abs(denom) > 1e-15 ? max(0, min(1, dPrev / denom)) : 0.5
+                push(Vec2(prev.x + (cur.x - prev.x) * t, prev.y + (cur.y - prev.y) * t))
+            }
+            if curIn { push(cur) }
+            prev = cur
+            dPrev = dCur
+        }
+        if out.count > 1, let first = out.first, let last = out.last,
+           abs(first.x - last.x) <= 1e-9, abs(first.y - last.y) <= 1e-9 {
+            out.removeLast()
+        }
+        return out.count >= 3 ? out : []
+    }
+
+    /// Clips 2D triangles against every terrain cell and cell diagonal so each output triangle lies
+    /// inside a single planar terrain triangle.
+    private static func clipTrianglesToGrid(_ tris: [(Vec2, Vec2, Vec2)], grid g: TerrainGrid) -> [(Vec2, Vec2, Vec2)] {
+        guard g.nx >= 2, g.ny >= 2, g.step > 0 else { return tris }
+        let xMaxGrid = g.x0 + Double(g.nx - 1) * g.step
+        let yMaxGrid = g.y0 + Double(g.ny - 1) * g.step
+        var out: [(Vec2, Vec2, Vec2)] = []
+        out.reserveCapacity(tris.count * 4)
+
+        func emitConvex(_ poly: [Vec2]) {
+            guard poly.count >= 3 else { return }
+            let area = Polygon.signedArea(poly)
+            guard abs(area) > 1e-10 else { return }
+            let ring = area < 0 ? Array(poly.reversed()) : poly
+            let p0 = ring[0]
+            for k in 1..<(ring.count - 1) {
+                let p1 = ring[k], p2 = ring[k + 1]
+                let cr = (p1.x - p0.x) * (p2.y - p0.y) - (p1.y - p0.y) * (p2.x - p0.x)
+                if cr > 1e-10 { out.append((p0, p1, p2)) }
+                else if cr < -1e-10 { out.append((p0, p2, p1)) }
+            }
+        }
+
+        for t in tris {
+            let tx0 = min(t.0.x, min(t.1.x, t.2.x)), tx1 = max(t.0.x, max(t.1.x, t.2.x))
+            let ty0 = min(t.0.y, min(t.1.y, t.2.y)), ty1 = max(t.0.y, max(t.1.y, t.2.y))
+            guard tx1 - tx0 > 1e-9, ty1 - ty0 > 1e-9 else { continue }
+            let base = [t.0, t.1, t.2]
+            let cStart = tx0 < g.x0 ? -1 : min(g.nx - 1, Int(floor((tx0 - g.x0) / g.step)))
+            let cEnd = tx1 > xMaxGrid ? g.nx - 1 : max(-1, Int(ceil((tx1 - g.x0) / g.step)) - 1)
+            guard cStart <= cEnd else { continue }
+            for i in cStart...cEnd {
+                var col = base
+                if i >= 0 { col = clipHalfPlane(col) { $0.x - (g.x0 + Double(i) * g.step) } }
+                if col.count < 3 { continue }
+                if i <= g.nx - 2 { col = clipHalfPlane(col) { g.x0 + Double(i + 1) * g.step - $0.x } }
+                if col.count < 3 { continue }
+                var cy0 = Double.infinity, cy1 = -Double.infinity
+                for p in col { cy0 = min(cy0, p.y); cy1 = max(cy1, p.y) }
+                let rStart = cy0 < g.y0 ? -1 : min(g.ny - 1, Int(floor((cy0 - g.y0) / g.step)))
+                let rEnd = cy1 > yMaxGrid ? g.ny - 1 : max(-1, Int(ceil((cy1 - g.y0) / g.step)) - 1)
+                guard rStart <= rEnd else { continue }
+                for j in rStart...rEnd {
+                    var cell = col
+                    if j >= 0 { cell = clipHalfPlane(cell) { $0.y - (g.y0 + Double(j) * g.step) } }
+                    if cell.count < 3 { continue }
+                    if j <= g.ny - 2 { cell = clipHalfPlane(cell) { g.y0 + Double(j + 1) * g.step - $0.y } }
+                    if cell.count < 3 { continue }
+                    if i >= 0, i <= g.nx - 2, j >= 0, j <= g.ny - 2 {
+                        let xLo = g.x0 + Double(i) * g.step, yLo = g.y0 + Double(j) * g.step
+                        emitConvex(clipHalfPlane(cell) { ($0.x - xLo) - ($0.y - yLo) })
+                        emitConvex(clipHalfPlane(cell) { ($0.y - yLo) - ($0.x - xLo) })
+                    } else {
+                        emitConvex(cell)
+                    }
+                }
+            }
+        }
+        return out.isEmpty ? tris : out
+    }
+
+    private static func splitSegmentOnGrid(_ a: Vec2, _ b: Vec2, grid g: TerrainGrid) -> [Vec2] {
+        guard g.nx >= 2, g.ny >= 2, g.step > 0 else { return [a, b] }
+        let u0 = (a.x - g.x0) / g.step, u1 = (b.x - g.x0) / g.step
+        let v0 = (a.y - g.y0) / g.step, v1 = (b.y - g.y0) / g.step
+        var ts: [Double] = [0, 1]
+        let du = u1 - u0
+        if abs(du) > 1e-9 {
+            let lo = max(0, Int(floor(min(u0, u1))) + 1), hi = min(g.nx - 1, Int(ceil(max(u0, u1))) - 1)
+            if lo <= hi {
+                for i in lo...hi {
+                    let t = (Double(i) - u0) / du
+                    if t > 1e-7, t < 1 - 1e-7 { ts.append(t) }
+                }
+            }
+        }
+        let dv = v1 - v0
+        if abs(dv) > 1e-9 {
+            let lo = max(0, Int(floor(min(v0, v1))) + 1), hi = min(g.ny - 1, Int(ceil(max(v0, v1))) - 1)
+            if lo <= hi {
+                for j in lo...hi {
+                    let t = (Double(j) - v0) / dv
+                    if t > 1e-7, t < 1 - 1e-7 { ts.append(t) }
+                }
+            }
+        }
+        let d0 = u0 - v0, d1 = u1 - v1, dd = d1 - d0
+        if abs(dd) > 1e-9 {
+            let lo = Int(floor(min(d0, d1))) + 1, hi = Int(ceil(max(d0, d1))) - 1
+            if lo <= hi {
+                for k in lo...hi {
+                    let t = (Double(k) - d0) / dd
+                    if t > 1e-7, t < 1 - 1e-7 {
+                        let u = u0 + du * t, v = v0 + dv * t
+                        if u >= -1e-6, u <= Double(g.nx - 1) + 1e-6, v >= -1e-6, v <= Double(g.ny - 1) + 1e-6 { ts.append(t) }
+                    }
+                }
+            }
+        }
+        ts.sort()
+        var out: [Vec2] = []
+        var lastT = -1.0
+        for t in ts where t - lastT > 1e-6 {
+            lastT = t
+            out.append(Vec2(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t))
+        }
+        if lastT < 1 - 1e-6 { out.append(b) }
+        else if !out.isEmpty { out[out.count - 1] = b }
+        return out
+    }
+
+    /// Adds a slab to `m`: a top surface over shapes with holes (clipped to `terrain` triangles
+    /// when following ground, and optionally subdivided to `maxEdge`), side walls around every ring
+    /// down to `bottom`, and optionally a bottom face.
+    static func addSlab(_ m: inout MeshData, _ shapes: [Shape2D], top: HeightFn, bottom: HeightFn?, maxEdge: Double = 0, bottomFace: Bool = false, terrain: TerrainField? = nil) {
         for shape in shapes where shape.outer.count >= 3 {
             let (pts, idx) = Polygon.triangulate(shape)
             var tris: [(Vec2, Vec2, Vec2)] = stride(from: 0, to: idx.count, by: 3).map { (pts[idx[$0]], pts[idx[$0 + 1]], pts[idx[$0 + 2]]) }
+            var useTerrain: TerrainField? = nil
+            if let terrain, let box = Rect2(shape.outer),
+               !terrain.isFlatInBounds(minX: box.minX, minY: box.minY, maxX: box.maxX, maxY: box.maxY) {
+                useTerrain = terrain
+                tris = clipTrianglesToGrid(tris, grid: terrain.grid)
+            }
             if maxEdge > 0 {
                 var out: [(Vec2, Vec2, Vec2)] = []
                 var guardCount = 0
@@ -144,20 +292,28 @@ enum Mesh {
                     let len = hypot(b.x - a.x, b.y - a.y)
                     guard len > 1e-9 else { continue }
                     let n = SIMD3<Float>(Float((b.y - a.y) / len), 0, Float((b.x - a.x) / len))
-                    let k = maxEdge > 0 ? max(1, Int(ceil(len / maxEdge))) : 1
-                    for s in 0..<k {
-                        let p = Vec2(a.x + (b.x - a.x) * Double(s) / Double(k), a.y + (b.y - a.y) * Double(s) / Double(k))
-                        let q = Vec2(a.x + (b.x - a.x) * Double(s + 1) / Double(k), a.y + (b.y - a.y) * Double(s + 1) / Double(k))
-                        m.addFan([p3(p, bottom(p.x, p.y)), p3(q, bottom(q.x, q.y)), p3(q, top(q.x, q.y)), p3(p, top(p.x, p.y))], normal: n)
+                    if let useTerrain {
+                        let segPts = splitSegmentOnGrid(a, b, grid: useTerrain.grid)
+                        for s in 0..<(segPts.count - 1) {
+                            let p = segPts[s], q = segPts[s + 1]
+                            m.addFan([p3(p, bottom(p.x, p.y)), p3(q, bottom(q.x, q.y)), p3(q, top(q.x, q.y)), p3(p, top(p.x, p.y))], normal: n)
+                        }
+                    } else {
+                        let k = maxEdge > 0 ? max(1, Int(ceil(len / maxEdge))) : 1
+                        for s in 0..<k {
+                            let p = Vec2(a.x + (b.x - a.x) * Double(s) / Double(k), a.y + (b.y - a.y) * Double(s) / Double(k))
+                            let q = Vec2(a.x + (b.x - a.x) * Double(s + 1) / Double(k), a.y + (b.y - a.y) * Double(s + 1) / Double(k))
+                            m.addFan([p3(p, bottom(p.x, p.y)), p3(q, bottom(q.x, q.y)), p3(q, top(q.x, q.y)), p3(p, top(p.x, p.y))], normal: n)
+                        }
                     }
                 }
             }
         }
     }
 
-    static func slab(_ shapes: [Shape2D], top: HeightFn, bottom: HeightFn?, maxEdge: Double = 0, bottomFace: Bool = false) -> MeshResource? {
+    static func slab(_ shapes: [Shape2D], top: HeightFn, bottom: HeightFn?, maxEdge: Double = 0, bottomFace: Bool = false, terrain: TerrainField? = nil) -> MeshResource? {
         var m = MeshData()
-        addSlab(&m, shapes, top: top, bottom: bottom, maxEdge: maxEdge, bottomFace: bottomFace)
+        addSlab(&m, shapes, top: top, bottom: bottom, maxEdge: maxEdge, bottomFace: bottomFace, terrain: terrain)
         return m.resource()
     }
 
