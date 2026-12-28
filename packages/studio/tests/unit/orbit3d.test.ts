@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { google3DAttribution, isKeyOrbit3D, orbit3DCamera, orbit3DFileName, orbit3DFraming, orbit3DPlan } from '../../src/gis/orbit3d';
-import { capturePrompt, renderContextMarkdown, startImages, type PropertyReport } from '../../src/gis/propertyCapture';
+import { captureBuildInstructions, capturePrompt, renderContextMarkdown, startImages, type PropertyReport } from '../../src/gis/propertyCapture';
 
 test('3D views go landscape, yard, then house', () => {
   for (const c of ['quick', 'standard', 'detailed'] as const) {
@@ -66,14 +66,17 @@ test('the prompt and context.md use the 3D views, still building in Landscape Lo
     sources: [],
   } as unknown as PropertyReport;
   const prompt = capturePrompt(report);
-  assert.match(prompt, /3d-orbit\/orbit_yard_\*/);
+  const build = captureBuildInstructions(report);
+  assert.equal(prompt, 'Follow context.md and build this property through MCP');
+  assert.match(build, /3d-orbit\/orbit_yard_\*/);
   // Only the sources this capture has are named: no Street View here.
-  assert.match(prompt, /Trust the Google 3D photos for what is there/);
-  assert.match(prompt, /Landscape Logics tools/);
+  assert.match(build, /Trust the Google 3D photos for what is there/);
+  assert.match(build, /Landscape Logics tools/);
   assert.doesNotMatch(prompt, /blender/i);
   assert.doesNotMatch(prompt, /claude/i);
   const md = renderContextMarkdown(report);
   assert.doesNotMatch(md, /blender/i);
+  assert.match(md, /## MCP instructions/);
   assert.match(md, /- `3d-orbit\/orbit_yard_d060_tilt60_h000\.jpg`: yard/);
   // The 3D yard view comes before the plain aerial among the images to attach.
   const keys = startImages(report).map((im) => im.file);

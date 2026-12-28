@@ -1,5 +1,5 @@
 // The account's saved Property Captures for the open property: the Site tab's Capture data section, its viewer
-// (images by phase, context.md and the two prompts, every file) with Download all as ZIP, and the one-line saving
+// (images by phase, context.md and the AI prompt, every file) with Download all as ZIP, and the one-line saving
 // status the capture window shows. Saving and reading are in cloud/captureArchive.ts.
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -106,7 +106,7 @@ export function CaptureDataSection() {
       {loading && !captures.length && <ListSkeleton rows={2} label="Loading saved captures" />}
       {error && <div className="tip">Couldn't load saved captures: {error}</div>}
       {!loading && !error && !captures.length && (
-        <div className="tip">No saved captures for this property yet. Run Capture below and its photos, context.md and prompts are saved here automatically.</div>
+        <div className="tip">No saved captures for this property yet. Run Capture below and its photos, context.md and the AI prompt are saved here automatically.</div>
       )}
       <div className="capture-data-list">
         {captures.map((record) => {
@@ -282,12 +282,12 @@ function CaptureViewer({
                 Copy context.md
               </Button>
               {manifest.files.some((f) => f.path === CAPTURE_PROMPT_FILE) ? (
-                <Button small icon={copied === 'the capture prompt' ? <Check size={13} /> : <Copy size={13} />} onClick={() => void copyText('the capture prompt', fileText(CAPTURE_PROMPT_FILE))}>
-                  Copy prompt
+                <Button small icon={copied === 'the AI prompt' ? <Check size={13} /> : <Copy size={13} />} onClick={() => void copyText('the AI prompt', fileText(CAPTURE_PROMPT_FILE))}>
+                  Copy AI prompt
                 </Button>
               ) : manifest.files.some((f) => f.path === BUILD_PROMPT_FILE) ? (
-                <Button small icon={copied === 'the capture prompt' ? <Check size={13} /> : <Copy size={13} />} onClick={() => void copyText('the capture prompt', fileText(BUILD_PROMPT_FILE))}>
-                  Copy prompt
+                <Button small icon={copied === 'the AI prompt' ? <Check size={13} /> : <Copy size={13} />} onClick={() => void copyText('the AI prompt', fileText(BUILD_PROMPT_FILE))}>
+                  Copy AI prompt
                 </Button>
               ) : null}
             </div>

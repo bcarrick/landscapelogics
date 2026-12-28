@@ -1,5 +1,5 @@
 // Property Capture's report and the text made from it: the PropertyReport that metadata.json holds,
-// context.md, the capture prompt that builds the property, and the images to attach. This is the one
+// context.md (MCP instructions and the build steps), the companion AI prompt, and the images to attach. This is the one
 // copy every app uses: Studio (web, Windows, Field's Studio) imports it, and the Mac runs it through
 // JavaScriptCore (scripts/native-interop-entry.ts), so a capture reads the same wherever it was taken.
 //
@@ -312,11 +312,14 @@ export function yardDescription(
   return `${zone}, ${d.toFixed(0)} m ${dir} of the house center`;
 }
 
-/** Plain-text copy of the capture prompt, next to context.md. */
+/** Plain-text copy of the companion chat prompt, next to context.md. */
 export const CAPTURE_PROMPT_FILE = 'prompt.txt';
 /** Older captures wrote a survey message and a build message. Kept so saved captures can still be opened. */
 export const SURVEY_PROMPT_FILE = 'prompt-1-survey.txt';
 export const BUILD_PROMPT_FILE = 'prompt-2-build.txt';
+
+/** The short companion chat message pasted with context.md. The build instructions live in context.md. */
+export const CAPTURE_CHAT_PROMPT = 'Follow context.md and build this property through MCP';
 
 /** The source of photos taken at the property with Landscape Logics Field. They outrank every map source. */
 export const FIELD_SOURCE = 'Landscape Logics Field';
@@ -389,10 +392,19 @@ export function captureWalls(report: Pick<PropertyReport, 'footprint' | 'street'
 }
 
 /**
- * The capture prompt: build this property in the open Landscape Logics design now, from the photos,
- * measurements, imagery, parcel/GIS data, notes and lidar. There is no survey-and-wait step.
+ * The companion chat prompt: a short message to paste with context.md. The MCP steps and the
+ * landscape-first build live in context.md, so this stays one line with no second stopping point.
  */
-export function capturePrompt(report: PropertyReport): string {
+export function capturePrompt(_report: PropertyReport): string {
+  return CAPTURE_CHAT_PROMPT;
+}
+
+/**
+ * How to build this property in the open Landscape Logics design, from the photos, measurements,
+ * imagery, parcel/GIS data, notes and lidar. Written into context.md. There is no survey-and-wait step
+ * unless the user explicitly asks for a survey review.
+ */
+export function captureBuildInstructions(report: PropertyReport): string {
   const has = captureSources(report);
   const year = report.lidar ? captureSurveyYear(report.lidar.survey) : undefined;
   const design = report.designFile ? `\`${report.designFile}\`` : "the capture's Landscape Logics design";
@@ -406,7 +418,7 @@ export function capturePrompt(report: PropertyReport): string {
     p.push('');
   }
   p.push(
-    'Build this property in Landscape Logics now, in full, with the Landscape Logics tools, from the attached photos, context.md, measurements, imagery, parcel and GIS data, notes and lidar. Start immediately: identify what is there and place it in the open design as you go. Do not stop after a survey and do not wait for corrections.',
+    'Build this property in Landscape Logics now, in full, with the Landscape Logics tools, from the attached photos, context.md, measurements, imagery, parcel and GIS data, notes and lidar. Start immediately: identify what is there and place it in the open design as you go. Survey, build, check the renders and save in one run. Flag uncertain details. Pause only if the user explicitly requests a survey review.',
   );
   p.push(
     'Give every length and position with a unit, like "4.2m" (the design may be in feet); positions are x east, y north, in meters from the house center. Work in this order: the landscape first, then the yard, then the house.',
@@ -444,7 +456,7 @@ export function capturePrompt(report: PropertyReport): string {
   }
   p.push('');
   p.push(
-    `0. Call \`get_design\`. It should be ${design}, which already has the terrain, the aerial photo, the lot lines, the house from its outline with estimated windows${has.plantIDs ? ' and each measured tree and shrub as a placeholder named after its ID ("T1 (species to confirm)")' : ''}. If a different design is open, stop and ask me to open that file in Landscape Logics and connect an assistant.`,
+    `0. Call \`get_design\` and verify the project. It should be ${design}, which already has the terrain, the aerial photo, the lot lines, the house from its outline with estimated windows${has.plantIDs ? ' and each measured tree and shrub as a placeholder named after its ID ("T1 (species to confirm)")' : ''}. If \`get_design\` fails, stop immediately and report the exact error. If a different design is open, stop and report that. Never edit the project JSON (or \`.gwnative\`) directly.`,
   );
   p.push(
     '1. Street, driveway and house massing. `add_object` the street and any cul-de-sac (hardscape, kind driveway, asphalt) and the driveway from the garage to the street: trace both on the aerial and check them against the photos that show them. Read the house massing from the photos: each part (main block, wings, garage, porch) with its extent, stories, wall height, roof style and pitch, which way the ridge runs, and whether it sits forward of or behind the others. If the house has more than one part, `delete_objects` the single estimated house and make each part its own house object with its own wall height, floor height and roof. Render the saved views that show the front and fix these before going on: everything else is placed against them.',
@@ -482,9 +494,32 @@ export function capturePrompt(report: PropertyReport): string {
   return p.join('\n');
 }
 
-/** @deprecated Use capturePrompt. Kept so older callers still get the immediate-build prompt. */
+/** @deprecated Use capturePrompt. Kept so older callers still get the companion chat prompt. */
 export function buildCapturePrompt(report: PropertyReport): string {
   return capturePrompt(report);
+}
+
+/** The captured project file named in the MCP instructions, or a generic example when none was written. */
+function capturedProjectLabel(report: PropertyReport): string {
+  return report.designFile ? `\`${report.designFile}\`` : 'the captured property project (for example `<property>.landscapelogics` or `<property>.gwnative`)';
+}
+
+/**
+ * The single MCP instruction block at the top of context.md. One run: connect, verify, survey, build,
+ * check and save. Pause only when the user explicitly asks for a survey review.
+ */
+export function mcpInstructionLines(report: PropertyReport): string[] {
+  return [
+    '## MCP instructions',
+    '',
+    `- Open the captured property project (${capturedProjectLabel(report)}) and connect through the Landscape Logics MCP for your client.`,
+    '- Before surveying or editing, call `get_design` and verify the project. If that fails, stop immediately and report the exact error.',
+    '- Never edit the project JSON (or `.gwnative`) directly.',
+    '- Once connected, survey the photos, build the design, check the renders, and save through MCP in one run. Flag uncertain details. Pause only if the user explicitly requests a survey review.',
+    '',
+    `Attach this file and the images under "Images to attach", then paste \`${CAPTURE_PROMPT_FILE}\`: "${CAPTURE_CHAT_PROMPT}".`,
+    '',
+  ];
 }
 
 /** The capture's day where it was taken (the machine's time zone), like 2026-12-11. */
@@ -494,8 +529,6 @@ function localDate(iso: string): string {
   const two = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 }
-
-const quote = (text: string) => text.split('\n').map((l) => (l ? `> ${l}` : '>'));
 
 /**
  * context.md: only what helps the assistant build the model, landscape first. Everything else the
@@ -528,7 +561,9 @@ export function renderContextMarkdown(report: PropertyReport): string {
   const md: string[] = [];
   md.push(`# Property context: ${report.address}`);
   md.push('');
-  // Which build made this capture, first, so captures from different versions are never mixed up.
+  // One authoritative MCP instruction, first, so an assistant never sees a survey-then-wait split.
+  md.push(...mcpInstructionLines(report));
+  // Which build made this capture, so captures from different versions are never mixed up.
   md.push(`Made with ${generatorLabel(report.generator)}.`);
   md.push('');
   const check = report.addressCheck;
@@ -543,16 +578,9 @@ export function renderContextMarkdown(report: PropertyReport): string {
     md.push('');
   }
 
-  const design = report.designFile ? `\`${report.designFile}\`` : "the capture's Landscape Logics design";
-  md.push('## Prompt: build this property in Landscape Logics');
+  md.push('## How to build this property');
   md.push('');
-  md.push(
-    `Open ${design} in Landscape Logics and connect an AI assistant (Assistants). Then attach this file and the images under "Images to attach", and paste the message below (\`${CAPTURE_PROMPT_FILE}\` holds it as plain text). The assistant builds the property immediately in the open design with Landscape Logics' tools.`,
-  );
-  md.push('');
-  md.push('### Message');
-  md.push('');
-  md.push(...quote(capturePrompt(report)));
+  md.push(captureBuildInstructions(report));
   md.push('');
 
   md.push('## About this capture');

@@ -36409,8 +36409,10 @@ How to work
 		else zone = "against the house";
 		return `${zone}, ${d.toFixed(0)} m ${dir} of the house center`;
 	}
-	/** Plain-text copy of the capture prompt, next to context.md. */
+	/** Plain-text copy of the companion chat prompt, next to context.md. */
 	const CAPTURE_PROMPT_FILE = "prompt.txt";
+	/** The short companion chat message pasted with context.md. The build instructions live in context.md. */
+	const CAPTURE_CHAT_PROMPT = "Follow context.md and build this property through MCP";
 	/** The source of photos taken at the property with Landscape Logics Field. They outrank every map source. */
 	const FIELD_SOURCE = "Landscape Logics Field";
 	function captureSurveyYear(survey) {
@@ -36489,10 +36491,18 @@ How to work
 		return walls;
 	}
 	/**
-	* The capture prompt: build this property in the open Landscape Logics design now, from the photos,
-	* measurements, imagery, parcel/GIS data, notes and lidar. There is no survey-and-wait step.
+	* The companion chat prompt: a short message to paste with context.md. The MCP steps and the
+	* landscape-first build live in context.md, so this stays one line with no second stopping point.
 	*/
-	function capturePrompt(report) {
+	function capturePrompt(_report) {
+		return CAPTURE_CHAT_PROMPT;
+	}
+	/**
+	* How to build this property in the open Landscape Logics design, from the photos, measurements,
+	* imagery, parcel/GIS data, notes and lidar. Written into context.md. There is no survey-and-wait step
+	* unless the user explicitly asks for a survey review.
+	*/
+	function captureBuildInstructions(report) {
 		const has = captureSources(report);
 		const year = report.lidar ? captureSurveyYear(report.lidar.survey) : void 0;
 		const design = report.designFile ? `\`${report.designFile}\`` : "the capture's Landscape Logics design";
@@ -36503,7 +36513,7 @@ How to work
 			p.push(`The address check found a mismatch (${report.addressCheck.summary}). If the photos are not this house, stop and say so. If they are, continue and build.`);
 			p.push("");
 		}
-		p.push("Build this property in Landscape Logics now, in full, with the Landscape Logics tools, from the attached photos, context.md, measurements, imagery, parcel and GIS data, notes and lidar. Start immediately: identify what is there and place it in the open design as you go. Do not stop after a survey and do not wait for corrections.");
+		p.push("Build this property in Landscape Logics now, in full, with the Landscape Logics tools, from the attached photos, context.md, measurements, imagery, parcel and GIS data, notes and lidar. Start immediately: identify what is there and place it in the open design as you go. Survey, build, check the renders and save in one run. Flag uncertain details. Pause only if the user explicitly requests a survey review.");
 		p.push("Give every length and position with a unit, like \"4.2m\" (the design may be in feet); positions are x east, y north, in meters from the house center. Work in this order: the landscape first, then the yard, then the house.");
 		const seenNames = [
 			report.images.some((i) => i.kind === "street" && i.source.includes("Street View")) ? "Street View" : "",
@@ -36528,7 +36538,7 @@ How to work
 		p.push("Use every attached image, and every other image in the capture folder if you can open it. Work only on this property; ignore any other capture you've seen.");
 		if (ruled.length) p.push("Read opening offsets and sizes from the `_ruler` photos' meter ticks; use the other close-ups and the wide shots to tell what each opening is and to count them.");
 		p.push("");
-		p.push(`0. Call \`get_design\`. It should be ${design}, which already has the terrain, the aerial photo, the lot lines, the house from its outline with estimated windows${has.plantIDs ? " and each measured tree and shrub as a placeholder named after its ID (\"T1 (species to confirm)\")" : ""}. If a different design is open, stop and ask me to open that file in Landscape Logics and connect an assistant.`);
+		p.push(`0. Call \`get_design\` and verify the project. It should be ${design}, which already has the terrain, the aerial photo, the lot lines, the house from its outline with estimated windows${has.plantIDs ? " and each measured tree and shrub as a placeholder named after its ID (\"T1 (species to confirm)\")" : ""}. If \`get_design\` fails, stop immediately and report the exact error. If a different design is open, stop and report that. Never edit the project JSON (or \`.gwnative\`) directly.`);
 		p.push("1. Street, driveway and house massing. `add_object` the street and any cul-de-sac (hardscape, kind driveway, asphalt) and the driveway from the garage to the street: trace both on the aerial and check them against the photos that show them. Read the house massing from the photos: each part (main block, wings, garage, porch) with its extent, stories, wall height, roof style and pitch, which way the ridge runs, and whether it sits forward of or behind the others. If the house has more than one part, `delete_objects` the single estimated house and make each part its own house object with its own wall height, floor height and roof. Render the saved views that show the front and fix these before going on: everything else is placed against them.");
 		const plantPhotos = [
 			has.treePhotos ? "`street-level/trees/<ID>_*.jpg`" : "",
@@ -36544,6 +36554,27 @@ How to work
 		p.push("6. `save_project` when the property is built and checked, then list anything that is still an estimate, what no photo shows, and anything in context.md the photos contradict.");
 		return p.join("\n");
 	}
+	/** The captured project file named in the MCP instructions, or a generic example when none was written. */
+	function capturedProjectLabel(report) {
+		return report.designFile ? `\`${report.designFile}\`` : "the captured property project (for example `<property>.landscapelogics` or `<property>.gwnative`)";
+	}
+	/**
+	* The single MCP instruction block at the top of context.md. One run: connect, verify, survey, build,
+	* check and save. Pause only when the user explicitly asks for a survey review.
+	*/
+	function mcpInstructionLines(report) {
+		return [
+			"## MCP instructions",
+			"",
+			`- Open the captured property project (${capturedProjectLabel(report)}) and connect through the Landscape Logics MCP for your client.`,
+			"- Before surveying or editing, call `get_design` and verify the project. If that fails, stop immediately and report the exact error.",
+			"- Never edit the project JSON (or `.gwnative`) directly.",
+			"- Once connected, survey the photos, build the design, check the renders, and save through MCP in one run. Flag uncertain details. Pause only if the user explicitly requests a survey review.",
+			"",
+			`Attach this file and the images under "Images to attach", then paste \`${CAPTURE_PROMPT_FILE}\`: "${CAPTURE_CHAT_PROMPT}".`,
+			""
+		];
+	}
 	/** The capture's day where it was taken (the machine's time zone), like 2026-12-11. */
 	function localDate(iso) {
 		const d = new Date(iso);
@@ -36551,7 +36582,6 @@ How to work
 		const two = (n) => String(n).padStart(2, "0");
 		return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 	}
-	const quote = (text) => text.split("\n").map((l) => l ? `> ${l}` : ">");
 	/**
 	* context.md: only what helps the assistant build the model, landscape first. Everything else the
 	* capture found, including each photo's camera, stays in metadata.json.
@@ -36580,6 +36610,7 @@ How to work
 		const md = [];
 		md.push(`# Property context: ${report.address}`);
 		md.push("");
+		md.push(...mcpInstructionLines(report));
 		md.push(`Made with ${generatorLabel(report.generator)}.`);
 		md.push("");
 		const check = report.addressCheck;
@@ -36589,14 +36620,9 @@ How to work
 			md.push(check.verdict === "mismatch" ? `**Warning: this may not be ${report.address}.** ${check.summary} Check the street-level photos before modeling, and recapture with the right address or pick the house on the map.` : `**Not verified.** ${check.summary}`);
 			md.push("");
 		}
-		const design = report.designFile ? `\`${report.designFile}\`` : "the capture's Landscape Logics design";
-		md.push("## Prompt: build this property in Landscape Logics");
+		md.push("## How to build this property");
 		md.push("");
-		md.push(`Open ${design} in Landscape Logics and connect an AI assistant (Assistants). Then attach this file and the images under "Images to attach", and paste the message below (\`${CAPTURE_PROMPT_FILE}\` holds it as plain text). The assistant builds the property immediately in the open design with Landscape Logics' tools.`);
-		md.push("");
-		md.push("### Message");
-		md.push("");
-		md.push(...quote(capturePrompt(report)));
+		md.push(captureBuildInstructions(report));
 		md.push("");
 		md.push("## About this capture");
 		md.push("");

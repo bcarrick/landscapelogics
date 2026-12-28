@@ -411,11 +411,10 @@ extension PropertyReport {
         }
     }
 
-    /// The capture prompt as a plain text file next to context.md.
+    /// The companion AI prompt as a plain text file next to context.md.
     public static let promptFile = "prompt.txt"
 
-    /// Build this property in the open Landscape Logics design through Landscape Logics' MCP tools,
-    /// the landscape first, then the yard, then the house.
+    /// Short companion chat prompt: follow context.md and build this property through MCP.
     public func capturePrompt() -> String { (try? shared("capturePrompt").get()) as? String ?? "" }
 
     /// The images to attach, most useful first and at most 19 (a chat typically takes 20 files in a message,
