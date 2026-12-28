@@ -98,19 +98,27 @@ struct EditorView: View {
         .help("Switch between the site plan, split view, and 3D preview")
     }
 
-    @ViewBuilder private var navigationTools: some View {
-        if features.isOn(.estimates) {
-            Button { openWindow(id: CRMHubView.windowID) } label: {
-                Label("Pipeline & CRM", systemImage: "rectangle.3.group")
+    // A single navigation ToolbarItem can display only its first control on macOS.
+    @ToolbarContentBuilder
+    private var navigationTools: some ToolbarContent {
+        ToolbarItem(placement: .navigation) {
+            if features.isOn(.estimates) {
+                Button { openWindow(id: CRMHubView.windowID) } label: {
+                    Label("Pipeline & CRM", systemImage: "rectangle.3.group")
+                }
+                .help("Open Projects Pipeline, Kanban, Client Directory & Follow-Ups (⇧⌘P)")
             }
-            .help("Open Projects Pipeline, Kanban, Client Directory & Follow-Ups (⇧⌘P)")
         }
-        Button { showDesign.toggle() } label: {
-            Label(showDesign ? "Show Library" : "Design Objects", systemImage: showDesign ? "books.vertical" : "list.bullet.rectangle")
+        ToolbarItem(placement: .navigation) {
+            Button { showDesign.toggle() } label: {
+                Label(showDesign ? "Show Library" : "Design Objects", systemImage: showDesign ? "books.vertical" : "list.bullet.rectangle")
+            }
+            .help(showDesign ? "Show the drawing tools and catalog" : "Show, hide, lock and select design objects")
         }
-        .help(showDesign ? "Show the drawing tools and catalog" : "Show, hide, lock and select design objects")
-        if features.isOn(.assistants) {
-            AssistantsButton { showChatGPT = true }
+        ToolbarItem(placement: .navigation) {
+            if features.isOn(.assistants) {
+                AssistantsButton { showChatGPT = true }
+            }
         }
     }
 
@@ -137,9 +145,7 @@ struct EditorView: View {
         ToolbarItem(placement: .principal) {
             workspaceLayoutPicker
         }
-        ToolbarItem(placement: .navigation) {
-            navigationTools
-        }
+        navigationTools
         ToolbarItem {
             presentationTools
         }
