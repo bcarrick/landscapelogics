@@ -83,6 +83,16 @@ final class CRMStore {
         defaultProjectsFolder.appendingPathComponent("Landscape Logics Property Captures", isDirectory: true)
     }
 
+    /// The default Property Captures folder, plus a folder chosen in the capture window.
+    static var captureRoots: [URL] {
+        var roots = [capturesFolder]
+        let chosen = PropertyCaptureModel.savedFolder()
+        if chosen.standardizedFileURL.path != capturesFolder.standardizedFileURL.path {
+            roots.append(chosen)
+        }
+        return roots
+    }
+
     private init() {
         load()
         if watchedFolders.isEmpty {
@@ -266,6 +276,7 @@ final class CRMStore {
     func refreshProjects() {
         scanTask?.cancel()
         isScanning = true
+        adoptCaptureProjects()
         let accountFolder = activeAccountUID.flatMap { uid -> String? in
             guard AccountStore.shared.uid == uid, let folder = AccountStore.shared.projectsFolder else { return nil }
             return folder.path
@@ -277,9 +288,10 @@ final class CRMStore {
             if accountUID != nil, accountUID != activeAccountUID { return nil }
             return (h.project(), fileURL)
         }
+        let deleted = activeAccountUID == nil ? Set<String>() : AccountSync.shared.deletedCloudProjectIDs.union(AccountPendingDeletes.ids(uid: activeAccountUID ?? "", kind: .project))
         scanTask = Task { [weak self] in
             let scanned = await Task.detached(priority: .userInitiated) {
-                Self.scanDiskProjects(folders: folders, openProjects: openHandles)
+                Self.scanDiskProjects(folders: folders, openProjects: openHandles, accountFolder: accountFolder, deletedIDs: deleted)
             }.value
             guard !Task.isCancelled, let self else { return }
             self.projects = scanned
@@ -288,7 +300,84 @@ final class CRMStore {
         }
     }
 
-    private nonisolated static func scanDiskProjects(folders: [String], openProjects: [(Project, URL?)]) -> [ProjectSummary] {
+    /// Signed in: copy finished capture designs into the account Projects folder so AccountSync can upload them.
+    /// Signed out: captures stay in their local folders.
+    @discardableResult
+    func adoptCaptureProjects() -> [CaptureAccountKeep.KeepResult] {
+        guard let uid = activeAccountUID, AccountStore.shared.uid == uid, let folder = AccountStore.shared.projectsFolder else { return [] }
+        let deleted = AccountSync.shared.deletedCloudProjectIDs.union(AccountPendingDeletes.ids(uid: uid, kind: .project))
+        return CaptureAccountKeep.adoptAll(
+            captureRoots: Self.captureRoots,
+            accountFolder: folder,
+            deletedIDs: deleted,
+            skipWriting: Self.openDocumentPaths()
+        )
+    }
+
+    /// After a capture finishes, keep its design in the account (when signed in) and queue the upload.
+    func keepFinishedCapture(in folder: URL) {
+        if let accountFolder = AccountStore.shared.projectsFolder, AccountStore.shared.isSignedIn,
+           let design = Self.designFile(inCapture: folder),
+           let kept = try? CaptureAccountKeep.keep(
+            captureDesign: design,
+            accountFolder: accountFolder,
+            deletedIDs: deletedAccountIDs(),
+            skipWriting: Self.openDocumentPaths()
+           ) {
+            AccountSync.shared.scheduleUpload(kept.projectID)
+        }
+        refreshProjects()
+    }
+
+    /// The file Open in Landscape Logics should use: the account copy when signed in, otherwise the capture file.
+    func urlForOpeningCapture(in folder: URL) -> URL? {
+        guard let design = Self.designFile(inCapture: folder) else { return nil }
+        guard AccountStore.shared.isSignedIn, let accountFolder = AccountStore.shared.projectsFolder,
+              let head = CaptureAccountKeep.head(of: design) else { return design }
+        if deletedAccountIDs().contains(head.id) { return design }
+        if let kept = try? CaptureAccountKeep.keep(
+            captureDesign: design,
+            accountFolder: accountFolder,
+            deletedIDs: deletedAccountIDs(),
+            skipWriting: Self.openDocumentPaths()
+        ) {
+            AccountSync.shared.scheduleUpload(kept.projectID)
+            return kept.accountURL
+        }
+        return design
+    }
+
+    /// Brings the account copy and the capture file level after a save, then the caller uploads.
+    func syncSavedProject(_ projectID: String, savedURL: URL?) {
+        guard let folder = AccountStore.shared.projectsFolder, AccountStore.shared.isSignedIn else { return }
+        _ = try? CaptureAccountKeep.syncSaved(
+            projectID: projectID,
+            savedURL: savedURL,
+            accountFolder: folder,
+            captureRoots: Self.captureRoots,
+            deletedIDs: deletedAccountIDs(),
+            skipWriting: Self.openDocumentPaths()
+        )
+    }
+
+    private func deletedAccountIDs() -> Set<String> {
+        guard let uid = AccountStore.shared.uid else { return [] }
+        return AccountSync.shared.deletedCloudProjectIDs.union(AccountPendingDeletes.ids(uid: uid, kind: .project))
+    }
+
+    private static func openDocumentPaths() -> Set<String> {
+        Set(EditorRegistry.shared.all.compactMap { $0.fileURL?.standardizedFileURL.path })
+    }
+
+    static func designFile(inCapture folder: URL) -> URL? {
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])) ?? []
+        return files.first { url in
+            let isDir = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+            return !isDir && CaptureImport.isDesignFileName(url.lastPathComponent)
+        }
+    }
+
+    private nonisolated static func scanDiskProjects(folders: [String], openProjects: [(Project, URL?)], accountFolder: String?, deletedIDs: Set<String>) -> [ProjectSummary] {
         let fm = FileManager.default
         var urls: [URL] = []
         var seenPaths = Set<String>()
@@ -316,7 +405,20 @@ final class CRMStore {
             byKey[key] = summary
         }
 
-        return byKey.values.sorted { $0.modified > $1.modified }
+        let accountPath = accountFolder.map { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL.path }
+        let listings = byKey.values.map { summary in
+            CaptureAccountKeep.Listing(
+                projectID: summary.projectID,
+                path: summary.id,
+                modified: summary.modified,
+                isOpen: summary.isOpenInEditor,
+                isAccountCopy: summary.url.map { $0.standardizedFileURL.deletingLastPathComponent().path == accountPath } ?? false
+            )
+        }
+        let kept = Set(CaptureAccountKeep.deduplicated(listings).map(\.path))
+        return byKey.values
+            .filter { kept.contains($0.id) && !deletedIDs.contains($0.projectID) }
+            .sorted { $0.modified > $1.modified }
     }
 
     private nonisolated static func collectProjectURLs(
@@ -429,6 +531,10 @@ final class CRMStore {
             return
         }
         if inAccount { AccountSync.shared.projectDeleted(summary.projectID) }
+        // The capture folder keeps its photos; drop the design file so the project does not come back as a local card.
+        for capture in CaptureAccountKeep.captureDesigns(for: summary.projectID, in: Self.captureRoots) where capture.standardizedFileURL.path != url.standardizedFileURL.path {
+            try? FileManager.default.trashItem(at: capture, resultingItemURL: nil)
+        }
         refreshProjects()
     }
 
@@ -528,6 +634,8 @@ final class CRMStore {
         proj.modified = Date().timeIntervalSince1970 * 1000
         if let encoded = try? proj.encoded() {
             try? encoded.write(to: url, options: .atomic)
+            syncSavedProject(proj.id, savedURL: url)
+            AccountSync.shared.scheduleUpload(proj.id)
             refreshProjects()
         }
     }

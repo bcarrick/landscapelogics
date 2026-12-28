@@ -53,7 +53,7 @@ final class AccountSync {
     private init() {
         observer = NotificationCenter.default.addObserver(forName: .landscapeLogicsDidSaveDocument, object: nil, queue: .main) { note in
             guard let id = note.object as? String else { return }
-            MainActor.assumeIsolated { AccountSync.shared.scheduleUpload(id) }
+            MainActor.assumeIsolated { AccountSync.shared.projectSaved(id) }
         }
     }
 
@@ -103,9 +103,12 @@ final class AccountSync {
     private func syncProjects(lease: AccountSessionLease, folder: URL, idToken: String, http: CloudHTTP) async throws {
         let records = try await CloudProjects.listProjects(uid: lease.uid, idToken: idToken, http: http)
         guard isCurrent(lease) else { return }
-        let local = Self.localProjects(in: folder)
+        // Capture designs live in Documents until they are copied into this folder; adopt them before the merge
+        // so a finished Property Capture uploads on this pass.
         activeCloudProjectIDs = Set(records.filter { !$0.deleted }.map(\.id))
         deletedCloudProjectIDs = Set(records.filter(\.deleted).map(\.id))
+        CRMStore.shared.adoptCaptureProjects()
+        let local = Self.localProjects(in: folder)
         let byID = Dictionary(records.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         for r in records { if let t = r.meta["thumb"] as? String { cloudThumbs[r.id] = t } }
         let plan = SyncPlan.plan(local: local.mapValues(\.modified), cloud: byID.mapValues { ($0.modified, $0.deleted) },
@@ -408,6 +411,13 @@ final class AccountSync {
         }
     }
 
+    /// A document save: keep a capture design and its account copy level, then upload.
+    func projectSaved(_ projectID: String) {
+        let savedURL = EditorRegistry.shared.all.first { $0.project().id == projectID }?.fileURL
+        CRMStore.shared.syncSavedProject(projectID, savedURL: savedURL)
+        scheduleUpload(projectID)
+    }
+
     /// Uploads a saved project two seconds after its last save (a burst of saves uploads once).
     func scheduleUpload(_ projectID: String) {
         guard let lease = currentLease else { return }
@@ -422,8 +432,11 @@ final class AccountSync {
     private func uploadSaved(_ projectID: String, lease: AccountSessionLease) async {
         uploads[projectID] = nil
         let account = AccountStore.shared
-        guard isCurrent(lease), account.uid == lease.uid, let folder = account.projectsFolder,
-              let file = Self.localProjects(in: folder)[projectID] else { return }   // not one of the account's projects
+        guard isCurrent(lease), account.uid == lease.uid, let folder = account.projectsFolder else { return }
+        if Self.localProjects(in: folder)[projectID] == nil {
+            CRMStore.shared.syncSavedProject(projectID, savedURL: nil)
+        }
+        guard let file = Self.localProjects(in: folder)[projectID] else { return }   // not one of the account's projects
         guard !isResolving(projectID, modified: file.modified) else { return }
         do {
             let session = try await account.validSession()
