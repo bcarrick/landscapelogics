@@ -520,6 +520,16 @@ async function fetchTerrariumGrid(lat: number, lon: number, sizeM: number, nx = 
     cache.set(key, id);
     return id;
   };
+  const samplePixel = async (gx: number, gy: number): Promise<number | null> => {
+    const tx = Math.floor(gx / 256);
+    const ty = Math.floor(gy / 256);
+    const tile = await getTile(tx, ty);
+    if (!tile) return null;
+    const px = gx - tx * 256;
+    const py = gy - ty * 256;
+    const k = (py * 256 + px) * 4;
+    return tile.data[k] * 256 + tile.data[k + 1] + tile.data[k + 2] / 256 - 32768;
+  };
   const data = new Float32Array(nx * ny);
   const mPerDegLat = (Math.PI / 180) * EARTH_R;
   const mPerDegLon = mPerDegLat * Math.cos((lat * Math.PI) / 180);
@@ -529,16 +539,29 @@ async function fetchTerrariumGrid(lat: number, lon: number, sizeM: number, nx = 
       const x = -sizeM / 2 + (sizeM * i) / (nx - 1);
       const y = -sizeM / 2 + (sizeM * j) / (ny - 1);
       const p = lonLatToPixel(lon + x / mPerDegLon, lat + y / mPerDegLat, z);
-      const tx = Math.floor(p.x / 256);
-      const ty = Math.floor(p.y / 256);
-      const tile = await getTile(tx, ty);
-      if (!tile) continue;
-      const px = Math.min(255, Math.max(0, Math.floor(p.x - tx * 256)));
-      const py = Math.min(255, Math.max(0, Math.floor(p.y - ty * 256)));
-      const k = (py * 256 + px) * 4;
-      const elev = tile.data[k] * 256 + tile.data[k + 1] + tile.data[k + 2] / 256 - 32768;
-      data[j * nx + i] = elev;
-      valid++;
+      // Bilinear sample across the four nearest Terrarium pixels (avoids ~3.5 m stair-steps).
+      const fx = p.x - 0.5;
+      const fy = p.y - 0.5;
+      const x0 = Math.floor(fx);
+      const y0 = Math.floor(fy);
+      const ax = fx - x0;
+      const ay = fy - y0;
+      const [h00, h10, h01, h11] = await Promise.all([
+        samplePixel(x0, y0),
+        samplePixel(x0 + 1, y0),
+        samplePixel(x0, y0 + 1),
+        samplePixel(x0 + 1, y0 + 1),
+      ]);
+      if (h00 !== null && h10 !== null && h01 !== null && h11 !== null) {
+        data[j * nx + i] = h00 * (1 - ax) * (1 - ay) + h10 * ax * (1 - ay) + h01 * (1 - ax) * ay + h11 * ax * ay;
+        valid++;
+      } else {
+        const vals = [h00, h10, h01, h11].filter((v): v is number => v !== null);
+        if (vals.length) {
+          data[j * nx + i] = vals.reduce((s, v) => s + v, 0) / vals.length;
+          valid++;
+        }
+      }
     }
   }
   return valid > (nx * ny) / 2 ? data : null;

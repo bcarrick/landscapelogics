@@ -63,6 +63,7 @@ function isWaterHardscape(o: HardscapeObj): boolean {
 
 function affectsTerrain(o: AnyObject): boolean {
   if (!TERRAIN_TYPES.has(o.type)) return false;
+  if (o.type === 'house') return !o.roofOnly;
   if (o.type === 'wall') return o.kind === 'retaining' && o.retain.backfill;
   if (o.type === 'hardscape') return !o.followTerrain || isWaterHardscape(o);
   if (o.type === 'planter') return o.height < 0 || !o.followTerrain;
@@ -242,10 +243,13 @@ function buildModifiers(project: Project, field: TerrainField): TerrainInputs {
       const top = base + o.height;
       backfills.push({ pts, top: top - 0.05, side: o.retain.side, distance: o.retain.distance });
     } else if (o.type === 'house') {
+      if (o.roofOnly) continue;
       const pr = prepared(o);
       const grown = offsetPolygons([pr.outer], 0.2);
-      const ground = refOf({ points: o.points });
-      for (const g of grown) modifiers.push({ outer: g.outer, holes: [], level: ground, mode: 'cutfill', grade: 2.0 });
+      const floor = refOf({ points: o.points }) + o.floorHeight;
+      const clearance = Math.min(0.15, Math.max(0, o.floorHeight * 0.5));
+      // Only cut terrain that rises above the first-floor clearance; never excavate a valley below it.
+      for (const g of grown) modifiers.push({ outer: g.outer, holes: [], level: floor - clearance, mode: 'cut', grade: 1.5 });
     } else if (o.type === 'deck') {
       const pr = prepared(o);
       const top = refOf(o) + o.height;

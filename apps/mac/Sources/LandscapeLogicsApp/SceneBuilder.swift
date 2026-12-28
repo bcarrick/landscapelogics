@@ -421,7 +421,7 @@ final class SceneBuilder {
         // Painted ground cover, draped just above the terrain.
         for (i, region) in TerrainEdit.paintRegions(p).enumerated() {
             let lift = 0.008 + 0.002 * Double(i)
-            if let m = Mesh.slab(Polygon.group(region.rings).flatMap(cutouts.subtract), top: { t.heightAt($0, $1) + lift }, bottom: nil, maxEdge: 0.6) {
+            if let m = Mesh.slab(Polygon.group(region.rings).flatMap(cutouts.subtract), top: { t.heightAt($0, $1) + lift }, bottom: nil, terrain: t) {
                 let e = ModelEntity(mesh: m, materials: [groundMaterial(p, MatRef(region.material))])
                 e.components.set(GroundingShadowComponent(castsShadow: false, receivesShadow: true))
                 root.addChild(e)
@@ -499,7 +499,10 @@ final class SceneBuilder {
                 e.addChild(post)
             }
         } else {
-            if let m = Mesh.prism(outline, bottom: -0.6, top: h.floorHeight) { e.addChild(model(m, material(h.foundation))) }
+            let baseGround = site.houseGround(h)
+            let minGround = outline.map { site.terrain.heightAt($0.x, $0.y) }.min() ?? baseGround
+            let foundationBot = min(-0.6, minGround - baseGround - 0.35)
+            if let m = Mesh.prism(outline, bottom: foundationBot, top: h.floorHeight) { e.addChild(model(m, material(h.foundation))) }
             if let m = facadeWalls(h, outline: outline, top: top) { e.addChild(model(m, material(h.wall))) }
         }
         addRoof(h, top: top, to: e)

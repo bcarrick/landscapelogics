@@ -56,13 +56,30 @@ public final class TerrainField: @unchecked Sendable {
 
     private func sample(_ arr: [Float], _ x: Double, _ y: Double) -> Double {
         let g = grid
-        let u = max(0, min(Double(g.nx) - 1.0001, (x - g.x0) / g.step))
-        let v = max(0, min(Double(g.ny) - 1.0001, (y - g.y0) / g.step))
-        let i0 = Int(u), j0 = Int(v)
+        let u = max(0, min(Double(g.nx - 1), (x - g.x0) / g.step))
+        let v = max(0, min(Double(g.ny - 1), (y - g.y0) / g.step))
+        let i0 = min(g.nx - 2, Int(u)), j0 = min(g.ny - 2, Int(v))
         let fx = u - Double(i0), fy = v - Double(j0)
         let k = j0 * g.nx + i0
         let a = Double(arr[k]), b = Double(arr[k + 1]), c = Double(arr[k + g.nx]), d = Double(arr[k + g.nx + 1])
-        return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy
+        // Piecewise-linear barycentric interpolation matching Mesh.terrain's diagonal split (i,j) -> (i+1,j+1).
+        return fx >= fy ? a + (b - a) * fx + (d - b) * fy : a + (d - c) * fx + (c - a) * fy
+    }
+
+    /// True when every terrain vertex covering the given plan bounds has the same height.
+    public func isFlatInBounds(minX: Double, minY: Double, maxX: Double, maxY: Double) -> Bool {
+        let g = grid
+        let i0 = max(0, Int(floor((minX - g.x0) / g.step)))
+        let i1 = min(g.nx - 1, Int(ceil((maxX - g.x0) / g.step)))
+        let j0 = max(0, Int(floor((minY - g.y0) / g.step)))
+        let j1 = min(g.ny - 1, Int(ceil((maxY - g.y0) / g.step)))
+        guard i0 <= i1, j0 <= j1 else { return true }
+        let ref = h[idx(i0, j0)]
+        for j in j0...j1 {
+            let row = j * g.nx
+            for i in i0...i1 where abs(h[row + i] - ref) > 1e-5 { return false }
+        }
+        return true
     }
 
     /// Final terrain height at a plan point.

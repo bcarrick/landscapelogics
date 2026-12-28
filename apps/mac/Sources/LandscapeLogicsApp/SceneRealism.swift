@@ -74,7 +74,7 @@ extension SceneBuilder {
         let baseGround = site.houseGround(house)
         guard let mesh = Mesh.slab(shapes, top: { x, y in
             self.site.terrain.heightAt(x, y) - baseGround + 0.016
-        }, bottom: nil, maxEdge: 0.8) else { return }
+        }, bottom: nil, terrain: site.terrain) else { return }
         var mat = UnlitMaterial(color: NSColor(srgbRed: 0.04, green: 0.06, blue: 0.04, alpha: 1))
         mat.blending = .transparent(opacity: .init(floatLiteral: 0.22))
         root.addChild(ModelEntity(mesh: mesh, materials: [mat]))

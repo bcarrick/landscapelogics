@@ -1067,13 +1067,29 @@ var LandscapeLogicsInterop = (function(exports) {
 		}
 		sample(arr, x, y) {
 			const g = this.grid;
-			const u = Math.max(0, Math.min(g.nx - 1.0001, (x - g.x0) / g.step));
-			const v = Math.max(0, Math.min(g.ny - 1.0001, (y - g.y0) / g.step));
-			const i0 = Math.floor(u), j0 = Math.floor(v);
+			const u = Math.max(0, Math.min(g.nx - 1, (x - g.x0) / g.step));
+			const v = Math.max(0, Math.min(g.ny - 1, (y - g.y0) / g.step));
+			const i0 = Math.min(g.nx - 2, Math.floor(u));
+			const j0 = Math.min(g.ny - 2, Math.floor(v));
 			const fx = u - i0, fy = v - j0;
 			const k = j0 * g.nx + i0;
 			const a = arr[k], b = arr[k + 1], c = arr[k + g.nx], d = arr[k + g.nx + 1];
-			return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+			return fx >= fy ? a + (b - a) * fx + (d - b) * fy : a + (d - c) * fx + (c - a) * fy;
+		}
+		/** True when every terrain vertex covering the given plan bounds has the same height. */
+		isFlatInBounds(minX, minY, maxX, maxY) {
+			const g = this.grid;
+			const i0 = Math.max(0, Math.floor((minX - g.x0) / g.step));
+			const i1 = Math.min(g.nx - 1, Math.ceil((maxX - g.x0) / g.step));
+			const j0 = Math.max(0, Math.floor((minY - g.y0) / g.step));
+			const j1 = Math.min(g.ny - 1, Math.ceil((maxY - g.y0) / g.step));
+			if (i0 > i1 || j0 > j1) return true;
+			const ref = this.h[this.idx(i0, j0)];
+			for (let j = j0; j <= j1; j++) {
+				const row = j * g.nx;
+				for (let i = i0; i <= i1; i++) if (Math.abs(this.h[row + i] - ref) > 1e-5) return false;
+			}
+			return true;
 		}
 		/** Final terrain height at a plan point. */
 		heightAt(x, y) {
@@ -6469,6 +6485,7 @@ var LandscapeLogicsInterop = (function(exports) {
 	}
 	function affectsTerrain(o) {
 		if (!TERRAIN_TYPES.has(o.type)) return false;
+		if (o.type === "house") return !o.roofOnly;
 		if (o.type === "wall") return o.kind === "retaining" && o.retain.backfill;
 		if (o.type === "hardscape") return !o.followTerrain || isWaterHardscape(o);
 		if (o.type === "planter") return o.height < 0 || !o.followTerrain;
@@ -6652,14 +6669,16 @@ var LandscapeLogicsInterop = (function(exports) {
 				distance: o.retain.distance
 			});
 		} else if (o.type === "house") {
+			if (o.roofOnly) continue;
 			const grown = offsetPolygons([prepared(o).outer], .2);
-			const ground = refOf({ points: o.points });
+			const floor = refOf({ points: o.points }) + o.floorHeight;
+			const clearance = Math.min(.15, Math.max(0, o.floorHeight * .5));
 			for (const g of grown) modifiers.push({
 				outer: g.outer,
 				holes: [],
-				level: ground,
-				mode: "cutfill",
-				grade: 2
+				level: floor - clearance,
+				mode: "cut",
+				grade: 1.5
 			});
 		} else if (o.type === "deck") {
 			const pr = prepared(o);

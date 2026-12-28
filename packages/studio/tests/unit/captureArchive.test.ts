@@ -10,11 +10,13 @@ import {
   coverPath,
   groupImages,
   isRetryableStorageError,
+  manifestFromStorageItems,
   mergeCaptureRecords,
   newCaptureId,
   newCaptureRecord,
   parseCaptureManifest,
   parseCaptureRecord,
+  pathFromStorageName,
   safePropertyId,
   storageNameFor,
   uploadAll,
@@ -173,4 +175,35 @@ test('uploadAll keeps going past a failed file and reports progress', async () =
   assert.equal(tries.get(3), 3);
   assert.equal(tries.get(4), 2);
   assert.equal(seen.at(-1), 5);
+});
+
+test('manifestFromStorageItems rebuilds a grouped manifest when capture-manifest.json is unavailable', () => {
+  assert.equal(pathFromStorageName('aerial__esri_top_down.jpg'), 'aerial/esri_top_down.jpg');
+  const rec = newCaptureRecord({
+    id: 'cap-2', propertyId: 'p1', propertyIds: ['p1'],
+    address: 'allenboro', addressKey: 'allenboro', createdAt: 1000, fileCount: 4, totalBytes: 500, coverFile: 'aerial__esri_top_down.jpg', now: 2000,
+  });
+  const m = manifestFromStorageItems(rec, [
+    { storageName: MANIFEST_FILE, size: 120 },
+    { storageName: 'aerial__esri_top_down.jpg', path: 'aerial/esri_top_down.jpg', size: 200 },
+    { storageName: 'street__sv_01.jpg', size: 150 },
+    { storageName: 'onsite__onsite_01_h180.jpg', size: 100 },
+    { storageName: 'contact_sheet_aerial.jpg', size: 80 },
+    { storageName: 'context.md', path: 'context.md', size: 50 },
+    { storageName: '../bad', size: 10 },
+  ]);
+  assert.ok(m);
+  // On-site photos lead, manifest file and unsafe names are dropped, paths unflatten cleanly.
+  assert.deepEqual(m.files.map((f) => f.path), [
+    'onsite/onsite_01_h180.jpg',
+    'aerial/esri_top_down.jpg',
+    'contact_sheet_aerial.jpg',
+    'context.md',
+    'street/sv_01.jpg',
+  ]);
+  assert.deepEqual(
+    groupImages(m.files).map((g) => [g.label, g.files.length]),
+    [['On-site photos', 1], ['Aerials', 1], ['Contact sheets', 1], ['Street View', 1]],
+  );
+  assert.equal(manifestFromStorageItems(rec, [{ storageName: MANIFEST_FILE, size: 10 }]), null);
 });

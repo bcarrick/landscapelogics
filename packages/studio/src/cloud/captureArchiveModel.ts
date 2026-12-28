@@ -205,6 +205,69 @@ export function parseCaptureManifest(value: unknown): CaptureManifest | null {
   };
 }
 
+/** Reverses storageNameFor() when customMetadata.path is unavailable ("aerial__esri.jpg" → "aerial/esri.jpg"). */
+export function pathFromStorageName(storageName: string): string {
+  return storageName.replace(/__/g, '/').replace(/^\/+/, '');
+}
+
+function inferImageKind(path: string): CapturedImage['kind'] | undefined {
+  if (!isImagePath(path)) return undefined;
+  const lower = path.toLowerCase();
+  const base = lower.split('/').pop() ?? lower;
+  if (base.startsWith('contact_sheet_')) return 'contact-sheet';
+  const dir = lower.includes('/') ? lower.split('/')[0] : '';
+  if (dir === 'aerial') return 'aerial';
+  if (dir === 'map' || dir === 'maps') return 'map';
+  if (dir === 'street') return 'street';
+  if (dir === 'orbit' || dir === 'views3d' || dir === '3d-orbit') return 'orbit';
+  if (dir === 'board' || dir === 'boards') return 'board';
+  return undefined;
+}
+
+/**
+ * Rebuilds a CaptureManifest from the Storage folder listing when capture-manifest.json is missing,
+ * unreadable, or blocked by bucket download CORS. Uses each object's saved customMetadata.path when
+ * present and falls back to unflattening its Storage name.
+ */
+export function manifestFromStorageItems(
+  record: Pick<CaptureRecord, 'id' | 'propertyId' | 'address' | 'createdAt' | 'modified'>,
+  items: { storageName: string; path?: string; size?: number }[],
+): CaptureManifest | null {
+  const files: ManifestFile[] = [];
+  for (const item of items) {
+    if (!SAFE_ID.test(item.storageName) || item.storageName === MANIFEST_FILE) continue;
+    const raw =
+      typeof item.path === 'string' && item.path.trim() && item.path.length <= 500 && !item.path.split('/').includes('..')
+        ? item.path.trim()
+        : pathFromStorageName(item.storageName);
+    const path = raw.replace(/^\/+/, '');
+    if (!path) continue;
+    const kind = inferImageKind(path);
+    files.push({
+      path,
+      storageName: item.storageName,
+      size: typeof item.size === 'number' && Number.isFinite(item.size) && item.size >= 0 ? item.size : 0,
+      contentType: contentTypeFor(path),
+      ...(kind ? { kind } : {}),
+    });
+  }
+  if (!files.length) return null;
+  files.sort((a, b) => {
+    const onsite = Number(b.path.startsWith('onsite/')) - Number(a.path.startsWith('onsite/'));
+    return onsite || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+  });
+  return {
+    schemaVersion: 1,
+    captureId: record.id,
+    propertyId: record.propertyId,
+    address: record.address,
+    createdAt: new Date(record.createdAt).toISOString(),
+    savedAt: new Date(record.modified || record.createdAt).toISOString(),
+    phases: [],
+    files,
+  };
+}
+
 export function newCaptureRecord(input: {
   id: string;
   propertyId: string;

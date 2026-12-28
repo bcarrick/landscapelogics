@@ -11,8 +11,8 @@ extension SceneBuilder {
         }.flatMap { $0.outline().map(\.outer) }
         let water = WaterCutouts(site.project)
         let footprints = road.outline().flatMap(water.subtract)
-        let surface: Mesh.HeightFn = { terrain.heightAt($0, $1) + pavement.height }
-        if let mesh = Mesh.slab(footprints, top: surface, bottom: nil, maxEdge: 0.60) {
+        let surface: Mesh.HeightFn = { terrain.heightAt($0, $1) + max(0.012, pavement.height) }
+        if let mesh = Mesh.slab(footprints, top: surface, bottom: nil, terrain: terrain) {
             root.addChild(model(mesh, material(pavement.surface)))
         }
         if road.sidewalk > 0 || road.curb {
@@ -20,7 +20,7 @@ extension SceneBuilder {
             let street = footprints.flatMap { [$0.outer] + $0.holes } + others
             let walk = Polygon.group(PolygonBoolean.difference(all.flatMap { [$0.outer] + $0.holes }, street)).flatMap(water.subtract)
             if let mesh = Mesh.slab(walk, top: { surface($0, $1) + (road.curb ? 0.14 : 0.03) },
-                                    bottom: surface, maxEdge: 0.60) {
+                                    bottom: surface, terrain: terrain) {
                 root.addChild(model(mesh, material(MatRef("concrete-broom"))))
             }
         }
@@ -28,7 +28,7 @@ extension SceneBuilder {
             let unclipped = others.isEmpty ? [Mesh.shape(marking)] : Polygon.group(PolygonBoolean.difference([marking], others))
             return unclipped.flatMap(water.subtract)
         }
-        if let mesh = Mesh.slab(strips, top: { surface($0, $1) + 0.006 }, bottom: nil, maxEdge: 0.45) {
+        if let mesh = Mesh.slab(strips, top: { surface($0, $1) + 0.006 }, bottom: nil, terrain: terrain) {
             root.addChild(model(mesh, material("#f1de85", roughness: 0.63), shadows: false))
         }
         return root

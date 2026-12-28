@@ -185,17 +185,28 @@ function CaptureViewer({
   const [error, setError] = useState('');
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [context, setContext] = useState<string | null>(null);
+  const [contextError, setContextError] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     let live = true;
+    setManifest(null);
+    setError('');
+    setUrls({});
+    setContext(null);
+    setContextError(false);
     void loadCaptureManifest(record).then(async (m) => {
       if (!live) return;
       setManifest(m);
-      const context = m.files.find((f) => f.path === 'context.md');
-      if (context) void loadCaptureText(record, context.storageName).then((t) => live && setContext(t)).catch(() => live && setContext(''));
-      else setContext('');
+      const contextFile = m.files.find((f) => f.path === 'context.md');
+      if (contextFile) {
+        void loadCaptureText(record, contextFile.storageName)
+          .then((t) => { if (live) setContext(t); })
+          .catch(() => { if (live) { setContext(''); setContextError(true); } });
+      } else {
+        setContext('');
+      }
       // Links for every file, a few at a time.
       const queue = [...m.files];
       const worker = async () => {
@@ -212,6 +223,7 @@ function CaptureViewer({
 
   const groups = useMemo(() => (manifest ? groupImages(manifest.files) : []), [manifest]);
   const otherFiles = manifest?.files.filter((f) => !isImagePath(f.path)) ?? [];
+  const contextFile = manifest?.files.find((f) => f.path === 'context.md');
 
   const copyText = async (which: string, text: () => Promise<string>) => {
     try {
@@ -276,8 +288,21 @@ function CaptureViewer({
             <div className="capture-data-heading">
               <FileText size={14} /> <span className="grow">context.md (the AI prompt)</span>
             </div>
-            <pre>{context === null ? 'Loading…' : context || 'This capture has no context.md.'}</pre>
+            <pre>
+              {context === null
+                ? 'Loading…'
+                : context
+                  ? context
+                  : contextError
+                    ? 'Could not preview context.md inline (open it directly below).'
+                    : 'This capture has no context.md.'}
+            </pre>
             <div className="capture-data-actions">
+              {contextError && contextFile && urls[contextFile.storageName] && (
+                <a className="ll-btn ll-btn-sm" href={urls[contextFile.storageName]} target="_blank" rel="noopener noreferrer">
+                  <ExternalLink size={13} /> Open context.md
+                </a>
+              )}
               <Button small icon={copied === 'context.md' ? <Check size={13} /> : <Copy size={13} />} disabled={!context} onClick={() => void copyText('context.md', async () => context ?? '')}>
                 Copy context.md
               </Button>

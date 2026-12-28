@@ -134,7 +134,8 @@ public final class SiteModel: @unchecked Sendable {
         case .wall(let w): w.kind == .retaining && w.retain.backfill
         case .hardscape(let h): h.water == nil && !h.followTerrain
         case .planter(let p): p.height < 0 || !p.followTerrain
-        case .house, .deck: true
+        case .house(let h): !h.roofOnly
+        case .deck: true
         default: false
         }
     }
@@ -173,8 +174,12 @@ public final class SiteModel: @unchecked Sendable {
                 let top = base + w.height
                 fills.append(Backfill(pts: pts, top: top - 0.05, leftSide: w.retain.side == "left", distance: w.retain.distance))
             case .house(let h):
+                guard !h.roofOnly else { break }
                 let pr = PreparedShape(points: h.points)
-                mods.append(TerrainModifier(outer: grow(pr.outer, 0.2), holes: [], level: refOf(h.points), mode: .cutfill, grade: 2.0))
+                let floor = refOf(h.points) + h.floorHeight
+                let clearance = min(0.15, max(0, h.floorHeight * 0.5))
+                // Only cut terrain that rises above the first-floor clearance; never excavate a valley below it.
+                mods.append(TerrainModifier(outer: grow(pr.outer, 0.2), holes: [], level: floor - clearance, mode: .cut, grade: 1.5))
             case .deck(let d):
                 let pr = PreparedShape(points: d.points)
                 mods.append(TerrainModifier(outer: pr.outer, holes: [], level: refOf(d.points, d.holes, d.elevationMode) + d.height - 0.35, mode: .cut, grade: 0.6))

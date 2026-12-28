@@ -64,7 +64,14 @@ export class TerrainMesh {
       aerialM: { value: new THREE.Matrix3() },
       aerialOpacity: { value: 1 },
     };
-    this.material = new THREE.MeshStandardMaterial({ color: '#7aa25a', roughness: 0.95 });
+    this.material = new THREE.MeshStandardMaterial({
+      color: '#7aa25a',
+      roughness: 0.95,
+      // Push terrain slightly back in depth so flush terrain-following roads, driveways, and mulch beds never Z-fight at distance.
+      polygonOffset: true,
+      polygonOffsetFactor: 1,
+      polygonOffsetUnits: 1,
+    });
     this.material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, this.uniforms);
       shader.vertexShader = shader.vertexShader

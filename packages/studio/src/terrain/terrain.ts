@@ -146,10 +146,10 @@ export class TerrainField {
 
   private sample(arr: Float32Array, x: number, y: number): number {
     const g = this.grid;
-    const u = Math.max(0, Math.min(g.nx - 1.0001, (x - g.x0) / g.step));
-    const v = Math.max(0, Math.min(g.ny - 1.0001, (y - g.y0) / g.step));
-    const i0 = Math.floor(u),
-      j0 = Math.floor(v);
+    const u = Math.max(0, Math.min(g.nx - 1, (x - g.x0) / g.step));
+    const v = Math.max(0, Math.min(g.ny - 1, (y - g.y0) / g.step));
+    const i0 = Math.min(g.nx - 2, Math.floor(u));
+    const j0 = Math.min(g.ny - 2, Math.floor(v));
     const fx = u - i0,
       fy = v - j0;
     const k = j0 * g.nx + i0;
@@ -157,7 +157,26 @@ export class TerrainField {
       b = arr[k + 1],
       c = arr[k + g.nx],
       d = arr[k + g.nx + 1];
-    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+    // Piecewise-linear barycentric interpolation matching TerrainMesh's diagonal split (a,b,d) / (a,d,c).
+    return fx >= fy ? a + (b - a) * fx + (d - b) * fy : a + (d - c) * fx + (c - a) * fy;
+  }
+
+  /** True when every terrain vertex covering the given plan bounds has the same height. */
+  isFlatInBounds(minX: number, minY: number, maxX: number, maxY: number): boolean {
+    const g = this.grid;
+    const i0 = Math.max(0, Math.floor((minX - g.x0) / g.step));
+    const i1 = Math.min(g.nx - 1, Math.ceil((maxX - g.x0) / g.step));
+    const j0 = Math.max(0, Math.floor((minY - g.y0) / g.step));
+    const j1 = Math.min(g.ny - 1, Math.ceil((maxY - g.y0) / g.step));
+    if (i0 > i1 || j0 > j1) return true;
+    const ref = this.h[this.idx(i0, j0)];
+    for (let j = j0; j <= j1; j++) {
+      const row = j * g.nx;
+      for (let i = i0; i <= i1; i++) {
+        if (Math.abs(this.h[row + i] - ref) > 1e-5) return false;
+      }
+    }
+    return true;
   }
 
   /** Final terrain height at a plan point. */
